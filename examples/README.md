@@ -46,6 +46,7 @@ Each one says in its docstring what it needs and where it has been run.
 | [icons_simpletest.py](icons_simpletest.py) | A Material Symbols icon drawn at two sizes and printed as text |
 | [icons_display.py](icons_display.py) | A grid of icons with their names on the display |
 | [keys_simpletest.py](keys_simpletest.py) | Key names, a Ctrl+S shortcut, and a USB keyboard's codes |
+| [lt8912b_simpletest.py](lt8912b_simpletest.py) | Colour bars on an HDMI monitor from an LT8912B bridge, with no DSI video |
 | [mdns_simpletest.py](mdns_simpletest.py) | A web service advertised on the network, and the others that answer |
 | [medialink_simpletest.py](medialink_simpletest.py) | A frame of sound sent from one link to another |
 | [mp4mux_simpletest.py](mp4mux_simpletest.py) | Two seconds of a 440 Hz tone written to an MP4 file |

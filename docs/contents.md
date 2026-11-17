@@ -35,6 +35,7 @@ guides/medialink
 guides/hmilink
 guides/mp4mux
 guides/lvgl
+guides/hdmi-out
 guides/vtterm
 guides/cast-to-a-tv
 guides/run-on-the-desktop
