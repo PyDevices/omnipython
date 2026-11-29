@@ -298,9 +298,9 @@ and Android.
   Get it: `mip castdisplay`. Runs on: MP on ESP32-P4, Desktop.
 - [`tsmux`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/tsmux): Wrap H.264 in MPEG-TS and cut it into HLS segments, so anything that plays HLS can watch a board.\
   Get it: firmware build. Runs on: MP, CP, Web.
-- [`castif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/castif): Stream what your app draws to a screen across the room.\
+- [`castif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/castif): Stream what your app draws to a screen across the room, or a camera over RTSP.\
   Get it: firmware build. Runs on: MP on ESP32-P4.
-- [`vision`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/vision): Run image models and handle pictures with ESP-DL, plus H.264 and RTSP on the P4.\
+- [`vision`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/vision): Run image models and handle pictures with ESP-DL, plus H.264 on the P4.\
   Get it: firmware build, opt-in. Runs on: MP on ESP32-S3, P4.
 - [`tflite`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/tflite): Run TensorFlow Lite Micro models on a board, from speech to person detection.\
   Get it: firmware build, opt-in. Runs on: MP on ESP32-S3, P4.
