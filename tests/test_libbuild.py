@@ -550,6 +550,14 @@ class Bundle(unittest.TestCase):
         self.tree.packages["icons"] = "icons/"
         return libbuild.Pinned("all", "Org/repo", "v1.2.3", "All of them", None, bundle=True, apps="apps")
 
+    def test_apps_leaves_out_an_app_that_says_bundle_false(self):
+        pinned = self.with_apps()
+        self.app("eyecam", {"description": "Eye Camera"})
+        (self.scratch / "src" / "apps" / "eyecam" / "app.json").write_text('{"name": "eyecam", "bundle": false}', encoding="utf-8")
+        libbuild.assemble_pinned(pinned, self.scratch / "src", self.tree, "lib", self.local)
+        self.assertIn("app-eyecam", self.tree.packages)
+        self.assertEqual(self.tree.needs["apps"]["deps"], ["app-clock", "app-perch"])
+
     def test_each_app_is_a_package_and_apps_has_them_all(self):
         libbuild.assemble_pinned(self.with_apps(), self.scratch / "src", self.tree, "lib", self.local)
         self.assertTrue({"app-clock", "app-perch", "apps"} <= set(self.tree.packages))
