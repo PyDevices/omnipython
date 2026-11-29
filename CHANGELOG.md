@@ -1,3 +1,15 @@
+## v0.8.2.dev1 (2026-11-29)
+
+- hmilink: announce and find devices over SSDP as well as mDNS (#894)
+- docs: the stack page gives the mip names of five apps (#893)
+- medialink: find peers by mDNS and SSDP together with Network (#892)
+- RemoteDisplay: show in computers' Network folder, named after the board (#890)
+- hostcamera: the planted-fault test skips plants that need ffmpeg where there is none
+- hostcamera: take() raises NoPicture when no picture came in time, the camera still running
+- hostcamera: a computer's cameras under camera, and JPEG pictures from the one chosen
+- ssdp: list a board in computers' Network folder, and find what's on the network (#889)
+- audiodev.endpoints: list the system default when a Windows build can't enumerate devices (#888)
+
 ## v0.8.2.dev0 (2026-11-29)
 
 - omip install apps: leave out apps that say bundle false (#886)
