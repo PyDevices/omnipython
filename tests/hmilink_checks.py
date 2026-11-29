@@ -743,11 +743,42 @@ class _FakeMDNS:
             self.live = False
 
 
+class _FakeEntry:
+    def __init__(self, name, url, kind, listed, headers):
+        self.name, self.url, self.kind, self.listed, self.headers = name, url, kind, listed, headers
+        self.advertised = True
+
+    def withdraw(self):
+        self.advertised = False
+
+
+class _FakeSSDP:
+    """OmniPython's ssdp module, recording what it's asked, so no check
+    announces on the real network."""
+
+    NAME_HEADER = "NAME.OMNIPYTHON.ORG"
+    entries = []
+    answers = ()
+
+    @staticmethod
+    def advertise(name, url=None, kind="board", *, listed=True, headers=None, **_):
+        e = _FakeEntry(name, url, kind, listed, headers)
+        _FakeSSDP.entries.append(e)
+        return e
+
+    @staticmethod
+    def search(st=None, kind=None, seconds=2.0):
+        check(kind == "hmilink", "find asks SSDP for hmilink devices")
+        return list(_FakeSSDP.answers)
+
+
 def test_announce():
-    saved = sys.modules.get("mdns")
+    saved = {m: sys.modules.get(m) for m in ("mdns", "ssdp")}
     sys.modules["mdns"] = _FakeMDNS
+    sys.modules["ssdp"] = _FakeSSDP
     try:
         _FakeMDNS.servers = []
+        _FakeSSDP.entries = []
         listener = tcp.serve(PORT, bind="127.0.0.1", page=b"<html>hi</html>", announce="kitchen")
         server = _FakeMDNS.servers[-1]
         check(listener.name == "kitchen", "the listener's name")
@@ -759,8 +790,15 @@ def test_announce():
             ],
             "announced as hmilink and, with a page, http: %r" % (server.services,),
         )
+        entry = _FakeSSDP.entries[-1]
+        check(
+            (entry.name, entry.url, entry.kind, entry.listed, entry.headers)
+            == ("kitchen", ":%d/" % PORT, "hmilink", True, {"PORT.HMILINK.OMNIPYTHON.ORG": str(PORT)}),
+            "announced over SSDP, in the Network folder with its page",
+        )
         listener.close()
         check(not server.live, "close() ends the announcement")
+        check(not entry.advertised, "close() withdraws the SSDP entry")
 
         import boarddev
 
@@ -771,32 +809,67 @@ def test_announce():
             boarddev.name(None)
         server = _FakeMDNS.servers[-1]
         check(server.services == [("rack-2", "_hmilink", "_tcp", PORT, None)], "the board's name, no page: %r" % (server.services,))
+        entry = _FakeSSDP.entries[-1]
+        check((entry.name, entry.url, entry.listed) == ("rack-2", None, False), "no page: out of the Network folder")
         listener.close()
+
+        busy = _FakeMDNS.Server
+        try:
+            def taken(interface):  # what the firmware raises while another runs
+                raise RuntimeError("mDNS already initialized")
+
+            _FakeMDNS.Server = taken
+            listener = tcp.serve(PORT, bind="127.0.0.1", announce="kitchen")
+            check(listener._mdns is None and _FakeSSDP.entries[-1].advertised, "with mdns taken it announces over SSDP")
+            listener.close()
+        finally:
+            _FakeMDNS.Server = busy
 
         _FakeMDNS.answers = (
             _FakeService("kitchen", "192.168.1.40", 9000),
             _FakeService("garage", "192.168.1.41", 9001),
             _FakeService("lost", None, 9002),
         )
-        check(tcp.find() == [("kitchen", ("192.168.1.40", 9000)), ("garage", ("192.168.1.41", 9001))], "find all")
+        _FakeSSDP.answers = (
+            {"host": "192.168.1.41", "name.omnipython.org": "garage", "port.hmilink.omnipython.org": "9001"},
+            {"host": "192.168.1.42", "name.omnipython.org": "shed", "port.hmilink.omnipython.org": "9003"},
+            {"host": "192.168.1.43", "name.omnipython.org": "no-port"},
+        )
+        check(
+            tcp.find() == [("kitchen", ("192.168.1.40", 9000)), ("garage", ("192.168.1.41", 9001)), ("shed", ("192.168.1.42", 9003))],
+            "find all, over both, each once: %r" % (tcp.find(),),
+        )
         check(tcp.find("garage") == [("garage", ("192.168.1.41", 9001))], "find one by name")
+        check(tcp.find("shed") == [("shed", ("192.168.1.42", 9003))], "find one that only SSDP knows")
         check(tcp.find("nobody") == [], "find none")
         check(not _FakeMDNS.servers[-1].live, "find() lets the mdns server go")
+        _FakeSSDP.answers = ()
 
         if sys.implementation.name == "cpython":
             # Only CPython's import treats None in sys.modules as missing.
             sys.modules["mdns"] = None
+            listener = tcp.serve(PORT, bind="127.0.0.1", announce="kitchen")
+            check(listener._mdns is None and _FakeSSDP.entries[-1].advertised, "without mdns it announces over SSDP")
+            listener.close()
+            check(tcp.find() == [], "without mdns it finds over SSDP")
+            sys.modules["ssdp"] = None
             try:
                 tcp.serve(PORT, bind="127.0.0.1", announce="kitchen")
-                check(False, "announcing without mdns raises")
+                check(False, "announcing with neither raises")
             except ImportError as e:
-                check("mdns" in str(e), "the error names mdns")
+                check("mdns" in str(e) and "ssdp" in str(e), "the error names both: %s" % e)
+            try:
+                tcp.find()
+                check(False, "finding with neither raises")
+            except ImportError:
+                pass
             tcp.serve(PORT, bind="127.0.0.1").close()  # the failed one let its port go
     finally:
-        if saved is None:
-            sys.modules.pop("mdns", None)
-        else:
-            sys.modules["mdns"] = saved
+        for m, mod in saved.items():
+            if mod is None:
+                sys.modules.pop(m, None)
+            else:
+                sys.modules[m] = mod
 
 
 def test_pty():
@@ -1108,7 +1181,7 @@ def test_all():
         test_tcp_pool()
         print("tcp ok over recv_into sockets (CircuitPython's)")
         test_announce()
-        print("tcp ok announcing and finding over mDNS")
+        print("tcp ok announcing and finding over mDNS and SSDP")
     else:
         print("tcp skipped: no socket module")
     if osc is not None and getattr(osc, "_socket", None) is not None:

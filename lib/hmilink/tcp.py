@@ -13,8 +13,9 @@ A panel in Python::
 
     panel = hmilink.Panel(tcp.connect("192.168.1.42", 9000))
 
-A device that announces itself over mDNS needs no address typed in. It
-answers under the board's name (``boarddev.name()``, or the name given)::
+A device that announces itself over mDNS and SSDP needs no address typed
+in. It answers under the board's name (``boarddev.name()``, or the name
+given)::
 
     device.add(tcp.serve(9000, page="index.html", announce=True))
 
@@ -25,7 +26,8 @@ A panel in Python finds it by that name::
 
 A phone opens ``http://kitchen.local:9000/`` when the board's hostname is
 its name, as ``wifi_manager`` makes it, and an mDNS browser app lists it as a
-web page.
+web page. A device with a page also shows in the Network folder of Windows'
+File Explorer, where a double click opens the page.
 
 A panel in a browser opens ``http://192.168.1.42:9000/`` and gets the page,
 and the page opens ``ws://192.168.1.42:9000/ws``. The port decides per
@@ -41,9 +43,12 @@ Nothing blocks: a listener's ``accept()`` and a link's ``recv()`` return
 won't take yet, to go out on the next ``flush()`` or ``poll()``.
 
 Runs on MicroPython and CPython with ``socket``. On CircuitPython pass
-``pool=socketpool.SocketPool(wifi.radio)``. Announcing and finding need the
-``mdns`` module: CircuitPython's, the one in OmniPython firmware, or on a
-computer omnipython-desktop's (``pip install omnipython-desktop``).
+``pool=socketpool.SocketPool(wifi.radio)``. Announcing and finding use each
+of two modules the device has: ``mdns`` (CircuitPython's, the one in
+OmniPython firmware, or on a computer omnipython-desktop's) and OmniPython's
+``ssdp``. A device with only one still finds a device with only the other,
+as long as one side announces the way the other finds. CircuitPython can
+find over SSDP but not announce over it.
 """
 
 import binascii
@@ -61,6 +66,11 @@ _AGAIN = (11, 115, 35, 10035, 10036)
 
 #: The DNS-SD service a device announces, over ``_tcp``.
 SERVICE_TYPE = "_hmilink"
+
+#: The SSDP device kind a device announces (``ssdp.device_type``), and the
+#: header its answers carry the port in.
+SSDP_KIND = "hmilink"
+PORT_HEADER = "PORT.HMILINK.OMNIPYTHON.ORG"
 
 _WS_GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _RECV = 1024
@@ -319,6 +329,7 @@ class Listener:
         self.page = page
         self.name = None
         self._mdns = None
+        self._ssdp = None
         mod = pool or _socket
         if mod is None:
             raise ImportError("no socket module; pass pool=socketpool.SocketPool(wifi.radio)")
@@ -346,6 +357,22 @@ class Listener:
             except ImportError:
                 raise ImportError("announce=True needs OmniPython's boarddev for the board's name; or pass announce=\"a-name\"")
             name = boarddev.name()
+        missing = []
+        try:
+            self._mdns = self._announce_mdns(name)
+        except (ImportError, OSError, RuntimeError) as e:  # RuntimeError: another mdns.Server runs
+            missing.append(("mDNS", e))
+        try:
+            self._ssdp = self._announce_ssdp(name)
+        except (ImportError, OSError) as e:
+            missing.append(("SSDP", e))
+        if self._mdns is None and self._ssdp is None:
+            _neither(missing, "announce")
+        for way, e in missing:
+            print("hmilink: %r not announced over %s: %s" % (name, way, e))
+        self.name = name
+
+    def _announce_mdns(self, name):
         server = _mdns_server()
         try:
             server.instance_name = name
@@ -355,8 +382,19 @@ class Listener:
         except BaseException:
             server.deinit()
             raise
-        self._mdns = server
-        self.name = name
+        return server
+
+    def _announce_ssdp(self, name):
+        ssdp = _ssdp()
+        page = self.page is not None
+        # With a page it shows in the Network folder, and opens the page.
+        return ssdp.advertise(
+            name,
+            url=":%d/" % self.port if page else None,
+            kind=SSDP_KIND,
+            listed=page,
+            headers={PORT_HEADER: str(self.port)},
+        )
 
     def accept(self):
         try:
@@ -371,6 +409,9 @@ class Listener:
         if self._mdns is not None:
             self._mdns.deinit()
             self._mdns = None
+        if self._ssdp is not None:
+            self._ssdp.withdraw()
+            self._ssdp = None
         try:
             self.sock.close()
         except OSError:
@@ -380,12 +421,15 @@ class Listener:
 def serve(port, bind="0.0.0.0", page=None, pool=None, announce=False):
     """Listen on ``port``. ``page`` (bytes, a path or a callable) answers ``GET /``.
 
-    ``announce=True`` answers over mDNS as an ``_hmilink._tcp`` service
-    under the board's name, ``boarddev.name()``, and with a ``page`` as an
-    ``_http._tcp`` one too; ``announce="kitchen"`` picks the name. `find`
-    finds it. The announcement ends at ``close()``. Only one ``mdns.Server``
-    can run at a time, so a program that announces something else over mDNS
-    can't also announce here.
+    ``announce=True`` answers under the board's name, ``boarddev.name()``;
+    ``announce="kitchen"`` picks the name. Over mDNS it is an
+    ``_hmilink._tcp`` service, and with a ``page`` an ``_http._tcp`` one too.
+    Over SSDP it is an ``hmilink`` device, and with a ``page`` it shows in
+    the Network folder. `find` finds it either way. It announces over each
+    of the two the device has, says which it can't, and raises only when it
+    has neither. The announcement ends at ``close()``. Only one
+    ``mdns.Server`` can run at a time, so while a program announces
+    something else over mDNS, this announces over SSDP alone.
     """
     return Listener(port, bind=bind, page=page, pool=pool, announce=announce)
 
@@ -395,9 +439,9 @@ def _mdns_server():
         import mdns
     except ImportError:
         raise ImportError(
-            "announcing needs the mdns module: CircuitPython's, OmniPython firmware's, "
-            "or on a computer pip install omnipython-desktop"
-        )
+            "no mdns module (CircuitPython's, OmniPython firmware's, "
+            "or on a computer pip install omnipython-desktop)"
+        ) from None
     if sys.implementation.name == "circuitpython":
         import wifi
 
@@ -405,11 +449,23 @@ def _mdns_server():
     return mdns.Server(None)
 
 
-def find(name=None, timeout=2):
-    """``[(name, (host, port)), ...]`` of the devices announcing themselves
-    with ``serve(..., announce=...)``. With ``name``, only that device: a
-    list of one, or empty. Blocks for ``timeout`` seconds.
-    """
+def _ssdp():
+    try:
+        import ssdp
+    except ImportError:
+        raise ImportError("no ssdp module (OmniPython's)") from None
+    return ssdp
+
+
+def _neither(errors, what):
+    """Raise for a device that can neither *what* over mDNS nor over SSDP."""
+    text = "can't %s here: %s" % (what, "; ".join("%s: %s" % (way, e) for way, e in errors))
+    if all(isinstance(e, ImportError) for _, e in errors):
+        raise ImportError(text)
+    raise OSError(text)
+
+
+def _find_mdns(name, timeout):
     server = _mdns_server()
     try:
         found = []
@@ -422,6 +478,43 @@ def find(name=None, timeout=2):
         return found
     finally:
         server.deinit()
+
+
+def _find_ssdp(name, timeout):
+    ssdp = _ssdp()
+    found = []
+    for answer in ssdp.search(kind=SSDP_KIND, seconds=timeout):
+        who = answer.get(ssdp.NAME_HEADER.lower())
+        port = answer.get(PORT_HEADER.lower())
+        if who is None or port is None or (name is not None and who != name):
+            continue
+        found.append((who, (answer["host"], int(port))))
+    return found
+
+
+def find(name=None, timeout=2):
+    """``[(name, (host, port)), ...]`` of the devices announcing themselves
+    with ``serve(..., announce=...)``, over mDNS and SSDP, each device once.
+    With ``name``, only that device: a list of one, or empty. Blocks for up
+    to ``timeout`` seconds for each of the two; once mDNS has found the one
+    named, it doesn't wait on SSDP.
+    """
+    found = []
+    errors = []
+    for way, ask in (("mDNS", _find_mdns), ("SSDP", _find_ssdp)):
+        try:
+            items = ask(name, timeout)
+        except (ImportError, OSError, RuntimeError) as e:
+            errors.append((way, e))
+            continue
+        for item in items:
+            if item not in found:
+                found.append(item)
+        if name is not None and found:
+            break
+    if len(errors) == 2:
+        _neither(errors, "find")
+    return found
 
 
 def connect(host, port, pool=None):

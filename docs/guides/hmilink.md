@@ -79,11 +79,13 @@ and runs a device or a panel over `stream.link()`, as
 
 Announce the device and a panel finds it without its address.
 `tcp.serve(9000, page="index.html", announce=True)` announces the board's
-name over mDNS, so a phone opens `http://<name>.local:9000/` and an mDNS
-browser app lists the page. On a panel, `tcp.find()` returns
-`(name, (ip, port))` for each device it hears, and `tcp.find("kitchen")` just
-that one. It needs the `mdns` module, which CircuitPython and OmniPython
-firmware have built in, and `omnipython-desktop` brings to a computer.
+name over mDNS and SSDP, so a phone opens `http://<name>.local:9000/`, an mDNS
+browser app lists the page, and so does the Network folder in Windows' File
+Explorer. On a panel, `tcp.find()` returns `(name, (ip, port))` for each
+device it hears, and `tcp.find("kitchen")` just that one. It uses each of the
+`mdns` module (built into CircuitPython and OmniPython firmware, and brought
+to a computer by `omnipython-desktop`) and OmniPython's `ssdp` that the device
+has. CircuitPython finds over SSDP but can't announce over it.
 
 With OSC, the controller app needs no code from you. Point it at the
 board's address and port 8000, and each control's message becomes an op on
