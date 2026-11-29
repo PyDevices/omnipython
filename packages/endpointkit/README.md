@@ -50,6 +50,7 @@ On a computer, these register the real ones:
 | `cast.target` (Rokus) | `from castdisplay import endpoints; endpoints.register()` |
 | `keys`, `pointer`, `gamepad` | `from displaydev import endpoints; endpoints.register()` |
 | `net` (reported, never changed) | `import hostnet; hostnet.register()` |
+| `camera` (CPython, with ffmpeg) | `import hostcamera; hostcamera.register()`; `hostcamera.open_camera(hostcamera.device()).take()` is a JPEG |
 
 On a board with Wi-Fi, `import wifinet; wifinet.register()` lists the
 networks in range under `net`, and a picker joins them, asking for a new

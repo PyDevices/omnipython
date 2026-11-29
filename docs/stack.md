@@ -218,6 +218,8 @@ and Android.
   Get it: `mip endpointkit`, `pip omnipython-desktop`. Runs on: MP, Desktop.
 - [`webserial`](https://github.com/PyDevices/omnipython/blob/main/lib/webserial.py): Choose a browser page's serial ports, through Web Serial, as `endpointkit` endpoints, and read and write the one chosen.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: Web.
+- [`hostcamera`](https://github.com/PyDevices/omnipython/blob/main/utils/hostcamera.py): List a computer's cameras as `endpointkit` endpoints and take JPEG pictures from the one chosen, through ffmpeg.\
+  Get it: `pip omnipython-desktop`. Runs on: Desktop.
 - [`hostnet`](https://github.com/PyDevices/omnipython/blob/main/utils/hostnet.py): Show a computer's network link as an `endpointkit` endpoint, reported and never changed.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
 - [`espnowpeers`](https://github.com/PyDevices/omnipython/blob/main/lib/espnowpeers.py): Find boards nearby over ESP-NOW and talk to the ones chosen, as `endpointkit` peers.\
@@ -499,7 +501,7 @@ and Android.
 - **E:** [`endpointkit`](#connect-devices), [`Environment sensors`](#drive-a-chip), [`espnowpeers`](#connect-devices), [`ethnet`](#connect-devices), [`events`](#write-an-app), [`Eye Camera`](#run-a-finished-app)
 - **F:** [`frame_recorder`](#draw-on-a-screen), [`fs_driver`](#draw-on-a-screen)
 - **G:** [`Gallery`](#run-a-finished-app), [`Gamepad`](#run-a-finished-app)
-- **H:** [`h264enc`](#use-cameras-video-and-ai-on-a-board), [`Hands free`](#run-a-finished-app), [`Haptics`](#drive-a-chip), [`Hidden apps`](#run-a-finished-app), [`hmilink`](#connect-devices), [`Home`](#run-a-finished-app), [`hostnet`](#connect-devices), [`Huey`](#run-a-finished-app), [`Huey's Perch`](#run-a-finished-app)
+- **H:** [`h264enc`](#use-cameras-video-and-ai-on-a-board), [`Hands free`](#run-a-finished-app), [`Haptics`](#drive-a-chip), [`Hidden apps`](#run-a-finished-app), [`hmilink`](#connect-devices), [`Home`](#run-a-finished-app), [`hostcamera`](#connect-devices), [`hostnet`](#connect-devices), [`Huey`](#run-a-finished-app), [`Huey's Perch`](#run-a-finished-app)
 - **I:** [`I/O expanders`](#drive-a-chip), [`iconkit`](#draw-on-a-screen), [`icons`](#draw-on-a-screen), [`IMUs`](#drive-a-chip), [`Info`](#run-a-finished-app), [`Infrared`](#drive-a-chip), [`Internet radio`](#run-a-finished-app)
 - **J:** [`Joysticks`](#drive-a-chip), [`jpegio`](#draw-on-a-screen), [`jpegio for CPython`](#draw-on-a-screen), [`jupyter.py`](#run-somewhere-other-than-a-board)
 - **K:** [`keys`](#write-an-app)

@@ -94,6 +94,7 @@
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/hmilink/stream.py" = "/lib/hmilink/stream.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/hmilink/tcp.py" = "/lib/hmilink/tcp.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/hmilink/web.py" = "/lib/hmilink/web.py"
+"https://raw.githubusercontent.com/PyDevices/omnipython/main/utils/hostcamera.py" = "/lib/hostcamera.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/utils/hostnet.py" = "/lib/hostnet.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/utils/jpegio.py" = "/lib/jpegio.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/keys.py" = "/lib/keys.py"
