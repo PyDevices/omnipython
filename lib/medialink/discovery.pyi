@@ -20,6 +20,27 @@ class MDNS:
         """`[(name, (ip, port)), ...]` of the peers that answer."""
     def deinit(self) -> None: ...
 
+PORT_HEADER: str
+
+class SSDP:
+    """Advertise this peer and find others on the local network, with SSDP."""
+
+    def __init__(self) -> None: ...
+    def advertise(self, name: str | None, port: int) -> None: ...
+    def find(self, name: str | None = None, timeout: int | float = 2) -> list[tuple[str, tuple[str, int]]]:
+        """``[(name, (ip, port)), ...]`` of the peers that answer."""
+    def deinit(self) -> None: ...
+
+class Network:
+    """Advertise this peer and find others on the local network, by mDNS and SSDP."""
+
+    methods: list[str]
+    def __init__(self, interface: Any = None) -> None: ...
+    def advertise(self, name: str | None, port: int) -> None: ...
+    def find(self, name: str | None = None, timeout: int | float = 2) -> list[tuple[str, tuple[str, int]]]:
+        """``[(name, (ip, port)), ...]`` from every method, each peer once."""
+    def deinit(self) -> None: ...
+
 class Hotspot:
     """Two boards on a Wi-Fi network of their own: one hosts, one joins."""
 

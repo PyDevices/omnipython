@@ -324,3 +324,81 @@ class StaticAddressTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeSsdp(types.ModuleType):
+    """``ssdp`` with no network: advertise records, search returns canned answers."""
+
+    NAME_HEADER = "NAME.OMNIPYTHON.ORG"
+
+    def __init__(self, answers=(), can_advertise=True):
+        super().__init__("ssdp")
+        self.answers = list(answers)
+        self.advertised = []
+        self.can_advertise = can_advertise
+
+    def advertise(self, name, **kw):
+        if not self.can_advertise:
+            raise OSError("can't join a multicast group")
+        entry = types.SimpleNamespace(name=name, uuid="self-uuid", kw=kw, withdrawn=False)
+        entry.withdraw = lambda: setattr(entry, "withdrawn", True)
+        self.advertised.append(entry)
+        return entry
+
+    def search(self, kind=None, seconds=2):
+        self.asked = kind
+        return list(self.answers)
+
+
+def _answer(name, host, port, usn="uuid:x"):
+    return {"name.omnipython.org": name, "port.medialink.omnipython.org": str(port), "host": host, "usn": usn}
+
+
+class SsdpTest(unittest.TestCase):
+    def setUp(self):
+        self.ssdp = FakeSsdp([_answer("kitchen", "10.0.0.5", 47800), _answer("garage", "10.0.0.6", 47801), _answer("me", "10.0.0.9", 1, "uuid:self-uuid::x"), {"host": "10.0.0.7"}])
+        self.patch = mock.patch.dict(sys.modules, {"ssdp": self.ssdp})
+        self.patch.start()
+
+    def tearDown(self):
+        self.patch.stop()
+
+    def test_advertise_is_unlisted_and_carries_the_port(self):
+        finder = discovery.SSDP()
+        finder.advertise("porch", 47800)
+        entry = self.ssdp.advertised[0]
+        self.assertEqual(entry.name, "porch")
+        self.assertEqual(entry.kw["kind"], "medialink")
+        self.assertFalse(entry.kw["listed"])
+        self.assertEqual(entry.kw["headers"], {discovery.PORT_HEADER: "47800"})
+        finder.deinit()
+        self.assertTrue(entry.withdrawn)
+
+    def test_find_reads_names_and_ports_and_skips_itself(self):
+        finder = discovery.SSDP()
+        finder.advertise("me", 1)
+        self.assertEqual(finder.find(), [("kitchen", ("10.0.0.5", 47800)), ("garage", ("10.0.0.6", 47801))])
+        self.assertEqual(finder.find("garage"), [("garage", ("10.0.0.6", 47801))])
+        self.assertEqual(self.ssdp.asked, "medialink")
+
+
+class NetworkTest(unittest.TestCase):
+    def test_uses_what_there_is_and_merges(self):
+        ssdp = FakeSsdp([_answer("kitchen", "10.0.0.5", 47800)])
+        with mock.patch.dict(sys.modules, {"ssdp": ssdp, "mdns": None}):
+            finder = discovery.Network()
+            self.assertEqual(finder.methods, ["ssdp"])
+            finder.advertise("porch", 47800)
+            self.assertEqual(finder.find(), [("kitchen", ("10.0.0.5", 47800))])
+
+    def test_an_advertiser_that_cant_is_left_out(self):
+        ssdp = FakeSsdp(can_advertise=False)
+        with mock.patch.dict(sys.modules, {"ssdp": ssdp, "mdns": None}):
+            finder = discovery.Network()
+            with self.assertRaises(OSError):
+                finder.advertise("porch", 47800)
+
+    def test_neither_is_an_error(self):
+        with mock.patch.dict(sys.modules, {"ssdp": None, "mdns": None}):
+            with self.assertRaises(OSError):
+                discovery.Network()

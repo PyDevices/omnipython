@@ -10,9 +10,18 @@ the other, which hands back ``[(name, (ip, port))]`` for
 `Link.connect`. A ``name`` of None advertises the board's own name,
 ``boarddev.name()``.
 
+`Network` finds a peer on the network both are already on, by every way
+this device has: `MDNS` where the ``mdns`` module is, and `SSDP` where
+OmniPython's ``ssdp`` module can advertise (MicroPython on ESP32 and rp2,
+and a computer without zeroconf). Use it unless you need one of the two.
+
 `MDNS` finds a peer on the network both are already on. A peer
 advertises itself as a ``_medialink._udp`` service under its name; another
 finds it by that name.
+
+`SSDP` does the same with SSDP: a peer advertises a ``medialink`` entry,
+kept out of computers' Network folder, whose answers carry its name and
+port.
 
 `BLE` finds a peer nearby by Bluetooth LE: a board advertises its
 name with its IP address and port, and the media still goes over IP.
@@ -82,6 +91,106 @@ class MDNS:
 
     def deinit(self):
         self._server.deinit()
+
+
+#: The SSDP header that carries a peer's UDP port.
+PORT_HEADER = "PORT.MEDIALINK.OMNIPYTHON.ORG"
+
+
+class SSDP:
+    """Advertise this peer and find others on the local network, with SSDP.
+
+    Where sockets can't join a multicast group (CircuitPython), `advertise`
+    raises OSError and `find` still works.
+    """
+
+    def __init__(self):
+        import ssdp
+
+        self._ssdp = ssdp
+        self._entry = None
+
+    def advertise(self, name, port):
+        """Answer for ``name`` on UDP ``port`` until `deinit`. A ``name`` of
+        None is the board's, ``boarddev.name()``."""
+        if self._entry is not None:
+            self._entry.withdraw()
+        self._entry = self._ssdp.advertise(name or boarddev.name(), kind="medialink", listed=False, headers={PORT_HEADER: str(port)})
+
+    def find(self, name=None, timeout=2):
+        """``[(name, (ip, port)), ...]`` of the peers that answer.
+
+        With ``name``, only that peer: a list of one, or empty.
+        """
+        found = []
+        for answer in self._ssdp.search(kind="medialink", seconds=timeout):
+            peer = answer.get(self._ssdp.NAME_HEADER.lower())
+            port = answer.get(PORT_HEADER.lower())
+            if peer is None or port is None or (name is not None and peer != name):
+                continue
+            if self._entry is not None and answer.get("usn", "").startswith("uuid:" + self._entry.uuid):
+                continue  # our own answer
+            item = (peer, (answer["host"], int(port)))
+            if item not in found:
+                found.append(item)
+        return found
+
+    def deinit(self):
+        if self._entry is not None:
+            self._entry.withdraw()
+            self._entry = None
+
+
+class Network:
+    """Advertise this peer and find others on the local network, by mDNS and SSDP.
+
+    It uses each of `MDNS` and `SSDP` that this device has, so a board with
+    only one of them still finds a board with only the other, as long as
+    one side can advertise the way the other finds. `methods` names the
+    ones in use. Raises OSError when there is neither.
+    """
+
+    def __init__(self, interface=None):
+        self._finders = []
+        self.methods = []
+        missing = []
+        for label, make in (("mdns", lambda: MDNS(interface)), ("ssdp", SSDP)):
+            try:
+                self._finders.append(make())
+                self.methods.append(label)
+            except (ImportError, OSError) as e:
+                missing.append("%s: %s" % (label, e))
+        if not self._finders:
+            raise OSError("no way to find peers here (%s)" % "; ".join(missing))
+
+    def advertise(self, name, port):
+        """Answer for ``name`` on UDP ``port`` by every method that can.
+        Raises OSError only when none can."""
+        said = []
+        for f in self._finders:
+            try:
+                f.advertise(name, port)
+                said.append(f)
+            except OSError as e:
+                print("medialink: %s can't advertise: %s" % (type(f).__name__, e))
+        if not said:
+            raise OSError("no method here can advertise this peer")
+
+    def find(self, name=None, timeout=2):
+        """``[(name, (ip, port)), ...]`` from every method, each peer once."""
+        found = []
+        for f in self._finders:
+            for item in f.find(name, timeout=timeout):
+                if item not in found:
+                    found.append(item)
+            if name is not None and found:
+                break  # the one asked for is found: don't wait on the rest
+        return found
+
+    def deinit(self):
+        for f in self._finders:
+            f.deinit()
+        self._finders = []
 
 
 def _radio():

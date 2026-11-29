@@ -67,6 +67,10 @@ MAX_AGE = 180
 ANNOUNCE_MS = 60_000
 #: How often, in milliseconds, the service reads questions.
 POLL_MS = 100
+#: The header that carries an entry's name in each answer, so a search
+#: lists names without fetching each description. `search` gives it as
+#: ``found["name.omnipython.org"]``.
+NAME_HEADER = "NAME.OMNIPYTHON.ORG"
 
 _SERVER = "%s/%s UPnP/1.0 OmniPython/1" % (sys.implementation.name, ".".join(str(n) for n in sys.implementation.version[:2]))
 _CP = sys.implementation.name == "circuitpython"
@@ -333,6 +337,10 @@ def _uuid_for(*parts):
     return "%s-%s-%s-%s-%s" % (x[:8], x[8:12], x[12:16], x[16:20], x[20:32])
 
 
+def _one_line(text):
+    return str(text).replace("\r", " ").replace("\n", " ")
+
+
 def _esc(text):
     return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
@@ -349,8 +357,10 @@ class Entry:
         path (str): Where its description is served.
     """
 
-    def __init__(self, service, name, url, kind, port, path, model, uuid):
+    def __init__(self, service, name, url, kind, port, path, model, uuid, headers=None, listed=True):
         self._service = service
+        self.headers = dict(headers or {})
+        self.listed = listed
         self.name = name
         self.kind = kind
         self.type = device_type(kind)
@@ -392,10 +402,23 @@ class Entry:
             % (_esc(self.type), _esc(self.name), _esc(model), self.uuid, "<presentationURL>%s</presentationURL>" % _esc(url) if url else "")
         ).encode()
 
+    def _extra(self):
+        """The headers every answer and announcement of this entry carries: its name, then *headers*."""
+        lines = ["%s: %s\r\n" % (NAME_HEADER, _one_line(self.name))]
+        for k, v in self.headers.items():
+            lines.append("%s: %s\r\n" % (k, _one_line(v)))
+        return "".join(lines)
+
     def _targets(self, st):
         """``(ST, USN)`` pairs that answer a search for *st*."""
         uid = "uuid:" + self.uuid
         every_one = (("upnp:rootdevice", uid + "::upnp:rootdevice"), (uid, uid), (self.type, uid + "::" + self.type))
+        if not self.listed:
+            # Only a search for this kind, or this entry, finds it: the
+            # Network folder asks for everything and never sees it.
+            every_one = every_one[1:]
+            if st in ("ssdp:all", "upnp:rootdevice"):
+                return ()
         if st == "ssdp:all":
             return every_one
         for pair in every_one:
@@ -468,8 +491,8 @@ class _Service:
         host = own_address()
         if host is None:
             return  # off the network: nobody to tell
-        loc = "" if nts == "ssdp:byebye" else "CACHE-CONTROL: max-age=%d\r\nLOCATION: %s\r\n" % (MAX_AGE, entry.location(host))
-        for nt, usn in entry._targets("ssdp:all"):
+        loc = "" if nts == "ssdp:byebye" else "CACHE-CONTROL: max-age=%d\r\nLOCATION: %s\r\n%s" % (MAX_AGE, entry.location(host), entry._extra())
+        for nt, usn in entry._targets("ssdp:all") if entry.listed else entry._targets(entry.type):
             msg = "NOTIFY * HTTP/1.1\r\nHOST: %s:%d\r\n%sNT: %s\r\nNTS: %s\r\nSERVER: %s\r\nUSN: %s\r\n\r\n" % (GROUP, PORT, loc, nt, nts, _SERVER, usn)
             try:
                 self._sock.sendto(msg.encode(), self._dest)
@@ -482,7 +505,14 @@ class _Service:
             return
         for entry in self.entries:
             for t, usn in entry._targets(st):
-                msg = "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=%d\r\nEXT:\r\nLOCATION: %s\r\nSERVER: %s\r\nST: %s\r\nUSN: %s\r\n\r\n" % (MAX_AGE, entry.location(host), _SERVER, t, usn)
+                msg = "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=%d\r\nEXT:\r\nLOCATION: %s\r\n%sSERVER: %s\r\nST: %s\r\nUSN: %s\r\n\r\n" % (
+                    MAX_AGE,
+                    entry.location(host),
+                    entry._extra(),
+                    _SERVER,
+                    t,
+                    usn,
+                )
                 try:
                     self._sock.sendto(msg.encode(), to)
                 except OSError:
@@ -588,7 +618,7 @@ class _Service:
 _service = None
 
 
-def advertise(name, url=None, kind="board", *, port=None, path="/description.xml", model=None, uuid=None):
+def advertise(name, url=None, kind="board", *, port=None, path="/description.xml", model=None, uuid=None, headers=None, listed=True):
     """Show *name* in the Network folder of computers on this network.
 
     Starts the board's SSDP service the first time. A computer lists the
@@ -611,6 +641,13 @@ def advertise(name, url=None, kind="board", *, port=None, path="/description.xml
             *kind*.
         uuid (str): The entry's UUID. Default one made from *kind*, *name*
             and the board's id, the same at every boot.
+        headers (dict): More headers for every answer and announcement,
+            such as ``{"PORT.MEDIALINK.OMNIPYTHON.ORG": "47800"}``, so a
+            `search` learns them without fetching the description. Each
+            answer already carries the name, as `NAME_HEADER`.
+        listed (bool): Show in the Network folder. Default True. False
+            keeps the entry for `search` by its kind alone, for a peer
+            other boards find but nobody opens.
 
     Returns:
         Entry: The entry; `Entry.withdraw` takes it off the network.
@@ -622,7 +659,7 @@ def advertise(name, url=None, kind="board", *, port=None, path="/description.xml
     global _service
     if _service is None:
         _service = _Service()
-    entry = Entry(_service, name, url, kind, port, path, model, uuid)
+    entry = Entry(_service, name, url, kind, port, path, model, uuid, headers, listed)
     _service.add(entry)
     return entry
 

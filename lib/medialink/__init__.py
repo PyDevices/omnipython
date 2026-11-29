@@ -34,7 +34,7 @@ It is three layers, so a new kind of link stays small:
 
 from medialink._compat import sleep_ms, ticks_add, ticks_diff, ticks_ms
 from medialink.codec import ADPCM, PCM16, choose
-from medialink.discovery import BLE, MDNS, Hotspot
+from medialink.discovery import BLE, MDNS, SSDP, Hotspot, Network
 from medialink.intercom import Intercom
 from medialink.link import IDLE, LISTENING, TALKING, FLOOR_NAMES, Frame, Link, PeerUnreachable
 from medialink.transport import Transport, UDPTransport
@@ -57,6 +57,8 @@ __all__ = [
     "LISTENING",
     "Link",
     "MDNS",
+    "Network",
+    "SSDP",
     "MicroWakeWord",
     "PCM16",
     "PeerUnreachable",

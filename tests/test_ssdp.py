@@ -132,6 +132,21 @@ class Answers(unittest.TestCase):
         self.assertEqual(kinds, {"ssdp:byebye"})
         self.assertTrue(getattr(self, "closed", False))
 
+    def test_answers_carry_the_name_and_extra_headers(self):
+        self.entry.headers = {"PORT.MEDIALINK.OMNIPYTHON.ORG": "47800"}
+        answers, _ = self._ask(self.entry.type)
+        self.assertEqual(answers[0]["name.omnipython.org"], "Den display")
+        self.assertEqual(answers[0]["port.medialink.omnipython.org"], "47800")
+
+    def test_an_unlisted_entry_answers_only_for_its_kind(self):
+        self.entry.listed = False
+        self.assertEqual(self._ask("ssdp:all")[0], [])
+        self.assertEqual(self._ask("upnp:rootdevice")[0], [])
+        self.assertEqual(len(self._ask(self.entry.type)[0]), 1)
+        self.sock.sent = []
+        self.svc.notify(self.entry, "ssdp:alive")
+        self.assertEqual([ssdp._headers(d)[1]["nt"] for d, _ in self.sock.sent], [self.entry.type])
+
     def test_search_reads_what_the_service_answers(self):
         answers, _ = self._ask("ssdp:all")
         replies = [(d, ("10.0.0.5", 1900)) for d, _ in self.sock.sent]
