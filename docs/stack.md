@@ -394,7 +394,7 @@ and Android.
 - [`Bluetooth Receiver`](https://github.com/PyDevices/apps/tree/main/apps/btreceiver): Play what a phone sends over Bluetooth, with its cover, every track detail, its transport and a small spectrum on screen.\
   Get it: `omip`, from the app's folder, `mip app-btreceiver`, from source. Runs on: MP with Bluetooth Classic and audio out, Desktop.
 - [`Eye Camera`](https://github.com/PyDevices/apps/tree/main/apps/eyecam): Take photos and H.264 video with sound, keep an album and spot people and faces, as the ESP32-P4X-EYE's own camera app does.\
-  Get it: `omip`, from the app's folder, from source. Runs on: MP on ESP32-P4, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-eyecam`, from source. Runs on: MP on ESP32-P4, Desktop.
 - [`midiEngine`](https://github.com/PyDevices/apps/tree/main/apps/midiengine): Play General MIDI from a SoundFont and a USB or Bluetooth MIDI keyboard.\
   Get it: `omip`, from the app's folder, `mip app-midiengine`, from source. Runs on: ESP32-P4 touch board.
 - [`Backline`](https://github.com/PyDevices/apps/tree/main/apps/backline): Play drums from a footswitch: songs with intros, fills and outros on drum machines, SoundFont drums or your own samples.\
@@ -448,7 +448,7 @@ and Android.
 - [`System`](https://github.com/PyDevices/apps/tree/main/apps/system): See the free heap, the last switches and what the apps left running.\
   Get it: `omip`, from the app's folder, `mip app-system`, from source. Runs on: ESP32-P4 touch board.
 - [`Watch`](https://github.com/PyDevices/apps/tree/main/apps/watch): The home screen for a round or small screen: a watch face, then a wheel of the apps Home shows.\
-  Get it: `omip`, from the app's folder, from source. Runs on: MP on a round or small screen.
+  Get it: `omip`, from the app's folder, `mip app-watch`, from source. Runs on: MP on a round or small screen.
 - [`Info`](https://github.com/PyDevices/apps/tree/main/apps/info): See whether the board is well: frame rate, touch, memory, boot, network, audio and what the board is.\
   Get it: `omip`, from the app's folder, `mip app-info`, from source. Runs on: MP, CP, Desktop.
 - [`Settings`](https://github.com/PyDevices/apps/tree/main/apps/settings): Change the board's name, what its network, Bluetooth and USB sound card show, and Wi-Fi power saving.\
@@ -460,11 +460,11 @@ and Android.
 - [`Touch`](https://github.com/PyDevices/apps/tree/main/apps/touchcal): Check a touchscreen with five targets, and get the rotation and calibration that would fix it.\
   Get it: `omip`, from the app's folder, `mip app-touchcal`, from source. Runs on: MP, CP on a touchscreen.
 - [`Battery`](https://github.com/PyDevices/apps/tree/main/apps/battery): See the battery's charge, voltage and state, and set the screen's brightness.\
-  Get it: `omip`, from the app's folder, from source. Runs on: MP on a board with a battery.
+  Get it: `omip`, from the app's folder, `mip app-battery`, from source. Runs on: MP on a board with a battery.
 - [`Steps`](https://github.com/PyDevices/apps/tree/main/apps/steps): Count today's steps and see what you're doing, from the accelerometer.\
-  Get it: `omip`, from the app's folder, from source. Runs on: MP on a board with a step counter.
+  Get it: `omip`, from the app's folder, `mip app-steps`, from source. Runs on: MP on a board with a step counter.
 - [`LoRa`](https://github.com/PyDevices/apps/tree/main/apps/lora): Check the LoRa radio: its identity, a test packet and a listen on the channel.\
-  Get it: `omip`, from the app's folder, from source. Runs on: MP on a board with a LoRa radio.
+  Get it: `omip`, from the app's folder, `mip app-lora`, from source. Runs on: MP on a board with a LoRa radio.
 
 ## Libraries the apps use
 
