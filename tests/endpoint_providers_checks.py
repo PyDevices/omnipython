@@ -208,6 +208,34 @@ def t_audio():
     del out
 
 
+# -- cameras ---------------------------------------------------------------------
+
+
+def t_camera():
+    import hostcamera
+
+    found = [("Logi Webcam C920e", "Logi Webcam C920e"), ("HP 5MP Camera", "HP 5MP Camera")]
+    r = Registry()
+    r.register(hostcamera.Cameras(lambda: list(found), rescan_ms=0))
+    check(ids(r.endpoints("camera")) == ["host-camera:Logi Webcam C920e", "host-camera:HP 5MP Camera"], "cameras are listed")
+    check(hostcamera.device(r) is None, "nothing chosen opens the first camera")
+    r.select("camera", "host-camera:HP 5MP Camera")
+    check(hostcamera.device(r) == "HP 5MP Camera", "device is the chosen camera's")
+    found.append(("/dev/video4", "USB Webcam"))
+    check(r.poll() and "host-camera:USB Webcam" in ids(r.endpoints("camera")), "a camera plugged in later is found")
+    parsed = hostcamera.parse_dshow('[in#0 @ 1] "Cam" (video)\n[in#0 @ 1]   Alternative name "@device"\n[in#0 @ 1] "Mic" (audio)\n')
+    check(parsed == ["Cam"], "the DirectShow listing's cameras, not its microphones: %r" % (parsed,))
+    if hostcamera.subprocess is None:
+        r2 = Registry()
+        r2.register(hostcamera.Cameras())
+        check(r2.endpoints("camera") == [], "an interpreter with no subprocess lists no camera")
+        try:
+            hostcamera.open_camera()
+            check(False, "an interpreter with no subprocess can't open a camera")
+        except OSError:
+            pass
+
+
 # -- cast ------------------------------------------------------------------------
 
 

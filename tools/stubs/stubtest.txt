@@ -60,6 +60,7 @@ espnowpeers
 ethnet
 events
 frame_recorder
+hostcamera
 hostnet
 iconkit
 iconkit.gfx
