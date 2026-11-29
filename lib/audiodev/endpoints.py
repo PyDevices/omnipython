@@ -121,7 +121,9 @@ class HostAudio(endpointkit.Provider):
         found = [self.endpoint("default", "System default", caps={"backend": self.backend, "device": None})]
         try:
             names = self._names(self.backend, self.capture)
-        except OSError as exc:
+        except (OSError, AttributeError) as exc:
+            # AttributeError: a Windows MicroPython build whose uwin32 has no
+            # device enumeration; the system default still plays.
             print("audiodev.endpoints: %s can't list devices: %s" % (self.backend, exc))
             names = ()
         for name in names:

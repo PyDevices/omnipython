@@ -198,6 +198,13 @@ def t_audio():
     r2 = Registry()
     r2.register(HostAudio(False, "win_audio", broken))
     check(ids(r2.endpoints("audio.out")) == ["win_audio-out:default"], "a backend that can't list still offers the default")
+
+    def no_enumeration(b, c):
+        raise AttributeError("'module' object has no attribute 'IMMDeviceEnumerator_EnumAudioEndpoints'")
+
+    r3 = Registry()
+    r3.register(HostAudio(False, "win_audio", no_enumeration))
+    check(ids(r3.endpoints("audio.out")) == ["win_audio-out:default"], "a Windows build with no device listing still offers the default")
     del out
 
 
