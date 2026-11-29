@@ -11,6 +11,7 @@ DESCRIPTION_PORT: int
 MAX_AGE: int
 ANNOUNCE_MS: int
 POLL_MS: int
+NAME_HEADER: str
 
 def device_type(kind: str) -> str:
     """The UPnP device type for *kind*."""
@@ -45,7 +46,21 @@ class Entry:
     model: str | None
     port: int | None
     path: str
-    def __init__(self, service: Any, name: str, url: str | None, kind: str, port: int | None, path: str, model: str | None, uuid: str | None) -> None: ...
+    headers: dict[str, str]
+    listed: bool
+    def __init__(
+        self,
+        service: Any,
+        name: str,
+        url: str | None,
+        kind: str,
+        port: int | None,
+        path: str,
+        model: str | None,
+        uuid: str | None,
+        headers: dict[str, str] | None = None,
+        listed: bool = True,
+    ) -> None: ...
     def location(self, host: str | None = None) -> str:
         """The URL of this entry's description."""
     def description(self, host: str | None = None) -> bytes:
@@ -67,6 +82,8 @@ def advertise(
     path: str = "/description.xml",
     model: str | None = None,
     uuid: str | None = None,
+    headers: dict[str, str] | None = None,
+    listed: bool = True,
 ) -> Entry:
     """Show *name* in the Network folder of computers on this network."""
 

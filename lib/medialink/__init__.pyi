@@ -4,7 +4,7 @@
 """Audio and video between boards, and between boards and computers."""
 
 from medialink.codec import ADPCM as ADPCM, PCM16 as PCM16, choose as choose
-from medialink.discovery import BLE as BLE, Hotspot as Hotspot, MDNS as MDNS
+from medialink.discovery import BLE as BLE, Hotspot as Hotspot, MDNS as MDNS, Network as Network, SSDP as SSDP
 from medialink.intercom import Intercom as Intercom
 from medialink.link import FLOOR_NAMES as FLOOR_NAMES, Frame as Frame, IDLE as IDLE, LISTENING as LISTENING, Link as Link, PeerUnreachable as PeerUnreachable, TALKING as TALKING
 from medialink.transport import Transport as Transport, UDPTransport as UDPTransport
@@ -34,6 +34,8 @@ __all__ = [
     "LISTENING",
     "Link",
     "MDNS",
+    "Network",
+    "SSDP",
     "MicroWakeWord",
     "PCM16",
     "PeerUnreachable",
