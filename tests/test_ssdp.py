@@ -1,0 +1,146 @@
+# SPDX-FileCopyrightText: 2026 Brad Barnett
+#
+# SPDX-License-Identifier: MIT
+"""ssdp: the description a computer fetches, the answers to its searches, and reading answers."""
+
+import os
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [os.path.join(ROOT, "lib")]
+
+import ssdp  # noqa: E402
+
+NS = {"u": "urn:schemas-upnp-org:device-1-0"}
+
+
+class FakeUdp:
+    """A UDP socket that keeps what is sent and hands out a queue of datagrams."""
+
+    def __init__(self, inbox=()):
+        self.inbox = list(inbox)
+        self.sent = []
+
+    def sendto(self, data, dest):
+        self.sent.append((data, dest))
+
+    def recvfrom(self, n):
+        if not self.inbox:
+            raise OSError(11)
+        return self.inbox.pop(0)
+
+    def close(self):
+        pass
+
+
+def _service(sock):
+    # A service around a fake socket, with no timer and no description server.
+    s = ssdp._Service.__new__(ssdp._Service)
+    s._sock = sock
+    s._dest = (ssdp.GROUP, ssdp.PORT)
+    s._buf = bytearray(1536)
+    s._http = None
+    s._conns = []
+    s.entries = []
+    s._last_announce = ssdp._now_ms()
+    s._timer = None
+    return s
+
+
+def _msearch(st):
+    return ('M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 1\r\nST: %s\r\n\r\n' % st).encode()
+
+
+class Description(unittest.TestCase):
+    def test_fields(self):
+        e = ssdp.Entry(None, "Kitchen <display>", "/", "display", 80, "/description.xml", "RemoteDisplay", None)
+        root = ET.fromstring(e.description("10.0.0.5"))
+        dev = root.find("u:device", NS)
+        self.assertEqual(dev.find("u:friendlyName", NS).text, "Kitchen <display>")
+        self.assertEqual(dev.find("u:deviceType", NS).text, "urn:omnipython-org:device:display:1")
+        self.assertEqual(dev.find("u:presentationURL", NS).text, "http://10.0.0.5/")
+        self.assertEqual(dev.find("u:UDN", NS).text, "uuid:" + e.uuid)
+        self.assertEqual(e.location("10.0.0.5"), "http://10.0.0.5/description.xml")
+
+    def test_no_page(self):
+        e = ssdp.Entry(None, "Board", None, "board", None, "/description.xml", None, None)
+        dev = ET.fromstring(e.description("10.0.0.5")).find("u:device", NS)
+        self.assertIsNone(dev.find("u:presentationURL", NS))
+        self.assertEqual(e.location("10.0.0.5"), "http://10.0.0.5:%d/%s.xml" % (ssdp.DESCRIPTION_PORT, e.uuid))
+
+    def test_page_on_another_port_and_elsewhere(self):
+        e = ssdp.Entry(None, "B", ":8266/", "board", 80, "/d.xml", None, None)
+        self.assertIn(b"<presentationURL>http://10.0.0.5:8266/</presentationURL>", e.description("10.0.0.5"))
+        e = ssdp.Entry(None, "B", "https://example.org/x", "board", 80, "/d.xml", None, None)
+        self.assertIn(b"<presentationURL>https://example.org/x</presentationURL>", e.description("10.0.0.5"))
+
+    def test_uuid_is_stable_and_differs_by_name(self):
+        a = ssdp._uuid_for("board", "one")
+        self.assertEqual(a, ssdp._uuid_for("board", "one"))
+        self.assertNotEqual(a, ssdp._uuid_for("board", "two"))
+        self.assertEqual([len(p) for p in a.split("-")], [8, 4, 4, 4, 12])
+
+    def test_device_type(self):
+        self.assertEqual(ssdp.device_type("board"), "urn:omnipython-org:device:board:1")
+        self.assertEqual(ssdp.device_type("urn:x:device:y:1"), "urn:x:device:y:1")
+
+
+class Answers(unittest.TestCase):
+    def setUp(self):
+        self._own = ssdp.own_address
+        ssdp.own_address = lambda: "10.0.0.5"
+        self.sock = FakeUdp()
+        self.svc = _service(self.sock)
+        self.entry = ssdp.Entry(self.svc, "Den display", "/", "display", 80, "/description.xml", None, None)
+        self.svc.entries.append(self.entry)
+
+    def tearDown(self):
+        ssdp.own_address = self._own
+
+    def _ask(self, st):
+        self.sock.sent = []
+        self.sock.inbox = [(_msearch(st), ("10.0.0.9", 50000))]
+        self.svc._poll()
+        return [ssdp._headers(d)[1] for d, _ in self.sock.sent], [to for _, to in self.sock.sent]
+
+    def test_all(self):
+        answers, to = self._ask("ssdp:all")
+        self.assertEqual(sorted(a["st"] for a in answers), sorted(["upnp:rootdevice", "uuid:" + self.entry.uuid, self.entry.type]))
+        self.assertEqual(set(to), {("10.0.0.9", 50000)})
+        self.assertTrue(all(a["location"] == "http://10.0.0.5/description.xml" for a in answers))
+
+    def test_by_type_and_uuid(self):
+        answers, _ = self._ask(self.entry.type)
+        self.assertEqual([a["usn"] for a in answers], ["uuid:%s::%s" % (self.entry.uuid, self.entry.type)])
+        answers, _ = self._ask("uuid:" + self.entry.uuid)
+        self.assertEqual(len(answers), 1)
+        answers, _ = self._ask("urn:omnipython-org:device:board:1")
+        self.assertEqual(answers, [])
+
+    def test_ignores_notify_and_junk(self):
+        self.sock.inbox = [(b"NOTIFY * HTTP/1.1\r\nNT: upnp:rootdevice\r\n\r\n", ("10.0.0.9", 1900)), (b"\xff\xfe", ("10.0.0.9", 1900))]
+        self.svc._poll()
+        self.assertEqual(self.sock.sent, [])
+
+    def test_withdraw_says_byebye_and_closes(self):
+        self.svc.close = lambda: setattr(self, "closed", True)
+        self.entry.withdraw()
+        self.assertFalse(self.entry.advertised)
+        kinds = {ssdp._headers(d)[1]["nts"] for d, _ in self.sock.sent}
+        self.assertEqual(kinds, {"ssdp:byebye"})
+        self.assertTrue(getattr(self, "closed", False))
+
+    def test_search_reads_what_the_service_answers(self):
+        answers, _ = self._ask("ssdp:all")
+        replies = [(d, ("10.0.0.5", 1900)) for d, _ in self.sock.sent]
+        q = ssdp.Search("ssdp:all", sock=FakeUdp(replies + [(b"NOTIFY * HTTP/1.1\r\n\r\n", ("10.0.0.7", 1900))]))
+        found = q.read()
+        self.assertEqual(len(found), 3)
+        self.assertTrue(all(f["host"] == "10.0.0.5" for f in found))
+        self.assertEqual(q.read(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

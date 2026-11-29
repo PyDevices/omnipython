@@ -212,10 +212,10 @@ class FakeUdp:
     def sendto(self, data, dest):
         self.sent += 1
 
-    def recv(self, n):
+    def recvfrom(self, n):
         if not self.inbox:
             raise OSError(11)
-        return self.inbox.pop(0)
+        return self.inbox.pop(0), ("10.0.0.1", 1900)
 
     def close(self):
         pass
