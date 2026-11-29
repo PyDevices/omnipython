@@ -771,6 +771,14 @@ def app_needs(body: dict, name: str, pinned: Pinned, apps: set[str], members: se
     }
 
 
+def _bundled(app_json: Path) -> bool:
+    """False when the app's app.json says ``"bundle": false``."""
+    try:
+        return json.loads(app_json.read_text(encoding="utf-8")).get("bundle", True) is not False
+    except json.JSONDecodeError as exc:
+        raise BuildError(f"{app_json} is not valid JSON: {exc}") from None
+
+
 def assemble_apps(pinned: Pinned, source_root: Path, tree: Tree, library: str, local: frozenset[str]) -> None:
     """Each app of the bundle's folder of apps as ``app-<name>``, and ``apps`` with them all.
 
@@ -851,7 +859,10 @@ def assemble_apps(pinned: Pinned, source_root: Path, tree: Tree, library: str, l
         ),
         encoding="utf-8",
     )
-    tree.needs[APPS_PACKAGE] = {"deps": [APP_PREFIX + name for name in apps], "upstream": [], "circuitpython": []}
+    # An app whose app.json says "bundle": false is still published as app-<name>,
+    # but the bundle doesn't pull it onto every board.
+    bundled = [name for name in apps if _bundled(folder / name / "app.json")]
+    tree.needs[APPS_PACKAGE] = {"deps": [APP_PREFIX + name for name in bundled], "upstream": [], "circuitpython": []}
     tree.targets[APPS_PACKAGE] = pinned.apps
 
 
