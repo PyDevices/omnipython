@@ -26,6 +26,7 @@ import hostcamera  # noqa: E402
 
 PLANTS = ("audio_listed", "no_split", "stale_picture", "leaves_ffmpeg", "one_node", "duplicates_merge",
           "poll_blind", "chosen_ignored", "stale_on_timeout")
+NEEDS_FFMPEG = ("no_split", "stale_picture", "leaves_ffmpeg", "stale_on_timeout")
 PLANT = os.environ.get("HOSTCAMERA_PLANT")
 FFMPEG = shutil.which("ffmpeg")
 PATTERN = ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=10"]
@@ -240,6 +241,8 @@ class Planted(unittest.TestCase):
             self.skipTest("this is a planted run")
         for name in PLANTS:
             with self.subTest(plant=name):
+                if FFMPEG is None and name in NEEDS_FFMPEG:
+                    self.skipTest("%s only breaks the picture checks, which need ffmpeg" % name)
                 env = dict(os.environ, HOSTCAMERA_PLANT=name)
                 result = subprocess.run([sys.executable, "-m", "unittest", "tests.test_hostcamera.Listings",
                                          "tests.test_hostcamera.Provider", "tests.test_hostcamera.Pictures"],
