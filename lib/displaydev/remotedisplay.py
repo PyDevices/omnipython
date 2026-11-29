@@ -24,6 +24,9 @@ shows, and its clicks and keys reach the app beside the panel's own touch::
 
 Then open ``http://<the board's address>/`` (or the port you gave). One
 browser at a time: a second one takes over, and the first page says so.
+Computers on the network also list the display in their Network folder
+(Windows' File Explorer), named after the board, and a double click there
+opens the page; pass ``advertise=False`` to leave it out. That's `ssdp`.
 
 To watch without a browser, open ``http://<the board's address>/stream.mjpg``
 in VLC (Media > Open Network Stream) or any player that takes Motion JPEG.
@@ -188,6 +191,10 @@ class RemoteServer:
         password (str): Asked for before a browser sees the display or a
             video player gets the stream (as an HTTP password, any user
             name). Default None: anyone on the network can use it.
+        advertise (bool): List the display in computers' Network folder,
+            with `ssdp`. Default True. Where that can't start (a port that
+            can't join a multicast group, or UDP port 1900 taken), it says
+            why and the display works without it.
 
     Attributes:
         url (str): Where to point a browser, as best the board knows its
@@ -198,9 +205,11 @@ class RemoteServer:
         sent (int): Bytes of pixels sent since the server started.
         frames (int): Updates sent since the server started.
         quality (int): JPEG quality, 1 to 100, for a video player. Default 70.
+        entry (ssdp.Entry): The display's entry in the Network folder, or
+            None when it isn't advertised.
     """
 
-    def __init__(self, display, port=80, period_ms=40, sweep_ms=2000, bind="0.0.0.0", password=None):
+    def __init__(self, display, port=80, period_ms=40, sweep_ms=2000, bind="0.0.0.0", password=None, advertise=True):
         self.display = display
         self._password = password
         self._unwatch = None
@@ -258,10 +267,23 @@ class RemoteServer:
         self.name_url = "http://%s.local%s/" % (name, at) if name else None
         self._page = _titled(PAGE, _board_name())
         self._timer = every(period_ms, self.poll, name="remotedisplay")
+        self.entry = self._advertise(at) if advertise else None
         if self.name_url:
             print("Display at %s and %s" % (self.url, self.name_url))
         else:
             print("Display at %s" % self.url)
+
+    def _advertise(self, at):
+        # The page is named "/" on whatever address the board has when a
+        # computer asks, so the entry stays right across a reconnect.
+        try:
+            import ssdp
+
+            name = _board_name() or _own_name() or "OmniPython"
+            return ssdp.advertise("%s display" % name, url=at + "/", kind="display", port=self.port, model="RemoteDisplay")
+        except (ImportError, OSError) as e:
+            print("RemoteDisplay: not in the Network folder: %s" % e)
+            return None
 
     # -- the frame --
 
@@ -628,7 +650,13 @@ class RemoteServer:
                 conn.flush()
                 return "keep" if conn.out else "close"
             return self._take_stream(conn)
-        if target in ("/", "/index.html"):
+        if target == "/description.xml" and self.entry is not None:
+            body = self.entry.description(headers.get("host", "").split(":")[0] or None)
+            conn.out = (
+                "HTTP/1.1 200 OK\r\nContent-Type: text/xml; charset=utf-8\r\n"
+                "Connection: close\r\nContent-Length: %d\r\n\r\n" % len(body)
+            ).encode() + body
+        elif target in ("/", "/index.html"):
             conn.out = (
                 "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
                 "Cache-Control: no-cache\r\nConnection: close\r\nContent-Length: %d\r\n\r\n" % len(self._page)
@@ -902,6 +930,9 @@ class RemoteServer:
 
     def close(self):
         """Stop serving and let the browser go."""
+        if self.entry is not None:
+            self.entry.withdraw()
+            self.entry = None
         if self._unwatch is not None:
             self._unwatch()
             self._unwatch = None
@@ -1026,7 +1057,7 @@ def _own_address():
         return "localhost"
 
 
-def mirror(display, port=80, period_ms=40, sweep_ms=2000, password=None):
+def mirror(display, port=80, period_ms=40, sweep_ms=2000, password=None, advertise=True):
     """Show ``display``'s panel in a browser as well.
 
     ``display`` must keep its whole frame in memory: an `FBDisplay`
@@ -1041,13 +1072,15 @@ def mirror(display, port=80, period_ms=40, sweep_ms=2000, password=None):
             that bypassed the display's methods. Default 2000.
         password (str): Asked for before a browser sees or uses the
             display. Default None: anyone on the network can.
+        advertise (bool): List the display in computers' Network folder.
+            Default True.
 
     Returns:
         RemoteServer: The server. ``close()`` stops it.
     """
     if display.framebuffers() is None:
         raise ValueError("%s keeps no frame in memory; mirror needs an FBDisplay" % type(display).__name__)
-    server = RemoteServer(display, port=port, period_ms=period_ms, sweep_ms=sweep_ms, password=password)
+    server = RemoteServer(display, port=port, period_ms=period_ms, sweep_ms=sweep_ms, password=password, advertise=advertise)
     _watch(display, server)
     return server
 
@@ -1105,6 +1138,8 @@ class RemoteDisplay(FBDisplay):
         sweep_ms (int): How often to compare the whole frame. Default 2000.
         password (str): Asked for before a browser sees or uses the
             display. Default None: anyone on the network can.
+        advertise (bool): List the display in computers' Network folder.
+            Default True.
 
     Attributes:
         server (RemoteServer): Serves the page and the frame.
@@ -1112,9 +1147,9 @@ class RemoteDisplay(FBDisplay):
 
     server = None
 
-    def __init__(self, width=480, height=320, port=80, period_ms=40, sweep_ms=2000, *, password=None, quiet=False):
+    def __init__(self, width=480, height=320, port=80, period_ms=40, sweep_ms=2000, *, password=None, quiet=False, advertise=True):
         super().__init__(alloc_buffer(width * height * 2), width, height, quiet=quiet)
-        self.server = RemoteServer(self, port=port, period_ms=period_ms, sweep_ms=sweep_ms, password=password)
+        self.server = RemoteServer(self, port=port, period_ms=period_ms, sweep_ms=sweep_ms, password=password, advertise=advertise)
 
     def get_events(self):
         """The browser's input since the last call: give it to the app as ``host_read``."""

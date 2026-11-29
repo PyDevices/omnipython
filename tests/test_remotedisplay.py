@@ -168,9 +168,9 @@ class _Client:
         self.sock.close()
 
 
-def _get_page(port):
+def _get_page(port, path="/"):
     s = _connect(port)
-    s.sendall(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+    s.sendall(b"GET %s HTTP/1.1\r\nHost: x\r\n\r\n" % path.encode())
     data = b""
     while True:
         chunk = s.recv(65536)
@@ -222,6 +222,30 @@ class TestOnCPython(unittest.TestCase):
         self.assertTrue(data.startswith(b"HTTP/1.1 200"))
         self.assertIn(b'<canvas id="c"', data)
         self.assertIn(b"Content-Length: %d\r\n" % len(data.split(b"\r\n\r\n", 1)[1]), data)
+
+    def test_the_display_describes_itself_for_the_network_folder(self):
+        entry = self.d.server.entry
+        self.assertIsNotNone(entry, "the display is advertised by default")
+        self.assertEqual(entry.kind, "display")
+        data = _get_page(self.port, "/description.xml")
+        self.assertTrue(data.startswith(b"HTTP/1.1 200"), data[:40])
+        self.assertIn(b"<presentationURL>http://x:%d/</presentationURL>" % self.port, data)
+        self.assertIn(b"<deviceType>urn:omnipython-org:device:display:1</deviceType>", data)
+        self._stop = True
+        self._thread.join()
+        self.d.server.close()
+        self.assertFalse(entry.advertised, "closing the display withdraws its entry")
+
+    def test_not_advertised_when_asked(self):
+        from displaydev.remotedisplay import RemoteDisplay
+
+        port = _free_port()
+        d = RemoteDisplay(8, 8, port=port, quiet=True, advertise=False)
+        try:
+            self.assertIsNone(d.server.entry)
+            d.server.poll()
+        finally:
+            d.deinit()
 
     def test_the_page_is_titled_with_the_board_name(self):
         from displaydev import remotedisplay
