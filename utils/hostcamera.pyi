@@ -10,6 +10,9 @@ import endpointkit
 RESCAN_MS: int
 TAKE_TIMEOUT: int
 
+class NoPicture(OSError):
+    """`Camera.take` waited and no picture came; the camera is still running."""
+
 def find_ffmpeg() -> str | None:
     """The path of ``ffmpeg``, or None where it isn't installed or this can't run it."""
 
@@ -55,7 +58,7 @@ class Camera:
         ffmpeg: str | list[str] | None = None,
     ) -> None: ...
     def take(self, timeout: float | None = None) -> bytes:
-        """The next picture as JPEG bytes; raises ``OSError`` if the camera ended or gave none in time."""
+        """The next picture as JPEG bytes; raises `NoPicture` if none came in time, ``OSError`` if the camera ended."""
     def capture_jpeg(self, quality: int | None = None) -> bytes:
         """`take`, under the name a board's camera uses."""
     def deinit(self) -> None:

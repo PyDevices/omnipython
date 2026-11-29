@@ -25,7 +25,7 @@ import endpointkit  # noqa: E402
 import hostcamera  # noqa: E402
 
 PLANTS = ("audio_listed", "no_split", "stale_picture", "leaves_ffmpeg", "one_node", "duplicates_merge",
-          "poll_blind", "chosen_ignored")
+          "poll_blind", "chosen_ignored", "stale_on_timeout")
 PLANT = os.environ.get("HOSTCAMERA_PLANT")
 FFMPEG = shutil.which("ffmpeg")
 PATTERN = ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=10"]
@@ -71,6 +71,16 @@ def plant():
             if self._taken:
                 return self._frame
             return real(self, timeout)
+
+        hostcamera.Camera.take = take
+    elif PLANT == "stale_on_timeout":
+        real = hostcamera.Camera.take
+
+        def take(self, timeout=None):
+            try:
+                return real(self, timeout)
+            except hostcamera.NoPicture:
+                return self._frame
 
         hostcamera.Camera.take = take
     elif PLANT == "leaves_ffmpeg":
@@ -205,6 +215,17 @@ class Pictures(unittest.TestCase):
         finally:
             camera.deinit()
         self.assertIn("nonexistent", str(caught.exception))
+
+    def test_a_slow_camera_gives_no_picture_without_ending(self):
+        # One picture a second: a take() that waits a third of that gives up, and the camera still runs.
+        camera = hostcamera.Camera(source=["-re", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=1"])
+        try:
+            camera.take(timeout=15)
+            with self.assertRaises(hostcamera.NoPicture):
+                camera.take(timeout=0.3)
+            self.assertIsNone(camera._proc.poll())
+        finally:
+            camera.deinit()
 
     def test_no_ffmpeg_is_an_error_not_a_hang(self):
         with self.assertRaises(OSError):

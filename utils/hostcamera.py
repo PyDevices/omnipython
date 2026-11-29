@@ -55,6 +55,10 @@ RESCAN_MS = 3000
 #: How long, in seconds, `Camera.take` waits for a picture before it gives up.
 TAKE_TIMEOUT = 10
 
+class NoPicture(OSError):
+    """`Camera.take` waited and no picture came; the camera is still running."""
+
+
 _SOI = b"\xff\xd8"
 _EOI = b"\xff\xd9"
 
@@ -391,8 +395,9 @@ class Camera:
                 self._why = (self._why + [text])[-5:]
 
     def take(self, timeout=None):
-        """The next picture as JPEG bytes. Raises ``OSError`` if the camera
-        ended (busy, unplugged) or gave none within *timeout* seconds."""
+        """The next picture as JPEG bytes. Raises `NoPicture` if none came
+        within *timeout* seconds (default `TAKE_TIMEOUT`), and ``OSError`` if
+        the camera ended (busy, unplugged)."""
         deadline = time.time() + (TAKE_TIMEOUT if timeout is None else timeout)
         with self._lock:
             while self._serial == self._taken:
@@ -400,7 +405,7 @@ class Camera:
                     raise OSError("The camera stopped: %s" % (" / ".join(self._why) or "ffmpeg ended"))
                 left = deadline - time.time()
                 if left <= 0:
-                    raise OSError("No picture from the camera in time")
+                    raise NoPicture("No picture from the camera in time")
                 self._lock.wait(left)
             self._taken = self._serial
             return self._frame
