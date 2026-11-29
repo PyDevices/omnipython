@@ -34,10 +34,11 @@ described below.
 
 medialink comes with OmniPython: OmniPython firmware has it built in,
 `omip.install("omnipython")` puts it on a board, and `pip install omnipython`
-on a computer. Finding a peer by name needs the
-`mdns` module ([mdns](mdns.md)): built into CircuitPython and into
-MicroPython firmware that carries it, and from `omnipython-desktop` with
-python-zeroconf on CPython.
+on a computer. Finding a peer by name uses the `mdns` module
+([mdns](mdns.md)), OmniPython's `ssdp`, or both. `mdns` is built into
+CircuitPython and into MicroPython firmware that carries it, and comes from
+`omnipython-desktop` with python-zeroconf on CPython. `ssdp` comes with
+OmniPython, and works on a computer with nothing else installed.
 
 ## Finding each other
 
@@ -49,6 +50,12 @@ finder.advertise("kitchen", 47800)
 for name, address in finder.find("garage"):
     link.connect(address)
 ```
+
+`medialink.Network()` takes the same calls and uses both mDNS and SSDP,
+whichever the device has, so a board without `mdns` still finds one that has
+it, as long as one side advertises the way the other finds. `methods` says
+which it uses. On CircuitPython it finds over SSDP but can't advertise over
+it. `medialink.SSDP()` is SSDP alone.
 
 Either side may find the other first, and the side that is found learns the
 address of the side that called. So a computer whose firewall refuses
@@ -326,7 +333,8 @@ Three layers, so a new kind of link is a short file:
 - **Transport**: open, send, receive, close, and the link's packet size and
   rough bandwidth (`medialink.Transport`). UDP over IP is the one built.
 - **Discovery**: a name in, an address out (`medialink.MDNS`,
-  `medialink.BLE`, `medialink.Hotspot`).
+  `medialink.SSDP`, `medialink.Network`, `medialink.BLE`,
+  `medialink.Hotspot`).
 
 A `Link` joins a transport to one peer. Media frames go best effort; a
 frame bigger than one packet, a video frame say, is cut up and put back
