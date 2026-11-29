@@ -1,3 +1,7 @@
+## v0.8.2.dev0 (2026-11-29)
+
+- omip install apps: leave out apps that say bundle false (#886)
+
 ## v0.8.1 (2026-11-26)
 
 - Library lock: pygraphics 0.2.1, audioinstruments 0.5.3, applibs 0.1.3 (#882)
