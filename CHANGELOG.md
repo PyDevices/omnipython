@@ -1,3 +1,7 @@
+## v0.8.2.dev4 (2026-11-30)
+
+- audiodev: a Bluetooth speaker plays through the audio pump (#908)
+
 ## v0.8.2.dev3 (2026-11-30)
 
 - display_driver: Ctrl-C during a flush no longer leaves LVGL waiting (#909)
