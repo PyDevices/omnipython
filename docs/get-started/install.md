@@ -92,6 +92,24 @@ Adafruit's bundle comes from the OmniPython index; pass `index=omip.ADAFRUIT`
 for Adafruit's. The board can only write its own drive once `boot.py` has made
 it writable, and `omip` says how when it isn't.
 
+## See what's installed, and take it away
+
+`omip` keeps a record of each package it installs, in a `.omip-installed` folder
+inside the library folder, so a board can say which versions it has:
+
+```python
+import omip
+
+omip.versions()  # {"omnipython": "0.8.2", "bledev": "0.1.0", ...}
+omip.uninstall("bledev")
+```
+
+`versions()` also lists what the firmware froze in, from the `firmware_info`
+module an OmniPython firmware carries, and where a package is both, it gives the
+copy an import finds. `versions().get("omnipython")` is the OmniPython the board
+runs. `uninstall` removes a package's files and its record, and leaves what it
+needed, since another package may need it too.
+
 ## Desktop with MicroPython MIP
 
 Get the `micropython` (or `micropython.exe`) interpreter binary, either by

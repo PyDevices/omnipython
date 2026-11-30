@@ -35,6 +35,16 @@ in, so it's `/apps/home` on a board whose libraries are in `/lib`, and what the
 package needs still goes in `/lib`. Given a target that isn't a `lib` folder,
 such as `/flash`, the package's folder goes inside it, `/flash/apps/home`, and
 what it needs goes in `/flash/lib`.
+
+omip keeps a record of what it installed, so a program can say which version a
+board has and `uninstall` knows which files to take away. Each package gets a
+small text file in the library folder's `.omip-installed` folder, named for the
+package: its version on the first line, then the path of each file, one a line.
+A firmware that freezes packages carries the same answer in a frozen
+`firmware_info` module, so `versions()` tells which OmniPython a board runs
+whether it came in the firmware or from an install:
+
+    omip.versions().get("omnipython")
 """
 
 import gc
@@ -50,6 +60,8 @@ ADAFRUIT = "https://lib.omnipython.org/adafruit"
 UPSTREAM = "https://micropython.org/pi/v2"
 # Seconds a connection may stay silent before a download gives up.
 TIMEOUT = 30
+# The folder in each library folder that holds a record of each package omip installed there.
+RECORDS = ".omip-installed"
 
 _MP = sys.implementation.name == "micropython"
 _CP = sys.implementation.name == "circuitpython"
@@ -281,10 +293,11 @@ class _Plan:
         self.force = force
         self.url_base = url_base
         self.seen = []
-        # [spec, index, version, folder]: the package asked for, and each one
-        # that names its own folder; folder is None for the target.
+        # [spec, index, version, folder, installed version]: the package asked
+        # for, and each one that names its own folder; folder is None for the target.
         self.roots = []
-        self.files = []  # (target path, index or URL, short hash or None, root)
+        # (target path, index or URL, short hash or None, root, the package it's for)
+        self.files = []
 
     def folder(self, root):
         """The folder root's files land in."""
@@ -486,7 +499,7 @@ def _walk(plan, spec, version, indexes, owner=None):
     if spec in plan.seen:
         return None
     plan.seen.append(spec)
-    entry = [spec, indexes[0], version, None]
+    entry = [spec, indexes[0], version, None, version or ""]
     if owner is None:
         owner = entry
         plan.roots.append(entry)
@@ -496,7 +509,7 @@ def _walk(plan, spec, version, indexes, owner=None):
         if spec.endswith(".py") or spec.endswith(".mpy"):
             name = spec.rsplit("/", 1)[-1]
             if not _frozen_part(plan, spec, [name])[1]:
-                plan.files.append((name, url, None, owner))
+                plan.files.append((name, url, None, owner, entry))
             return indexes[0]
         if not spec.endswith(".json"):
             url = url.rstrip("/") + "/package.json"
@@ -524,6 +537,7 @@ def _walk(plan, spec, version, indexes, owner=None):
         else:
             raise OSError("Package not found: %s (looked on %s)" % (spec, ", ".join(indexes)))
         indexes = [entry[1]]
+    entry[4] = body.get("version") or entry[4]
     hashes = body.get("hashes", ())
     urls = body.get("urls", ())
     folder = body.get("target")
@@ -545,11 +559,11 @@ def _walk(plan, spec, version, indexes, owner=None):
             hashes = [h for h in hashes if not _in_modules(h[0], drop)]
             urls = [u for u in urls if not _in_modules(u[0], drop)]
     for path, short in hashes:
-        plan.files.append((path, entry[1], short, owner))
+        plan.files.append((path, entry[1], short, owner, entry))
     for path, url in urls:
         if base and not _is_url(url):
             url = "%s/%s" % (base.rstrip("/"), url[2:] if url.startswith("./") else url)
-        plan.files.append((path, _rewrite_url(url, version), None, owner))
+        plan.files.append((path, _rewrite_url(url, version), None, owner, entry))
     first = True
     for dep, dep_version in body.get("deps", ()):
         found = _walk(plan, dep, dep_version, indexes, None if folder else owner)
@@ -666,6 +680,156 @@ def _check_writable(target):
         os.remove(probe)
     except OSError as exc:
         raise OSError(_READ_ONLY % target if _CP else "Can't write to %s: %s" % (target, exc))
+
+
+# The record of what was installed.
+
+
+def _record_name(spec):
+    """The name a package's record goes by: its name on an index, or the last part of its URL."""
+    if not _is_url(spec):
+        return spec
+    name = spec.rstrip("/")
+    if name.endswith("/package.json"):
+        name = name[: -len("/package.json")]
+    name = name.rpartition("/")[2].rpartition(":")[2]
+    for ext in (".json", ".py", ".mpy"):
+        if name.endswith(ext):
+            name = name[: -len(ext)]
+    return name
+
+
+def _record_path(libs, name):
+    return "%s/%s/%s" % (libs.rstrip("/"), RECORDS, name)
+
+
+def _read_record(path):
+    """The (version, files) a record holds, or None when there is none."""
+    try:
+        with open(path) as f:
+            version = f.readline().strip()
+            files = [line.strip() for line in f if line.strip()]
+    except OSError:
+        return None
+    return version, files
+
+
+def _write_records(plan):
+    """Write each package's record, and remove what an earlier version had that this one doesn't."""
+    packages = []
+    for _, _, _, _, entry in plan.files:
+        if entry not in packages:
+            packages.append(entry)
+    for entry in packages:
+        files = [_in(plan.folder(owner), path) for path, _, _, owner, e in plan.files if e is entry]
+        path = _record_path(plan.libs, _record_name(entry[0]))
+        old = _read_record(path)
+        if old:
+            for stale in old[1]:
+                if stale not in files:
+                    _remove(stale)
+        _ensure_parent(path)
+        with open(path + ".part", "w") as f:
+            f.write(entry[4] + "\n")
+            for name in files:
+                f.write(name + "\n")
+        _replace(path + ".part", path)
+
+
+def _prune(folder, stop):
+    """Remove folder, and each parent that leaves empty, up to stop or the top of the drive."""
+    while folder not in ("", "/", stop):
+        try:
+            if os.listdir(folder):
+                return
+            os.rmdir(folder)
+        except OSError:
+            return
+        folder = folder.rpartition("/")[0]
+
+
+def uninstall(package, target=None):
+    """Remove a package omip installed, using the record it kept.
+
+    Its files go, and any folder that leaves empty. What it needed stays,
+    since another package may need it too.
+
+    Args:
+        package (str): The name it was installed by, or for a URL its last part,
+            as `versions` lists it.
+        target (str): The folder it was installed into, as given to `install`.
+            By default the `lib` folder on `sys.path`.
+
+    Raises:
+        OSError: There's no record of it in that folder.
+    """
+    target = (target or _default_target()).rstrip("/") or "/"
+    name = _record_name(package)
+    for libs in (target, _libs_for_app(target)):
+        path = _record_path(libs, name)
+        found = _read_record(path)
+        if found is not None:
+            break
+    else:
+        raise OSError("No record of %s in %s: omip didn't install it there" % (name, target))
+    folders = []
+    for file in found[1]:
+        _remove(file)
+        folder = file.rpartition("/")[0]
+        if folder not in folders:
+            folders.append(folder)
+    # Deepest first, so a folder whose only content was another folder goes too.
+    for folder in sorted(folders, key=lambda f: -f.count("/")):
+        _prune(folder, libs)
+    _remove(path)
+    _prune(path.rpartition("/")[0], libs)
+    print("Removed %s from %s" % (name, libs))
+
+
+def _firmware_packages():
+    """``{name: version}`` for what the firmware froze in, from its `firmware_info`; empty for a firmware without one."""
+    path = sys.path[:]
+    sys.path[:] = _firmware_paths(path)
+    try:
+        import firmware_info
+
+        return dict(firmware_info.PACKAGES)
+    except (ImportError, AttributeError):
+        return {}
+    finally:
+        sys.path[:] = path
+
+
+def versions():
+    """The version of each package this board has, frozen in or installed by omip.
+
+    Where a package is both, the copy that an import finds wins: the frozen one,
+    unless a library folder comes before the firmware's on `sys.path`. A package
+    whose version wasn't known when it was installed has an empty string.
+
+    Returns:
+        dict: ``{name: version}``. ``versions().get("omnipython")`` is the
+        OmniPython this board runs, or None when nothing says.
+    """
+    found = {}
+    firmware = False
+    for folder in sys.path:
+        if folder == ".frozen" or folder in _ROMFS:
+            if not firmware:
+                firmware = True
+                for name, version in _firmware_packages().items():
+                    found.setdefault(name, version)
+            continue
+        try:
+            names = os.listdir("%s/%s" % (folder.rstrip("/") if folder else ".", RECORDS))
+        except (OSError, TypeError):
+            continue
+        for name in names:
+            if name not in found and not name.endswith(".part"):
+                record = _read_record("%s/%s/%s" % (folder.rstrip("/") if folder else ".", RECORDS, name))
+                if record is not None:
+                    found[name] = record[0]
+    return found
 
 
 # Getting online.
@@ -932,17 +1096,18 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
 
     # Every file is fetched here rather than by mip.install, which has no
     # timeout and leaves an empty file behind when it fails.
-    for path, source, short, owner in plan.files:
+    for path, source, short, owner, _ in plan.files:
         _fetch(path, source, short, plan.folder(owner))
 
     missing = []
-    for path, _, _, owner in plan.files:
+    for path, _, _, owner, _ in plan.files:
         try:
             os.stat(_in(plan.folder(owner), path))
         except OSError:
             missing.append(path)
     if missing:
         raise OSError("%s is partly installed. Missing: %s" % (package, ", ".join(missing)))
+    _write_records(plan)
     if plan.files:
         print("Installed %s in %s" % (package, plan.folder(plan.roots[0])))
     else:
