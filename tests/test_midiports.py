@@ -179,6 +179,7 @@ class BleMidi(unittest.TestCase):
             "no-release": "FAIL a_dropped_link_lets_every_held_note_go",
             "flat-stamps": "FAIL a_packets_spacing_survives_in_its_stamps",
             "split-message": "FAIL running_status_comes_out_whole",
+            "accept-ignored": "FAIL a_refused_device_is_dropped_and_the_next_one_plays",
         }
         for plant, line in expected.items():
             with self.subTest(plant=plant):

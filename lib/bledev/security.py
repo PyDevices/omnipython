@@ -260,24 +260,61 @@ def _save(_arg=None):
     (_store or default_store()).save(sec._secrets)
 
 
-def bonds():
-    """How many peers this board holds keys for."""
-    from aioble import security as sec
+def _stores():
+    """Every place this board may keep keys: the store in use, NVS on an
+    ESP32, and aioble's ``ble_secrets.json``, where aioble keeps the keys of
+    a central that paired with an app that never chose a store."""
+    out = [] if _store is None else [_store]
+    for make in (NVSStore, FileStore):
+        try:
+            store = make()
+        except (ImportError, OSError):
+            continue
+        if not any(s.kind == store.kind and getattr(s, "path", None) == getattr(store, "path", None) for s in out):
+            out.append(store)
+    return out
 
-    # Each bond stores the peer's keys (type 2) and ours (type 1).
-    return sum(1 for (t, _k) in sec._secrets if t == 2)
+
+def _aioble_secrets():
+    try:
+        from aioble import security as sec
+    except ImportError:  # no aioble: nothing is loaded, the stores are all there is
+        return None
+    return sec
+
+
+def bonds():
+    """How many peers this board holds keys for, in memory or in any store."""
+    peers = set()
+    sources = [store.load() for store in _stores()]
+    sec = _aioble_secrets()
+    if sec is not None:
+        sources.append(sec._secrets)
+    for secrets in sources:
+        # Each bond stores the peer's keys (type 2) and ours (type 1).
+        for t, key in secrets:
+            if t == 2:
+                peers.add(key)
+    return len(peers)
 
 
 def forget(address=None):
     """Forget every bond, or the ones with ``address`` (6 bytes, or
-    ``"aa:bb:cc:dd:ee:ff"``). A host that still holds its half must then be
-    unpaired on the host before it can pair again."""
-    from aioble import security as sec
+    ``"aa:bb:cc:dd:ee:ff"``), from memory and from every store: NVS, and
+    aioble's ``ble_secrets.json`` too, whichever the keys went to.
 
+    A link that is up stays up. A host that still holds its half must then be
+    unpaired on the host before it can pair again, and a central that pairs
+    by itself (a controller that connects to any BLE-MIDI device it finds)
+    simply pairs again: forgetting doesn't keep anyone out.
+    """
+    sec = _aioble_secrets()
     if address is None:
-        sec._secrets = {}
-        if _store is not None:
-            _store.erase()
+        if sec is not None:
+            sec._secrets = {}
+            sec._modified = False
+        for store in _stores():
+            store.erase()
         return
     if isinstance(address, str):
         import binascii
@@ -285,11 +322,24 @@ def forget(address=None):
         address = binascii.unhexlify(address.replace(":", ""))
     address = bytes(address)
     backwards = bytes(reversed(address))
-    for key in list(sec._secrets):
+
+    def theirs(key):
         raw = key[1]
-        if address in raw or backwards in raw:
-            del sec._secrets[key]
-    _save()
+        return address in raw or backwards in raw
+
+    if sec is not None:
+        for key in list(sec._secrets):
+            if theirs(key):
+                del sec._secrets[key]
+    for store in _stores():
+        secrets = store.load()
+        kept = {key: value for key, value in secrets.items() if not theirs(key)}
+        if len(kept) == len(secrets):
+            continue
+        if kept:
+            store.save(kept)
+        else:
+            store.erase()
 
 
 # ---------------------------------------------------------------- link state

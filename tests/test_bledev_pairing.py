@@ -51,5 +51,120 @@ class BledevPairing(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, "plant {!r} went unnoticed:\n{}".format(plant, result.stdout))
 
 
+class ForgetEveryStore(unittest.TestCase):
+    """``security.forget`` empties every place a board keeps keys: aioble's
+    memory, NVS and ``ble_secrets.json``, whichever an app used."""
+
+    PEER = bytes.fromhex("9a3ad0f41c03")
+    OTHER = bytes.fromhex("e08f4cacf9fd")
+
+    def setUp(self):
+        import tempfile
+        import types
+
+        sys.path.insert(0, str(_TESTS.parent / "lib"))
+        self.addCleanup(sys.path.remove, str(_TESTS.parent / "lib"))
+        from bledev import security
+
+        self.security = security
+        self.dir = tempfile.mkdtemp()
+        cwd = os.getcwd()
+        os.chdir(self.dir)  # the file store's path is relative, as on a board
+        self.addCleanup(os.chdir, cwd)
+
+        blobs = self.nvs = {}
+
+        class NVS:
+            def __init__(self, namespace):
+                self.ns = blobs.setdefault(namespace, {})
+
+            def get_i32(self, key):
+                if key not in self.ns:
+                    raise OSError(-0x1102)
+                return self.ns[key]
+
+            def set_i32(self, key, value):
+                self.ns[key] = value
+
+            def get_blob(self, key, buf):
+                if key not in self.ns:
+                    raise OSError(-0x1102)
+                buf[:] = self.ns[key]
+
+            def set_blob(self, key, value):
+                self.ns[key] = bytes(value)
+
+            def erase_key(self, key):
+                if key not in self.ns:
+                    raise OSError(-0x1102)
+                del self.ns[key]
+
+            def commit(self):
+                pass
+
+        esp32 = types.ModuleType("esp32")
+        esp32.NVS = NVS
+        aioble = types.ModuleType("aioble")
+        aioble.security = types.ModuleType("aioble.security")
+        aioble.security._secrets = {}
+        aioble.security._modified = False
+        saved = {k: sys.modules.get(k) for k in ("esp32", "aioble", "aioble.security")}
+        sys.modules.update({"esp32": esp32, "aioble": aioble, "aioble.security": aioble.security})
+
+        def restore():
+            for k, v in saved.items():
+                if v is None:
+                    sys.modules.pop(k, None)
+                else:
+                    sys.modules[k] = v
+            security._store = None
+
+        self.addCleanup(restore)
+        self.sec = aioble.security
+        security._store = None
+
+    def keys(self, address):
+        return {
+            (1, b"\x00" + address): bytes(80),
+            (2, b"\x00" + address): bytes(range(80)),
+        }
+
+    def fill(self):
+        both = dict(self.keys(self.PEER))
+        both.update(self.keys(self.OTHER))
+        self.security.NVSStore().save(both)
+        self.security.FileStore().save(self.keys(self.PEER))  # where aioble alone put a stranger's
+        self.sec._secrets = dict(both)
+
+    def test_counts_every_store(self):
+        self.fill()
+        self.assertEqual(self.security.bonds(), 2)
+
+    def test_forget_everything(self):
+        self.fill()
+        self.security.forget()
+        self.assertEqual(self.sec._secrets, {})
+        self.assertFalse(os.path.exists("ble_secrets.json"), "aioble's file is gone")
+        self.assertEqual(self.security.NVSStore().load(), {})
+        self.assertEqual(self.security.bonds(), 0)
+
+    def test_forget_one_peer(self):
+        self.fill()
+        self.security.forget("9a:3a:d0:f4:1c:03")
+        self.assertEqual(self.sec._secrets, self.keys(self.OTHER))
+        self.assertEqual(self.security.NVSStore().load(), self.keys(self.OTHER))
+        self.assertFalse(os.path.exists("ble_secrets.json"), "a file left empty is removed")
+        self.assertEqual(self.security.bonds(), 1)
+
+    def test_forget_with_a_store_chosen(self):
+        self.fill()
+        self.security._store = self.security.FileStore("elsewhere.json")
+        self.security._store.save(self.keys(self.PEER))
+        self.security.forget()
+        for path in ("elsewhere.json", "ble_secrets.json"):
+            self.assertFalse(os.path.exists(path), path)
+        self.assertEqual(self.security.NVSStore().load(), {})
+
+
 if __name__ == "__main__":
     unittest.main()
