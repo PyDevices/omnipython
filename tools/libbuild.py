@@ -2115,6 +2115,9 @@ def cmd_compare(args) -> int:
             ours = _load_package_json(str(index), kind, name)
             theirs = _load_package_json(args.reference, kind, name)
             label = f"{name} [{kind}]"
+            if ours is None and theirs is None:
+                # Not published for this kind (a CircuitPython config is py only).
+                continue
             if ours is None or theirs is None:
                 print(f"{label}: {'missing here' if ours is None else 'missing in the reference'}")
                 differences += 1
