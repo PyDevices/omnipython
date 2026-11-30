@@ -16,7 +16,8 @@ Run it:
 
     mpremote run ethnet_simpletest.py
 
-Tested on:
+Tested on: Waveshare ESP32-P4-WIFI6-DEV-KIT on MicroPython 1.30 preview,
+with no Ethernet link, so the port listed as available with no address.
 """
 
 import time
