@@ -257,7 +257,7 @@ ConsumerControl(per.devices).send(ConsumerControlCode.VOLUME_INCREMENT)
 Mouse(per.devices).move(x=40, y=-12)
 ```
 
-Install `adafruit_hid` on MicroPython with `mip.install("github:PyDevices/omnipython/bledev_hid")`. `bledev.hid_gamepad` adds the gamepad `adafruit_hid` lacks, for `Peripheral(ble, gamepad=True)`. A board can also act as a presence key that notices a bonded phone arriving; both, and how a host caches a device's identity, are in [the internals page](../how-it-works/bledev-internals.md#details-the-guide-leaves-out).
+Install `adafruit_hid` on MicroPython with `mip.install("github:PyDevices/omnipython/packages/bledev_hid")`. `bledev.hid_gamepad` adds the gamepad `adafruit_hid` lacks, for `Peripheral(ble, gamepad=True)`. A board can also act as a presence key that notices a bonded phone arriving; both, and how a host caches a device's identity, are in [the internals page](../how-it-works/bledev-internals.md#details-the-guide-leaves-out).
 
 **Don't pair a test board with the computer you're testing from.** Once paired, Windows and phones use it as a real keyboard, and it types into them.
 

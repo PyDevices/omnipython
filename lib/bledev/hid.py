@@ -37,7 +37,7 @@ as it drives USB::
     KeyboardLayoutUS(kb).write("Hello\\n")
     Mouse(per.devices).move(x=40)
 
-Install ``adafruit_hid`` with ``mip.install("github:PyDevices/omnipython/bledev_hid")``.
+Install ``adafruit_hid`` with ``mip.install("github:PyDevices/omnipython/packages/bledev_hid")``.
 The gamepad, which ``adafruit_hid`` no longer has, is `bledev.hid_gamepad`.
 
 Its name, appearance and Report Map follow from which functions it offers,

@@ -15,11 +15,12 @@ settings and put the cursor in a text field.
 
 Needs: a board with Bluetooth LE, MicroPython with aioble and bledev
 installed, and adafruit_hid (mpremote mip install
-github:PyDevices/omnipython/bledev_hid). Don't pair it with the computer
+github:PyDevices/omnipython/packages/bledev_hid). Don't pair it with the computer
 that runs mpremote, or it types into your terminal.
 
 Run it:
-    mpremote run bledev_hid_simpletest.py
+
+    mpremote run bledev_hid_keyboard_simpletest.py
 
 Tested on: an ESP32-S3 board on MicroPython 1.30 preview, typing into
 another running bledev_hid_host_simpletest.py.

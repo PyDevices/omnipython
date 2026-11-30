@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Be a USB gamepad that works through every button, the hat and each stick.
+"""Be a USB gamepad that works through its buttons, hat and sticks.
 
 The board shows up on your computer as a game controller. It presses its
 sixteen buttons one at a time, turns the hat through its eight directions, then

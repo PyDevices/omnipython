@@ -11,29 +11,21 @@ seconds it prints how many pictures it showed and how the sound is going.
 
 The camera side is OmniPython's medialink surveillance camera example, run
 with CAMERA = True on a board with a camera, or on a computer with a
-folder of JPEG files. Set its RATE to 24000 to match this one: on a board
-the cast carries what the board's speaker plays, and reads it at 24 or
-48 kHz. Set its FPS to 5 as well. Sound comes first: an ESP32-P4 decodes
-and shows a 640x480 picture in about 80 ms, so it keeps up with 5 a second
-and still has time for the sound, where at 10 a second it shows about 6
-and drops packets. The cast itself runs at FPS, 10 frames a second, since
-it sends a frame only when the picture changes; capping it at 30, 15 or
-10 made no difference to the sound.
+folder of JPEG files. Set its RATE to 24000 and its FPS to 5 to match this
+one: at 5 pictures a second an ESP32-P4 keeps up and still has time for
+the sound.
 
 Needs: castdisplay. On a board, an ESP32-P4 with firmware that carries
-castif, h264enc and the audio pump, and Wi-Fi set up in secrets.py; on a computer, CPython with ffmpeg on the
-path. Both need OmniPython's medialink and audiodev, and jpegio (built into
-the firmware, or Pillow on CPython). The Roku TV needs Screen mirroring
-on; Windows needs its Wireless Display app open, on another computer than
-the one running this.
+castif, h264enc and the audio pump, and Wi-Fi set up in secrets.py; on a
+computer, CPython with ffmpeg on the path. Both need OmniPython's medialink
+and audiodev, and jpegio (built into the firmware, or Pillow on CPython).
+The Roku TV needs Screen mirroring on; Windows needs its Wireless Display
+app open, on another computer than the one running this.
 
-Run it on the board:
+Run it:
 
-    mpremote run castdisplay_medialink_tv.py
-
-or on a computer:
-
-    python castdisplay_medialink_tv.py
+    mpremote run castdisplay_medialink_tv.py   # on the board
+    python castdisplay_medialink_tv.py         # on a computer
 
 Tested on: CPython 3.12 on Linux and Windows to a Roku TV, and a Waveshare
 ESP32-P4 panel on MicroPython 1.30 preview to a Roku TV and to Windows

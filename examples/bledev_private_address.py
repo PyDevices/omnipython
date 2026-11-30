@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Advertise under an address that changes, so nobody can follow the board.
+"""Advertise under a changing address, so nobody can follow the board.
 
 The board advertises as "PyDevices Private" with a resolvable private
 address. A phone that has bonded with the board can still recognise it; to
