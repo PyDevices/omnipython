@@ -26,6 +26,11 @@ it. Between scans, `poll` looks every ``rescan_ms`` at which network the
 board is on, which costs nothing. Joining waits for the network, up to
 `wifi_manager.JOIN_TIMEOUT_S` seconds.
 
+When a join fails and so does the way back to the network the board was
+on, the board doesn't stay offline: the old network goes on joining in the
+background, and `poll` moves on to the next saved network, one at a time,
+each `wifi_manager.JOIN_TIMEOUT_S` seconds, until one answers.
+
 Choosing another uplink leaves Wi-Fi up: nothing takes down a link it
 didn't bring up. Choosing a Wi-Fi network again (`ethnet` moves traffic to
 Ethernet) makes the station carry the board's traffic once more.
@@ -68,12 +73,14 @@ class WifiNet(endpointkit.Provider):
         self._wanted = True
         self._last = _ticks_ms()
         self._on = None  # (ssid, address) at the last look
+        self._rejoin = None  # [saved networks, index, ticks_ms started] while offline
 
     def scan(self):
         self._wanted = True
         return self._list()
 
     def poll(self):
+        self._keep_rejoining()
         if self._wanted:
             self._wanted = False
             self._seen = self.radio.survey()
@@ -106,6 +113,7 @@ class WifiNet(endpointkit.Provider):
         # fails, go back: a board reached over Wi-Fi (WebREPL, a browser
         # display) is otherwise cut off, with the error shown where nobody
         # can see it.
+        self._rejoin = None
         before = self.radio.ssid()
         back = self._password(before) if before else None
         self._last = _ticks_ms() - self.rescan_ms  # the next poll shows where it ended up
@@ -123,7 +131,44 @@ class WifiNet(endpointkit.Provider):
                 message += ". Back on %s" % before
             else:
                 message += ". Couldn't get back on %s: %s" % (before, again)
+                if self._start_rejoining(before):
+                    message += "; still trying in the background"
         raise error(message)
+
+    def _start_rejoining(self, first):
+        """Join the saved networks in the background, *first* first.  False
+        where the radio can't join in the background."""
+        if getattr(self.radio, "start", None) is None:
+            return False
+        saved = [n for n in wifi_manager._known(self.module) if n["ssid"] == first]
+        saved += [n for n in wifi_manager._known(self.module) if n["ssid"] != first]
+        if not saved:
+            return False
+        self._rejoin = [saved, 0, _ticks_ms()]
+        self._start(saved[0])
+        return True
+
+    def _keep_rejoining(self):
+        """While the board is offline after a failed way back, give each
+        saved network a join's time, then start the next."""
+        if self._rejoin is None:
+            return
+        if self.radio.ip():
+            self._rejoin = None
+            return
+        saved, i, started = self._rejoin
+        if _ticks_diff(_ticks_ms(), started) < self.timeout * 1000:
+            return
+        i = (i + 1) % len(saved)
+        self._rejoin = [saved, i, _ticks_ms()]
+        self._start(saved[i])
+
+    def _start(self, n):
+        print("wifinet: joining", n["ssid"], "in the background")
+        try:
+            self.radio.start(n["ssid"], n.get("password") or "")
+        except OSError as exc:
+            print("wifinet: couldn't start joining %s: %s" % (n["ssid"], exc))
 
     def _password(self, ssid):
         """The password a known network was joined with; "" for an open one, None when unknown."""

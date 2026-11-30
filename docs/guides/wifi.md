@@ -238,8 +238,14 @@ resets, because it still holds the board's old connection. ESP32 boards report
 that as a wrong password. So when a password that has joined a network before
 is refused, `connect()` doesn't give up or start setup mode yet: it waits 10
 seconds, then 20, then 40, and tries every known network again each time, for
-up to two minutes (`REFUSED_RETRY_S`). A password that has never worked is
-still reported as wrong after the two rounds.
+up to two minutes (`REFUSED_RETRY_S`, or `connect(retry_s=...)`). A password
+that has never worked is still reported as wrong after the two rounds.
+
+All of that can take minutes, which is too long for `boot.py`: the board shows
+nothing until it ends. `connect(setup=False, deadline_s=30)` stops the whole
+join after 30 seconds, and on MicroPython the strongest known network goes on
+joining in the background, so the board reaches `main.py` and gets on the
+network when the access point lets it in.
 
 A board with a fixed address (`ifconfig()` set before the join) counts as
 connected only once the station has a link, so it joins at boot and rejoins

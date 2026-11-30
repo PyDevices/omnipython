@@ -305,6 +305,86 @@ class RefusedTest(_Patched):
         self.assertEqual(radio.joins, ["home", "home"])
 
 
+class SlowRadio(FakeRadio):
+    """Every join takes its whole timeout, as a refused one does on esp32,
+    and ``start`` records a join left running in the background."""
+
+    def __init__(self, *args, **kwargs):
+        FakeRadio.__init__(self, *args, **kwargs)
+        self.timeouts = []
+        self.started = []
+
+    def join(self, ssid, password, timeout):
+        self.timeouts.append(timeout)
+        _clock[0] += timeout * 1000
+        return FakeRadio.join(self, ssid, password, timeout)
+
+    def start(self, ssid, password):
+        self.started.append(ssid)
+
+
+class DeadlineTest(_Patched):
+    """``deadline_s`` bounds the whole join, so ``boot.py`` reaches ``main.py``
+    while an access point refuses the board."""
+
+    def test_a_refusing_network_is_given_up_at_the_deadline(self):
+        self.known = self.stored = [_net("extender"), _net("router")]
+        radio = SlowRadio(seen={"extender": -40, "router": -60}, script={"extender": ["wrong password"] * 50, "router": ["wrong password"] * 50})
+        self.assertIsNone(wm._join_known(radio, 20, deadline_s=30))
+        self.assertLessEqual(_clock[0], 30000)
+        self.assertEqual(radio.joins, ["extender", "router"])
+        self.assertEqual(radio.timeouts, [20, 10])
+
+    def test_without_a_deadline_it_still_retries_for_minutes(self):
+        self.known = self.stored = [_net("home")]
+        radio = SlowRadio(seen={}, script={"home": ["wrong password"] * 50})
+        self.assertIsNone(wm._join_known(radio, 20))
+        self.assertGreater(_clock[0], wm.REFUSED_RETRY_S * 1000)
+        self.assertEqual(radio.started, [])
+
+    def test_the_strongest_goes_on_joining_in_the_background(self):
+        self.known = self.stored = [_net("weak"), _net("strong")]
+        radio = SlowRadio(seen={"weak": -80, "strong": -45}, script={"strong": ["wrong password"] * 50})
+        self.assertIsNone(wm._join_known(radio, 20, deadline_s=25, carry_on=True))
+        self.assertEqual(radio.started, ["strong"])
+
+    def test_nothing_is_left_joining_without_carry_on(self):
+        self.known = self.stored = [_net("home")]
+        radio = SlowRadio(seen={}, script={"home": ["wrong password"] * 50})
+        self.assertIsNone(wm._join_known(radio, 20, deadline_s=25))
+        self.assertEqual(radio.started, [])
+
+    def test_a_join_inside_the_deadline_is_kept(self):
+        self.known = self.stored = [_net("home")]
+        radio = SlowRadio(seen={}, script={"home": ["wrong password", None]})
+        self.assertEqual(wm._join_known(radio, 5, deadline_s=30, carry_on=True), "10.0.0.5")
+        self.assertEqual(radio.started, [])
+
+    def test_retries_stop_at_the_deadline(self):
+        self.known = self.stored = [_net("home")]
+        radio = SlowRadio(seen={}, script={"home": ["wrong password"] * 50})
+        self.assertIsNone(wm._join_known(radio, 5, deadline_s=40, carry_on=True))
+        self.assertLessEqual(_clock[0], 40000)
+        self.assertGreater(len(radio.joins), 2)
+        self.assertEqual(radio.started, ["home"])
+
+    def test_connect_passes_them_through(self):
+        calls = []
+        saved = wm._join_known, wm._radio, wm._apply_power_save, wm._set_hostname
+        radio = FakeRadio()
+        wm._radio = lambda: radio
+        wm._apply_power_save = lambda: None
+        wm._set_hostname = lambda radio, name: None
+        wm._join_known = lambda *a, **k: calls.append((a, k))
+        try:
+            wm.connect(setup=False, retry_s=0, deadline_s=30)
+        finally:
+            wm._join_known, wm._radio, wm._apply_power_save, wm._set_hostname = saved
+        args, kwargs = calls[0]
+        self.assertEqual(args[3:], (0, 30))
+        self.assertEqual(kwargs, {"carry_on": True})
+
+
 class CircuitPythonJoinTest(_Patched):
     """CircuitPython's radio searches every channel for a network it can't see."""
 
