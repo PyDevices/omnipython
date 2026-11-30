@@ -18,6 +18,8 @@ Run it:
 
 Tested on: Microsoft Edge on Windows 11, in the WebAssembly port's page,
 with a LILYGO T-Display-S3 on USB: it answered with its banner and >>>.
+Headless Chromium on Linux through bin/wasm.py, with no port granted: it
+listed "Choose a serial port".
 """
 
 import endpointkit
