@@ -174,7 +174,9 @@ def browser_url(
         raise ValueError(f"runtime must be one of {RUNTIMES!r}, got {runtime!r}")
     if shell is None:
         shell = "micropython.html" if runtime == "wasm" else "pyodide.html"
-    section = "gallery" if runtime == "wasm" else "pyscript"
+    # The direct-WASM host sits at the gallery site's root; the Pyodide host
+    # sits in its pyscript/ folder.
+    section = "gallery" if runtime == "wasm" else "gallery/pyscript"
     suffix = query(
         runtime=runtime,
         modules=modules,
@@ -183,4 +185,4 @@ def browser_url(
         files=files,
         command=command,
     )
-    return f"{base_url.rstrip('/')}/gallery/{section}/{shell}{suffix}"
+    return f"{base_url.rstrip('/')}/{section}/{shell}{suffix}"
