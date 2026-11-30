@@ -8,8 +8,7 @@ it under CPython, under a unix ``micropython`` when one is available, and once
 per planted fault, each of which must make it fail.
 
 The MicroPython run looks for ``OMNIPYTHON_MICROPYTHON``, then ``micropython``
-on PATH, then the workspace's ``bin/micropython`` beside this checkout. When
-none exists the skip is loud, and ``OMNIPYTHON_REQUIRE_MICROPYTHON=1`` turns it
+on PATH. When neither exists the skip is loud, and ``OMNIPYTHON_REQUIRE_MICROPYTHON=1`` turns it
 into a failure.
 """
 
@@ -32,12 +31,6 @@ def _micropython():
     found = shutil.which("micropython")
     if found:
         return found
-    # The workspace layout: ~/gh/pydevices/bin next to the pydevices checkout
-    # (or its worktrees).
-    for parent in _TESTS.parents:
-        candidate = parent / "bin" / "micropython"
-        if candidate.is_file() and os.access(str(candidate), os.X_OK):
-            return str(candidate)
     return None
 
 
