@@ -1818,21 +1818,30 @@ class DisplayDriver:
 
     def _flush_cb_direct(self, disp_drv, area, color_p):
         """DIRECT: LVGL already painted the panel FB; present on last area."""
-        done = False
+        # LVGL waits, spinning, until the flush is ready. If anything got
+        # past the handlers below (SystemExit from machine.soft_reset(),
+        # KeyboardInterrupt from Ctrl-C), that wait never ends: the
+        # interpreter is stuck inside the timer callback, and neither the
+        # REPL nor MicroPython's USB, which runs from the scheduler, answers
+        # again until a hard reset (omnipython-builds#48).
+        #
+        # So the call is chosen before the work and is the first thing
+        # `finally` does, with no branch ahead of it. MicroPython raises a
+        # pending KeyboardInterrupt at a branch, so a Ctrl-C that arrived
+        # during the work's last C call was raised at an `if` in `finally`
+        # and skipped flush_ready (omnipython#878).
+        ready = self.lv_display.flush_ready
         self._started_present = False
         try:
-            done = self._present_direct(area)
-        finally:
-            # LVGL waits, spinning, until the flush is ready. If anything got
-            # past the handlers below (SystemExit from machine.soft_reset(),
-            # KeyboardInterrupt from Ctrl-C), that wait never ends: the
-            # interpreter is stuck inside the timer callback, and neither the
-            # REPL nor MicroPython's USB, which runs from the scheduler,
-            # answers again until a hard reset (omnipython-builds#48).
             # A present that is still on its way is finished by
             # _flush_wait_cb, which LVGL calls before it paints again.
-            if (self._blocking or not done) and not (done and self._started_present):
-                self.lv_display.flush_ready()
+            if self._present_direct(area) and (self._started_present or not self._blocking):
+                ready = self._flush_ready_elsewhere
+        finally:
+            ready()
+
+    def _flush_ready_elsewhere(self):
+        """What a flush calls when something else reports it ready."""
 
     def _flush_wait_cb(self, disp_drv):
         """LVGL is about to paint: finish the present the last flush started."""
@@ -1889,7 +1898,10 @@ class DisplayDriver:
         return True
 
     def _flush_cb(self, disp_drv, area, color_p):
-        started = False
+        # As in _flush_cb_direct: whatever happened, LVGL must not be left
+        # waiting, so flush_ready is chosen first and called with no branch
+        # ahead of it.
+        ready = self.lv_display.flush_ready
         try:
             panel = self.display_drv
             if hasattr(panel, "_sdl_active") and not panel._sdl_active():
@@ -1905,14 +1917,13 @@ class DisplayDriver:
             else:
                 data = color_p.__dereference__(width * height * self._color_size)
                 panel.blit_rect(data, area.x1, area.y1, width, height)
-            started = True
             self._dirty = True
+            if not self._blocking:
+                # The bus's callback reports a transfer that started; one
+                # that never started is reported here.
+                ready = self._flush_ready_elsewhere
         finally:
-            # As in _flush_cb_direct: whatever happened, LVGL must not be left
-            # waiting. Without blocking, the bus's callback reports a transfer
-            # that started; one that never started is reported here.
-            if self._blocking or not started:
-                self.lv_display.flush_ready()
+            ready()
 
 
     def _flush_rotated(self, panel, area, color_p, width, height):
