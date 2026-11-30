@@ -1,3 +1,16 @@
+## v0.8.2.dev6 (2026-11-30)
+
+- Library lock: audioinstruments 0.5.4.dev2, applibs 0.1.4.dev2 (#930)
+- examples: ethnet_simpletest records where it ran (#929)
+- multimer: a timer signal just before time.sleep no longer waits it out (#928)
+- midiports: USB MIDI input survives a full schedule queue (#926)
+- midiports: the mpremote install line names the package's real path (#925)
+- ROADMAP: a REPL page in the browser for wasm.py -i (#924)
+- Docs: examples and comments written for users, not for agents (#923)
+- examples: simpletests for the modules that had none, and style fixes (#918)
+- wasm.py: -i stops with a clear error, as no REPL page exists (#921)
+- wasm.py: open the local gallery page, which can run the staged file (#919)
+
 ## v0.8.2.dev5 (2026-11-30)
 
 - display_driver: drop flushes to a released display; WinDisplay never without a framebuffer (#915)
