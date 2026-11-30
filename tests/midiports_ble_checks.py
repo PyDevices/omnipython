@@ -38,6 +38,7 @@ sys.path.insert(0, _dir + _sep + ".." + _sep + "packages" + _sep + "midiports")
 
 import asyncio
 
+import bledev
 from bledev import midi
 from bledev.fake import Air, FakeBLE
 
@@ -53,7 +54,7 @@ NAME = "synth"
 PEDAL = "footctrl"
 
 #: Faults the checks must catch.
-PLANTS = ("no-release", "flat-stamps", "split-message", "radio-left-on")
+PLANTS = ("no-release", "flat-stamps", "split-message", "radio-left-on", "accept-ignored")
 
 TESTS = []
 
@@ -92,6 +93,8 @@ def _plant(name):
         midi.Port.take = take
     elif name == "radio-left-on":
         ble._radio_stop = lambda adapter: None
+    elif name == "accept-ignored":
+        ble._address = lambda device: "00:00:00:00:00:01"
     else:
         raise SystemExit("no plant %r" % name)
 
@@ -325,6 +328,38 @@ async def a_dropped_link_lets_every_held_note_go(air):
     equal(midi_in.state, "closed", "state after close")
     equal(await messages(midi_in, 1), [b"\x80\x45\x00"], "the note-off closing left")
     equal(midi_in.any(), 0, "then a closed port has nothing")
+
+
+@check
+async def a_refused_device_is_dropped_and_the_next_one_plays(air):
+    board = FakeBLE(air=air)
+    stranger = FakeBLE(air=air, peripheral=False)
+    mine = FakeBLE(air=air, peripheral=False)
+    asked = []
+
+    def accept(address):
+        asked.append(address)
+        return address == mine.address
+
+    midi_in, _ = ble.ports(NAME, adapter=board, accept=accept)
+    try:
+        # Dropped at once, before it has even subscribed; connect() tries
+        # again, and is dropped again each time.
+        await midi.connect(stranger, name=NAME, timeout_ms=2000)
+        raise Failed("the stranger got a link")
+    except bledev.DisconnectedError:
+        pass
+    expect(midi_in.refused >= 1, "the stranger was refused")
+    equal(midi_in.refused_peer, stranger.address, "who was refused")
+    await until(lambda: midi_in.state == "advertising")
+    equal(midi_in.links, 0, "a refused device is not a link")
+    client = await midi.connect(mine, name=NAME, timeout_ms=2000)
+    await until(lambda: midi_in.state == "connected")
+    equal(midi_in.peer, mine.address, "the device let in")
+    equal(asked, [stranger.address] * midi_in.refused + [mine.address], "accept asked about each, with its address")
+    client.write(b"\x90\x45\x60")
+    equal(await messages(midi_in, 1), [b"\x90\x45\x60"], "only the accepted device's note arrives")
+    midi_in.close()
 
 
 @check

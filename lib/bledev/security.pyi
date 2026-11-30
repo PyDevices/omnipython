@@ -56,9 +56,9 @@ def use_store(store: _Store | str | None = None) -> _Store:
 def store() -> _Store | None:
     """The store in use, or `None` before `use_store`."""
 def bonds() -> int:
-    """How many peers this board holds keys for."""
+    """How many peers this board holds keys for, in memory or in any store."""
 def forget(address: bytes | bytearray | memoryview | str | None = None) -> None:
-    """Forget every bond, or the ones with `address` (6 bytes, or `"aa:bb:cc:dd:ee:ff"`)."""
+    """Forget every bond, or the ones with `address` (6 bytes, or `"aa:bb:cc:dd:ee:ff"`), from memory, NVS and `ble_secrets.json`."""
 def state(conn_handle: int) -> tuple[bool, bool, bool, int]:
     """`(encrypted, authenticated, bonded, key_size)` for a connection."""
 def passkey_asked(conn_handle: int) -> int | None:

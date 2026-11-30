@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """BLE-MIDI ports: advertise as a MIDI device a computer or phone connects to, or connect to a controller."""
 
-from typing import Any
+from typing import Any, Callable
 
 from _typeshed import ReadableBuffer
 
@@ -19,11 +19,15 @@ def available() -> bool:
     """True when this board's firmware has Bluetooth LE for ``ports``."""
 
 class BleIn(PortIn):
+    accept: Callable[[str | None], bool] | None
+    refused: int
+    refused_peer: str | None
     def __init__(
         self,
         name: str | None,
         ble: Any,
         *,
+        accept: Callable[[str | None], bool] | None = None,
         pump: Any = None,
         pump_ms: int = 4,
         queue_limit: int = 256,
@@ -60,7 +64,13 @@ class BleOut(PortOut):
     def __init__(self, link: BleIn) -> None: ...
 
 def ports(
-    name: str | None = None, *, adapter: Any = None, pump: Any = None, pump_ms: int = 4, queue_limit: int = 256
+    name: str | None = None,
+    *,
+    adapter: Any = None,
+    accept: Callable[[str | None], bool] | None = None,
+    pump: Any = None,
+    pump_ms: int = 4,
+    queue_limit: int = 256,
 ) -> tuple[BleIn, BleOut]:
     """``(midi_in, midi_out)``: advertise BLE-MIDI as ``name`` and serve the connected central."""
 

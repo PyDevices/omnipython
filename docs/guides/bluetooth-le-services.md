@@ -110,8 +110,16 @@ and `hide()` to put it somewhere else.
 
 **Where the keys live.** On an ESP32 they're in NVS, not the filesystem, so
 reformatting the filesystem keeps them. A full chip erase
-(`mcuctl firmware flash --erase`) loses them, and so does
-`bledev.security.forget()`. On other boards they're in `ble_secrets.json`.
+(`mcuctl firmware flash --erase`) loses them. On other boards they're in
+`ble_secrets.json`, and so are the keys of a central that paired with a
+program that never asked for bonding.
+
+**To forget them**, run `bledev.security.forget()` for every bond, or
+`bledev.security.forget("aa:bb:cc:dd:ee:ff")` for one peer. It clears NVS and
+`ble_secrets.json` both, and `bledev.security.bonds()` says how many are
+left. Forgetting doesn't keep a device out: one that pairs by itself pairs
+again the next time it connects. To choose who connects, see
+[MIDI](#midi).
 
 **When the board has lost its keys** and the computer still has its half, the
 reconnect fails with `PairingError` ("unpair it on this host"). Unpair the
@@ -206,6 +214,12 @@ For an instrument that a controller plays, `midiports.ble.ports("synth")` does
 the rest for you: it advertises again after every disconnect, releases the
 notes a dropped link left sounding, and runs from a polling loop with no event
 loop of its own. `port.take()` is `receive()` without the wait, for such a loop.
+
+Some controllers connect by themselves to the first BLE-MIDI device they
+find, within seconds of it advertising, and keep the link. Pass `accept` to
+choose who plays: `midiports.ble.ports("synth", accept=lambda address:
+address == MINE)` drops any other device before anything it sends is read
+and advertises again, and `midi_in.refused` counts the ones it turned away.
 
 ## Keyboards, mice and gamepads (HID)
 

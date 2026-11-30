@@ -20,6 +20,16 @@ With `ports`, the board advertises the standard BLE-MIDI service as ``name``
 or a computer's MIDI settings connect to it. When the link drops, the board
 advertises again, so the next connection needs nothing from your program.
 
+Any BLE-MIDI central in range can connect to a board that advertises, and
+some do by themselves: a controller that looks for BLE-MIDI devices takes the
+first one it finds, within seconds. Pass ``accept``, which is asked about each
+device as it connects, to keep the link for the ones you mean::
+
+    midi_in, midi_out = ble.ports("Synth", accept=lambda address: address == MINE)
+
+A refused device is dropped before anything it sends is read, the board
+advertises again, and ``midi_in.refused`` counts it.
+
 With `connect_ports`, the board scans for a BLE-MIDI device advertising as
 ``name`` (the first one it finds when you pass none) and connects to it. Until
 it's found, and again after the link drops, it keeps scanning, so a
@@ -189,9 +199,11 @@ class BleIn(PortIn):
     ``peer`` the address of the device connected (``None`` when none is),
     ``links`` how many connections it has had, ``dropped`` how many messages
     were lost because nothing read them, and ``error`` what stopped the link.
+    ``refused`` counts the devices ``accept`` turned away, and
+    ``refused_peer`` is the last one's address.
     """
 
-    def __init__(self, name, ble, *, pump=None, pump_ms=PUMP_MS, queue_limit=QUEUE_LIMIT, stamps=64):
+    def __init__(self, name, ble, *, accept=None, pump=None, pump_ms=PUMP_MS, queue_limit=QUEUE_LIMIT, stamps=64):
         PortIn.__init__(self)
         import bledev.midi
 
@@ -203,6 +215,9 @@ class BleIn(PortIn):
         self.links = 0
         self.dropped = 0
         self.error = None
+        self.accept = accept
+        self.refused = 0
+        self.refused_peer = None
         self.queue_limit = queue_limit
         self._ble = ble
         self._port = None
@@ -243,8 +258,17 @@ class BleIn(PortIn):
                 if self._closed:
                     port.close()
                     break
+                peer = _address(port.connection.device)
+                if self.accept is not None and not self.accept(peer):
+                    self.refused += 1
+                    self.refused_peer = peer
+                    try:
+                        await port.aclose()
+                    except Exception:  # noqa: BLE001 - it's gone either way, or going
+                        port.close()
+                    continue
                 self._port = port
-                self.peer = port.connection.device.address
+                self.peer = peer
                 self.links += 1
                 self.state = "connected"
                 while not self._closed and port.connection.is_connected() and port.error is None:
@@ -426,6 +450,16 @@ class BleCentralIn(BleIn):
             return None
 
 
+def _address(device):
+    """The device's address, or ``None`` when the radio didn't say which it
+    is (some firmware reports a central that is slow to answer at connection
+    as all zeros)."""
+    address = device.address
+    if not address or address == "00:00:00:00:00:00":
+        return None
+    return address
+
+
 class BleOut(PortOut):
     """The output port `ports` makes: it writes to whatever is connected, and
     raises ``OSError`` when nothing is."""
@@ -442,7 +476,7 @@ class BleOut(PortOut):
     deinit = close
 
 
-def ports(name=None, *, adapter=None, pump=None, pump_ms=PUMP_MS, queue_limit=QUEUE_LIMIT):
+def ports(name=None, *, adapter=None, accept=None, pump=None, pump_ms=PUMP_MS, queue_limit=QUEUE_LIMIT):
     """``(midi_in, midi_out)``: advertise BLE-MIDI as ``name`` and serve
     every connection, one at a time.
 
@@ -450,6 +484,10 @@ def ports(name=None, *, adapter=None, pump=None, pump_ms=PUMP_MS, queue_limit=QU
         name: what the board advertises; the board's name when ``None``.
             On Windows the PC's own Bluetooth name, and it must stay ``None``.
         adapter: a ``bledev`` adapter; ``bledev.auto.adapter()`` when ``None``.
+        accept: ``accept(address)``, asked as each device connects, with its
+            address (``"aa:bb:cc:dd:ee:ff"``, or ``None`` when the radio
+            didn't say): a false answer drops the device before anything it
+            sends is read. ``None`` lets every device in.
         pump: whether ``any()`` runs the event loop's waiting tasks. ``None``
             decides from whether a loop is running when `ports` is called.
         pump_ms: the shortest time between two of those runs.
@@ -461,7 +499,7 @@ def ports(name=None, *, adapter=None, pump=None, pump_ms=PUMP_MS, queue_limit=QU
     Raises:
         ImportError: ``bledev`` (or MicroPython's ``aioble``) isn't installed.
     """
-    return _open_ports(BleIn, name, adapter, pump=pump, pump_ms=pump_ms, queue_limit=queue_limit)
+    return _open_ports(BleIn, name, adapter, accept=accept, pump=pump, pump_ms=pump_ms, queue_limit=queue_limit)
 
 
 def connect_ports(
