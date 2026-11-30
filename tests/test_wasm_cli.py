@@ -8,12 +8,14 @@ import os
 import sys
 import tempfile
 import unittest
+import urllib.request
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parent.parent
 _TOOLS = _ROOT / "tools"
 sys.path.insert(0, str(_TOOLS))
 
+from _browser_host import free_port, start_server
 from _browser_url import browser_url, resolve_dependencies
 
 spec = importlib.util.spec_from_file_location("wasm_cli", _ROOT / "bin" / "wasm.py")
@@ -26,7 +28,7 @@ class TestWasmCli(unittest.TestCase):
     def test_direct_route(self):
         self.assertEqual(
             wasm_cli.build_wasm_url("paint", base_url="http://localhost:8000"),
-            "http://localhost:8000/gallery/gallery/micropython.html?modules=paint",
+            "http://localhost:8000/gallery/micropython.html?modules=paint",
         )
 
     def test_pyodide_route_and_wheel_mapping(self):
@@ -99,8 +101,27 @@ class TestWasmCli(unittest.TestCase):
                 files=["local_app"],
                 base_url="http://localhost:8000",
             ),
-            "http://localhost:8000/gallery/gallery/micropython.html?modules=local_app&files=local_app",
+            "http://localhost:8000/gallery/micropython.html?modules=local_app&files=local_app",
         )
+
+    def test_staged_script_is_served_beside_the_host_page(self):
+        # The host page fetches ./staged/<name>.py relative to itself, so the
+        # staged route has to sit next to /gallery/micropython.html.
+        with tempfile.TemporaryDirectory() as workspace_dir:
+            workspace = Path(workspace_dir)
+            script = workspace / "local_app.py"
+            script.write_text("print('staged')\n")
+            port = free_port("127.0.0.1", 18700)
+            thread = start_server(
+                "127.0.0.1", port, workspace, staged_files={"local_app": script}
+            )
+            try:
+                url = f"http://127.0.0.1:{port}/gallery/staged/local_app.py"
+                with urllib.request.urlopen(url, timeout=5) as response:
+                    self.assertEqual(response.read(), b"print('staged')\n")
+            finally:
+                thread.server.shutdown()  # type: ignore[attr-defined]
+                thread.server.server_close()  # type: ignore[attr-defined]
 
 
 if __name__ == "__main__":

@@ -140,7 +140,7 @@ def start_server(
 
         def translate_path(self, path: str) -> str:
             clean = unquote(urlparse(path).path)
-            stage_prefix = "/gallery/gallery/staged/"
+            stage_prefix = "/gallery/staged/"
             if clean.startswith(stage_prefix):
                 name = clean.removeprefix(stage_prefix)
                 source = staged.get(name.removesuffix(".py"))
