@@ -22,6 +22,9 @@ its link is up, a routed ``audio_out`` plays there (see
 Nothing touches the radio until something asks for a scan (a picker's Scan
 button, or `endpointkit.refresh`): registering lists what's already known
 and nothing more. A speaker found once is listed until the board restarts.
+A soft reset leaves the source and its link up, so on firmware that can say
+so, registering takes the running source back and lists its speaker as
+connected.
 
 The board talks A2DP as a phone does, through ``btclassic.AudioSource``:
 the stack codes the audio as SBC. A board runs one A2DP role at a time, so
@@ -174,11 +177,22 @@ class BluetoothOut(endpointkit.Provider):
         self._seen = [(ep.id, ep.label, ep.state) for ep in found]
         return found
 
+    def _adopt(self):
+        # A source left running by the program before a soft reset is still
+        # linked, and a linked speaker doesn't answer a scan. running() asks
+        # without starting a source, which making one would.
+        running = getattr(self.bc.AudioSource, "running", None)
+        if self.source is None and running is not None and running():
+            self.source = self.bc.AudioSource(self._radio())
+
     def scan(self):
-        # The first scan is the one register() makes: it lists what's known
-        # and leaves the radio as it is. Every later one looks.
+        # The first scan is the one register() makes: it lists what's known,
+        # with a running source's speaker, and leaves the radio as it is.
+        # Every later one looks.
         self._scans += 1
-        if self._scans > 1:
+        if self._scans == 1:
+            self._adopt()
+        else:
             self._radio().inquiry(self.inquiry_ms)
             self._looking = True
         return self._endpoints()
