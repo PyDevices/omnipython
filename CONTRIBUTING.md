@@ -138,8 +138,11 @@ empty SD slot) with `--skip sdcard`. Skipped roles are written down. When every 
 the board's folder. Open a pull request with that file: once it merges, the
 board and the drivers it uses publish to the main index.
 
-`-d` is anything mcuctl takes (`ws://HOST`, `COM5`, `/dev/ttyACM0`). For a
-desktop config, `--local path/to/micropython --path <install folder>` runs it
+`-d` is anything mcuctl takes (`ws://HOST`, `COM5`, `/dev/ttyACM0`). A
+CircuitPython board config goes by its index name, `cp-` and its folder
+(`python tools/mark_tested.py cp-qualia_tl040hds20 -d COM5 --hardware ...`),
+runs the same checks, and gets its `tested.json` beside its `package.json`.
+For a desktop config, `--local path/to/micropython --path <install folder>` runs it
 on a desktop interpreter.
 
 ## Rules the libraries keep

@@ -114,5 +114,35 @@ class TestBoardSmoke(unittest.TestCase):
         self.assertEqual(details["battery answers"], "object")
 
 
+class TestCircuitPython(unittest.TestCase):
+    """CircuitPython has no ``time.ticks_ms``; CPython has none either."""
+
+    def test_the_smoke_test_runs_without_ticks_ms(self):
+        with tempfile.TemporaryDirectory(prefix="smoke-test-") as tmp:
+            pkg = Path(tmp) / "pkg"
+            pkg.mkdir()
+            (pkg / "board_peripherals.py").write_text(PERIPHERALS, encoding="utf-8")
+            (pkg / "board_config.py").write_text(BOARD_CONFIG, encoding="utf-8")
+            script = Path(tmp) / "smoke.py"
+            script.write_text(mark_tested.smoke_script([], str(pkg)), encoding="utf-8")
+            result = run([sys.executable, "-I", script], timeout=60)
+        out = result.stdout + result.stderr
+        lines = [line for line in out.splitlines() if line.startswith("SMOKE ")]
+        self.assertTrue(lines, out)
+        smoke = json.loads(lines[0][len("SMOKE ") :])
+        self.assertTrue(smoke["board_ok"], smoke)
+        self.assertTrue(all(isinstance(c["ms"], int) for c in smoke["checks"]), smoke)
+
+
+class TestBoardFolder(unittest.TestCase):
+    def test_a_circuitpython_config_is_found_by_its_index_name(self):
+        folder = mark_tested.board_folder("cp-qualia_tl040hds20")
+        self.assertEqual(folder, ROOT / "board_configs" / "cp" / "fbdisplay" / "qualia_tl040hds20")
+
+    def test_an_unknown_circuitpython_config_is_refused(self):
+        with self.assertRaises(SystemExit):
+            mark_tested.board_folder("cp-no_such_board")
+
+
 if __name__ == "__main__":
     unittest.main()
