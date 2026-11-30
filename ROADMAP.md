@@ -45,6 +45,12 @@ with each kind of peripheral described honestly by its role.
 - A BLE transport, using ADPCM to fit its bandwidth, for boards with no
   Wi-Fi between them.
 
+## In a browser
+
+- A REPL page in the browser, so `bin/wasm.py -i` opens an interpreter you can
+  type into. Today the browser pages run a program but take no keyboard input,
+  and `-i` says so.
+
 ## vtterm
 
 - CircuitPython's own console on the display. CircuitPython has no
