@@ -169,7 +169,7 @@ Setup.
 The contract is CircuitPython's `usb_midi`. An input port has
 `read(nbytes)`, which returns `bytes`, or `None` when nothing has arrived,
 and `readinto(buf, nbytes)`. An output port has `write(buf, nbytes)`. None
-of them block. The [package docstring](packages/midiports/__init__.py) has the whole
+of them block. The [package docstring](midiports/__init__.py) has the whole
 contract.
 
 Input ports hand out whole messages. A 5-pin cable sends running status
@@ -214,7 +214,7 @@ How close a time is depends on the transport:
 | Web MIDI | by the browser | the browser's event time |
 | `uart`, `linux`, `windows`, `usb_host` | by the read that finds the bytes | how often you poll |
 
-The [package docstring](packages/midiports/__init__.py) has the rules: one time per
+The [package docstring](midiports/__init__.py) has the rules: one time per
 message in order, how running status, SysEx and a message split across reads
 are stamped, and what happens if you don't take them.
 
@@ -267,7 +267,7 @@ messages are plain objects:
 
 Every Web MIDI input keeps the browser's time for each message; see
 [When each message arrived](#when-each-message-arrived). The
-[module docstring](packages/midiports/webmidi.py) has the details, including which
+[module docstring](midiports/webmidi.py) has the details, including which
 clock a worker's relayed times are on.
 
 ## Limits

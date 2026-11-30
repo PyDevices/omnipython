@@ -140,9 +140,8 @@ autodetected interpreter, OS, display driver class, screen, timer backend, and
 LVGL version, plus a seconds counter, spinning arc, frame rate, and tap button.
 
 `python examples/lv_test_timer.py kit` runs a timed LVGL timer and input check,
-prints a `KIT_RESULT=` JSON line, then quits. To drive that across every desktop
-interpreter, use the harnesses documented in
-[pydevices-examples/tools/README.md](https://github.com/PyDevices/pydevices-examples/blob/main/tools/README.md).
+prints a `KIT_RESULT=` JSON line, then quits. To check it on every desktop
+interpreter, run the same command under each one.
 
 ## See also
 

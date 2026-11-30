@@ -113,7 +113,7 @@ def scroll_key(screen, key, mod):
     """Page the scrollback for Shift+Page Up or Shift+Page Down.
 
     Args:
-        screen (Screen): The screen whose view moves.
+        screen (vtterm.screen.Screen): The screen whose view moves.
         key (int): An SDL-style key code.
         mod (int): Modifier mask.
 
@@ -135,7 +135,7 @@ class KeyEvents:
             display's ``get_events``. Events with ``type``, ``key`` and
             ``mod`` fields that are key-downs are turned into bytes; the rest
             go to ``other`` if given.
-        screen (Screen): Its ``app_cursor`` mode picks the arrow sequences.
+        screen (vtterm.screen.Screen): Its ``app_cursor`` mode picks the arrow sequences.
         other (callable): Called with each event that isn't a key-down.
         mouse (Mouse): A `Mouse <vtterm.mouse.Mouse>` whose reports for mouse
             events are returned with the keys' bytes, in order.

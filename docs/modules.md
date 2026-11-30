@@ -9,11 +9,27 @@ instead.
 
 .. automodule:: boarddev
 
+.. automodule:: espnowpeers
+
+.. automodule:: ethnet
+
 .. automodule:: events
 
 .. automodule:: keys
 
+.. automodule:: omip
+
 .. automodule:: orientation
 
+.. automodule:: ssdp
+
+.. automodule:: threadnet
+
+.. automodule:: usb_hid
+
+.. automodule:: webserial
+
 .. automodule:: wifi_manager
+
+.. automodule:: wifinet
 ```

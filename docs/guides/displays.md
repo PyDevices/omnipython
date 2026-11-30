@@ -183,7 +183,7 @@ Anything you can draw on implements the framebuf API:
 - The display itself
 - `framebuf` bytearrays
 - `pygraphics.BMP565` bitmap files
-- `displaybuf.DisplayBuffer` (see [gallery utils](https://github.com/PyDevices/pydevices-examples/blob/main/lib/utils/README.md))
+- `displaybuf.DisplayBuffer` (see [gallery utils](https://github.com/PyDevices/gallery/tree/main/lib/utils))
 
 ## Timing
 
@@ -254,7 +254,7 @@ it; `refresh_period=0` still means the app presents frames itself.
 
 Many drivers expose **ILI9341-style** vertical scroll: a top fixed band (TFA), a scrollable middle (VSA), and a bottom fixed band (BFA). You define regions with `set_vscroll(tfa, bfa)` or `vscrdef`, then move content with the `vscroll` property (wrapper around `vscsad`).
 
-The [**pydevices_demo**](https://gallery.omnipython.org/pyscript/pyodide.html?modules=pydevices_demo&deps=omnipython-pygraphics) example demonstrates this model, covers drawing at `vscroll = 0` during redraw, and shows auto-scroll with `multimer`.
+The [**omnipython_demo**](https://gallery.omnipython.org/pyscript/pyodide.html?modules=omnipython_demo&deps=omnipython-pygraphics) example demonstrates this model, covers drawing at `vscroll = 0` during redraw, and shows auto-scroll with `multimer`.
 
 Related examples: [`scroll_touch_test.py`](https://gallery.omnipython.org/pyscript/pyodide.html?modules=scroll_touch_test&deps=omnipython-palettes,omnipython-pygraphics) (touch Up/Down), [`appdev_encoder_test.py`](https://gallery.omnipython.org/pyscript/pyodide.html?modules=appdev_encoder_test) (encoder).
 
@@ -265,7 +265,7 @@ BusDisplay uses CircuitPython-style rotation degrees (`0`, `90`, `180`, `270`).
 Rotating swaps `width` and `height`, so read them after you set the rotation.
 On the desktop, `OMNIPYTHON_ROTATION` sets it from outside the program.
 
-Known issues: Unix SDL rotation clears the screen; scrolling while rotated has edge cases on desktop and MCU — track work on [GitHub Issues](https://github.com/PyDevices/pydevices-examples/issues).
+Known issues: Unix SDL rotation clears the screen; scrolling while rotated has edge cases on desktop and MCU — track work on [GitHub Issues](https://github.com/PyDevices/omnipython/issues).
 
 ## Write your own backend
 

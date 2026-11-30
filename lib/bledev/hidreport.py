@@ -23,14 +23,14 @@ Nothing here knows about Bluetooth. A USB host that has the descriptor can
 use it the same way; ``feed(data)`` without ``report_id`` takes the ID from
 the report's first byte when the map numbers its reports, as USB sends them.
 
-**Keyboards** follow usbif's boot-keyboard decoder exactly (same event order,
+**Keyboards** follow a USB host's boot-keyboard order exactly (same event order,
 same fields), because an app must not be able to tell a BLE keyboard from a
 USB one. The keyboard says which keys are held; events come from the
 difference between successive reports: modifier releases, key releases, key
 presses, then modifier presses. An ErrorRollOver report is ignored, so the
 eventual releases still balance.
 
-The keyboard table is ``keys.hid_keycode``, the one usbif uses too.
+The keyboard table is ``keys.hid_keycode``, the one a USB keyboard's keys use too.
 
 **Mice** (the mouse and pointer collections) produce ``MOUSEMOTION``,
 ``MOUSEBUTTONDOWN``/``UP`` and ``MOUSEWHEEL``, in that order within a report,
@@ -45,7 +45,7 @@ so a press that arrives with a move reads as the move, then the press.
 **Consumer controls** (media keys, remotes) become ``events.Key`` as well,
 with ``keys.K_VOLUMEUP`` and friends, and ``scancode`` set to the extended
 usage (``0x000C00E9`` for volume up). A usage with no key constant arrives
-with ``key=None`` and name ``"Unknown"``, as usbif does.
+with ``key=None`` and name ``"Unknown"``, as a USB keyboard's do.
 
 **Game controllers** (the joystick, gamepad and multi-axis collections)
 produce SDL-style joystick events. Axes are numbered by usage, X, Y, Z, Rx,
@@ -377,7 +377,7 @@ class ReportMap:
 # ---------------------------------------------------------------- key tables
 
 # HID keyboard usage -> keycode, and the modifier byte -> KMOD mask. The table
-# is keys.py's, the one usbif's USB keyboard decoder uses as well, so a key
+# is keys.py's, the one a USB keyboard's keys use as well, so a key
 # reads the same whichever way it arrived.
 keycode = keys.hid_keycode
 modifier_mask = keys.hid_modifiers

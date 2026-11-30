@@ -224,8 +224,8 @@ while True:
         print(event)
 ```
 
-`host.poll()` returns whatever has arrived without waiting, the way usbif's
-`poll()` does, so it fits a frame loop. Media keys arrive as `Key` events
+`host.poll()` returns whatever has arrived without waiting, so it fits a frame
+loop. Media keys arrive as `Key` events
 too (`keys.K_VOLUMEUP`, `K_AUDIOPLAY`). Axes run from -1.0 to 1.0 and are
 numbered X, Y, Z, Rx, Ry, Rz, then triggers; buttons count from 0; a hat is
 an `(x, y)` tuple with y up. A mouse's buttons are numbered as SDL does

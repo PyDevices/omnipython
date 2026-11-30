@@ -23,7 +23,7 @@ standalone module per backend, and an optional selector.
 | `nus.py` | Nordic UART byte stream, built only on the contract. |
 | `repl.py` | The REPL over nus: MicroPython's raw `bluetooth` API from the IRQ on the board, `nus` on the client. |
 | `improv.py` | Improv Wi-Fi setup, both sides, built only on the contract. |
-| `midi.py` | BLE-MIDI as a usbif-style MIDI port, both sides, built only on the contract. |
+| `midi.py` | BLE-MIDI as a MIDI port, both sides, built only on the contract. |
 | `midi_codec.py` | The BLE-MIDI packet codec. Pure, no imports, shared by every host. |
 | `filetransfer.py` | CircuitPython's BLE file-transfer protocol: `FileServer` (pure, no radio), served on the board through `repl`'s server, and a client built on the contract. |
 | `battery.py`, `deviceinfo.py` | SIG services as classes over `Service` and `Characteristic`, built only on the contract. `hid.py` serves them too. |
@@ -434,13 +434,11 @@ descriptor into `Report`s of `Field`s (bit offset, size, count, flags,
 usages, logical range) and a `Decoder` diffs successive input reports into
 events. It imports `events` and `keys` and nothing from Bluetooth.
 
-**The keyboard decoder is usbif's, event for event.** Same order (modifier
+**The keyboard decoder gives a USB keyboard's events, event for event.** Same order (modifier
 releases, key releases, key presses, modifier presses, the new modifier mask
 on all of them), same fields (`scancode` is the HID usage, `window` is
-`None`), same rollover rule. [`tests/test_bledev_hid.py`](https://github.com/PyDevices/omnipython/blob/main/tests/test_bledev_hid.py) feeds 3,000 random
-boot reports through both decoders when usbif's checkout is beside this one,
-and they must agree. It found one difference on its first run: the ISO "# ~"
-key (usage 0x32), which SDL calls `#` and usbif leaves unmapped. There is
+`None`), same rollover rule. [`tests/test_bledev_hid.py`](https://github.com/PyDevices/omnipython/blob/main/tests/test_bledev_hid.py) runs `hidreport_vectors.py`, which checks that order against real boot
+reports, and a planted change of the order must make it fail. There is
 one table, `keys.hid_keycode`, and both decoders use it: the key's code comes
 from the same place whether it arrived over USB or Bluetooth.
 
@@ -449,8 +447,7 @@ pointer position that starts at (0, 0) and stays inside `bounds` if you give
 the decoder one; an absolute pointer's logical range spans the bounds.
 Buttons are renumbered to SDL's (HID's 2 is right, SDL's 3). The wheel
 (desktop 0x38) is the event's `y` and AC Pan (consumer 0x238) its `x`, which
-is what the desktop's `MOUSEWHEEL` carries. usbif has no mouse decoder to
-match: it hands a hosted mouse's reports to Python raw.
+is what the desktop's `MOUSEWHEEL` carries.
 
 **Axes, hats and buttons** come only from joystick, gamepad and multi-axis
 collections. Axes are

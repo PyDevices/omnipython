@@ -672,7 +672,7 @@ def _find_in_examples(*parts: str) -> Optional[pathlib.Path]:
 
 
 def _find_quit_inject() -> Optional[pathlib.Path]:
-    """Locate tools/quit_inject.py in a sibling checkout (set OMNIPYTHON_EXAMPLES_ROOT to the archived pydevices-examples to find it)."""
+    """Locate tools/quit_inject.py in a sibling checkout (set OMNIPYTHON_EXAMPLES_ROOT to a gallery checkout to find it)."""
     return _find_in_examples("tools", "quit_inject.py")
 
 

@@ -223,6 +223,11 @@ Board configs expose neutral hardware capabilities and never instantiate
 an app. Display-only apps may omit appdev; LVGL uses `display_driver`.
 See [App and board config](write-an-application.md), [Architecture](../how-it-works/architecture.md), and [Displays](displays.md).
 
+## Examples
+
+- [`appdev_simpletest.py`](../../examples/appdev_simpletest.py) moves a box with a timer and a touch.
+- [`appdev_touch_calibrate.py`](../../examples/appdev_touch_calibrate.py) finds a touch screen's `touch_rotation_table`.
+
 ## Next
 
 - [multimer](timers.md) — timers and async main loops

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Read VT100 and ANSI escape codes from a byte stream onto a `Screen`.
+"""Read VT100 and ANSI escape codes from a byte stream onto a `vtterm.screen.Screen`.
 
 `Parser.feed` takes bytes as they arrive, in pieces of any size: a sequence
 split across two calls finishes on the second. Printable ASCII goes to the
@@ -103,10 +103,10 @@ def _lookalike(cp):
 
 
 class Parser:
-    """Turns bytes from a program or a remote board into changes on a `Screen`.
+    """Turns bytes from a program or a remote board into changes on a `vtterm.screen.Screen`.
 
     Args:
-        screen (Screen): The grid to draw on.
+        screen (vtterm.screen.Screen): The grid to draw on.
         answer (callable): Called with the bytes a terminal sends back, such as
             the cursor position report for ``ESC [ 6 n``. ``None`` drops them.
 

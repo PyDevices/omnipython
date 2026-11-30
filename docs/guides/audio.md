@@ -396,3 +396,9 @@ and the ES7210; with the audio pump, `audio_out` and `pcm_in` run at once (see
 "Recording while you play" above), and without it the two refuse each other. Playback exposes hardware DAC volume/mute and controls
 the speaker amplifier through `AudioOut`; capture exposes hardware ADC gain.
 Register, stream, session, and GPIO behavior is covered by host simulations.
+
+## Examples
+
+- [`audiodev_simpletest.py`](../../examples/audiodev_simpletest.py) plays a few notes through the board's speaker.
+- [`audiodev_mp3_player.py`](../../examples/audiodev_mp3_player.py) plays every MP3 file on the microSD card.
+- [`audiodev_voice_recorder.py`](../../examples/audiodev_voice_recorder.py) records the microphone to a WAV file.

@@ -150,9 +150,21 @@ hls = mirror_hls(display_drv)   # prints http://<board>:8090/r.../stream.m3u8
 ```
 
 Open the printed address in VLC. Each frame the app finishes goes to the
-encoder, and `hls.close()` stops the stream. `mirror_cast(display_drv, sink,
-kind="windows")` does the same over Miracast. It needs a panel with one frame
-buffer: a double-buffered panel can use `mirror_hls` only.
+encoder, and `hls.close()` stops the stream.
+
+`mirror_cast` does the same over Miracast, to a Roku or to a Windows laptop's
+Wireless Display app. Pass the TV's or the laptop's address, and say which it is
+with `kind`:
+
+```python
+from castdisplay.mirror import mirror_cast
+
+cast = mirror_cast(display_drv, "192.168.1.143", kind="windows")   # or kind="roku"
+```
+
+The panel and the app carry on as before: draw on `display_drv`, not on
+`cast`. A panel with one frame buffer is needed, so a double-buffered panel can
+use `mirror_hls` only.
 
 To watch and drive a board from a browser instead, with no video encoder, see
 [Show a display in a browser](show-a-display-in-a-browser.md).
