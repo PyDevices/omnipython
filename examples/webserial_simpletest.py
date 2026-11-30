@@ -16,7 +16,8 @@ Run it:
 
     bin/wasm.py examples/webserial_simpletest.py
 
-Tested on:
+Tested on: Microsoft Edge on Windows 11, in the WebAssembly port's page,
+with a LILYGO T-Display-S3 on USB: it answered with its banner and >>>.
 """
 
 import endpointkit

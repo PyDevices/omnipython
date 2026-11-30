@@ -14,7 +14,8 @@ Run it:
 
     mpremote run wifinet_simpletest.py
 
-Tested on:
+Tested on: Waveshare ESP32-S31-Touch-LCD-4.3C on OmniPython firmware
+v1.30.0-preview.322, listing the networks in range.
 """
 
 import endpointkit

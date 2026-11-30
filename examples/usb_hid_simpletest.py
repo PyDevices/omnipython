@@ -15,7 +15,8 @@ Run it:
 
     mpremote run usb_hid_simpletest.py
 
-Tested on:
+Tested on: LILYGO T-Display-S3 on OmniPython firmware v1.30.0-preview.322,
+plugged into Windows 11: the pointer went round the square and back.
 """
 
 import struct

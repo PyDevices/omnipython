@@ -5,8 +5,9 @@
 
 Announces a service of type ``_http._tcp`` under the name in
 ``INSTANCE_NAME``, the way a board with a web page would, then asks the
-network for every ``_http._tcp`` service and prints what answers. The
-service this program advertises is in the list too.
+network for every ``_http._tcp`` service and prints what answers. On a
+computer, the service this program advertises is in the list too; a
+board doesn't answer its own question.
 
 Needs: a network. On a computer, CPython with omnipython-desktop, which
 brings python-zeroconf. On a board, OmniPython firmware,
@@ -16,7 +17,9 @@ Run it:
 
     python mdns_simpletest.py
 
-Tested on: CPython 3.12 on Linux (WSL) and CPython 3.14 on Windows 11.
+Tested on: CPython 3.12 on Linux (WSL) and CPython 3.14 on Windows 11, and
+a Seeed XIAO ESP32-C5 on OmniPython firmware v1.30.0-preview.322, which
+found a service a Windows computer advertised.
 """
 
 import mdns

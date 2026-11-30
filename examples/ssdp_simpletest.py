@@ -16,7 +16,9 @@ Run it:
 
     mpremote run ssdp_simpletest.py
 
-Tested on:
+Tested on: Waveshare ESP32-S31-Touch-LCD-4.3C on OmniPython firmware
+v1.30.0-preview.322, found from Windows' Python under its name, and CPython
+3.14 on Windows 11 for the search.
 """
 
 import time
