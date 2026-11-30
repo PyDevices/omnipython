@@ -1,3 +1,9 @@
+## v0.8.2.dev5 (2026-11-30)
+
+- display_driver: drop flushes to a released display; WinDisplay never without a framebuffer (#915)
+- docs: archived repos replaced by their homes, new API pages, guide examples (#912)
+- tests: the bledev contract looks for micropython on PATH or OMNIPYTHON_MICROPYTHON only; stack page lists mpvst modules and Backline's web page (#911)
+
 ## v0.8.2.dev4 (2026-11-30)
 
 - audiodev: a Bluetooth speaker plays through the audio pump (#908)
