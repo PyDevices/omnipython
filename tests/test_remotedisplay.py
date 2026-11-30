@@ -433,7 +433,9 @@ class TestOnMicroPython(unittest.TestCase):
             data = b""
             # The response's head, then the first part's.
             while data.count(b"\r\n\r\n") < 2:
-                data += s.recv(65536)
+                chunk = s.recv(65536)
+                self.assertTrue(chunk, "the stream closed before its first picture")
+                data += chunk
             head, _, rest = data.partition(b"\r\n\r\n")
             self.assertTrue(head.startswith(b"HTTP/1.1 200"), head)
             self.assertIn(b"multipart/x-mixed-replace; boundary=frame", head)
@@ -441,7 +443,9 @@ class TestOnMicroPython(unittest.TestCase):
             self.assertIn(b"--frame", part)
             n = int(part.split(b"Content-Length:")[1].split(b"\r\n")[0])
             while len(rest) < n:
-                rest += s.recv(65536)
+                chunk = s.recv(65536)
+                self.assertTrue(chunk, "the stream closed in the middle of a picture")
+                rest += chunk
             s.close()
             from io import BytesIO
 
