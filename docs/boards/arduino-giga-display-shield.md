@@ -91,8 +91,9 @@ gives you, and how to set the board up. The role names (`audio_out`, `pcm_in`,
   for f in __init__ central client core device l2cap peripheral security server; do
       curl -o romfs/aioble/$f.py https://raw.githubusercontent.com/micropython/micropython-lib/master/micropython/bluetooth/aioble/aioble/$f.py
   done
-  for r in audioeffects audioinstruments; do
-      git clone --depth 1 --branch v0.5.1 https://github.com/PyDevices/$r.git
+  for pin in audioeffects:v0.5.2 audioinstruments:v0.5.3; do
+      r=${pin%%:*}
+      git clone --depth 1 --branch ${pin##*:} https://github.com/PyDevices/$r.git
       cp -r $r/lib/$r romfs/
       rm -f romfs/$r/README.md
   done

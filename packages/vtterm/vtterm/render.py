@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Draw a `Screen`'s changed rows on a display.
+"""Draw a `vtterm.screen.Screen`'s changed rows on a display.
 
 Each row is composed in a strip buffer with pygraphics, one fill and one text
 call per run of cells that share colors, then sent with one ``blit_rect``.
@@ -49,7 +49,7 @@ class Renderer:
     Args:
         display: A display driver with ``blit_rect`` and a 16-bit
             ``color_depth``.
-        screen (Screen): The grid to draw.
+        screen (vtterm.screen.Screen): The grid to draw.
         font (Font): A pygraphics font, 8 pixels wide.
         palette (Palette): Colors for the 256 ANSI indices, at 16 bits.
             Defaults to `AnsiPalette <palettes.ansi.AnsiPalette>`.

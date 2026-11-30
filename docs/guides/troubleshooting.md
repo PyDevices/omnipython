@@ -2,7 +2,7 @@
 
 Product-level problems when installing, importing, or running PyDevices.
 Harness- and example-specific issues are covered in
-[pydevices-examples/tools/README.md](https://github.com/PyDevices/pydevices-examples/blob/main/tools/README.md).
+[the gallery's README](https://github.com/PyDevices/gallery#readme).
 
 ## Import errors
 

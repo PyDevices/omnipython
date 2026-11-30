@@ -176,6 +176,10 @@ device service tick and each display's refresh are ordinary timers you see in
 on one timer that asks LVGL when to come back, and presents from the
 display's `frame_clock`. Neither needs `app.run()`.
 
+## Examples
+
+[`multimer_simpletest.py`](../../examples/multimer_simpletest.py) runs two timers at once and stops them from a third.
+
 ## Next
 
 - [Timer internals and the wake sources](../how-it-works/multimer-internals.md)

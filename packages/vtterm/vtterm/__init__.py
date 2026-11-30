@@ -45,7 +45,7 @@ class Terminal:
             ``0`` keeps none.
 
     Attributes:
-        screen (Screen): The grid.
+        screen (vtterm.screen.Screen): The grid.
         parser (Parser): Reads bytes onto the grid.
         renderer (Renderer): Draws the grid.
     """

@@ -119,7 +119,7 @@ a capability is a promise the contract makes on the board's behalf.
 into one speaker, so stereo content opens `I2S.STEREO` and is not mixed down.
 
 `wire` is for a consumer that opens the peripheral itself and wants no Python
-device — usbif's C pump is the live example. Publishing it is what lets such
+device — the `usbhost` module's C pump is the live example. Publishing it is what lets such
 a consumer stop reaching into private names.
 
 Every device exposes its `format`, `capabilities`, normalized volume/gain and

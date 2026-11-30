@@ -628,7 +628,7 @@ def chord_matches(chord, keycode, mod):
 
 # --- HID keyboards --------------------------------------------------------
 #
-# The one table from HID keyboard usages to these codes. usbif's USB keyboard
+# The one table from HID keyboard usages to these codes. A USB keyboard's
 # decoder and bledev.hidreport's BLE one both use it, so a key reads the same
 # whichever way it arrived. SDL's scancodes ARE the HID usages, and every key
 # without a character has the keycode ``usage | 1 << 30``, so only the

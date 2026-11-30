@@ -6,7 +6,7 @@
 
 **As a host** (central), a board or a laptop connects to a BLE keyboard,
 remote or gamepad and gets OmniPython events, the same ``events.Key`` and
-``events.Joy*`` records a USB keyboard gives through usbif or SDL gives on the
+``events.Joy*`` records a USB keyboard gives through a USB host or SDL gives on the
 desktop::
 
     import bledev.hid as hid

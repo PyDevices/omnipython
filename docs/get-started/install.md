@@ -1,7 +1,7 @@
 # Install
 
 This page covers installing OmniPython. For general `mip`, `micropython -m mip`,
-and `mpremote mip` usage, see the [OmniPython MIP index](https://github.com/PyDevices/mip).
+and `mpremote mip` usage, see the [OmniPython package index](https://lib.omnipython.org).
 
 ## System prerequisites (desktop)
 

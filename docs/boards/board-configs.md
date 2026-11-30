@@ -373,6 +373,6 @@ construct an app.
 ## Custom config
 
 Copy the closest match, edit pin assignments and driver imports, and test with
-`import pydevices_demo`. See the
-[**pydevices_demo.py**](https://github.com/PyDevices/gallery/blob/main/lib/examples/pydevices_demo.py)
+`import omnipython_demo`. See the
+[**omnipython_demo.py**](https://github.com/PyDevices/gallery/blob/main/lib/examples/omnipython_demo.py)
 for a walkthrough of the recommended smoke test.

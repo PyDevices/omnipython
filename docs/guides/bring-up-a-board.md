@@ -197,7 +197,7 @@ did not take.
 | `omip.install("github:owner/repo/path")` | whatever is on that **branch**, as `.py` source | developing against current `main` |
 
 Two separate axes hide in there. The index serves a *release* — the tag pinned
-in the [MIP index](https://github.com/PyDevices/mip)'s lockfile — while
+in omnipython's [lockfile](https://github.com/PyDevices/omnipython/blob/main/lib-lock.json) — while
 `github:` serves the branch as it stands this minute. Separately, the index
 serves bytecode by default and source on request:
 
@@ -215,15 +215,14 @@ and what a CircuitPython or CPython tree needs. `mpremote mip` and
 hatch when a repository has no `package.json`:
 
 ```python
-mip.install("github:PyDevices/audiocomponents/lib/audioeffects/reverb.py",
+mip.install("github:PyDevices/audioeffects/lib/audioeffects/reverb.py",
             target="/lib/audioeffects")
 ```
 
-`audiocomponents` has no manifest **by choice**, and that is the reason rather
-than an oversight: the normal workflow is to install the released version from
-the index, and not shipping a manifest is what keeps people on releases. If you
-want current source from it, you install file by file and you are meant to
-notice that you are doing something unusual.
+`audioeffects` has no `package.json`: the normal workflow is to install the
+released version from the index. If you want current source from it, you
+install file by file, and you are meant to notice that you are doing something
+unusual.
 
 ## 4. An erase-flash wipes `/lib`
 

@@ -323,6 +323,11 @@ it enforces are in [the internals page](../how-it-works/bledev-internals.md#the-
 `tests/bledev_contract.py` is a plain script, so it runs on both interpreters:
 `python tests/bledev_contract.py` or `micropython tests/bledev_contract.py`.
 
+## Examples
+
+[`bledev_simpletest.py`](../../examples/bledev_simpletest.py) lists what's advertising nearby.
+[`bledev_peripheral_simpletest.py`](../../examples/bledev_peripheral_simpletest.py) serves a counter, and [`bledev_central_simpletest.py`](../../examples/bledev_central_simpletest.py) reads it from another board or a computer. The other `bledev_*_simpletest.py` files beside them each cover one service.
+
 ## Writing a backend
 
 A backend subclasses the classes in `bledev/__init__.py` and fills in a few

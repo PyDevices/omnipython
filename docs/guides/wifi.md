@@ -323,6 +323,12 @@ with a message that says so. The DNS server stays as it was set; one out on
 the internet is reached by whichever link is chosen, and `network.ipconfig(dns=...)`
 sets another.
 
+## Examples
+
+- [`wifi_simpletest.py`](../../examples/wifi_simpletest.py) lists the networks in range, then joins yours.
+- [`wifi_station_simpletest.py`](../../examples/wifi_station_simpletest.py) joins a network and reads a web page.
+- [`wifi_ap_simpletest.py`](../../examples/wifi_ap_simpletest.py) makes a network of its own and greets whoever joins it.
+
 ## Reference
 
 | Call | Does |

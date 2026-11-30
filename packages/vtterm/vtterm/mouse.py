@@ -47,7 +47,7 @@ def mouse_bytes(screen, button, col, row, pressed=True, moved=False):
     """Return the report for one mouse event, or ``None`` if the program didn't ask for it.
 
     Args:
-        screen (Screen): Its ``mouse`` and ``mouse_sgr`` modes pick what is
+        screen (vtterm.screen.Screen): Its ``mouse`` and ``mouse_sgr`` modes pick what is
             reported and in which form.
         button (int): `LEFT`, `MIDDLE`, `RIGHT`, `WHEEL_UP`, `WHEEL_DOWN`, or
             `NONE` for movement with no button held.
