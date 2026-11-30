@@ -27,16 +27,22 @@ yourself and start them together::
 
 Install ``usb-device-midi`` from micropython-lib first
 (``mip.install("usb-device-midi")``), unless your firmware already has it
-frozen in. It needs a port with ``machine.USBDevice``, and version 0.1.1 or
-later: with 0.1.0 a fast burst from the computer fills the schedule queue and
-the board stops receiving until it resets.
+frozen in. It needs a port with ``machine.USBDevice``.
+
+Received events go straight from the USB stack into the ring below, without
+``micropython.schedule``. That queue holds only a few callbacks and every
+``machine.Timer`` and pin interrupt shares it. Whenever an app's timers fill
+it, ``usb-device-midi`` on its own drops whole USB packets of MIDI with
+``RuntimeError: schedule queue full``, and a lost note-off leaves a note
+hanging.
 
 Each message is stamped with its arrival time (``midi_in.take_timestamp()``,
 the package's contract) in ``on_midi_event``, as the USB stack hands the
 event over. That's within one USB frame of the host sending it (1 ms at full
-speed, 125 us at high speed), plus however long the scheduled callback waits
-for your code to reach a point where it can run. Every event in one USB
-packet arrives together, so a chord or a burst shares nearly one time.
+speed, 125 us at high speed), plus however long your code runs before
+MicroPython next services USB, which it does between bytecodes. Every event
+in one USB packet arrives together, so a chord or a burst shares nearly one
+time.
 
 A real-time byte (clock, start, stop) a host sends in the middle of a SysEx
 comes out just after the SysEx ends, as its own message with its own arrival
@@ -104,7 +110,7 @@ class MIDIPortsInterface(MIDIInterface):
         self._rt = bytearray(8)
         self._rtt = array(_TICKS_TYPE, [0] * 8)
         self._nrt = 0
-        # One producer (the scheduled USB callback) moves _head, one consumer
+        # One producer (the USB transfer callback) moves _head, one consumer
         # (your read) moves _tail. Neither touches the other's index, so a
         # callback landing in the middle of a read can't tear the ring.
         self._head = 0
@@ -120,6 +126,28 @@ class MIDIPortsInterface(MIDIInterface):
         self.ports = (_In(self), _Out(self))
 
     # -- receive: USB-MIDI events into the ring --------------------------------
+
+    def _rx_cb(self, ep, res, num_bytes):
+        # MicroPython calls USB transfer callbacks between bytecodes of the
+        # main thread, never from a hard interrupt, and on_midi_event below
+        # only copies bytes into the ring. So the events are taken here, in
+        # the callback, rather than handed to micropython.schedule as
+        # usb-device-midi does: when that queue is full it raises and the
+        # packet is lost.
+        try:
+            if res == 0:
+                self._rx.finish_write(num_bytes)
+                self._on_rx(None)
+        finally:
+            self._rx_xfer()
+
+    def _on_rx(self, _):
+        rx = self._rx
+        m = rx.pend_read()
+        n = len(m) & ~3
+        for i in range(0, n, 4):
+            self.on_midi_event(m[i] & 0x0F, m[i + 1], m[i + 2], m[i + 3])
+        rx.finish_read(n)
 
     def on_midi_event(self, cin, midi0, midi1, midi2):
         n = _CIN_LEN[cin]

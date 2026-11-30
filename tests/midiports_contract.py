@@ -405,6 +405,27 @@ def c_uart():
 # -- USB device, over a fake usb.device.midi --------------------------------------------------
 
 
+class FakeRxBuffer:
+    """usb.device's Buffer as the receive path uses it: data waits at the front."""
+
+    def __init__(self, length):
+        self.b = bytearray(length)
+        self.n = 0
+
+    def pend_write(self):
+        return memoryview(self.b)[self.n:]
+
+    def finish_write(self, nbytes):
+        self.n += nbytes
+
+    def pend_read(self):
+        return memoryview(self.b)[:self.n]
+
+    def finish_read(self, nbytes):
+        self.b[:self.n - nbytes] = self.b[nbytes:self.n]
+        self.n -= nbytes
+
+
 class FakeMIDIInterface:
     """The parts of micropython-lib's MIDIInterface that midiports uses."""
 
@@ -413,6 +434,16 @@ class FakeMIDIInterface:
     def __init__(self, rxlen=16, txlen=16):
         self.events = []
         self.open = True
+        self._rx = FakeRxBuffer(rxlen)
+        self.resubmits = 0
+
+    def _rx_xfer(self):
+        self.resubmits += 1
+
+    def _rx_cb(self, ep, res, num_bytes):
+        # usb-device-midi hands the packet to micropython.schedule, which
+        # raises like this when the queue is full, and the packet is lost.
+        raise RuntimeError("schedule queue full")
 
     def is_open(self):
         return self.open
@@ -477,6 +508,23 @@ def c_usb_device_unpacks_events():
         data = itf.ports[0].read(64)
         expect(data == b"\x90\x3c\x64\xf8\xc0\x05\xf0\x7d\x01\x02\xf7", "bytes %r" % (data,))
         expect(itf.ports[0].read(64) is None, "empty after draining")
+    finally:
+        _remove_fake_usb()
+
+
+def c_usb_device_takes_a_transfer_itself():
+    usb_device = _install_fake_usb()
+    try:
+        itf = usb_device.MIDIPortsInterface()
+        packet = bytes((0x09, 0x90, 0x3C, 0x64, 0x08, 0x80, 0x3C, 0x00, 0x0B, 0xB0, 0x01, 0x40))
+        itf._rx.pend_write()[:len(packet)] = packet
+        itf._rx_cb(0x01, 0, len(packet))
+        data = itf.ports[0].read(64)
+        expect(data == b"\x90\x3c\x64\x80\x3c\x00\xb0\x01\x40", "bytes %r" % (data,))
+        expect(itf._rx.n == 0, "%d bytes left in the transfer buffer" % itf._rx.n)
+        expect(itf.resubmits == 1, "%d transfers resubmitted" % itf.resubmits)
+        itf._rx_cb(0x01, 1, 0)  # a failed transfer is resubmitted too
+        expect(itf.resubmits == 2, "%d transfers resubmitted" % itf.resubmits)
     finally:
         _remove_fake_usb()
 
@@ -1879,6 +1927,8 @@ CHECKS = (
     ("uart: 31250 8N1 non-blocking, 200 of 200 over a loop", c_uart),
     ("usb_device: bytes become USB-MIDI events", c_usb_device_packs_events),
     ("usb_device: USB-MIDI events become bytes", c_usb_device_unpacks_events),
+    ("usb_device: a received transfer reaches the ring without the schedule queue",
+     c_usb_device_takes_a_transfer_itself),
     ("usb_device: a full ring drops whole messages and counts", c_usb_device_overflow_drops_whole_messages),
     ("usb_device: a host not reading drops and counts, never stalls", c_usb_device_full_host_drops_and_counts),
     ("usb_device: 200 of 200 through events and back", c_usb_device_round_trip),
