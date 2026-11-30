@@ -291,8 +291,9 @@ clock a worker's relayed times are on.
   milliseconds are dropped and counted in `MIDIPortsInterface.dropped`, so
   your loop never stalls.
 - `usb_host` needs `usb.core` (the `usb-core` package) and a firmware with a
-  USB host. On an ESP32-P4 with the keyboard behind a hub, call
-  `usb.core.start(full_speed=True)` before `ports()`.
+  USB host. It takes the host as it runs, so an app opened from a launcher
+  that started it hears the keyboard already plugged in, and it starts the
+  host itself when nothing has.
 - `usb_host.all_ports()` hears every MIDI device on the host at once, and
   ones plugged in later. It never splits one device's message with
   another's, so a long SysEx from one holds the rest until it ends. Writes

@@ -37,6 +37,9 @@ class FakeHost:
     def host_stats(self):
         return (1, 0, 0, 0, 0)
 
+    def host_devices(self):
+        return []
+
 
 class SpeedGuardTests(unittest.TestCase):
     def setUp(self):
@@ -109,13 +112,48 @@ class SpeedGuardTests(unittest.TestCase):
         self.assertTrue(self.core.running())
         self.assertTrue(self.core.stats()["full_speed"])
 
-    def test_find_after_a_full_speed_stop_is_refused(self):
-        # find() starts the host at high speed when nothing has started it
+    def test_find_after_a_full_speed_stop_keeps_full_speed(self):
+        # find() starts the host at the speed it ran at this run
+        self.board(DEV_KIT)
+        self.core.start(full_speed=True)
+        self.core.stop()
+        self.core.find()
+        self.assertEqual(self.starts(), [True, True])
+
+    def test_an_explicit_other_speed_after_a_stop_is_refused(self):
         self.board(DEV_KIT)
         self.core.start(full_speed=True)
         self.core.stop()
         with self.assertRaises(self.core.USBError):
-            self.core.find()
+            self.core.start(full_speed=False)
+        self.assertEqual(self.starts(), [True])
+
+    def test_no_speed_joins_the_running_host(self):
+        # a launcher started the host at high speed; an app it opens joins it
+        self.board(DEV_KIT)
+        self.assertTrue(self.core.start())
+        self.assertFalse(self.core.start())
+        self.assertFalse(self.core.start(full_speed=False))
+        self.assertEqual(self.host.calls, [("start", False)])
+
+    def test_no_classes_joins_a_host_started_for_audio(self):
+        self.board(DEV_KIT)
+        self.core.start(classes=("uac",))
+        self.assertFalse(self.core.start())
+        self.assertEqual(self.host.calls, [("start", False)])
+        self.assertEqual(self.core.stats()["classes"], ("uac",))
+
+    def test_named_classes_still_restart(self):
+        self.board(DEV_KIT)
+        self.core.start()
+        self.assertTrue(self.core.start(classes=("uac",)))
+        self.assertEqual(self.host.calls, [("start", False), ("stop",), ("start", False)])
+
+    def test_no_speed_joins_a_full_speed_host(self):
+        self.board(DEV_KIT)
+        self.core.start(full_speed=True)
+        self.assertFalse(self.core.start())
+        self.assertTrue(self.core.stats()["full_speed"])
         self.assertEqual(self.starts(), [True])
 
     def test_force_changes_the_speed_and_is_remembered(self):
@@ -131,7 +169,7 @@ class SpeedGuardTests(unittest.TestCase):
         self.core.start()
         self.core.start(full_speed=True)
         self.core.stop()
-        self.core.start()
+        self.core.start(full_speed=False)
         self.assertEqual(self.starts(), [False, True, False])
 
     def test_no_board_name_changes_speed_freely(self):

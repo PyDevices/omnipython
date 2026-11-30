@@ -16,8 +16,8 @@ port::
     midi_in, midi_out = usb_host.all_ports()   # every MIDI device at once
 
 ``ports()`` waits up to ``wait_ms`` for a MIDI device to appear and raises
-``OSError`` if none does. On an ESP32-P4 with the device behind a hub, call
-``usb.core.start(full_speed=True)`` first.
+``OSError`` if none does. They take the USB host as it runs, at whatever
+speed a launcher or another app started it, and start it when nothing has.
 
 Each read looks at the device's bulk IN endpoint without waiting (``poll_ms``
 0, the default) and returns at once when nothing has come, so a loop that
