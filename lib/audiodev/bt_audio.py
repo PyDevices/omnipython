@@ -22,6 +22,9 @@ its link is up, a routed ``audio_out`` plays there (see
 Nothing touches the radio until something asks for a scan (a picker's Scan
 button, or `endpointkit.refresh`): registering lists what's already known
 and nothing more. A speaker found once is listed until the board restarts.
+A soft reset leaves the source and its link up, so on firmware that can say
+so, registering takes the running source back and lists its speaker as
+connected.
 
 The board talks A2DP as a phone does, through ``btclassic.AudioSource``:
 the stack codes the audio as SBC. A board runs one A2DP role at a time, so
@@ -60,8 +63,15 @@ class SourceOutput(PCMOutput):
     """A Bluetooth A2DP source as an audiodev ``PCMOutput``.
 
     It writes 16-bit PCM at *format*'s rate and channels, which the source
-    converts to the stream's own. Volume is applied here, in software, so
-    the speaker's own volume stays where it was.
+    converts to the stream's own. Volume is the source's ``gain``, which
+    scales the samples in C and leaves the speaker's own volume where it
+    was. Firmware whose source has no ``gain`` scales them here instead,
+    which a board can't do at the stream's rate.
+
+    On firmware whose source has a C sink (``c_sink``), so does this
+    output, and a player's audio pump writes the graph into the source
+    from its own task, with no Python between. A classic ESP32 can't pull a
+    44.1 kHz graph through the interpreter while Bluetooth streams.
 
     Until the speaker's stream runs, the source holds what fits in its
     buffer and plays it first when the stream starts. What doesn't fit is
@@ -82,13 +92,52 @@ class SourceOutput(PCMOutput):
             raise ValueError("a Bluetooth speaker takes 16-bit PCM, not %d-bit" % format.bits)
         if format.channels not in (1, 2):
             raise ValueError("a Bluetooth speaker takes 1 or 2 channels, not %d" % format.channels)
+        if hasattr(source, "gain"):
+            kwargs.setdefault("set_hardware_volume", self._set_gain)
+            kwargs.setdefault("set_hardware_mute", self._set_gain_mute)
         PCMOutput.__init__(self, format, **kwargs)
         self.source = source
         self.dropped = 0
+        if hasattr(source, "c_sink"):
+            # The pump looks for the method on the output, so it exists only
+            # where the firmware can take it.
+            self.c_sink = self._c_sink
+
+    #: What the pump keeps queued in the source when it writes there: more
+    #: than the source holds, so the pump writes whenever a block fits. The
+    #: source starts playing only once it is half full and steers itself to
+    #: that level, which is most of what it lets a writer have.
+    c_sink_ahead_ms = 1000
+    #: The pump's priority while it writes there. It spends most of its time
+    #: waiting for room, and on an ESP32 a wait that short holds the core, so
+    #: it runs below the network and Bluetooth tasks that share that core.
+    c_sink_prio = 6
+    #: The pump's stack goes in PSRAM. On an ESP32 with Bluetooth audio on,
+    #: internal RAM is too short for it to start at all.
+    c_sink_psram = True
+
+    def _c_sink(self):
+        # The pump never opens this output itself, and volume changes reach
+        # the source only while it's open.
+        self.open()
+        return self.source.c_sink()
+
+    def capacity(self):
+        """The most the source can queue, in bytes."""
+        return self.source.stats()["writable"] * self.format.frame_size
+
+    def _set_gain(self, percent):
+        if not self.muted:
+            self.source.gain = percent
+
+    def _set_gain_mute(self, muted):
+        self.source.gain = 0 if muted else self.volume
 
     def _open(self):
         self.source.rate = self.format.rate
         self.source.channels = self.format.channels
+        if hasattr(self.source, "gain"):
+            self.source.gain = 0 if self.muted else self.volume
         self.source.status = "playing"
 
     def _close(self):
@@ -160,11 +209,22 @@ class BluetoothOut(endpointkit.Provider):
         self._seen = [(ep.id, ep.label, ep.state) for ep in found]
         return found
 
+    def _adopt(self):
+        # A source left running by the program before a soft reset is still
+        # linked, and a linked speaker doesn't answer a scan. running() asks
+        # without starting a source, which making one would.
+        running = getattr(self.bc.AudioSource, "running", None)
+        if self.source is None and running is not None and running():
+            self.source = self.bc.AudioSource(self._radio())
+
     def scan(self):
-        # The first scan is the one register() makes: it lists what's known
-        # and leaves the radio as it is. Every later one looks.
+        # The first scan is the one register() makes: it lists what's known,
+        # with a running source's speaker, and leaves the radio as it is.
+        # Every later one looks.
         self._scans += 1
-        if self._scans > 1:
+        if self._scans == 1:
+            self._adopt()
+        else:
             self._radio().inquiry(self.inquiry_ms)
             self._looking = True
         return self._endpoints()
@@ -195,10 +255,11 @@ class BluetoothOut(endpointkit.Provider):
         board's ``audio_out`` returns.
 
         *format* defaults to 44.1 kHz stereo, the stream's own rate. The
-        graph is pulled on the interpreter thread: the audio pump has no way
-        to write to the source yet. ``latency="buffered"`` keeps 300 ms
-        queued, which carries a song through a garbage collection; the
-        source's own buffer holds more again. ``chunk_ms``,
+        graph is rendered by the audio pump straight into the source where
+        the firmware can (see `SourceOutput`), and pulled on the interpreter
+        thread otherwise. There, ``latency="buffered"`` keeps 300 ms queued,
+        which carries a song through a garbage collection; the source's own
+        buffer holds more again. ``chunk_ms``,
         ``lookahead_chunks`` and ``max_catchup_chunks`` go to ``AudioOut``.
 
         Raises:
@@ -212,7 +273,7 @@ class BluetoothOut(endpointkit.Provider):
         lookahead = kwargs.pop("lookahead_chunks", max(1, -(-_LOOKAHEAD_MS[latency] // chunk_ms)))
         catchup = kwargs.pop("max_catchup_chunks", 5)
         pcm = SourceOutput(src, format or AudioFormat(44100, 2, 16), **kwargs)
-        return AudioOut(pcm, pump=False, chunk_ms=chunk_ms, lookahead_chunks=lookahead,
+        return AudioOut(pcm, chunk_ms=chunk_ms, lookahead_chunks=lookahead,
                         max_catchup_chunks=catchup)
 
     def stop(self):
