@@ -55,6 +55,8 @@ _MP = sys.implementation.name == "micropython"
 _CP = sys.implementation.name == "circuitpython"
 # CircuitPython's .mpy files change with its major version, so Adafruit's bundle has one per major.
 _ADAFRUIT_CHANNEL = "%d.x" % sys.implementation.version[0] if _CP else None
+# Where a board that carries its modules in a ROMFS image has them on `sys.path`.
+_ROMFS = ("/rom", "/rom/lib")
 _URL_PREFIXES = ("http://", "https://", "codeberg:", "github:", "gitlab:")
 _HOSTS = {
     "codeberg:": "codeberg.org/api/v1/repos/{}/{}/raw/{p}?ref={}",
@@ -335,7 +337,8 @@ def _module_names(paths):
 def _in_firmware(name):
     """Whether module name is "frozen" into this firmware, "built-in", or not there (None).
 
-    Imports it from the firmware alone, then forgets it.
+    Imports it from the firmware alone, then forgets it. A module in the firmware's
+    ROMFS image counts as frozen, since it comes ahead of a copy in the library folder too.
     """
     before = dict(sys.modules)
     # A copy already imported, or a parent package, may have come from the filesystem.
@@ -343,7 +346,7 @@ def _in_firmware(name):
         if key == name or name.startswith(key + "."):
             del sys.modules[key]
     path = sys.path[:]
-    sys.path[:] = [".frozen"]
+    sys.path[:] = _firmware_paths(path)
     try:
         module = __import__(name)
         for part in name.split(".")[1:]:
@@ -368,9 +371,15 @@ def _in_firmware(name):
         sys.modules.update(before)
 
 
+def _firmware_paths(paths=None):
+    """The entries of paths (by default `sys.path`) that hold what the firmware carries: `.frozen` and the ROMFS folders."""
+    return [p for p in (sys.path if paths is None else paths) if p == ".frozen" or p in _ROMFS]
+
+
 def _ahead_of_frozen(folder):
-    """Whether a module in folder would be imported ahead of a frozen one."""
-    if ".frozen" not in sys.path:
+    """Whether a module in folder would be imported ahead of a frozen or ROMFS one."""
+    firmware = _firmware_paths()
+    if not firmware:
         return True
     names = [folder]
     # The folder a board starts in, its root on most, is on the path as "".
@@ -379,7 +388,7 @@ def _ahead_of_frozen(folder):
             names.append("")
     except (AttributeError, OSError):
         pass
-    frozen = sys.path.index(".frozen")
+    frozen = min(sys.path.index(p) for p in firmware)
     return any(name in sys.path and sys.path.index(name) < frozen for name in names)
 
 
@@ -498,7 +507,17 @@ def _walk(plan, spec, version, indexes, owner=None):
     else:
         for index in indexes:
             channel = _ADAFRUIT_CHANNEL if index == ADAFRUIT and _CP else plan.channel
-            body = _read_json("%s/package/%s/%s/%s.json" % (index, channel, spec, version or "latest"))
+            try:
+                body = _read_json("%s/package/%s/%s/%s.json" % (index, channel, spec, version or "latest"))
+            except OSError:
+                # A module the firmware has frozen in stays skipped when the host with
+                # its list of files can't be reached. Reached, the list says whether
+                # the firmware has all of it.
+                if index != UPSTREAM or plan.force or not _frozen_wins(plan) or _in_firmware(spec) != "frozen":
+                    raise
+                print("Skipping %s: it's frozen into this firmware, and %s didn't answer." % (spec, index))
+                print(_how_to_replace())
+                return None
             if body is not None:
                 entry[1] = index
                 break
@@ -746,6 +765,10 @@ def _ask(radio, timeout):
         return False
 
 
+# Set when a program has said it can't be asked, so a later install doesn't ask either.
+_never_ask = False
+
+
 def connect(prompt=True, timeout=30):
     """Get the board online, if it isn't already.
 
@@ -756,11 +779,15 @@ def connect(prompt=True, timeout=30):
     Args:
         prompt (bool): Whether it may ask. A program with no one at the REPL
             passes `False`, because `input()` would wait forever on MicroPython.
+            Once it has, `install` and `search` don't ask either.
         timeout (int): Seconds to wait for each network to answer.
 
     Returns:
         bool: Whether the board is online, as far as Wi-Fi can tell.
     """
+    global _never_ask
+    if not prompt:
+        _never_ask = True
     radio = _radio()
     if radio is None:
         return True
@@ -769,7 +796,7 @@ def connect(prompt=True, timeout=30):
     for ssid, password in (_from_secrets(), _from_settings()):
         if ssid and _join(radio, ssid, password or "", timeout):
             return True
-    return bool(prompt and _ask(radio, timeout))
+    return bool(prompt and not _never_ask and _ask(radio, timeout))
 
 
 def _each_package(found):
@@ -889,7 +916,8 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
     # "/" stays itself: mip would read an empty target as its default, /lib.
     target = (target or _default_target()).rstrip("/") or "/"
     _check_writable(target)
-    connect(prompt)
+    if not connect(prompt) and _CP and (not prompt or _never_ask):
+        raise OSError("Not online: the Wi-Fi join failed and this install may not ask for another network")
 
     channel = sys.implementation._mpy & 0xFF if _MP and mpy and hasattr(sys.implementation, "_mpy") else "py"
     plan = _Plan(channel, target, force, url_base)
