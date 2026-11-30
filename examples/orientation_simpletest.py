@@ -15,7 +15,8 @@ Run it:
 
     mpremote run orientation_simpletest.py
 
-Tested on:
+Tested on: ESP32-P4X-EYE on OmniPython firmware v1.30.0-preview.322, with its
+QMA6100P accelerometer, standing upright: it read rotation 0.
 """
 
 import time
