@@ -1615,6 +1615,20 @@ def create_devices(devs, lv_display, virtual_devices=None, window_id=None):
 
 
 
+def _released(panel):
+    """True once *panel* is released, or its window is gone.
+
+    A quit asked for from inside an LVGL pass (an LVGL timer, a button, the
+    window's close box) releases the display while the pass still has areas
+    to flush. Those flushes have nowhere to draw: the flush callbacks drop
+    them and still tell LVGL each one is done.
+    """
+    if getattr(panel, "_deinitialized", False):
+        return True
+    active = getattr(panel, "_sdl_active", None)
+    return active is not None and not active()
+
+
 class DisplayDriver:
     """Bridge a displaydev driver to an LVGL display + input devices.
 
@@ -1806,7 +1820,7 @@ class DisplayDriver:
             return
         self._dirty = False
         panel = self.display_drv
-        if hasattr(panel, "_sdl_active") and not panel._sdl_active():
+        if _released(panel):
             return
         try:
             panel.show()
@@ -1856,7 +1870,7 @@ class DisplayDriver:
     def _present_direct(self, area):
         """The DIRECT flush's work. True once it has finished normally."""
         panel = self.display_drv
-        if hasattr(panel, "_sdl_active") and not panel._sdl_active():
+        if _released(panel):
             return False
         try:
             last = self.lv_display.flush_is_last()
@@ -1904,7 +1918,7 @@ class DisplayDriver:
         ready = self.lv_display.flush_ready
         try:
             panel = self.display_drv
-            if hasattr(panel, "_sdl_active") and not panel._sdl_active():
+            if _released(panel):
                 return
             width = area.x2 - area.x1 + 1
             height = area.y2 - area.y1 + 1

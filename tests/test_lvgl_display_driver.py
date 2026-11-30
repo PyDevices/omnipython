@@ -403,7 +403,9 @@ class TestQuitInsidePass(unittest.TestCase):
 
 def _display_driver_class():
     lv = types.SimpleNamespace(COLOR_FORMAT=types.SimpleNamespace(RGB565=0))
-    return _exec_class("DisplayDriver", {"lv": lv, "sys": sys, "LVGL_REFR_PERIOD_MS": 33})
+    ns = {"lv": lv, "sys": sys, "LVGL_REFR_PERIOD_MS": 33}
+    exec(compile(_class_source("_released", ast.FunctionDef), str(DISPLAY_DRIVER), "exec"), ns)
+    return _exec_class("DisplayDriver", ns)
 
 
 class _LvDisplay:
@@ -663,6 +665,78 @@ class _Display(DisplayDriver):
 
     def show(self, _timer=None):
         pass
+
+
+class _Recording(_Display):
+    """A real display that counts what reaches it."""
+
+    def __init__(self):
+        self.blits = 0
+        self.shows = 0
+        super().__init__()
+
+    def blit_rect(self, buf, x, y, w, h):
+        self.blits += 1
+
+    def flush_rect(self, x, y, w, h):
+        return False
+
+    def show(self, _timer=None):
+        self.shows += 1
+
+
+class TestReleasedPanel(unittest.TestCase):
+    """A quit asked for from inside an LVGL pass (an LVGL timer, a button)
+    releases the display while LVGL still has areas of that pass to flush.
+    The flushes are dropped, and LVGL is told each one is done
+    (omnipython#913: WinDisplay raised TypeError on every one)."""
+
+    def _driver(self, blocking=True):
+        with quiet():
+            panel = _Recording()
+        cls = _display_driver_class()
+        drv = cls.__new__(cls)
+        drv.display_drv = panel
+        drv.lv_display = _LvDisplay()
+        drv.lv_display.last = True
+        drv._blocking = blocking
+        drv._needs_swap = False
+        drv._color_size = 2
+        drv._rotation = 0
+        drv._dirty = False
+        drv._async_present = False
+        drv.presents = 0
+        return drv, panel
+
+    def test_a_live_panel_is_drawn_to(self):
+        drv, panel = self._driver()
+        drv._flush_cb(None, _Area(0, 0, 9, 9), _ColorP())
+        self.assertEqual((1, 1), (panel.blits, drv.lv_display.ready))
+        drv._present()
+        self.assertEqual(1, panel.shows)
+
+    def test_a_partial_flush_after_release_is_dropped_and_reported_done(self):
+        for blocking in (True, False):
+            drv, panel = self._driver(blocking)
+            panel.deinit()
+            for i in range(10):
+                drv._flush_cb(None, _Area(0, i * 10, 99, i * 10 + 9), _ColorP())
+            self.assertEqual(0, panel.blits)
+            self.assertEqual(10, drv.lv_display.ready)
+            self.assertFalse(drv._dirty)
+
+    def test_a_direct_flush_after_release_presents_nothing(self):
+        drv, panel = self._driver()
+        panel.deinit()
+        drv._flush_cb_direct(None, _Area(0, 0, 9, 9), None)
+        self.assertEqual((0, 1), (panel.shows, drv.lv_display.ready))
+
+    def test_a_frame_flushed_before_release_is_not_shown_after(self):
+        drv, panel = self._driver()
+        drv._flush_cb(None, _Area(0, 0, 9, 9), _ColorP())
+        panel.deinit()
+        drv._present()
+        self.assertEqual(0, panel.shows)
 
 
 class TestFramePeriod(unittest.TestCase):
