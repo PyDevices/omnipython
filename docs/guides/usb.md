@@ -183,7 +183,11 @@ vfs.mount(vfs.VfsFat(drive), "/usb")
 
 Start the host with the classes you'll stream
 (`usb.core.start(classes=("uvc",))` for a camera, `("uac",)` for a speaker):
-the controller's FIFO split is fixed while the host runs. A loop that polls
+the controller's FIFO split is fixed while the host runs. A plain
+`usb.core.start()`, like `find()`, joins a host that's running already, at
+its speed and with its classes, so an app opened from a launcher shares the
+launcher's host instead of restarting it. It returns True only when it
+started the host, and only then is the host yours to `usb.core.stop()`. A loop that polls
 an endpoint every frame can read with
 `dev.read(ep, buf, timeout=1, raise_on_timeout=False)`, as on CircuitPython:
 "nothing yet" returns 0 and allocates nothing. The transfer stays armed

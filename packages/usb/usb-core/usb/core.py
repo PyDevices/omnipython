@@ -18,11 +18,12 @@
 # endpoint's interface is claimed the first time you use it.
 #
 # The host starts with the first find(), or with start(), which takes
-# full_speed=True to hold the port to full speed. The ESP32-P4's and the
-# ESP32-S31's hosts do split transactions, so full- and low-speed devices
-# work behind a high-speed hub as they are; a P4 firmware built on ESP-IDF
-# 5.5's own host library can't send them, and there full_speed=True is how
-# they work. Underneath is ESP-IDF's USB host library, driven by the firmware's
+# full_speed=True to hold the port to full speed. A start() that names no
+# speed and no classes joins a host that's running already, as find() does.
+# The ESP32-P4's and the ESP32-S31's hosts do split transactions, so full-
+# and low-speed devices work behind a high-speed hub as they are; a P4
+# firmware built on ESP-IDF 5.5's own host library can't send them, and
+# there full_speed=True is how they work. Underneath is ESP-IDF's USB host library, driven by the firmware's
 # _usbhost C module (omnipython-builds' modules/usbhost).
 #
 # One speed per power-up on the ESP32-P4 WIFI6 DEV-KIT: its onboard hub can't
@@ -116,19 +117,30 @@ _ran_full_speed = None   # the speed of the first start since the interpreter be
 _classes = None
 
 
-def start(full_speed=False, classes=None, force=False):
-    """Start the host port, or restart it if a setting changed.
+def start(full_speed=None, classes=None, force=False):
+    """Start the host port, or join it if it's running already. Returns True
+    when this call started (or restarted) the host, False when it joined one
+    that was running, so whoever started it is the one to `stop` it.
+
+    Leave ``full_speed`` and ``classes`` out to take the host as it runs:
+    an app opened from a launcher that started the host hears the devices
+    already plugged in, and the launcher's audio stream keeps playing. When
+    nothing has started it, the host starts at the speed it last ran at
+    since the interpreter began, or at high speed.
 
     ``classes`` names what this session will stream, for the controller's
     FIFO split, which is fixed while the host runs: ``("uvc",)`` leans to
     IN for a camera, ``("uac",)`` leaves room for a speaker's periodic OUT.
-    None asks for everything, which leans to IN.
+    None asks for everything, which leans to IN, or joins a running host
+    whatever it was started for. Naming other classes than the running
+    host's restarts it, which stops what it was streaming.
 
     ``full_speed=True`` holds the port to full speed, and every high-speed
     device with it. A keyboard or MIDI controller behind a high-speed hub
     doesn't need it on an ESP32-P4 or S31, whose hosts send split
     transactions; a P4 firmware built on ESP-IDF's own host library can't,
-    and there it needs ``full_speed=True``.
+    and there it needs ``full_speed=True``. A running host at the other
+    speed is restarted.
 
     ``full_speed`` can't change after the host has run on the ESP32-P4 WIFI6
     DEV-KIT. Its onboard hub gets its power from the board's 3.3 V rail and
@@ -141,9 +153,14 @@ def start(full_speed=False, classes=None, force=False):
     forgets it, and the hub doesn't. ``force=True`` skips the check, for a
     board whose host jumper sends the port straight to a socket, past the hub."""
     global _started, _full_speed, _classes, _ran_full_speed
+    if full_speed is None:
+        if _started is not None:
+            full_speed = _full_speed
+        else:
+            full_speed = bool(_ran_full_speed)
     want = tuple(classes) if classes else _ALL
-    if _started is not None and full_speed == _full_speed and want == _classes:
-        return
+    if _started is not None and full_speed == _full_speed and (classes is None or want == _classes):
+        return False
     if _ran_full_speed is not None and full_speed != _ran_full_speed and not force and _fixed_speed():
         was, now = ("full", "high") if _ran_full_speed else ("high", "full")
         raise USBError(
@@ -164,6 +181,7 @@ def start(full_speed=False, classes=None, force=False):
     _classes = want
     if _ran_full_speed is None or force:
         _ran_full_speed = full_speed
+    return True
 
 
 def stop():
