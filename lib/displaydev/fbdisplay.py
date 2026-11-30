@@ -323,7 +323,7 @@ class FBDisplay(DisplayDriver):
         Blits a buffer to the display at the given coordinates.
 
         Args:
-            buf (buffer): The pixels to blit: a bytearray, a memoryview or any other
+            buf (bytes-like): The pixels to blit: a bytearray, a memoryview or any other
                 object that supports the buffer protocol, such as an `offheap.Buffer`.
             x (int): The x-coordinate of the buffer.
             y (int): The y-coordinate of the buffer.
