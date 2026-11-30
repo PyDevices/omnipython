@@ -13,9 +13,9 @@ Hard rule — **SDL2 symbols only**:
   and binding constructors for SDL types: ``SDL_Rect``, ``SDL_Point``,
   ``SDL_Event``, ``SDL_TimerCallback``, ``SDL_DEFINE_PIXELFORMAT``, …).
   Do **not** invent helpers such as ``process_exit``, ``pump_scheduler``, a
-  bare ``Event`` type, or other non-SDL module attributes. Past agents added
-  those for timing/shutdown; put such logic in the *consumer* (e.g.
-  ``sdldisplay``, ``multimer``) instead. MP cooperative timer delivery may
+  bare ``Event`` type, or other non-SDL module attributes. Earlier
+  versions added those for timing/shutdown; put such logic in the
+  *consumer* (e.g. ``sdldisplay``, ``multimer``) instead. MP cooperative timer delivery may
   ride inside real SDL entry points (e.g. ``SDL_PumpEvents``) as a private
   implementation detail — never as a new public name.
 
