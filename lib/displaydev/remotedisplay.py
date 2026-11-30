@@ -241,7 +241,7 @@ class RemoteServer:
         # Large changes as JPEG: None where the chip has a JPEG engine,
         # True always, False never.
         self.jpeg_changes = None
-        self._last_jpeg = 0
+        self._last_jpeg = None  # when the last one went, in ticks; none yet
         self._jpeg_gap = 0  # ms to leave the app between two JPEGs
         self._view = None  # the browser's _Conn, once it has a WebSocket
         self._pending = []
@@ -771,7 +771,9 @@ class RemoteServer:
     def _stream(self):
         """Encode the frame as the next JPEG when it changed."""
         now = ticks_ms()
-        since = ticks_diff(now, self._last_jpeg)
+        # No frame sent yet counts as long ago. A clock that has run for a while
+        # reads as the future against zero, and the first frame would never go.
+        since = self._sweep_ms if self._last_jpeg is None else ticks_diff(now, self._last_jpeg)
         if since < self._jpeg_gap:
             return
         due = since >= self._sweep_ms
