@@ -382,7 +382,7 @@ and Android.
 - [`Synth Station`](https://github.com/PyDevices/apps/tree/main/apps/synthstation): Pick an instrument and play it from a MIDI keyboard, with a front panel for its knobs and patches.\
   Get it: `omip`, from the app's folder, `mip app-synthstation`, from source. Runs on: MP, Desktop, Web.
 - [`FM Synth`](https://github.com/PyDevices/apps/tree/main/apps/fmsynth): Play a six-operator FM synthesizer from a MIDI keyboard, with every parameter of a voice on screen and banks in the classic bulk-dump format.\
-  Get it: `omip`, from the app's folder, from source. Runs on: MP, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-fmsynth`, from source. Runs on: MP, Desktop.
 - [`Huey's Perch`](https://github.com/PyDevices/apps/tree/main/apps/perch): Watch Huey the chameleon walk, catch bugs and change colour in vector art drawn at your screen's size.\
   Get it: `omip`, from the app's folder, `mip app-perch`, from source. Runs on: MP, Desktop, Web.
 - [`Huey`](https://github.com/PyDevices/apps/tree/main/apps/huey): Hold Huey the chameleon and talk to him; he answers aloud and acts out his reply.\
@@ -462,7 +462,7 @@ and Android.
 - [`Info`](https://github.com/PyDevices/apps/tree/main/apps/info): See whether the board is well: frame rate, touch, memory, boot, network, audio and what the board is.\
   Get it: `omip`, from the app's folder, `mip app-info`, from source. Runs on: MP, CP, Desktop.
 - [`About`](https://github.com/PyDevices/apps/tree/main/apps/about): See what the board is: its name and chip, the firmware and its build date, OmniPython and package versions, memory and storage free, the network and the open-source licences and credits.\
-  Get it: `omip`, from the app's folder, `mip app-about`, from source. Runs on: MP, CP, Desktop.
+  Get it: `omip`, from the app's folder, from source. Runs on: MP, CP, Desktop.
 - [`Settings`](https://github.com/PyDevices/apps/tree/main/apps/settings): Change the board's name, what its network, Bluetooth and USB sound card show, and Wi-Fi power saving.\
   Get it: `omip`, from the app's folder, `mip app-settings`, from source. Runs on: MP, CP.
 - [`Hidden apps`](https://github.com/PyDevices/apps/tree/main/apps/hidden): See the apps Home hides because they can't run on this board, and why, and put one back.\
