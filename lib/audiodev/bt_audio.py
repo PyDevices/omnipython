@@ -60,8 +60,10 @@ class SourceOutput(PCMOutput):
     """A Bluetooth A2DP source as an audiodev ``PCMOutput``.
 
     It writes 16-bit PCM at *format*'s rate and channels, which the source
-    converts to the stream's own. Volume is applied here, in software, so
-    the speaker's own volume stays where it was.
+    converts to the stream's own. Volume is the source's ``gain``, which
+    scales the samples in C and leaves the speaker's own volume where it
+    was. Firmware whose source has no ``gain`` scales them here instead,
+    which a board can't do at the stream's rate.
 
     Until the speaker's stream runs, the source holds what fits in its
     buffer and plays it first when the stream starts. What doesn't fit is
@@ -82,13 +84,25 @@ class SourceOutput(PCMOutput):
             raise ValueError("a Bluetooth speaker takes 16-bit PCM, not %d-bit" % format.bits)
         if format.channels not in (1, 2):
             raise ValueError("a Bluetooth speaker takes 1 or 2 channels, not %d" % format.channels)
+        if hasattr(source, "gain"):
+            kwargs.setdefault("set_hardware_volume", self._set_gain)
+            kwargs.setdefault("set_hardware_mute", self._set_gain_mute)
         PCMOutput.__init__(self, format, **kwargs)
         self.source = source
         self.dropped = 0
 
+    def _set_gain(self, percent):
+        if not self.muted:
+            self.source.gain = percent
+
+    def _set_gain_mute(self, muted):
+        self.source.gain = 0 if muted else self.volume
+
     def _open(self):
         self.source.rate = self.format.rate
         self.source.channels = self.format.channels
+        if hasattr(self.source, "gain"):
+            self.source.gain = 0 if self.muted else self.volume
         self.source.status = "playing"
 
     def _close(self):
