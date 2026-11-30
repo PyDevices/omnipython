@@ -381,6 +381,8 @@ and Android.
   Get it: `mip apps`, `omip` for every app, `pip` from GitHub, from source. Runs on: MP, Desktop.
 - [`Synth Station`](https://github.com/PyDevices/apps/tree/main/apps/synthstation): Pick an instrument and play it from a MIDI keyboard, with a front panel for its knobs and patches.\
   Get it: `omip`, from the app's folder, `mip app-synthstation`, from source. Runs on: MP, Desktop, Web.
+- [`FM Synth`](https://github.com/PyDevices/apps/tree/main/apps/fmsynth): Play a six-operator FM synthesizer from a MIDI keyboard, with every parameter of a voice on screen and banks in the classic bulk-dump format.\
+  Get it: `omip`, from the app's folder, from source. Runs on: MP, Desktop.
 - [`Huey's Perch`](https://github.com/PyDevices/apps/tree/main/apps/perch): Watch Huey the chameleon walk, catch bugs and change colour in vector art drawn at your screen's size.\
   Get it: `omip`, from the app's folder, `mip app-perch`, from source. Runs on: MP, Desktop, Web.
 - [`Huey`](https://github.com/PyDevices/apps/tree/main/apps/huey): Hold Huey the chameleon and talk to him; he answers aloud and acts out his reply.\
@@ -505,7 +507,7 @@ and Android.
 - **C:** [`Camera`](#run-a-finished-app), [`Camera sensors`](#drive-a-chip), [`cameraif`](#use-cameras-video-and-ai-on-a-board), [`Cast`](#run-a-finished-app), [`castdisplay`](#use-cameras-video-and-ai-on-a-board), [`castif`](#use-cameras-video-and-ai-on-a-board), [`chatclient`](#libraries-the-apps-use), [`Clock`](#run-a-finished-app), [`controlkit`](#draw-on-a-screen)
 - **D:** [`deskkit`](#libraries-the-apps-use), [`Display drivers`](#drive-a-chip), [`display_driver`](#draw-on-a-screen), [`displaydev`](#draw-on-a-screen), [`displayif`](#draw-on-a-screen), [`Doorbell`](#run-a-finished-app)
 - **E:** [`endpointkit`](#connect-devices), [`Environment sensors`](#drive-a-chip), [`espnowpeers`](#connect-devices), [`ethnet`](#connect-devices), [`events`](#write-an-app), [`Eye Camera`](#run-a-finished-app)
-- **F:** [`frame_recorder`](#draw-on-a-screen), [`fs_driver`](#draw-on-a-screen)
+- **F:** [`FM Synth`](#run-a-finished-app), [`frame_recorder`](#draw-on-a-screen), [`fs_driver`](#draw-on-a-screen)
 - **G:** [`Gallery`](#run-a-finished-app), [`Gamepad`](#run-a-finished-app)
 - **H:** [`h264enc`](#use-cameras-video-and-ai-on-a-board), [`Hands free`](#run-a-finished-app), [`Haptics`](#drive-a-chip), [`Hidden apps`](#run-a-finished-app), [`hmilink`](#connect-devices), [`Home`](#run-a-finished-app), [`hostcamera`](#connect-devices), [`hostnet`](#connect-devices), [`Huey`](#run-a-finished-app), [`Huey's Perch`](#run-a-finished-app)
 - **I:** [`I/O expanders`](#drive-a-chip), [`iconkit`](#draw-on-a-screen), [`icons`](#draw-on-a-screen), [`IMUs`](#drive-a-chip), [`Info`](#run-a-finished-app), [`Infrared`](#drive-a-chip), [`Internet radio`](#run-a-finished-app)
