@@ -4,8 +4,9 @@
 # SPDX-License-Identifier: MIT
 """POSIX timer signal as the wake source (CPython and unix MicroPython).
 
-One kernel timer for the whole process, armed one-shot to the earliest
-deadline. Its signal reaches the main thread:
+One kernel timer for the whole process, armed to the earliest deadline and
+then repeating every ``_REPEAT_MS`` until the next delivery arms it again.
+Its signal reaches the main thread:
 
 * on CPython the Python-level handler runs between two bytecodes of the main
   thread, and a blocking call that the signal interrupts is retried after the
@@ -18,6 +19,13 @@ deadline. Its signal reaches the main thread:
 
 Linux gets a real-time signal from ``timer_create`` so nothing shares it;
 other POSIX hosts fall back to ``setitimer`` on SIGALRM.
+
+Why it repeats: a signal can land after the interpreter's last check for
+pending handlers and before a blocking call such as ``time.sleep`` starts.
+Its handler then runs only when that call returns, so a single shot would let
+the whole sleep pass without a wake. The repeat interrupts the call one
+``_REPEAT_MS`` later instead. A wake that finds nothing due arms the next
+deadline and costs nothing more.
 """
 
 import sys
@@ -33,6 +41,8 @@ _CLOCK_MONOTONIC = 1
 _SIGEV_THREAD_ID = 4
 _wake = None
 _armed_ms = None
+# How often a fired timer is sent again until a delivery arms it anew.
+_REPEAT_MS = 10
 
 _USE_CTYPES = sys.implementation.name == "cpython"
 # CPython raises out of a signal handler into the code it interrupted;
@@ -101,37 +111,32 @@ if _USE_CTYPES:
         # PEP 475 then retries the call for the caller.
         signal.siginterrupt(_signo, True)
 
-    def _settime(ms):
+    def _settime(value_ns, repeat_ms):
+        # A value of 0 disarms the timer, repeat and all.
         if _have_timer_create:
             spec = _itimerspec()
-            spec.it_value.tv_sec = ms // 1000
-            spec.it_value.tv_nsec = (ms % 1000) * 1_000_000
-            if ms == 0:
-                spec.it_value.tv_nsec = 0
+            spec.it_value.tv_sec = value_ns // 1_000_000_000
+            spec.it_value.tv_nsec = value_ns % 1_000_000_000
+            spec.it_interval.tv_nsec = repeat_ms * 1_000_000
             _libc.timer_settime(_timer, 0, ctypes.byref(spec), None)
         else:
-            signal.setitimer(signal.ITIMER_REAL, ms / 1000.0, 0)
+            signal.setitimer(signal.ITIMER_REAL, value_ns / 1e9, repeat_ms / 1000.0)
 
     def arm(delay_ms):
         global _armed_ms
-        # 0 disarms a POSIX timer; the smallest positive value fires at once.
         ms = int(delay_ms)
         if ms <= 0:
-            if _have_timer_create:
-                spec = _itimerspec()
-                spec.it_value.tv_nsec = 1
-                _libc.timer_settime(_timer, 0, ctypes.byref(spec), None)
-            else:
-                signal.setitimer(signal.ITIMER_REAL, 1e-6, 0)
+            # The smallest positive value fires at once (setitimer's is 1 us).
             _armed_ms = 0
+            _settime(1 if _have_timer_create else 1000, _REPEAT_MS)
             return
         _armed_ms = ms
-        _settime(ms)
+        _settime(ms * 1_000_000, _REPEAT_MS)
 
     def cancel():
         global _armed_ms
         _armed_ms = None
-        _settime(0)
+        _settime(0, 0)
 
     def stop():
         global _timer, _wake
@@ -236,7 +241,7 @@ else:
         global _armed_ms
         ms = int(delay_ms)
         _spec.it_interval.tv_sec = 0
-        _spec.it_interval.tv_nsec = 0
+        _spec.it_interval.tv_nsec = _REPEAT_MS * 1000000
         if ms <= 0:
             _spec.it_value.tv_sec = 0
             _spec.it_value.tv_nsec = 1
