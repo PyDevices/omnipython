@@ -5,7 +5,7 @@
 
 The README's script, with the USB ports line: the board is a USB MIDI device,
 and whatever ``adafruit_midi`` receives it sends back. The computer counts
-the notes back with ``.toolbox``'s ``midi_roundtrip.py`` (paced and burst).
+the notes back with a MIDI round-trip script run on the computer (paced and burst).
 Change the ports line for another transport (``uart.ports(...)``,
 ``usb_host.ports()``) and nothing else.
 
