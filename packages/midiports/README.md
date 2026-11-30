@@ -94,7 +94,7 @@ board's schedule queue, and the board stops receiving MIDI until it resets. The 
 has had 0.1.1 since September 2026, but a firmware that freezes the package may carry
 0.1.0.
 
-From a computer, `mpremote mip install github:PyDevices/omnipython/midiports`
+From a computer, `mpremote mip install github:PyDevices/omnipython/packages/midiports`
 does the same.
 
 From release 0.7.6, `midiports` is in the OmniPython index too, so a board
