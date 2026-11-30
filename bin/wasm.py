@@ -24,6 +24,12 @@ from _browser_url import browser_url, parse_headers
 
 VERSION = "0.1.0"
 
+INTERACTIVE_UNAVAILABLE = (
+    "-i/--interactive needs a REPL page, and the gallery has none: its host "
+    "pages (micropython.html, mp.html) run a program but take no keyboard "
+    "input. Run a script, a module (-m) or a command (-c) instead."
+)
+
 
 def build_wasm_url(
     target_name: str,
@@ -58,7 +64,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("script", nargs="?", help="Python script to stage and run")
     parser.add_argument("-m", "--module", help="run a gallery module")
     parser.add_argument("-c", "--command", help="program passed as a string")
-    parser.add_argument("-i", "--interactive", action="store_true")
+    parser.add_argument(
+        "-i",
+        "--interactive",
+        action="store_true",
+        help="not available: the gallery has no REPL page",
+    )
     parser.add_argument("--modules", help="comma-separated extra modules")
     parser.add_argument("--deps", help="comma-separated MIP dependencies")
     parser.add_argument("--manifests", help="comma-separated declared manifests")
@@ -97,6 +108,9 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 0
 
+    if args.interactive:
+        parser.error(INTERACTIVE_UNAVAILABLE)
+
     workspace = _ROOT.parent
     require_workspace_siblings(workspace)
     target = args.module or (Path(args.script).stem if args.script else "")
@@ -110,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
     header_modules, header_deps, header_manifests = (
         parse_headers(script) if script else ([], [], [])
     )
-    shell = args.shell or ("repl.html" if args.interactive else None)
+    shell = args.shell
 
     port = args.port
     in_use, ours = probe_server(args.bind, port)
