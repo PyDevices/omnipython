@@ -43,6 +43,11 @@ def register(registry: endpointkit.Registry | None = None, lister: Callable[[], 
 def device(registry: endpointkit.Registry | None = None) -> str | None:
     """What `open_camera` takes for the chosen camera, or None for the first one."""
 
+def ffmpeg_input(
+    spec: str | None = None, size: tuple[int, int] | None = None, fps: int | None = None, ffmpeg: str | None = None
+) -> list[str]:
+    """ffmpeg's input arguments for a camera (the first one for None), for a program that runs ffmpeg on it."""
+
 class Camera:
     """One camera, giving JPEGs."""
 

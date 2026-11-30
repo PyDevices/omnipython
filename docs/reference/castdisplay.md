@@ -9,6 +9,7 @@ displays take, and how each way of casting does on each runtime.
 |---|---|---|
 | `castdisplay.cast_display` | `CastDisplay`: Miracast to a Roku or a Windows laptop, registered as the `cast` display backend | ESP32-P4 with `castif`; CPython with ffmpeg |
 | `castdisplay.hls_display` | `HlsDisplay`: live HLS, registered as `hls` | ESP32-P4 with `castif`; CPython with ffmpeg |
+| `castdisplay.camcast` | `CameraCast`: a camera on a Roku or a Windows PC, its frames straight into the encoder; `SIZES`, `crop`, `turn` | ESP32-P4 with `castif` and `cameraif`; CPython with ffmpeg and `hostcamera` |
 | `castdisplay.roku_companion` | `RokuCompanion`, `RokuDisplay` (registered as `roku`), `RokuDisplayWrapper`, `RokuAudioSink`: the PyDevices Companion channel | anything with sockets; `RokuDisplay` needs `pngio` |
 | `castdisplay.roku_cast` | `RokuScreen`: a Roku's power, keys and inputs, and a Miracast cast to it that blocks or runs in the background | ESP32-P4 with `castif` to cast; TV control with gallery's `roku_engine` |
 | `castdisplay.micecast` | `Session`: the Wi-Fi Display session over MS-MICE and RTSP | MicroPython, CPython |

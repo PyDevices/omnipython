@@ -306,6 +306,37 @@ def _input_args(backend, spec, size, fps):
     return args + ["-i", spec]
 
 
+def ffmpeg_input(spec=None, size=None, fps=None, ffmpeg=None):
+    """ffmpeg's input arguments for a camera, for a program that runs ffmpeg
+    on it itself (``castdisplay.camcast`` encodes one to a TV).
+
+    Args:
+        spec (str): the camera: what `device` returns, or None for the first
+            one found.
+        size (tuple): ``(width, height)`` to ask the camera for. Default: its own.
+        fps (int): frames a second to ask for. Default: the camera's own.
+        ffmpeg (str): the ffmpeg that lists the cameras. Default: the one on
+            the path.
+
+    Raises:
+        OSError: on MicroPython, without ffmpeg, or when no camera is found.
+    """
+    if subprocess is None:
+        raise OSError("A camera needs CPython and ffmpeg: this interpreter has no subprocess")
+    backend = _backend()
+    if backend is None:
+        raise OSError("No camera support for %s" % sys.platform)
+    if spec is None:
+        ffmpeg = ffmpeg or find_ffmpeg()
+        if ffmpeg is None:
+            raise OSError("A camera needs ffmpeg, and it isn't installed")
+        cameras = list_cameras(ffmpeg, backend)
+        if not cameras:
+            raise OSError("No camera found")
+        spec = cameras[0][0]
+    return _input_args(backend, spec, size, fps)
+
+
 class Camera:
     """One camera, giving JPEGs.
 
@@ -335,15 +366,7 @@ class Camera:
         if words[0] is None:
             raise OSError("A camera needs ffmpeg, and it isn't installed")
         if source is None:
-            backend = _backend()
-            if backend is None:
-                raise OSError("No camera support for %s" % sys.platform)
-            if spec is None:
-                cameras = list_cameras(words[0], backend)
-                if not cameras:
-                    raise OSError("No camera found")
-                spec = cameras[0][0]
-            source = _input_args(backend, spec, size, fps)
+            source = ffmpeg_input(spec, size, fps, words[0])
         cmd = list(words) + ["-hide_banner", "-loglevel", "error"] + list(source)
         cmd += ["-an", "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", str(quality), "-"]
         self.size = size
