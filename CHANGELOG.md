@@ -1,3 +1,9 @@
+## v0.8.2.dev3 (2026-11-30)
+
+- display_driver: Ctrl-C during a flush no longer leaves LVGL waiting (#909)
+- mark_tested: CircuitPython board configs get the same smoke test (#906)
+- wifi_manager: connect(deadline_s=) bounds the whole join; wifinet keeps rejoining (#905)
+
 ## v0.8.2.dev2 (2026-11-30)
 
 - FBDisplay: blit_rect takes any buffer, such as an offheap.Buffer (#899)
