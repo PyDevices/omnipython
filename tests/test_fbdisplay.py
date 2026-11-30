@@ -10,6 +10,7 @@ framebuffer so the pixel-pushing paths can be checked byte-for-byte.
 import unittest
 
 import _env  # noqa: F401
+import _mprun
 from _support import FakeFrameBuffer, make_fbdisplay, make_u16_fbdisplay, quiet
 
 
@@ -241,6 +242,32 @@ class TestFBDisplayBitmapKwargs(unittest.TestCase):
         src = bytearray(b"\x01\x02\x03\x04")
         disp.blit_rect(src, 0, 0, 2, 1)
         self.assertEqual(bytes(fb2.data[:4]), b"\x01\x02\x03\x04")
+
+
+class TestBlitRectBufferTypes(unittest.TestCase):
+    def test_an_offheap_buffer_blits_on_micropython(self):
+        interpreter = _mprun.need_micropython(self)
+        script = (
+            "from offheap import Buffer\n"
+            "from displaydev.fbdisplay import FBDisplay\n"
+            "class FB(bytearray):\n"
+            "    width = 4\n"
+            "    height = 2\n"
+            "    def refresh(self): pass\n"
+            "fb = FB(16)\n"
+            "d = FBDisplay(fb)\n"
+            "src = Buffer(16)\n"
+            "view = memoryview(src)\n"
+            "for i in range(16): view[i] = i + 1\n"
+            "d.blit_rect(src, 0, 0, 4, 2)\n"
+            "d.blit_rect(Buffer(8), 1, 0, 2, 2)\n"
+            "print('BLIT', bytes(fb).hex())\n"
+        )
+        probe = _mprun.run([interpreter, "-c", "import offheap"], timeout=30, env={"MICROPYPATH": str(_mprun.LIB) + ":.frozen"})
+        if probe.returncode:
+            self.skipTest("this MicroPython has no offheap module")
+        result = _mprun.run([interpreter, "-c", script], timeout=60, env={"MICROPYPATH": str(_mprun.LIB) + ":.frozen"})
+        self.assertIn("BLIT", result.stdout, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":
