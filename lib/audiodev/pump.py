@@ -1285,9 +1285,11 @@ class SinkDriver(_Driver):
     it instead. The pump keeps only ``ahead_ms`` of sound queued in it,
     which is the delay this path adds.
 
-    The transport's volume and mute are software here, and the pump's bytes
-    don't pass through the transport, so the pump applies them: `level`
-    hands it the transport's current setting.
+    The pump's bytes don't pass through the transport, so where its volume
+    and mute are software the pump applies them: `level` hands it the
+    transport's current setting. A transport with hardware volume, such as
+    a Bluetooth speaker's source, applies its own, and the pump's bytes go
+    at full scale.
 
     Args:
         transport: A ``PCMOutput`` with ``c_sink()`` and ``capacity()``. It
@@ -1298,7 +1300,8 @@ class SinkDriver(_Driver):
     A transport may also name the priority the pump's thread should run at
     while it writes there, as ``c_sink_prio``. A USB speaker does: the task
     that sends its packets must be able to interrupt the pump, or packets go
-    missing while a block renders.
+    missing while a block renders. And it may set ``c_sink_psram`` to put the
+    pump's stack in PSRAM, where the board's internal RAM is too short for it.
     """
 
     needs_service = False
@@ -1342,11 +1345,17 @@ class SinkDriver(_Driver):
         prio = getattr(t, "c_sink_prio", None)
         if prio is not None:
             kwargs["prio"] = prio
+        if getattr(t, "c_sink_psram", False):
+            kwargs["psram"] = True
         module().spawn(sample, _BLOCKS_FOREVER, status, sink=blob, loop=loop,
                        timeout_ms=200, sink_room=room, sink_gain=self._gain(), **kwargs)
 
     def _gain(self):
         t = self.transport
+        if "hardware-volume" in getattr(t, "capabilities", ()):
+            # The output applies its own volume and mute, so the pump's bytes
+            # go at full scale or the level would be applied twice.
+            return 1.0
         return 0.0 if t.muted else t.volume / 100
 
     def level(self):

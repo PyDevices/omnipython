@@ -68,6 +68,11 @@ class SourceOutput(PCMOutput):
     was. Firmware whose source has no ``gain`` scales them here instead,
     which a board can't do at the stream's rate.
 
+    On firmware whose source has a C sink (``c_sink``), so does this
+    output, and a player's audio pump writes the graph into the source
+    from its own task, with no Python between. A classic ESP32 can't pull a
+    44.1 kHz graph through the interpreter while Bluetooth streams.
+
     Until the speaker's stream runs, the source holds what fits in its
     buffer and plays it first when the stream starts. What doesn't fit is
     dropped and counted in ``dropped``: a speaker that isn't listening yet
@@ -93,6 +98,31 @@ class SourceOutput(PCMOutput):
         PCMOutput.__init__(self, format, **kwargs)
         self.source = source
         self.dropped = 0
+        if hasattr(source, "c_sink"):
+            # The pump looks for the method on the output, so it exists only
+            # where the firmware can take it.
+            self.c_sink = self._c_sink
+
+    #: What the pump keeps queued in the source when it writes there. The
+    #: source takes about 150 ms; Bluetooth reads it in bursts.
+    c_sink_ahead_ms = 100
+    #: The pump's priority while it writes there. It spends most of its time
+    #: waiting for room, and on an ESP32 a wait that short holds the core, so
+    #: it runs below the network and Bluetooth tasks that share that core.
+    c_sink_prio = 6
+    #: The pump's stack goes in PSRAM. On an ESP32 with Bluetooth audio on,
+    #: internal RAM is too short for it to start at all.
+    c_sink_psram = True
+
+    def _c_sink(self):
+        # The pump never opens this output itself, and volume changes reach
+        # the source only while it's open.
+        self.open()
+        return self.source.c_sink()
+
+    def capacity(self):
+        """The most the source can queue, in bytes."""
+        return self.source.stats()["writable"] * self.format.frame_size
 
     def _set_gain(self, percent):
         if not self.muted:
@@ -223,10 +253,11 @@ class BluetoothOut(endpointkit.Provider):
         board's ``audio_out`` returns.
 
         *format* defaults to 44.1 kHz stereo, the stream's own rate. The
-        graph is pulled on the interpreter thread: the audio pump has no way
-        to write to the source yet. ``latency="buffered"`` keeps 300 ms
-        queued, which carries a song through a garbage collection; the
-        source's own buffer holds more again. ``chunk_ms``,
+        graph is rendered by the audio pump straight into the source where
+        the firmware can (see `SourceOutput`), and pulled on the interpreter
+        thread otherwise. There, ``latency="buffered"`` keeps 300 ms queued,
+        which carries a song through a garbage collection; the source's own
+        buffer holds more again. ``chunk_ms``,
         ``lookahead_chunks`` and ``max_catchup_chunks`` go to ``AudioOut``.
 
         Raises:
@@ -240,7 +271,7 @@ class BluetoothOut(endpointkit.Provider):
         lookahead = kwargs.pop("lookahead_chunks", max(1, -(-_LOOKAHEAD_MS[latency] // chunk_ms)))
         catchup = kwargs.pop("max_catchup_chunks", 5)
         pcm = SourceOutput(src, format or AudioFormat(44100, 2, 16), **kwargs)
-        return AudioOut(pcm, pump=False, chunk_ms=chunk_ms, lookahead_chunks=lookahead,
+        return AudioOut(pcm, chunk_ms=chunk_ms, lookahead_chunks=lookahead,
                         max_catchup_chunks=catchup)
 
     def stop(self):
