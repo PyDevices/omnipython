@@ -1113,8 +1113,8 @@ class DisplayDriver:
     def fps_print(self, seconds=5):
         """Print a one-line summary every ``seconds``; ``0`` stops it.
 
-        Switches `measure_fps` on. The line is short, for agents
-        tailing a log::
+        Switches `measure_fps` on. The line is short, for tailing
+        a log::
 
             fps 29.8 avg 29.5 frames 1180 present 4.2 ms (max 12.0) busy 13%
 

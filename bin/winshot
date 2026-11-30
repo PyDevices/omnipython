@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # winshot -- screenshot the Windows desktop from WSL; prints the WSL path
-# to the saved PNG. Gives blind automation eyes: agents driving Windows
-# GUI apps (REAPER et al.) from WSL can capture the screen and Read the
+# to the saved PNG. Gives automation eyes: a script driving a Windows
+# GUI app (REAPER et al.) from WSL can capture the screen and open the
 # image to see modals, splash screens, and stuck states instead of
-# guessing through timeouts. Born the night REAPER sat on "Scanning midi
-# output devices" and only a human could say so.
+# guessing through timeouts.
 #
 # Usage: winshot [basename]                whole virtual screen
 #        winshot -w <pattern> [basename]   one window, matched by process

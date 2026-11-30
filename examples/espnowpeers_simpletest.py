@@ -12,9 +12,9 @@ Needs: two or more ESP32 boards running MicroPython with espnow, and
 OmniPython's endpointkit and espnowpeers. Boards joined to Wi-Fi must be
 on the same access point, so the radios share a channel.
 
-Run it, on each board:
+Run it:
 
-    mpremote run espnowpeers_simpletest.py
+    mpremote run espnowpeers_simpletest.py   # on each board
 
 Tested on: two Seeed XIAO ESP32-C5 boards on OmniPython firmware
 v1.30.0-preview.322, joined to the same access point: each found the
