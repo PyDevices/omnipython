@@ -76,10 +76,12 @@ MIP_SPLIT_KEYS = frozenset({"host-only", "own-package", "requires", "pypi-extras
 DESKTOP_BOARD_DIR = "board_configs/desktop"
 
 #: Board configs: every folder under here holding a manifest.py is a board
-#: package named by the folder, except under these (CircuitPython's configs
-#: install by copying, not with mip).
+#: package named by the folder, except under these. CircuitPython's configs
+#: have no manifest.py: `assemble_cp_configs` publishes them as `cp-<folder>`.
 BOARD_ROOT = "board_configs"
 BOARD_SKIP = frozenset({"cp"})
+#: What a CircuitPython config's package is named on the index, before its folder's name.
+CP_PREFIX = "cp-"
 #: The desktop board config ships inside omnipython-desktop; its board package
 #: brings that, and its manifest.py is the firmware freeze manifest.
 DESKTOP_BOARD_PACKAGE = "desktop"
@@ -1385,6 +1387,63 @@ class Compiled:
     deps: dict[str, list[str]] = field(default_factory=dict)  # requires that are
 
 
+def assemble_cp_configs(root: Path, out: Path, version: str, prefix: int) -> dict[str, bool]:
+    """Publish the CircuitPython board configs into the index at out. Returns {name: tested}.
+
+    Each config is named ``cp-<folder>``, since several share a folder name with
+    a MicroPython config. Its files go on the index as the ones its generated
+    package.json names by URL, and its channel is ``py``: CircuitPython reads
+    that one. It counts as tested with a tested.json beside it, as a board does.
+    """
+    base = root / BOARD_ROOT / "cp"
+    names: dict[str, bool] = {}
+    if not base.is_dir():
+        return names
+    entries = []
+    for installer in sorted(base.rglob("package.json")):
+        folder = installer.parent
+        name = CP_PREFIX + folder.name
+        if name in names:
+            raise BuildError(f"two CircuitPython configs are named {folder.name!r}")
+        body = json.loads(installer.read_text(encoding="utf-8"))
+        hashes = []
+        source = f"github:{GITHUB_REPO}/"
+        for target, url in body["urls"]:
+            if not url.startswith(source):
+                raise BuildError(f"{installer.relative_to(root)}: {url} is not in this repository")
+            path = root / url[len(source) :]
+            hashes.append([target, _write_hashed(path.read_bytes(), out / "file", prefix, f"{name}: {target}")])
+        package = {"v": PACKAGE_JSON_VERSION, "hashes": hashes, "version": version}
+        if body.get("deps"):
+            package["deps"] = body["deps"]
+        if body.get("circuitpython"):
+            package["circuitpython"] = body["circuitpython"]
+        for stem in ("latest", version):
+            _write_json(package, out / "package" / "py" / name / f"{stem}.json", minify=True)
+        entries.append(
+            {
+                "name": name,
+                "version": version,
+                "author": "",
+                "description": body.get("description", ""),
+                "license": "MIT",
+                "versions": {"py": [version]},
+                "path": name,
+            }
+        )
+        names[name] = read_tested(folder) is not None
+    index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+    taken = {entry["name"] for entry in index["packages"]}
+    clash = sorted(taken & set(names))
+    if clash:
+        raise BuildError(f"a CircuitPython config is named like a package already on the index: {', '.join(clash)}")
+    for entry in entries:
+        entry.update({"kind": "board", "tested": names[entry["name"]], "interpreter": "circuitpython"})
+    index["packages"] = sorted(index["packages"] + entries, key=lambda entry: entry["name"])
+    _write_json(index, out / "index.json", minify=False)
+    return names
+
+
 def compile_index(
     tree: Tree, out: Path, mpy_cross: MpyCross, library: str, upstream: Path | None, prefix: int
 ) -> Compiled:
@@ -2004,7 +2063,8 @@ def cmd_build(args) -> int:
         for name in hardware
     }
     mark_entries(untested, marks)
-    main_names = (set(tree.packages) - hardware) | set(tested)
+    cp_configs = assemble_cp_configs(root, untested, version, args.hash_prefix)
+    main_names = (set(tree.packages) - hardware) | set(tested) | {name for name, ok in cp_configs.items() if ok}
     write_subset(untested, index, main_names, marks)
     entries = json.loads((untested / "index.json").read_text(encoding="utf-8"))["packages"]
     if args.base_url:
@@ -2024,7 +2084,7 @@ def cmd_build(args) -> int:
         name = entry["name"]
         files = len(json.loads((untested / "package" / "py" / name / "latest.json").read_text())["hashes"])
         where = "" if name in main_names else "  [untested]"
-        print(f"  {name:<40} {entry['version']:<10} {files:>4} files  ({tree.packages[name]}){where}")
+        print(f"  {name:<40} {entry['version']:<10} {files:>4} files  ({tree.packages.get(name, 'board_configs/cp/')}){where}")
     for name, names in sorted(compiled.left_out.items()):
         print(f"  note: {name} requires {', '.join(names)}, which is not in this library; omip brings it from micropython-lib")
     return 0
