@@ -32,6 +32,9 @@ It's CircuitPython's `mdns` module, and the same code runs everywhere:
 On CPython, install `omnipython-desktop` ([Install](../get-started/install.md#desktop-with-pip)).
 If zeroconf is missing, `import mdns` says how to install it.
 
+[`mdns_simpletest.py`](../../examples/mdns_simpletest.py) advertises a web
+service and lists the ones that answer, on a computer or a board.
+
 ## Finding services
 
 `server.find(service_type=..., protocol=..., timeout=1)` returns a tuple of

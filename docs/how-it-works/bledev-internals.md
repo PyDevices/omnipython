@@ -746,7 +746,7 @@ back into pairing mode.
 ### HID device details
 
 Install `adafruit_hid` on MicroPython with
-`mip.install("github:PyDevices/omnipython/bledev_hid")`: it fetches
+`mip.install("github:PyDevices/omnipython/packages/bledev_hid")`: it fetches
 Adafruit's files at a release tag, with one file patched so
 `consumer_control` imports on MicroPython, and micropython-lib's
 `__future__`. Each `send_report()` returns once the radio has the report,

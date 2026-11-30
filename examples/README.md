@@ -30,14 +30,30 @@ Each one says in its docstring what it needs and where it has been run.
 | [bledev_nus_server_simpletest.py](bledev_nus_server_simpletest.py) | Answering lines sent over a Bluetooth serial link |
 | [bledev_peripheral_simpletest.py](bledev_peripheral_simpletest.py) | Serving a Bluetooth LE counter for a phone or a board to read |
 | [boarddev_simpletest.py](boarddev_simpletest.py) | What hardware a board offers, and a setting made before it starts |
+| [camera_sensors_simpletest.py](camera_sensors_simpletest.py) | Whichever camera is fitted, opened, with one frame grabbed |
 | [displaydev_simpletest.py](displaydev_simpletest.py) | Boxes and a label drawn straight on the display |
 | [endpointkit_simpletest.py](endpointkit_simpletest.py) | Listing what a device can connect to, and a choice that would stop another one |
 | [endpointkit_desktop.py](endpointkit_desktop.py) | Your computer's sound devices, MIDI ports and network, as they come and go |
+| [espnowpeers_simpletest.py](espnowpeers_simpletest.py) | Boards nearby found over ESP-NOW, each sent a hello |
+| [ethnet_simpletest.py](ethnet_simpletest.py) | A board's Ethernet port beside its Wi-Fi, ready to carry traffic |
 | [events_simpletest.py](events_simpletest.py) | Input events, told apart by type, and one of your own |
+| [frame_recorder_simpletest.py](frame_recorder_simpletest.py) | A desktop display recorded to an MP4 video |
+| [hmilink_simpletest.py](hmilink_simpletest.py) | Two front panels kept in step with one device |
+| [hmilink_device_simpletest.py](hmilink_device_simpletest.py) | A device's settings served over Wi-Fi for panels to show and change |
+| [hmilink_panel_simpletest.py](hmilink_panel_simpletest.py) | A panel that connects to a device and turns its volume up |
+| [hostcamera_simpletest.py](hostcamera_simpletest.py) | A photo from your computer's camera, saved as a JPEG |
+| [hostnet_simpletest.py](hostnet_simpletest.py) | The network your computer is on, as an endpoint |
 | [icons_simpletest.py](icons_simpletest.py) | A Material Symbols icon drawn at two sizes and printed as text |
 | [icons_display.py](icons_display.py) | A grid of icons with their names on the display |
 | [keys_simpletest.py](keys_simpletest.py) | Key names, a Ctrl+S shortcut, and a USB keyboard's codes |
+| [mdns_simpletest.py](mdns_simpletest.py) | A web service advertised on the network, and the others that answer |
+| [medialink_simpletest.py](medialink_simpletest.py) | A frame of sound sent from one link to another |
+| [mp4mux_simpletest.py](mp4mux_simpletest.py) | Two seconds of a 440 Hz tone written to an MP4 file |
 | [multimer_simpletest.py](multimer_simpletest.py) | Two timers at once, stopped by a third |
+| [orientation_simpletest.py](orientation_simpletest.py) | The screen turned to whichever way up the board is held |
+| [remotedisplay_simpletest.py](remotedisplay_simpletest.py) | A display you see and use in a web browser |
+| [ssdp_simpletest.py](ssdp_simpletest.py) | What's on the network, and the board in Windows' Network folder |
+| [threadnet_simpletest.py](threadnet_simpletest.py) | A Thread network formed on one board and joined from another |
 | [usb_device_audio_headset.py](usb_device_audio_headset.py) | Being a USB headset that plays back what the computer plays to it |
 | [usb_device_audio_simpletest.py](usb_device_audio_simpletest.py) | Being a USB microphone that sends a tone |
 | [usb_device_cdc_simpletest.py](usb_device_cdc_simpletest.py) | A second USB serial port that shouts back what you type |
@@ -45,14 +61,20 @@ Each one says in its docstring what it needs and where it has been run.
 | [usb_device_net_simpletest.py](usb_device_net_simpletest.py) | A network link to your computer over the USB cable |
 | [usb_device_video_simpletest.py](usb_device_video_simpletest.py) | Being a USB webcam that shows a moving grey ramp |
 | [usb_host_endpoints.py](usb_host_endpoints.py) | What's plugged into the board's USB host port, by kind, as you plug and unplug |
+| [usb_host_audio_main.py](usb_host_audio_main.py) | A USB sound card made the board's audio before your app starts |
+| [usb_hid_simpletest.py](usb_hid_simpletest.py) | Being a USB mouse that moves the pointer around a square |
 | [usb_hid_absolute_pointer.py](usb_hid_absolute_pointer.py) | Moving your computer's pointer to the corners of the screen and around a circle |
 | [usb_hid_gamepad.py](usb_hid_gamepad.py) | Being a USB gamepad that works through its buttons, hat and axes |
 | [vtterm_simpletest.py](vtterm_simpletest.py) | The board's REPL on its display, in color |
+| [webserial_simpletest.py](webserial_simpletest.py) | A board's REPL reached over Web Serial from a browser page |
 | [wifi_ap_simpletest.py](wifi_ap_simpletest.py) | A Wi-Fi network of the board's own, with a page for visitors |
 | [wifi_simpletest.py](wifi_simpletest.py) | The networks in range, then joining yours |
 | [wifi_station_simpletest.py](wifi_station_simpletest.py) | Joining a board's own network and reading its page |
+| [wifi_manager_simpletest.py](wifi_manager_simpletest.py) | Joining a known network, and choosing whether the radio may sleep |
+| [wifinet_simpletest.py](wifinet_simpletest.py) | The Wi-Fi networks in range, as endpoints a picker shows |
 
 The ones that come in pairs, such as a central and a peripheral, are two
 ends of one link: run each on its own board, or put a phone or a laptop at
-the other end. hmilink, midiports, palettes and pdwidgets keep theirs in their own `examples/` folders.
+the other end. castdisplay, iconkit, midiports, palettes and pdwidgets keep
+theirs in their own `examples/` folders, under `packages/`.
 The full apps are in the [apps repo](https://github.com/PyDevices/apps).
