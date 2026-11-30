@@ -571,6 +571,80 @@ def t_wifi():
         wifinet._provider[:] = []
 
 
+class BackgroundStation(FakeStation):
+    """A station that can also join in the background (``start``), as
+    MicroPython's can: the join lands when ``answering`` lets it."""
+
+    def __init__(self, *args, **kwargs):
+        FakeStation.__init__(self, *args, **kwargs)
+        self.started = []
+        self.answering = set()
+
+    def start(self, ssid, password):
+        self.started.append(ssid)
+        self.on = None
+        if ssid in self.answering and self.passwords.get(ssid, "") == password:
+            self.on = ssid
+
+
+def t_wifi_rejoin():
+    import wifi_manager
+    import wifinet
+
+    store = [{"ssid": "Home", "password": "homepw"}, {"ssid": "Upstairs", "password": "uppw"}]
+    saved = (wifi_manager._known, wifi_manager._remember, wifinet._ticks_ms)
+    clock = [0]
+    wifi_manager._known = lambda module="secrets": list(store)
+    wifi_manager._remember = lambda ssid, password, hidden=False: None
+    wifinet._ticks_ms = lambda: clock[0]
+    try:
+        seen = {"Home": (-50, True), "Upstairs": (-70, True), "Cafe": (-60, True)}
+        radio = BackgroundStation(seen, {"Home": "homepw", "Upstairs": "uppw", "Cafe": "espresso"}, on="Home")
+        r = Registry()
+        wifinet._provider[:] = []
+        net = wifinet.register(r, radio)
+        net.rescan_ms = 600000
+        net.timeout = 20
+        r.poll()  # the first scan
+        radio.passwords["Home"] = "refusing"  # the way back fails too
+        try:
+            r.pair("wifi:Cafe", "latte")
+            check(False, "a wrong password is refused")
+        except ValueError as exc:
+            check(
+                str(exc) == "Wrong password for Cafe. Couldn't get back on Home: wrong password; still trying in the background",
+                "the refusal says the board keeps trying: %s" % exc,
+            )
+        check(radio.started == ["Home"], "the network it was on goes on joining in the background: %r" % radio.started)
+        clock[0] += 5000
+        r.poll()
+        check(radio.started == ["Home"], "a background join gets a join's time before the next network")
+        clock[0] += 20000
+        r.poll()
+        check(radio.started == ["Home", "Upstairs"], "then the next saved network: %r" % radio.started)
+        radio.answering.add("Home")
+        radio.passwords["Home"] = "homepw"
+        clock[0] += 20000
+        r.poll()
+        check(radio.started[-1] == "Home" and radio.on == "Home", "and round again until one answers: %r" % radio.started)
+        clock[0] += 60000
+        r.poll()
+        check(radio.started == ["Home", "Upstairs", "Home"], "once on a network it stops trying others")
+        radio.passwords["Home"] = "refusing"
+        try:
+            r.pair("wifi:Cafe", "latte")
+        except ValueError:
+            pass
+        r.select("net", "wifi:Upstairs")
+        n = len(radio.started)
+        clock[0] += 60000
+        r.poll()
+        check(radio.on == "Upstairs" and len(radio.started) == n, "choosing a network ends the background tries")
+    finally:
+        wifi_manager._known, wifi_manager._remember, wifinet._ticks_ms = saved
+        wifinet._provider[:] = []
+
+
 # -- ESP-NOW ---------------------------------------------------------------------
 
 

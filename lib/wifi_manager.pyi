@@ -21,6 +21,8 @@ def connect(
     wait: bool = True,
     ntp: bool = False,
     module: str = "secrets",
+    retry_s: int | None = None,
+    deadline_s: float | None = None,
 ) -> str | None:
     """Join a known network, or run setup mode when none is in range.
 
@@ -32,6 +34,8 @@ def connect(
         wait: `False` starts joining the first known network and returns `None` at once.
         ntp: Set the clock from NTP once a network is joined.
         module: The module holding `WIFI_SSID` and `WIFI_PASSWORD` (or `ssid` and `password`).
+        retry_s: Seconds to keep trying when a network turns away a password that has joined it before. Default `REFUSED_RETRY_S`; 0 gives up after two rounds.
+        deadline_s: Seconds the whole join may take: the scan, every network and the retries. Default: no limit. When it runs out on MicroPython, the strongest known network goes on joining in the background (unless setup mode runs next).
 
     Returns:
         The IPv4 address, or `None` when no network was joined (or, with `wait=False`, when one was started).

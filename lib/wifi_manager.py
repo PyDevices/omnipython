@@ -169,7 +169,11 @@ except ImportError:
 if hasattr(time, "ticks_ms"):
     _ticks_ms = time.ticks_ms
     _ticks_diff = time.ticks_diff
+    _ticks_add = time.ticks_add
 else:
+
+    def _ticks_add(a, b):
+        return a + b
 
     def _ticks_ms():
         return time.monotonic_ns() // 1000000
@@ -190,6 +194,8 @@ def connect(
     wait=True,
     ntp=False,
     module="secrets",
+    retry_s=None,
+    deadline_s=None,
 ):
     """Join a known network, or run setup mode when none is in range.
 
@@ -210,6 +216,14 @@ def connect(
             when the board was already connected.
         module (str): The module holding ``WIFI_SSID`` and ``WIFI_PASSWORD``
             (or ``ssid`` and ``password``).  Default ``secrets``.
+        retry_s (int): Seconds to keep trying when a network turns away a
+            password that has joined it before.  Default
+            ``REFUSED_RETRY_S``; 0 gives up after two rounds.
+        deadline_s (int): Seconds the whole join may take: the scan, every
+            network and the retries.  Default: no limit.  When it runs out on
+            MicroPython, the board carries on joining the strongest known
+            network in the background (unless setup mode runs next), so a
+            ``boot.py`` can pass a short one and still end up on the network.
 
     Returns:
         str | None: The IPv4 address, or ``None`` when no network was joined
@@ -229,7 +243,7 @@ def connect(
     if not wait and not _CP:
         _start_join(radio, module)
         return None
-    ip = _join_known(radio, timeout, module)
+    ip = _join_known(radio, timeout, module, retry_s, deadline_s, carry_on=not setup)
     if not ip and setup and wait:
         ip = _Setup(radio, display_drv, timeout, rescan=True).run()
     elif not ip:
@@ -562,9 +576,13 @@ def _sync_time():
         return False
 
 
-def _join_known(radio, timeout, module="secrets", retry_s=None):
+def _join_known(radio, timeout, module="secrets", retry_s=None, deadline_s=None, carry_on=False):
     """Join the first known network that lets the board in.  Returns its
     address, or None.
+
+    With *deadline_s*, everything here ends within that many seconds.  When
+    it cuts the join short and *carry_on* is set, the strongest known
+    network goes on joining in the background, where the radio can.
 
     An access point can refuse a board for minutes after the board reset
     without leaving the network: it still holds the old association, and
@@ -599,38 +617,65 @@ def _join_known(radio, timeout, module="secrets", retry_s=None):
         order += [n for n in known if n["ssid"] not in seen]
     proven = _proven()
     absent = set()
+    end = None if deadline_s is None else _ticks_add(_ticks_ms(), int(deadline_s * 1000))
     # Two rounds: on a weak link esp32 fails a join ("wrong password",
     # "network not found") that works a moment later.
-    ip, refused = _join_round(radio, order + order, timeout, seen, proven, absent)
-    if ip or not refused or retry_s <= 0:
-        return ip
+    ip, refused = _join_round(radio, order + order, timeout, seen, proven, absent, end)
+    if ip or _left_ms(end) <= 0 or not refused or retry_s <= 0:
+        return ip or _gave_up(radio, order, end, carry_on)
     t0 = _ticks_ms()
     wait = _RETRY_FIRST_S
-    while _ticks_diff(_ticks_ms(), t0) + wait * 1000 <= retry_s * 1000:
+    while _ticks_diff(_ticks_ms(), t0) + wait * 1000 <= retry_s * 1000 and wait * 1000 < _left_ms(end):
         print("wifi_manager: %s turned this board away; trying again in %d s" % (", ".join(refused), wait))
         _sleep_ms(wait * 1000)
-        ip, refused = _join_round(radio, order, timeout, seen, proven, absent)
+        ip, refused = _join_round(radio, order, timeout, seen, proven, absent, end)
         if ip or not refused:
-            return ip
+            return ip or _gave_up(radio, order, end, carry_on)
         wait = min(2 * wait, _RETRY_MAX_S)
-    print(
-        "wifi_manager: %s still turned this board away after %d s. If its password changed, "
-        "join it again with the new one" % (", ".join(refused), retry_s)
-    )
+    if _left_ms(end) > 0:
+        print(
+            "wifi_manager: %s still turned this board away after %d s. If its password changed, "
+            "join it again with the new one" % (", ".join(refused), retry_s)
+        )
+    return _gave_up(radio, order, end, carry_on)
+
+
+def _left_ms(end):
+    """Milliseconds to *end*, or a day when there is no deadline."""
+    return 86400000 if end is None else _ticks_diff(end, _ticks_ms())
+
+
+def _gave_up(radio, order, end, carry_on):
+    """After a join with a deadline (*end*) that found no network: with
+    *carry_on*, the first network of *order* goes on joining in the
+    background, where the radio can.  Returns None."""
+    if end is None:
+        return None
+    if _left_ms(end) <= 0:
+        print("wifi_manager: out of time without a network")
+    start = getattr(radio, "start", None)
+    if carry_on and start is not None and order:
+        n = order[0]
+        print("wifi_manager: joining", n["ssid"], "in the background")
+        start(n["ssid"], n.get("password", ""))
     return None
 
 
-def _join_round(radio, order, timeout, seen, proven, absent):
-    """Try each network in *order* once.  Returns the address, or None and
-    the networks that refused a password they had taken before."""
+def _join_round(radio, order, timeout, seen, proven, absent, end=None):
+    """Try each network in *order* once, stopping at *end* (a ticks_ms
+    value, or None for no deadline).  Returns the address, or None and the
+    networks that refused a password they had taken before."""
     refused = []
     for n in order:
         ssid = n["ssid"]
         if ssid in absent:
             continue
+        left = _left_ms(end)
+        if left <= 0:
+            break
         password = n.get("password", "")
         known_good = (ssid, password) in proven
-        ip, err = _attempt(radio, ssid, password, timeout, seen, known_good)
+        ip, err = _attempt(radio, ssid, password, min(timeout, (left + 999) // 1000), seen, known_good)
         if ip:
             # A network from secrets.py lands in the cache here, which is what
             # lets secrets.py be deleted afterwards.
