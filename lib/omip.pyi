@@ -7,6 +7,7 @@ INDEX: str
 ADAFRUIT: str
 UPSTREAM: str
 TIMEOUT: int
+RECORDS: str
 
 def connect(prompt: bool = True, timeout: int = 30) -> bool:
     """Get the board online, if it isn't already. Returns whether it is online."""
@@ -25,3 +26,9 @@ def install(
     url_base: str | None = None,
 ) -> bool:
     """Install a package and everything it needs. Returns `True` once every file has landed."""
+
+def uninstall(package: str, target: str | None = None) -> None:
+    """Remove a package omip installed, using the record it kept."""
+
+def versions() -> dict[str, str]:
+    """The version of each package this board has, frozen in or installed by omip."""

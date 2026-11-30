@@ -55,6 +55,23 @@ def write_package(root, name, files, channels=("py", MPY_CHANNEL), **keys):
         (folder / "latest.json").write_text(json.dumps(body), encoding="utf-8")
 
 
+def files_in(folder):
+    """The files under folder, as sorted relative paths, leaving out omip's records of what it installed."""
+    return sorted(
+        p.relative_to(folder).as_posix()
+        for p in Path(folder).rglob("*")
+        if p.is_file() and ".omip-installed" not in p.relative_to(folder).parts
+    )
+
+
+def records_in(folder):
+    """``{name: [version, file, ...]}`` for each record omip keeps in a library folder."""
+    found = {}
+    for path in sorted((Path(folder) / ".omip-installed").glob("*")):
+        found[path.name] = path.read_text(encoding="utf-8").splitlines()
+    return found
+
+
 def write_index(root, *packages):
     """Write an index.json as the real indexes do, with nested versions in each package."""
     rows = [
@@ -244,7 +261,7 @@ class Indexes(unittest.TestCase):
         shutil.rmtree(self.scratch, ignore_errors=True)
 
     def landed(self):
-        return sorted(p.relative_to(self.target).as_posix() for p in self.target.rglob("*") if p.is_file())
+        return files_in(self.target)
 
 
 class CPythonInstall(Indexes):
@@ -386,7 +403,7 @@ class CPythonInstall(Indexes):
 
     def apps_landed(self):
         apps = self.scratch / "apps"
-        return sorted(p.relative_to(apps).as_posix() for p in apps.rglob("*") if p.is_file())
+        return files_in(apps)
 
     def test_a_package_with_its_own_folder_lands_there_and_its_needs_in_lib(self):
         self.install(self.ours_url + "/repo/app")
@@ -397,7 +414,7 @@ class CPythonInstall(Indexes):
         # An Arduino GIGA's drive is /flash, its libraries in /flash/lib.
         drive = self.scratch / "flash"
         self.install(self.ours_url + "/repo/app", target=str(drive))
-        landed = sorted(p.relative_to(drive).as_posix() for p in drive.rglob("*") if p.is_file())
+        landed = files_in(drive)
         self.assertEqual(
             landed,
             ["apps/app/__init__.py", "apps/app/app.json", "lib/aioble/__init__.py", "lib/aioble/core.py",
@@ -413,7 +430,7 @@ class CPythonInstall(Indexes):
         sys.path.insert(0, str(libs))
         self.addCleanup(sys.path.remove, str(libs))
         self.install(self.ours_url + "/repo/app", target=None)
-        landed = sorted(p.relative_to(drive).as_posix() for p in drive.rglob("*") if p.is_file())
+        landed = files_in(drive)
         self.assertEqual(
             landed,
             ["apps/app/__init__.py", "apps/app/app.json", "lib/aioble/__init__.py", "lib/aioble/core.py",
@@ -423,7 +440,7 @@ class CPythonInstall(Indexes):
     def test_a_library_sent_to_a_target_that_isnt_a_library_folder_lands_in_it(self):
         drive = self.scratch / "flash"
         self.install("bledev", target=str(drive))
-        landed = sorted(p.relative_to(drive).as_posix() for p in drive.rglob("*") if p.is_file())
+        landed = files_in(drive)
         self.assertEqual(landed, ["aioble/__init__.py", "aioble/core.py", "bledev/__init__.py"])
 
     def test_own_folder_beside_the_library_folder(self):
@@ -441,6 +458,110 @@ class CPythonInstall(Indexes):
         self.assertEqual(beside("/flash/", "apps/home"), "/flash/apps/home")
         self.assertEqual(beside("/", "apps/home"), "/apps/home")
         self.assertEqual(beside("/sd", "/apps/home"), "/apps/home")
+
+    # The record of what was installed.
+
+    def test_each_package_gets_a_record_of_its_version_and_files(self):
+        self.install("bledev")
+        lib = str(self.target)
+        self.assertEqual(
+            records_in(self.target),
+            {
+                "aioble": ["1.0", lib + "/aioble/__init__.py", lib + "/aioble/core.py"],
+                "bledev": ["1.0", lib + "/bledev/__init__.py"],
+            },
+        )
+
+    def test_a_record_says_the_version_the_index_gave(self):
+        write_package(self.ours_dir, "versioned", {"versioned.py": "V = 2\n"})
+        folder = self.ours_dir / "package" / "py" / "versioned"
+        body = json.loads((folder / "latest.json").read_text())
+        body["version"] = "2.0"
+        (folder / "2.0.json").write_text(json.dumps(body))
+        self.install("versioned@2.0")
+        self.assertEqual(records_in(self.target)["versioned"][0], "2.0")
+
+    def test_a_url_install_is_recorded_under_its_last_part(self):
+        self.install(self.ours_url + "/repo/single.py")
+        self.install(self.ours_url + "/repo/pkg")
+        records = records_in(self.target)
+        self.assertEqual(records["single"], ["", str(self.target) + "/single.py"])
+        self.assertEqual(records["pkg"], ["", str(self.target) + "/pkg.py"])
+        self.assertIn("core", records)
+
+    def test_an_app_is_recorded_in_the_library_folder_and_uninstalls_whole(self):
+        self.install(self.ours_url + "/repo/app")
+        app = str(self.scratch / "apps" / "app")
+        self.assertEqual(records_in(self.target)["app"], ["", app + "/__init__.py", app + "/app.json"])
+        self.omip.uninstall("app", target=str(self.target))
+        self.assertFalse((self.scratch / "apps" / "app").exists())
+        self.assertNotIn("app", records_in(self.target))
+        # What it needed stays.
+        self.assertEqual(self.landed(), ["aioble/__init__.py", "aioble/core.py", "bledev/__init__.py", "gt911.py"])
+
+    def test_uninstall_takes_the_files_their_folders_and_the_record(self):
+        self.install("bledev")
+        self.omip.uninstall("bledev", target=str(self.target))
+        self.assertEqual(self.landed(), ["aioble/__init__.py", "aioble/core.py"])
+        self.assertFalse((self.target / "bledev").exists())
+        self.assertEqual(list(records_in(self.target)), ["aioble"])
+        self.omip.uninstall("aioble", target=str(self.target))
+        self.assertEqual(self.landed(), [])
+        self.assertFalse((self.target / ".omip-installed").exists())
+        self.assertTrue(self.target.is_dir())
+
+    def test_uninstall_without_a_record_raises(self):
+        self.target.mkdir()
+        (self.target / "handmade.py").write_text("H = 1\n")
+        with self.assertRaises(OSError) as raised:
+            self.omip.uninstall("handmade", target=str(self.target))
+        self.assertIn("No record of handmade", str(raised.exception))
+        self.assertTrue((self.target / "handmade.py").exists())
+
+    def test_a_new_version_with_fewer_files_takes_the_old_ones_away(self):
+        write_package(self.ours_dir, "shrinks", {"shrinks/__init__.py": "A = 1\n", "shrinks/old.py": "O = 1\n"})
+        self.install("shrinks")
+        write_package(self.ours_dir, "shrinks", {"shrinks/__init__.py": "A = 2\n"})
+        self.install("shrinks")
+        self.assertEqual(self.landed(), ["shrinks/__init__.py"])
+        self.assertEqual(records_in(self.target)["shrinks"], ["1.0", str(self.target) + "/shrinks/__init__.py"])
+
+    def versions_with_path(self, *path):
+        saved = sys.path[:]
+        sys.path[:0] = list(path)
+        try:
+            return self.omip.versions()
+        finally:
+            sys.path[:] = saved
+
+    def test_versions_lists_what_the_library_folders_on_the_path_hold(self):
+        self.install("bledev")
+        self.assertEqual(self.versions_with_path(str(self.target)), {"aioble": "1.0", "bledev": "1.0"})
+
+    def firmware(self, packages):
+        """A .frozen folder in the working folder holding a firmware_info, as a firmware build freezes one."""
+        frozen = self.home / ".frozen"
+        frozen.mkdir()
+        (frozen / "firmware_info.py").write_text("PACKAGES = %r\n" % (packages,))
+        cwd = os.getcwd()
+        os.chdir(self.home)
+        self.addCleanup(os.chdir, cwd)
+        self.addCleanup(sys.modules.pop, "firmware_info", None)
+        # CPython keeps a finder per path entry, and ".frozen" names a new folder in each test.
+        sys.path_importer_cache.pop(".frozen", None)
+        self.addCleanup(sys.path_importer_cache.pop, ".frozen", None)
+
+    def test_versions_takes_the_frozen_copy_when_it_comes_first(self):
+        self.firmware({"omnipython": "0.8.2", "bledev": "0.9"})
+        self.install("bledev")
+        found = self.versions_with_path(".frozen", str(self.target))
+        self.assertEqual(found, {"omnipython": "0.8.2", "bledev": "0.9", "aioble": "1.0"})
+
+    def test_versions_takes_the_installed_copy_when_its_folder_comes_first(self):
+        self.firmware({"omnipython": "0.8.2", "bledev": "0.9"})
+        self.install("bledev")
+        found = self.versions_with_path(str(self.target), ".frozen")
+        self.assertEqual(found, {"omnipython": "0.8.2", "bledev": "1.0", "aioble": "1.0"})
 
     def _android(self, cafile=None, capath=None, folder=True):
         """Make the omip under test see Android: no CA store of Python's own, a folder of CA files."""
@@ -676,6 +797,19 @@ class MicroPythonRun(Indexes):
         self.assertIn("IMPORTED aioble", out)
         self.assertEqual(self.landed(), ["aioble/__init__.py", "aioble/core.py", "bledev/__init__.py"])
 
+    def test_the_record_versions_and_uninstall_on_micropython(self):
+        out = self.run_mp(
+            self.script(MP_INSTALL)
+            + "print('VERSIONS', sorted(omip.versions().items()))\n"
+            "omip.uninstall('bledev', target={target!r})\n"
+            "print('AFTER', sorted(omip.versions().items()))\n".format(target=str(self.target))
+        )
+        self.assertIn("RESULT True", out, out)
+        self.assertIn("VERSIONS [('aioble', '1.0'), ('bledev', '1.0')]", out, out)
+        self.assertIn("AFTER [('aioble', '1.0')]", out, out)
+        self.assertEqual(self.landed(), ["aioble/__init__.py", "aioble/core.py"])
+        self.assertEqual(list(records_in(self.target)), ["aioble"])
+
     def test_a_version_and_a_url_base(self):
         write_package(self.ours_dir, "versioned", {"versioned.py": "V = 2\n"})
         folder = self.ours_dir / "package" / MPY_CHANNEL / "versioned"
@@ -703,7 +837,7 @@ class MicroPythonRun(Indexes):
         self.assertIn("RESULT True", out)
         self.assertIn("Installed %s/repo/app in %s" % (self.ours_url, self.scratch / "apps" / "app"), out)
         apps = self.scratch / "apps"
-        landed = sorted(p.relative_to(apps).as_posix() for p in apps.rglob("*") if p.is_file())
+        landed = files_in(apps)
         self.assertEqual(landed, ["app/__init__.py", "app/app.json"])
         self.assertEqual(self.landed(), ["aioble/__init__.py", "aioble/core.py", "bledev/__init__.py", "gt911.py"])
 
@@ -1058,6 +1192,21 @@ class CircuitPythonRun(Indexes):
         self.assertIn("Skipping aioble", out)
         self.assertEqual(self.landed(), ["adafruit_ticks.py", "asyncio/__init__.py", "bledev/__init__.py"])
         self.assertEqual((self.target / "bledev" / "__init__.py").read_text(), "import aioble\n")
+
+    def test_the_record_versions_and_uninstall_on_circuitpython(self):
+        target = str(self.target)
+        # The target ahead of .frozen, so a firmware that froze any of these still installs them here.
+        before = "import sys\nsys.path.insert(0, %r)\n" % target
+        after = (
+            "print('VERSIONS', sorted(omip.versions().items()))\n"
+            "omip.uninstall('bledev', target=%r)\n"
+            "print('AFTER', sorted(omip.versions().items()))\n" % target
+        )
+        out = self.run_cp(before + self.script() + after)
+        self.assertIn("RESULT True", out, out)
+        self.assertIn("VERSIONS [('adafruit_ticks', '1.0'), ('asyncio', '1.0'), ('bledev', '1.0')]", out, out)
+        self.assertIn("AFTER [('adafruit_ticks', '1.0'), ('asyncio', '1.0')]", out, out)
+        self.assertEqual(self.landed(), ["adafruit_ticks.py", "asyncio/__init__.py"])
 
     def test_a_bare_name_ours_lacks_comes_from_adafruits_bundle_for_this_major(self):
         out = self.run_cp(
