@@ -323,7 +323,8 @@ class FBDisplay(DisplayDriver):
         Blits a buffer to the display at the given coordinates.
 
         Args:
-            buf (memoryview): The buffer to blit.
+            buf (bytes-like): The pixels to blit: a bytearray, a memoryview or any other
+                object that supports the buffer protocol, such as an `offheap.Buffer`.
             x (int): The x-coordinate of the buffer.
             y (int): The y-coordinate of the buffer.
             w (int): The width of the buffer.
@@ -332,6 +333,9 @@ class FBDisplay(DisplayDriver):
         Returns:
             (tuple): A tuple containing the x, y, w, h values.
         """
+        # A slice assignment takes only bytes-like objects on the right, so any
+        # other buffer goes through a memoryview.
+        buf = memoryview(buf)
         if self._auto_byteswap:
             self.byteswap(buf)
 
