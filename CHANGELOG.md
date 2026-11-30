@@ -1,3 +1,13 @@
+## v0.8.2.dev2 (2026-11-30)
+
+- FBDisplay: blit_rect takes any buffer, such as an offheap.Buffer (#899)
+- Tested: the Qualia S3 RGB666 with the TL040HDS20 display passes its smoke test (#885) (#903)
+- Index: CircuitPython board configs install by name as cp-<folder> (#902)
+- omip: skip what the firmware's ROMFS carries, never prompt after prompt=False, and don't wait on micropython.org for a frozen package (#901)
+- RemoteDisplay: the video stream's first picture goes on any clock (#900)
+- stack: castif streams a camera over RTSP; vision no longer does (#897)
+- docs: medialink finds peers over SSDP too, with Network (#895)
+
 ## v0.8.2.dev1 (2026-11-29)
 
 - hmilink: announce and find devices over SSDP as well as mDNS (#894)
