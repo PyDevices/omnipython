@@ -10,6 +10,10 @@ It checks what a board package promises: ``board_config`` imports (or
 away, such as ``sleep``, are looked up but never called. It prints one line,
 ``SMOKE {json}``, for ``tools/mark_tested.py`` to read.
 
+It runs on MicroPython and on CircuitPython, with the same checks: a
+CircuitPython board config binds the same names, so the only difference is
+the clock the checks are timed with.
+
 ``tools/mark_tested.py`` runs it for you. To run it by hand, copy it to the
 board and run it; set ``SMOKE_SKIP`` (a list of roles) and ``SMOKE_PATH`` (a
 folder to import the board package from) in front of it if you need to.
@@ -35,16 +39,30 @@ NEVER_CALL = frozenset({"sleep", "lightsleep", "deepsleep", "reset", "soft_reset
 
 _checks = []
 
+if hasattr(time, "ticks_ms"):
+    _ticks_ms = time.ticks_ms
+
+    def _ticks_diff(end, start):
+        return time.ticks_diff(end, start)
+
+else:
+    # CircuitPython has no time.ticks_ms.
+    def _ticks_ms():
+        return int(time.monotonic() * 1000)
+
+    def _ticks_diff(end, start):
+        return end - start
+
 
 def _run(name, fn):
-    started = time.ticks_ms()
+    started = _ticks_ms()
     try:
         detail = fn()
         ok = True
     except Exception as exc:  # noqa: BLE001  (every failure is a result here)
         detail = "{}: {}".format(type(exc).__name__, exc)
         ok = False
-    _checks.append({"check": name, "ok": ok, "detail": str(detail)[:120], "ms": time.ticks_diff(time.ticks_ms(), started)})
+    _checks.append({"check": name, "ok": ok, "detail": str(detail)[:120], "ms": _ticks_diff(_ticks_ms(), started)})
     return ok
 
 

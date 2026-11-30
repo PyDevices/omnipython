@@ -17,6 +17,10 @@ Commit that file in a pull request: once it merges, the board's package and
 its drivers publish to the main index. Nothing is written when a check fails.
 
 ``-d`` is anything mcuctl takes (``ws://HOST``, ``COM5``, ``/dev/ttyACM0``).
+A CircuitPython board config is named ``cp-`` and its folder (``cp-qualia_tl040hds20``);
+install it with ``omip.install("cp-qualia_tl040hds20", index="https://lib.omnipython.org/untested")``,
+and the smoke test runs the same checks. The record goes beside the config's
+``package.json``, and the index then lists the config as tested.
 ``--local MICROPYTHON`` runs a desktop interpreter instead, for the desktop
 board configs. ``--path`` is where the package was installed if not the
 board's ``/lib``. ``--skip ROLE`` leaves a peripheral out (by default
@@ -47,6 +51,15 @@ def board_folder(name: str) -> Path:
     sys.path.insert(0, str(ROOT / "tools"))
     import libbuild
 
+    if name.startswith(libbuild.CP_PREFIX):
+        folders = sorted(
+            installer.parent
+            for installer in (ROOT / libbuild.BOARD_ROOT / "cp").rglob("package.json")
+            if installer.parent.name == name[len(libbuild.CP_PREFIX) :]
+        )
+        if len(folders) != 1:
+            raise SystemExit(f"mark_tested: no CircuitPython config named {name!r}")
+        return folders[0]
     boards = libbuild.find_boards(ROOT)
     if name == libbuild.DESKTOP_BOARD_PACKAGE:
         return ROOT / libbuild.DESKTOP_BOARD_DIR
