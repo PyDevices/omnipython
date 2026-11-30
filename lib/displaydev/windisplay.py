@@ -436,6 +436,26 @@ class WinDisplay(DesktopDisplay):
             except Exception:
                 pass
 
+    def _replace_framebuffer(self, nbytes):
+        """Swap in a framebuffer of *nbytes*, then release the old one.
+
+        The new one is allocated first, so an open display never goes without
+        a framebuffer: a draw that lands while the display is re-sized writes
+        to the old one or the new one, never to None.
+        """
+        old_ptr = self._buffer_ptr
+        buffer = self._alloc_framebuffer(nbytes)
+        self._bits = None
+        self._bmi_dims = None
+        self._scroll_scratch = None
+        self._scroll_bits = 0
+        self._buffer = buffer
+        if old_ptr:
+            try:
+                win.VirtualFree(old_ptr)
+            except Exception:
+                pass
+
     def _ensure_bmi(self):
         """(Re)build the DIB header and the zero-copy bits view after a resize."""
         dims = (self.width, self.height)
@@ -496,9 +516,7 @@ class WinDisplay(DesktopDisplay):
     def _finish_init(self):
         nbytes = self.width * self.height * 2
         if self._buffer is None or len(self._buffer) != nbytes:
-            self._free_framebuffer()
-            self._buffer = self._alloc_framebuffer(nbytes)
-            self._bmi_dims = None
+            self._replace_framebuffer(nbytes)
         self._ensure_bmi()
         self._mark_dirty(0, self.height)
         super().vscrdef(0, self.height, 0)

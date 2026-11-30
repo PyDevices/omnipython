@@ -559,5 +559,51 @@ class TestTeardown(_WinDisplayTest):
         self.assertEqual(self.win.presents, [])
 
 
+
+class TestResize(_WinDisplayTest):
+    """A new size swaps framebuffers: the new one is allocated before the old
+    one is released, so an open display is never without one (omnipython#913)."""
+
+    def setUp(self):
+        super().setUp()
+        self.freed = []
+        self.next_ptr = [0x10000]
+
+        def VirtualAlloc(size, protect=0):
+            self.next_ptr[0] += 0x10000
+            return self.next_ptr[0]
+
+        self.win.VirtualAlloc = VirtualAlloc
+        self.win.VirtualFree = self.freed.append
+
+    def test_the_old_framebuffer_stays_until_the_new_one_is_in_place(self):
+        d = self.WinDisplay(width=64, height=48, scale=1.0, quiet=True)
+        self.addCleanup(d.deinit)
+        old_ptr = d._buffer_ptr
+        seen = []
+        alloc = d._alloc_framebuffer
+
+        def watched(nbytes):
+            seen.append(d._buffer is not None)
+            return alloc(nbytes)
+
+        d._alloc_framebuffer = watched
+        d._width, d._height = 32, 24
+        d._finish_init()
+        self.assertEqual([True], seen)
+        self.assertEqual(32 * 24 * 2, len(d._buffer))
+        self.assertEqual([old_ptr], self.freed)
+        self.assertNotEqual(old_ptr, d._buffer_ptr)
+        d.blit_rect(bytes(32 * 2), 0, 0, 32, 1)
+
+    def test_the_same_size_keeps_the_framebuffer(self):
+        d = self.WinDisplay(width=64, height=48, scale=1.0, quiet=True)
+        self.addCleanup(d.deinit)
+        buffer = d._buffer
+        d._finish_init()
+        self.assertIs(buffer, d._buffer)
+        self.assertEqual([], self.freed)
+
+
 if __name__ == "__main__":
     unittest.main()
