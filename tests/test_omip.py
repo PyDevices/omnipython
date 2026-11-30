@@ -82,6 +82,7 @@ def build_indexes(scratch):
         upstream=[["aioble", "latest"]],
         circuitpython=[["asyncio", "latest"]],
     )
+    write_package(ours, "needs-only-upstream", {"needs_only.py": "N = True\n"}, upstream=[["only-upstream", "latest"]])
     write_package(ours, "gt911", {"gt911.py": "TOUCH = True\n"})
     write_package(ours, "core", {"core.py": "CORE = True\n"})
     write_package(
@@ -96,6 +97,8 @@ def build_indexes(scratch):
     # asyncio is frozen into every unix MicroPython, so these test skipping what the firmware froze.
     write_package(upstream, "asyncio", {"asyncio/__init__.py": "COPY = True\n", "asyncio/core.py": "COPY = True\n"})
     write_package(ours, "async-user", {"async_user.py": "import asyncio\n"}, upstream=[["asyncio", "latest"]])
+    # Its one module is in the firmware's ROMFS folder in the tests that make one.
+    write_package(ours, "rom-user", {"romonly.py": "COPY = True\n"})
     write_package(ours, "frozen-core", {"asyncio/__init__.py": "COPY = True\n"})
     # micropython is built into every unix MicroPython: beside a frozen module it counts, alone it doesn't.
     write_package(ours, "frozen-and-built-in", {"asyncio/__init__.py": "COPY = True\n", "micropython.py": "COPY = True\n"})
@@ -761,6 +764,44 @@ class MicroPythonRun(Indexes):
         self.assertEqual(self.landed(), ["async_user.py"])
         self.assertNotIn("/package/%s/asyncio/latest.json" % MPY_CHANNEL, self.ours.requests)
 
+    def test_a_frozen_upstream_need_is_skipped_when_upstream_cant_be_reached(self):
+        out = self.frozen("async-user", before="omip.UPSTREAM = 'http://127.0.0.1:9'")
+        self.assertIn("Skipping asyncio: it's frozen into this firmware, and http://127.0.0.1:9 didn't answer", out)
+        self.assertIn("RESULT True", out)
+        self.assertEqual(self.landed(), ["async_user.py"])
+
+    def test_an_upstream_need_that_isnt_frozen_still_fails_when_upstream_cant_be_reached(self):
+        out = self.frozen("needs-only-upstream", before="omip.UPSTREAM = 'http://127.0.0.1:9'")
+        self.assertIn("Couldn't get http://127.0.0.1:9", out)
+        self.assertNotIn("RESULT", out)
+
+    def test_force_reads_an_upstream_need_that_is_frozen_too(self):
+        out = self.frozen("async-user", extra=", force=True", before="omip.UPSTREAM = 'http://127.0.0.1:9'")
+        self.assertIn("Couldn't get http://127.0.0.1:9", out)
+
+    def romfs(self):
+        rom = self.scratch / "rom"
+        rom.mkdir()
+        (rom / "romonly.py").write_text("COPY = False\n", encoding="utf-8")
+        return "omip._ROMFS = (%r,)\nsys.path.append(%r)" % (str(rom), str(rom))
+
+    def test_a_module_in_the_romfs_is_skipped_like_a_frozen_one(self):
+        out = self.frozen("rom-user", before=self.romfs())
+        self.assertIn("Skipping rom-user: it's frozen into this firmware", out)
+        self.assertEqual(self.landed(), [])
+
+    def test_a_module_in_the_romfs_is_installed_when_the_target_comes_ahead_of_it(self):
+        before = self.romfs() + "\nsys.path.insert(0, %r)" % str(self.target)
+        out = self.frozen("rom-user", before=before)
+        self.assertNotIn("Skipping", out)
+        self.assertEqual(self.landed(), ["romonly.py"])
+
+    def test_a_romfs_folder_that_isnt_on_the_path_holds_nothing(self):
+        before = self.romfs().replace("sys.path.append", "pass  # sys.path.append")
+        out = self.frozen("rom-user", before=before)
+        self.assertNotIn("Skipping", out)
+        self.assertEqual(self.landed(), ["romonly.py"])
+
     def test_a_frozen_package_says_how_to_run_a_newer_copy(self):
         # The board's root, on the path as "" ahead of .frozen, takes a newer copy.
         out = self.frozen("frozen-core", before=MP_AT_ROOT)
@@ -892,6 +933,12 @@ class MicroPythonRun(Indexes):
     def test_a_typed_password_is_saved_when_you_say_yes(self):
         self.connect_with(stdin="home\npw\ny\n")
         self.assertEqual((self.home / "secrets.py").read_text(), "WIFI_SSID = 'home'\nWIFI_PASSWORD = 'pw'\n")
+
+    def test_after_a_call_that_may_not_ask_nothing_asks(self):
+        (self.home / "network.py").write_text(FAKE_NETWORK.format(connected=False, joins=["home"]), encoding="utf-8")
+        out = self.run_mp("import omip\nomip.connect(prompt=False, timeout=1)\nprint('ONLINE', omip.connect(timeout=1))\n", stdin="home\npw\nn\n")
+        self.assertNotIn("JOIN", out)
+        self.assertIn("ONLINE False", out)
 
     def test_enter_skips_wifi(self):
         out = self.connect_with(stdin="\n")
