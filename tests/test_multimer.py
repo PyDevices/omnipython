@@ -735,22 +735,39 @@ import sys, threading, time, multimer
 from multimer import ticks_ms, ticks_diff
 hits = []
 idents = set()
+class Enough(BaseException):
+    pass
+stop_at = 0
 def cb(t):
     hits.append(ticks_ms()); idents.add(threading.get_ident())
+    if stop_at and len(hits) >= stop_at:
+        raise Enough   # out of the signal handler, ending the sleep it woke
 tim = multimer.every(10, cb)
 multimer.sleep_ms(200)
 idle = len(hits)
 hits.clear()
 c0 = time.thread_time()
 t0 = ticks_ms()
-while ticks_diff(ticks_ms(), t0) < 200:
+# UNTIL, when set, is a delivery count to wait for, up to 2 s, instead of
+# 200 ms: a runner short of CPU still gets there, only later.
+limit = 200 if UNTIL is None else 2000
+while ticks_diff(ticks_ms(), t0) < limit and (UNTIL is None or len(hits) < UNTIL):
     pass
 busy = len(hits)
 # How much of the loop the OS let this thread run: about 0.96 on a quiet
 # machine, about 0.5 with more busy processes than cores.
 cpu = (time.thread_time() - c0) / (ticks_diff(ticks_ms(), t0) / 1000)
 hits.clear()
-time.sleep(0.2)          # a blocking sleep the source may or may not wake
+# A blocking sleep the source may or may not wake.
+if UNTIL is None:
+    time.sleep(0.2)
+else:
+    stop_at = UNTIL
+    try:
+        time.sleep(2)
+    except Enough:
+        pass
+    stop_at = 0
 blocked = len(hits)
 multimer.sleep_ms(30)    # the stall is over: one catch-up, then the grid
 tim.deinit()
@@ -763,8 +780,8 @@ burst = len(hits) - ((span - 1) // 10 + 2) if hits else 0
 print(multimer.info()["source"], idle, busy, blocked, burst, idents == {threading.main_thread().ident}, "%.2f" % cpu)
 """
 
-    def _run(self, source):
-        p = _child(self.CODE, source=source)
+    def _run(self, source, until=None):
+        p = _child("UNTIL = %r\n" % until + self.CODE, source=source)
         self.assertEqual(0, p.returncode, p.stderr)
         name, idle, busy, blocked, burst, on_main, cpu = p.stdout.split()
         self.cpu = float(cpu)
@@ -773,12 +790,42 @@ print(multimer.info()["source"], idle, busy, blocked, burst, idents == {threadin
     def test_signal_source_delivers_everywhere(self):
         if sys.platform not in ("linux", "darwin"):
             self.skipTest("POSIX only")
-        name, idle, busy, blocked, burst, on_main = self._run("signal")
+        # The busy and blocked counts wait for 18 deliveries rather than
+        # 200 ms: a runner with more busy processes than cores can keep this
+        # thread off the CPU for most of a 200 ms window.
+        name, idle, busy, blocked, burst, on_main = self._run("signal", until=18)
         self.assertEqual("signal", name)
         self.assertGreaterEqual(idle, 18)
         self.assertGreaterEqual(busy, 18, "bytecode delivery while the main thread computes")
         self.assertGreaterEqual(blocked, 18, "a signal wakes time.sleep too")
         self.assertTrue(on_main)
+
+    def test_signal_just_before_a_sleep_still_wakes_it(self):
+        # The timer's signal lands while one C call runs, and the same call
+        # goes on into time.sleep with no bytecode in between, so the Python
+        # handler cannot run until a signal interrupts the sleep. A single
+        # shot would leave the callback waiting out the whole 500 ms.
+        if sys.platform not in ("linux", "darwin"):
+            self.skipTest("POSIX only")
+        code = r"""
+import operator, time, multimer
+from multimer import ticks_ms, ticks_diff
+hit = []
+multimer.after(1, lambda t: None)   # the source starts with its first timer
+multimer.sleep_ms(5)
+t0 = ticks_ms()
+sum(range(1_000_000))
+n = 1_000_000 * 150 // max(1, ticks_diff(ticks_ms(), t0))
+multimer.after(30, lambda t: hit.append(ticks_ms()))
+t0 = ticks_ms()
+list(map(operator.call, [sum, time.sleep], [range(n), 0.5]))
+end = ticks_diff(ticks_ms(), t0)
+print(ticks_diff(hit[0], t0) if hit else end, end)
+"""
+        p = _child(code, source="signal")
+        self.assertEqual(0, p.returncode, p.stderr)
+        hit, end = (int(v) for v in p.stdout.split())
+        self.assertLess(hit, end - 300, "the callback waited for the sleep to end")
 
     def test_pending_source_delivers_between_bytecodes_on_the_main_thread(self):
         # The Android class (SDL's timer thread refused by EGL) and the
