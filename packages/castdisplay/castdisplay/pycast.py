@@ -393,6 +393,10 @@ class FfmpegCaster:
         self.audio_source, self.audio_loop = audio_source, audio_loop
         if audio_source is not None and audio is None:
             self.audio = CastAudio()
+        # A camera instead of a framebuffer (camcast): ffmpeg's input
+        # arguments for it, and the filter that sizes and turns its picture.
+        self.video_source = None
+        self.video_filter = None
         self.frames = self.sent = self.stalls = 0
         self.audio_muxed = self.audio_inserted = self.audio_dropped = 0
         self.audio_rejoins = self.audio_underruns = 0
@@ -443,17 +447,26 @@ class FfmpegStreamer:
         vf = []
         if (c.cw, c.ch) != (c.w, c.h):
             vf = ["-vf", "pad=%d:%d:%d:%d:black" % (c.cw, c.ch, ((c.cw - c.w) // 2) & ~1, ((c.ch - c.h) // 2) & ~1)]
-        cmd = [c.ffmpeg, "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb565le",
-               "-s", "%dx%d" % (c.w, c.h), "-r", str(c.fps), "-i", "-"] + vf + [
+        if c.video_source is not None:
+            # a camera, read by ffmpeg itself: no frame passes through here,
+            # and nothing is buffered that would put the picture behind
+            source = ["-fflags", "nobuffer", "-flags", "low_delay"] + list(c.video_source)
+            vf = ["-vf", c.video_filter] if c.video_filter else []
+            vf += ["-r", str(c.fps)]
+        else:
+            source = ["-f", "rawvideo", "-pix_fmt", "rgb565le", "-s", "%dx%d" % (c.w, c.h), "-r", str(c.fps), "-i", "-"]
+        cmd = [c.ffmpeg, "-loglevel", "error"] + (["-nostdin"] if fb is None else []) + source + vf + [
                "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency",
                "-profile:v", "baseline", "-pix_fmt", "yuv420p", "-bf", "0",
                "-g", str(c.fps), "-keyint_min", str(c.fps), "-sc_threshold", "0",
                "-b:v", str(c.bitrate), "-maxrate", str(c.bitrate), "-bufsize", str(c.bitrate // 2),
                "-x264-params", "aud=1:repeat-headers=1", "-f", "h264", "-"]
-        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE if fb is not None else subprocess.DEVNULL,
+                                     stdout=subprocess.PIPE)
         self.t0 = time.monotonic()
         self.running = True
-        threading.Thread(target=self._feed, daemon=True).start()
+        if fb is not None:
+            threading.Thread(target=self._feed, daemon=True).start()
         threading.Thread(target=self._read, daemon=True).start()
         self.audio_in = None
         if self.audio is not None:
@@ -626,7 +639,10 @@ class FfmpegStreamer:
         if self.audio_in is not None:
             self.audio_in.close()
         try:
-            self.proc.stdin.close()
+            if self.proc.stdin is not None:
+                self.proc.stdin.close()
+            else:
+                self.proc.terminate()  # a camera's ffmpeg has no input to end
         except OSError:
             pass
         try:

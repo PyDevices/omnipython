@@ -169,6 +169,30 @@ use `mirror_hls` only.
 To watch and drive a board from a browser instead, with no video encoder, see
 [Show a display in a browser](show-a-display-in-a-browser.md).
 
+## Cast a camera
+
+`CameraCast` puts a camera on a Roku or a Windows laptop, full screen, with
+nothing drawn on the way. On an ESP32-P4 the camera's scaler writes each frame
+into the one the encoder reads next, so the board's own screen stays free for
+its controls. Call `step()` from the app's loop:
+
+```python
+import board_peripherals
+from castdisplay.camcast import CameraCast
+
+camera = board_peripherals.camera()
+cast = CameraCast("192.168.1.129", camera, 1280, 720, fps=30)   # kind="windows" for a laptop
+while True:
+    cast.step()
+```
+
+`cast.stats()` says whether the TV is playing and at what frame rate, and
+`cast.set_turn(flip, mirror)` turns the picture over. On a computer, pass
+`hostcamera.ffmpeg_input()` as the camera: ffmpeg reads and encodes it, and
+`step()` has nothing to do. The board needs a firmware whose `castif.Cast`
+takes `yuv420=True`. The encoder also needs internal RAM in one piece: 92 KB
+at 1280 wide, 69 KB at 960 and 46 KB at 640.
+
 ## Let AutoDisplay pick a cast display
 
 Each display registers itself with the `backends` registry when its module is
