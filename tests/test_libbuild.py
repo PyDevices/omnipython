@@ -90,6 +90,9 @@ class BuiltRepository(unittest.TestCase):
             return libbuild.read_manifest("omnipython-lib", self.out / "library", name, None)._metadata[0]["version"]
         return _folder_version(name) if name in _folders() else self.version
 
+    def cp_configs(self):
+        return {p["name"] for p in self.everything["packages"] if p.get("interpreter") == "circuitpython"}
+
     def package(self, name, kind="py"):
         return json.loads((self.untested / "package" / kind / name / "latest.json").read_text(encoding="utf-8"))
 
@@ -106,16 +109,41 @@ class BuiltRepository(unittest.TestCase):
         expected.update(_folders())
         tested = {p["name"] for p in self.everything["packages"] if p.get("tested")}
         self.assertEqual({p["name"] for p in self.index["packages"]}, expected | tested)
-        hardware = set(self.boards) | set(self.drivers) | {"desktop"}
+        hardware = set(self.boards) | set(self.drivers) | {"desktop"} | self.cp_configs()
         self.assertEqual({p["name"] for p in self.everything["packages"]}, expected | hardware)
         for entry in self.everything["packages"]:
+            if entry["name"] in self.cp_configs():
+                continue
             with self.subTest(package=entry["name"]):
                 self.assertEqual(entry["version"], self.version_of(entry["name"]))
                 self.assertTrue(entry["description"])
 
+    def test_every_circuitpython_config_is_on_the_untested_index_as_cp_and_its_folder(self):
+        folders = sorted(p.parent.name for p in (ROOT / "board_configs" / "cp").rglob("package.json"))
+        self.assertEqual(sorted(self.cp_configs()), [libbuild.CP_PREFIX + name for name in folders])
+        for name in folders:
+            with self.subTest(config=name):
+                body = self.package(libbuild.CP_PREFIX + name)
+                self.assertTrue(any(p.startswith("board_") for p in self.paths(libbuild.CP_PREFIX + name)))
+                self.assertEqual(body["version"], self.version)
+                source = json.loads(next((ROOT / "board_configs" / "cp").rglob(f"{name}/package.json")).read_text(encoding="utf-8"))
+                self.assertEqual([t for t, _ in source["urls"]], self.paths(libbuild.CP_PREFIX + name))
+                self.assertEqual(body.get("circuitpython", []), source["circuitpython"])
+                for _path, short in body["hashes"]:
+                    self.assertTrue((self.untested / "file" / short[:2] / short).is_file())
+
+    def test_a_circuitpython_config_reaches_the_main_index_only_when_tested(self):
+        main = {p["name"] for p in self.index["packages"]}
+        for entry in self.everything["packages"]:
+            if entry["name"] in self.cp_configs():
+                with self.subTest(config=entry["name"]):
+                    self.assertEqual(entry["name"] in main, entry["tested"])
+
     def test_package_files_are_where_mip_reads_them(self):
         for entry in self.everything["packages"]:
             name = entry["name"]
+            if name in self.cp_configs():
+                continue
             with self.subTest(package=name):
                 version = self.version_of(name)
                 for kind in ("py", "6"):

@@ -36,8 +36,13 @@ CircuitPython configs live under [`board_configs/cp/`](https://github.com/PyDevi
 directory names as MicroPython (no `cp_` prefix; a `board_peripherals.py` is
 optional and only a few configs have one). They have no `manifest.py`, but each
 folder has a `package.json`, written from what its files import, so one
-`omip.install("github:PyDevices/omnipython/board_configs/cp/<folder>")` brings
-the config, the drivers it uses and the Adafruit libraries it imports.
+`omip.install("cp-<folder>")` brings the config, the drivers it uses and the
+Adafruit libraries it imports. The `cp-` keeps a CircuitPython config apart
+from a MicroPython one that has the same folder name. A config nobody has
+run on a board yet is on the untested index, which you name with
+`index="https://lib.omnipython.org/untested"`. Installing from the folder on
+GitHub, `omip.install("github:PyDevices/omnipython/board_configs/cp/<folder>")`,
+gives the same files.
 MicroPython configs stay at the top level of `board_configs/` (not under an
 `mp/` folder).
 
