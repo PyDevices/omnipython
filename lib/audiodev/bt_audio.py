@@ -103,9 +103,11 @@ class SourceOutput(PCMOutput):
             # where the firmware can take it.
             self.c_sink = self._c_sink
 
-    #: What the pump keeps queued in the source when it writes there. The
-    #: source takes about 150 ms; Bluetooth reads it in bursts.
-    c_sink_ahead_ms = 100
+    #: What the pump keeps queued in the source when it writes there: more
+    #: than the source holds, so the pump writes whenever a block fits. The
+    #: source starts playing only once it is half full and steers itself to
+    #: that level, which is most of what it lets a writer have.
+    c_sink_ahead_ms = 1000
     #: The pump's priority while it writes there. It spends most of its time
     #: waiting for room, and on an ESP32 a wait that short holds the core, so
     #: it runs below the network and Bluetooth tasks that share that core.

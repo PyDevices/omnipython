@@ -99,6 +99,8 @@ class CSink(unittest.TestCase):
             driver.spawn(sample, bytearray(64))
         self.assertEqual((spawned["prio"], spawned["psram"]), (6, True))
         self.assertEqual(spawned["sink"], b"PCMS-blob")
+        # The source is kept as full as it allows: a block whenever one fits.
+        self.assertEqual(spawned["sink_room"], 4096)
 
 
 if __name__ == "__main__":
