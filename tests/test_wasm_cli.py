@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: MIT
 """Direct-WASM CLI and shared browser URL policy tests."""
 
+import contextlib
 import importlib.util
+import io
 import os
 import sys
 import tempfile
@@ -122,6 +124,16 @@ class TestWasmCli(unittest.TestCase):
             finally:
                 thread.server.shutdown()  # type: ignore[attr-defined]
                 thread.server.server_close()  # type: ignore[attr-defined]
+
+    def test_interactive_fails_naming_the_missing_repl_page(self):
+        # No gallery page takes keyboard input, so -i must stop with a clear
+        # message rather than print a URL that 404s.
+        stderr = io.StringIO()
+        with self.assertRaises(SystemExit) as raised:
+            with contextlib.redirect_stderr(stderr):
+                wasm_cli.main(["--no-open", "-i"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("needs a REPL page", stderr.getvalue())
 
 
 if __name__ == "__main__":
