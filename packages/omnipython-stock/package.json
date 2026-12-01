@@ -73,40 +73,16 @@
       "github:PyDevices/omnipython/lib/audiodev/__init__.py"
     ],
     [
-      "audiodev/accel.py",
-      "github:PyDevices/omnipython/lib/audiodev/accel.py"
-    ],
-    [
-      "audiodev/auto.py",
-      "github:PyDevices/omnipython/lib/audiodev/auto.py"
-    ],
-    [
-      "audiodev/bt_audio.py",
-      "github:PyDevices/omnipython/lib/audiodev/bt_audio.py"
-    ],
-    [
-      "audiodev/bytequeue.py",
-      "github:PyDevices/omnipython/lib/audiodev/bytequeue.py"
-    ],
-    [
-      "audiodev/emulated_audio.py",
-      "github:PyDevices/omnipython/lib/audiodev/emulated_audio.py"
-    ],
-    [
-      "audiodev/endpoints.py",
-      "github:PyDevices/omnipython/lib/audiodev/endpoints.py"
-    ],
-    [
       "audiodev/i2s_audio.py",
       "github:PyDevices/omnipython/lib/audiodev/i2s_audio.py"
     ],
     [
-      "audiodev/pump.py",
-      "github:PyDevices/omnipython/lib/audiodev/pump.py"
-    ],
-    [
       "audiodev/pwm_tone.py",
       "github:PyDevices/omnipython/lib/audiodev/pwm_tone.py"
+    ],
+    [
+      "audiodev/accel.py",
+      "github:PyDevices/omnipython/lib/audiodev/accel.py"
     ],
     [
       "audiodev/sample_out.py",
