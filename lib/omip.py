@@ -264,8 +264,17 @@ def _request(url, write):
 
 def _read_json(url):
     """The JSON at url, or None when it isn't there."""
-    parts = []
-    status = _request(url, parts.append)
+    tries = TRIES
+    while True:
+        parts = []
+        try:
+            status = _request(url, parts.append)
+            break
+        except OSError as exc:
+            tries -= 1
+            if tries <= 0:
+                raise
+            print("Trying again (%s)" % exc)
     if status == 404:
         return None
     if status != 200:

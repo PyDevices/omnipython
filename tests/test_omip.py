@@ -232,7 +232,7 @@ class _StallOnce(_Stall):
         if self.server.seen == 1:
             _Stall.do_GET(self)
             return
-        body = b"WHOLE = 1\n"
+        body = b'{"urls": []}' if self.path.endswith(".json") else b"WHOLE = 1\n"
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -354,6 +354,11 @@ class CPythonInstall(Indexes):
         self.install(serve_stall(self, _StallOnce))
         self.assertEqual(self.landed(), ["stalled.py"])
         self.assertEqual((self.target / "stalled.py").read_text(), "WHOLE = 1\n")
+
+    def test_a_package_json_that_stalls_once_is_tried_again(self):
+        self.omip.TIMEOUT = 1
+        url = serve_stall(self, _StallOnce).replace("stalled.py", "stalled.json")
+        self.assertTrue(self.install(url))
 
     def test_a_missing_file_leaves_nothing_behind(self):
         with self.assertRaisesRegex(OSError, "HTTP 404"):
