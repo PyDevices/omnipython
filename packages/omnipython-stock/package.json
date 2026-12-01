@@ -763,6 +763,10 @@
     [
       "github:PyDevices/omnipython/drivers/bus/spibus.py",
       "main"
+    ],
+    [
+      "github:PyDevices/omnipython/lib/wifi.py",
+      "main"
     ]
   ],
   "description": "The OmniPython libraries that run on stock MicroPython and CircuitPython firmware, from main",

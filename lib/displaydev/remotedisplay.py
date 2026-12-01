@@ -1054,7 +1054,11 @@ def _own_address():
         s = pool.socket(pool.AF_INET, pool.SOCK_DGRAM)
         try:
             s.connect(pool.getaddrinfo("10.255.255.255", 1)[0][-1])
-            return s.getsockname()[0]
+            addr = s.getsockname()
+            if isinstance(addr, tuple):
+                return addr[0]
+            # MicroPython on Windows gives a raw sockaddr_in: the address is bytes 4 to 7.
+            return "%d.%d.%d.%d" % (addr[4], addr[5], addr[6], addr[7])
         finally:
             s.close()
     except (ImportError, OSError, AttributeError, TypeError, IndexError):

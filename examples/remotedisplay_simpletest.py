@@ -20,10 +20,14 @@ Then open the address it prints in a browser.
 
 Tested on: CPython 3.12 on Linux and the MicroPython unix port, with the
 page open in Chromium.
+
+Also on stock firmware: MicroPython 1.29.0 on an Ai-Thinker
+ESP32-Audio-Kit, and CircuitPython 10.3.2 on an Adafruit Qualia ESP32-S3.
 """
 
 import time
 
+import multimer
 from displaydev import color565
 from displaydev.remotedisplay import RemoteDisplay
 
@@ -40,10 +44,12 @@ display.fill_rect(120, 20, 80, 80, color565(0, 255, 0))
 display.fill_rect(220, 20, 80, 80, color565(0, 0, 255))
 print("Click or type in the page; watching for %d seconds." % SECONDS)
 
-# Print what the browser sends: clicks, drags and keys.
+# Print what the browser sends: clicks, drags and keys. Wait with
+# multimer rather than time.sleep(): on CircuitPython the page is served
+# only while multimer waits.
 end = time.time() + SECONDS
 while time.time() < end:
     for event in display.get_events():
         print(event)
-    time.sleep(0.05)
+    multimer.sleep_ms(50)
 display.deinit()

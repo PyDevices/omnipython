@@ -16,6 +16,9 @@ Run it:
     mpremote run wifi_simpletest.py
 
 Tested on: an ESP32-S3 board on MicroPython 1.30 preview.
+
+Also on stock firmware: MicroPython 1.29.0 on an Ai-Thinker
+ESP32-Audio-Kit, and CircuitPython 10.3.2 on an Adafruit Qualia ESP32-S3.
 """
 
 import wifi

@@ -1819,9 +1819,10 @@ STOCK_OTHER_FILES = (
 )
 #: Whole packages from other repositories, by the package.json at their root.
 STOCK_DEPS = ("PyDevices/pygraphics",)
-#: What only MicroPython takes: the SPI bus on `machine`. CircuitPython drives
-#: the same panels through its own `fourwire`.
-STOCK_MICROPYTHON = ("drivers/bus/spibus.py",)
+#: What only MicroPython takes: the SPI bus on `machine`, which CircuitPython
+#: does with its own `fourwire`, and CircuitPython's `wifi` API, which
+#: wifi_manager uses for power saving.
+STOCK_MICROPYTHON = ("drivers/bus/spibus.py", "lib/wifi.py")
 
 
 def _stock_folder(root: Path, source: str, split: dict[str, dict]) -> list[tuple[str, str]]:

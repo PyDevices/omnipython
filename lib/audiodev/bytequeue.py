@@ -22,6 +22,15 @@ CHUNK = 8192
 _SPARES = 4
 
 
+def _bytes_view(data):
+    """``data`` as a view of bytes. A slice store needs both sides to have the
+    same item size, and CircuitPython's synthio hands back 16-bit samples."""
+    view = memoryview(data)
+    if getattr(view, "itemsize", 1) != 1:
+        view = memoryview(bytes(view))
+    return view
+
+
 class ByteQueue:
     def __init__(self, limit=None, chunk=CHUNK):
         self.limit = None if limit is None else max(1, int(limit))
@@ -58,7 +67,7 @@ class ByteQueue:
 
     def write(self, data):
         """Append as much of ``data`` as fits; return how many bytes were taken."""
-        src = memoryview(data)
+        src = _bytes_view(data)
         count = min(len(src), self.free())
         done = 0
         size = self._size
@@ -80,7 +89,7 @@ class ByteQueue:
         Takes as much as fits, keeping the newest end of ``data``. Returns how
         many bytes were taken.
         """
-        src = memoryview(data)
+        src = _bytes_view(data)
         count = min(len(src), self.free())
         done = 0
         while done < count:
@@ -161,7 +170,7 @@ class ByteQueue:
 
         Needs a ``limit``.
         """
-        src = memoryview(data)
+        src = _bytes_view(data)
         if len(src) >= self.limit:
             self.clear()
             return self.write(src[len(src) - self.limit :])

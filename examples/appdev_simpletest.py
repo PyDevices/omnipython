@@ -17,6 +17,9 @@ Run it:
 
 Tested on: the unix port of MicroPython and CPython 3.12 on Linux, each in
 an SDL window.
+
+Also on stock firmware: MicroPython 1.29.0 on an Ai-Thinker
+ESP32-Audio-Kit, and CircuitPython 10.3.2 on an Adafruit Qualia ESP32-S3.
 """
 
 import board_config

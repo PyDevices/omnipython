@@ -15,6 +15,9 @@ Run it:
     micropython boarddev_simpletest.py
 
 Tested on: the unix port of MicroPython and CPython 3.12 on Linux.
+
+Also on stock firmware: MicroPython 1.29.0 on an Ai-Thinker
+ESP32-Audio-Kit, and CircuitPython 10.3.2 on an Adafruit Qualia ESP32-S3.
 """
 
 from boarddev import audio_provider, env_get, env_int, env_set
@@ -32,6 +35,10 @@ import board_config  # noqa: E402
 for name in sorted(getattr(board_config, "PERIPHERALS", ())):
     print("This board has:", name)
 
-# Where this board's sound comes from.
-print("Audio comes from", audio_provider().__name__)
+# Where this board's sound comes from. A board with no audio library
+# installed, such as one on stock firmware, has none.
+try:
+    print("Audio comes from", audio_provider().__name__)
+except ImportError:
+    print("No audio library is installed")
 print("The display is %dx%d" % (board_config.display_drv.width, board_config.display_drv.height))

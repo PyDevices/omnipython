@@ -19,6 +19,9 @@ Run it:
 Tested on: Waveshare ESP32-S31-Touch-LCD-4.3C on OmniPython firmware
 v1.30.0-preview.322, found from Windows' Python under its name, and CPython
 3.14 on Windows 11 for the search.
+
+Also on stock firmware: MicroPython 1.29.0 on an Ai-Thinker
+ESP32-Audio-Kit.
 """
 
 import time

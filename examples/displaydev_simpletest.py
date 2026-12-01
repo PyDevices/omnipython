@@ -16,6 +16,9 @@ Run it:
 
 Tested on: the unix port of MicroPython and CPython 3.12 on Linux, each in
 an SDL window.
+
+Also on stock firmware: MicroPython 1.29.0 on an Ai-Thinker
+ESP32-Audio-Kit, and CircuitPython 10.3.2 on an Adafruit Qualia ESP32-S3.
 """
 
 import time
@@ -45,7 +48,14 @@ label.fill(color565(255, 255, 255))
 label.text(LABEL, 4, 4, color565(0, 0, 0))
 display_drv.blit_rect(pixels, box // 2, height - box // 2 - label_height, label_width, label_height)
 
-# Put it on the screen and leave it there for a while.
+# Put it on the screen and leave it there for a while. A window on a
+# computer reads its events meanwhile, or Windows shows it blank and
+# not responding.
 display_drv.show()
 print("Drew on the %dx%d display" % (width, height))
-time.sleep(SECONDS)
+read_events = getattr(display_drv, "get_events", None)
+end = time.time() + SECONDS
+while time.time() < end:
+    if read_events:
+        read_events()
+    time.sleep(0.05)
