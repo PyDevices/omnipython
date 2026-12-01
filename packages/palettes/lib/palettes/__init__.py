@@ -263,7 +263,7 @@ class Palette:
             color = (color & 0xFF, color >> 8)
         if len(color) == 2:
             r = color[1] & 0xF8 | (color[1] >> 5) & 0x7  # 5 bit to 8 bit red
-            g = color[1] << 5 & 0xE0 | (color[0] >> 3) & 0x1F  # 6 bit to 8 bit green
+            g = color[1] << 5 & 0xE0 | (color[0] >> 3) & 0x1C | (color[1] >> 1) & 0x3  # 6 bit to 8 bit green
             b = color[0] << 3 & 0xF8 | (color[0] >> 2) & 0x7  # 5 bit to 8 bit blue
         else:
             r, g, b = color
