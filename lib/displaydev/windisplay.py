@@ -6,9 +6,11 @@
 displaydev.windisplay — Win32 HWND display driver (CPython on Windows).
 """
 
+import struct
+
 import uwin32 as win
 
-from displaydev import _DESKTOP_WINDOW_CHROME_H
+from displaydev import _DESKTOP_WINDOW_CHROME_H, _windowicon
 from displaydev._desktop import DesktopDisplay, desktop_work_area
 import events
 import keys
@@ -246,19 +248,44 @@ def maximized_size():
     return _maximized_client(work_w, work_h, frame_w, frame_h)
 
 
-# The interpreter's own icon, so the window's title bar and taskbar button show
-# what its Explorer entry and shortcuts do: MicroPython's and CircuitPython's
-# Windows builds name their icon group "APP", CPython's python.exe numbers it 1.
-# Windows picks the title bar's small size from the same group.
-_ICON_GROUPS = ("APP", 1)
+# The OmniPython interpreter's mark, so the window's title bar and taskbar
+# button show it. MicroPython's and CircuitPython's Windows builds carry it as
+# their icon group "APP", which Windows picks the title bar's small size from.
+# Under python.exe, which has no "APP", the window draws it from
+# displaydev._windowicon, as an SDL window does, rather than show Python's.
+_ICON_GROUP = "APP"
 
 
 def _app_icon(instance):
-    for name in _ICON_GROUPS:
-        icon = win.LoadIconW(instance, name)
-        if icon:
-            return icon
-    return 0
+    icon = win.LoadIconW(instance, _ICON_GROUP)
+    return icon or _mark_icon()
+
+
+def _mark_icon():
+    """displaydev._windowicon as a Windows icon handle.
+
+    Raises:
+        OSError: Windows couldn't make an icon from it.
+    """
+    size = _windowicon.SIZE
+    rgba = _windowicon.rgba()
+    row = size * 4
+    # An icon image is a bitmap twice its height (the colour, then the mask)
+    # with its rows from the bottom up, in blue, green, red, alpha order.
+    pixels = bytearray(row * size)
+    for y in range(size):
+        src = (size - 1 - y) * row
+        dst = y * row
+        for x in range(0, row, 4):
+            r, g, b, a = rgba[src + x : src + x + 4]
+            pixels[dst + x : dst + x + 4] = bytes((b, g, r, a))
+    # The mask is unused with alpha, but takes a 1-bit row padded to 4 bytes.
+    mask = bytes(((size + 31) // 32) * 4 * size)
+    header = struct.pack("<IiiHHIIiiII", 40, size, size * 2, 1, 32, 0, len(pixels) + len(mask), 0, 0, 0, 0)
+    icon = win.CreateIconFromResourceEx(header + bytes(pixels) + mask, size, size)
+    if not icon:
+        raise OSError("WinDisplay: Windows couldn't make the window's icon")
+    return icon
 
 
 def _ensure_class():
