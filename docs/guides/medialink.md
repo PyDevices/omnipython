@@ -160,7 +160,14 @@ intercom = medialink.Intercom(link, mic, speaker, voice=voice)
 ```
 
 `VoiceActivity` uses audiodsp's speech detector where the firmware has
-`audiofeatures`, which ignores a fan or road noise that stays on. Elsewhere,
+`audiofeatures`, which ignores a fan or road noise that stays on. On its own
+that detector takes a beep, a knock or a door shutting for speech too, so a
+turn starts only on a sound shaped like a voice: one whose shape across the
+bands keeps changing for 200 ms, with its energy low where a voice's pitch
+is. Once a turn has started, anything the detector hears carries it on.
+Deciding takes up to 200 ms (`voice.onset_ms`), and the intercom sends from
+that much further back, so the first word still isn't clipped. Pass
+`speech_only=False` to start a turn on any sound instead. Elsewhere,
 CircuitPython among them, it uses a level gate: the room's quiet sets a
 floor, and sound 10 dB over it counts. `voice.detector` says which you got.
 The gate can't tell a voice from a door slamming. Both learn the room's quiet from

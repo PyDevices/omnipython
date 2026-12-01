@@ -41,9 +41,10 @@ frames to bring it back, and counts them in ``stats["trimmed"]``. Set
 **Hands-free.** Give it ``voice``, a `VoiceActivity <medialink.VoiceActivity>`, and
 nobody needs to press anything. While the floor is free and the speaker has
 finished, the microphone listens; when the voice activity hears speech the
-intercom takes the floor and sends, starting ``preroll_ms`` back so the
-first word isn't clipped, and when the speech stops it lets go. While the
-peer talks the microphone is closed, so the speaker never feeds back into
+intercom takes the floor and sends, starting ``preroll_ms`` back, and
+further by the voice activity's ``onset_ms`` (how long it takes to be sure
+a sound is speech), so the first word isn't clipped. When the speech stops
+it lets go. While the peer talks the microphone is closed, so the speaker never feeds back into
 it. ``press()`` and ``release()`` still work, for a button beside it. Set
 ``intercom.voice`` to None to stop listening, and back to start again.
 
@@ -234,7 +235,8 @@ class Intercom:
             return
         frame = bytes(view)
         self._preroll.append(frame)
-        if len(self._preroll) > self._preroll_frames + 1:
+        # A voice gate that waits to be sure says how far back speech began.
+        if len(self._preroll) > self._preroll_frames + self.voice.onset_ms // self.frame_ms + 1:
             self._preroll.pop(0)
         if not self.voice.feed(frame):
             return
@@ -407,6 +409,13 @@ class Intercom:
         if self.speaker is None:
             return
         if self._pending:
+            if self._mic_open and not self._talking:
+                # The peer's turn came while this side listened, and its
+                # first frames came in one burst: hands-free listening
+                # hasn't closed the microphone yet, and on a board whose
+                # microphone and speaker share an I2S port the speaker
+                # can't open until it does.
+                self._close_mic()
             took = self.speaker.try_write(self._pending)
             self._pending = self._pending[took:]
             self._playing = True

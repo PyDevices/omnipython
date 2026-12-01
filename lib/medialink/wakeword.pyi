@@ -42,6 +42,7 @@ class WakeWord:
     channels: int
     listen_ms: int
     detector: str
+    onset_ms: int
     heard: int
     def __init__(
         self,

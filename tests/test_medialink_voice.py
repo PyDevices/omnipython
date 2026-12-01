@@ -5,11 +5,13 @@
 floor when someone speaks, one that only listens or only sends, and events
 such as a doorbell's ring."""
 
+import math
 import random
 import struct
 import threading
 import time
 import unittest
+from unittest import mock
 
 import _env  # noqa: F401  (puts lib/ on sys.path)
 
@@ -34,6 +36,66 @@ def hiss(samples, level=30, seed=1):
 
 def frames(pcm):
     return [pcm[i:i + FRAME] for i in range(0, len(pcm), FRAME)]
+
+
+def mix(*parts):
+    """Sum 16-bit PCM of equal length."""
+    count = len(parts[0]) // 2
+    each = [struct.unpack("<%dh" % count, p) for p in parts]
+    return struct.pack("<%dh" % count, *(max(-32767, min(32767, sum(v))) for v in zip(*each)))
+
+
+def voice(seconds=1.2, level=600):
+    """A made-up voice: pulses at a gliding pitch through two formants that
+    move from vowel to vowel, in syllables 200 ms long."""
+    rate = 16000
+    count = int(seconds * rate)
+    vowels = [(700, 1200), (300, 2300), (500, 900), (600, 1800), (350, 800), (650, 1500)]
+    state = [[0.0, 0.0], [0.0, 0.0]]
+    phase = 0.0
+    out = []
+    for i in range(count):
+        t = i / rate
+        phase += (120 + 25 * math.sin(2 * math.pi * 0.7 * t)) / rate
+        pulse = 1.0 if phase >= 1.0 else 0.0
+        phase -= int(phase)
+        syllable = t / 0.2
+        frac = syllable - int(syllable)
+        a = vowels[int(syllable) % len(vowels)]
+        b = vowels[(int(syllable) + 1) % len(vowels)]
+        sample = 0.0
+        for j in range(2):
+            c = 2 * 0.97 * math.cos(2 * math.pi * (a[j] + (b[j] - a[j]) * frac) / rate)
+            v = pulse + c * state[j][0] - 0.9409 * state[j][1]
+            state[j][1] = state[j][0]
+            state[j][0] = v
+            sample += v / (j + 1)
+        out.append(sample * math.sin(math.pi * frac) ** 0.5)
+    scale = level / (sum(abs(v) for v in out) / count)
+    return struct.pack("<%dh" % count, *(max(-32767, min(32767, int(v * scale))) for v in out))
+
+
+def beeps(level=2000):
+    """Three 300 ms beeps at 1 kHz, 200 ms apart, as an oven gives."""
+    rate = 16000
+    one = tone(rate * 3 // 10, freq=1000, level=level)
+    gap = bytes(2 * rate // 5)
+    return one + gap + one + gap + one + gap
+
+
+def thud(level=4000, seed=2):
+    """A door shutting: a low body that dies away in half a second, and a
+    burst of noise at the start."""
+    rate = 16000
+    rng = random.Random(seed)
+    count = rate
+    out = []
+    for i in range(count):
+        t = i / rate
+        body = math.sin(2 * math.pi * 80 * t) * math.exp(-t * 14)
+        knock = (rng.random() - 0.5) * math.exp(-t * 60)
+        out.append(int(level * (body + knock)))
+    return struct.pack("<%dh" % count, *out)
 
 
 class Level(unittest.TestCase):
@@ -77,10 +139,10 @@ class Level(unittest.TestCase):
     def test_digital_silence_is_not_the_rooms_quiet_to_audiofeatures(self):
         self.assertFalse(any(self.a_microphone_starting_up("audiofeatures")))
 
-    def in_a_very_quiet_room(self, sound):
+    def in_a_very_quiet_room(self, sound, speech_only=True):
         """A microphone that hears the room at a mean absolute sample of 4,
         then *sound* on top of the same hiss."""
-        voice = medialink.VoiceActivity(detector="audiofeatures", hold_ms=50)
+        voice = medialink.VoiceActivity(detector="audiofeatures", hold_ms=50, speech_only=speech_only)
         for f in frames(hiss(16000 * 3, level=8)):
             voice.feed(f)
         room = hiss(len(sound) // 2, level=8, seed=5)
@@ -101,13 +163,13 @@ class Level(unittest.TestCase):
     def test_a_faint_sound_well_over_a_quiet_room_is_speech_to_audiofeatures(self):
         # A mean absolute sample of about 25: -62 dBFS, a voice across a room
         # to a quiet microphone.
-        self.assertTrue(any(self.in_a_very_quiet_room(tone(16000, freq=400, level=40))))
+        self.assertTrue(any(self.in_a_very_quiet_room(tone(16000, freq=400, level=40), speech_only=False)))
 
     @unittest.skipUnless(HAVE_FEATURES, "needs audiofeatures with voice activity")
     def test_a_long_sound_stays_speech_to_audiofeatures(self):
         # Four seconds of one note: the last frames still count, each heard
         # after the hold of the one before has run out.
-        voice = medialink.VoiceActivity(detector="audiofeatures", hold_ms=50)
+        voice = medialink.VoiceActivity(detector="audiofeatures", hold_ms=50, speech_only=False)
         for f in frames(hiss(16000 * 3, level=8)):
             voice.feed(f)
         note = frames(tone(16000 * 4, freq=400, level=2000))
@@ -125,6 +187,57 @@ class Level(unittest.TestCase):
         self.assertEqual(voice.detector, "audiofeatures")
         heard = [voice.feed(f) for f in frames(hiss(16000))]
         self.assertFalse(any(heard))
+
+
+@unittest.skipUnless(HAVE_FEATURES, "needs audiofeatures with voice activity")
+class SpeechOnly(unittest.TestCase):
+    """A turn starts on a voice, not on the room's beeps and thuds."""
+
+    def heard(self, sound, speech_only=True):
+        """What feed() says of each frame of *sound* over a room's hiss, on
+        a clock that moves 20 ms a frame."""
+        clock = [0]
+
+        def ticks_ms():
+            return clock[0]
+
+        with mock.patch.object(medialink.voice, "ticks_ms", ticks_ms):
+            voice = medialink.VoiceActivity(hold_ms=200, speech_only=speech_only)
+            heard = []
+            room = hiss(len(sound) // 2, level=40, seed=9)
+            for i, f in enumerate(frames(hiss(16000 * 2, level=40)) + frames(mix(room, sound))):
+                clock[0] += 20
+                said = voice.feed(f)
+                if i >= 100:
+                    heard.append(said)
+        return heard
+
+    def test_a_voice_starts_a_turn(self):
+        heard = self.heard(voice())
+        self.assertTrue(any(heard))
+        # Within the window the shape is judged over, and a little more.
+        self.assertLess(heard.index(True) * 20, 400)
+
+    def test_beeps_do_not(self):
+        self.assertFalse(any(self.heard(beeps())))
+
+    def test_a_thud_does_not(self):
+        self.assertFalse(any(self.heard(thud())))
+
+    def test_without_speech_only_a_beep_is_enough(self):
+        self.assertTrue(any(self.heard(beeps(), speech_only=False)))
+
+    def test_once_a_turn_has_started_a_beep_keeps_it(self):
+        # The test is for starting a turn; the pauses between words, and
+        # anything else, carry it on as before.
+        heard = self.heard(voice(1.0) + beeps())
+        self.assertTrue(all(heard[60:65]))  # the first beep, after the hold
+        self.assertFalse(heard[-1])  # the last gap is longer than the hold
+
+    def test_the_onset_is_the_window(self):
+        self.assertEqual(medialink.VoiceActivity().onset_ms, 200)
+        self.assertEqual(medialink.VoiceActivity(speech_only=False).onset_ms, 0)
+        self.assertEqual(medialink.VoiceActivity(detector="level").onset_ms, 0)
 
 
 class Events(unittest.TestCase):

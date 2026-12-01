@@ -131,6 +131,8 @@ class WakeWord:
         self.listen_ms = listen_ms
         #: How the floor is opened, for a status line.
         self.detector = "wake word %s" % spotter.name
+        #: The floor opens as the word ends, so the preroll needs nothing more.
+        self.onset_ms = 0
         #: How many times the word has been heard.
         self.heard = 0
         self._open = False
