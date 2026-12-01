@@ -43,9 +43,9 @@ that is smaller. The board needs Wi-Fi (or another network) up first.
 """
 
 import json
-import socket
 
 import events
+import sockets
 from multimer import every, ticks_diff, ticks_ms
 
 from displaydev import alloc_buffer
@@ -252,12 +252,13 @@ class RemoteServer:
         self.sent = 0
         self.frames = 0
 
-        s = socket.socket()
+        pool = sockets.pool()
+        s = pool.socket(pool.AF_INET, pool.SOCK_STREAM)
         try:
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.setsockopt(pool.SOL_SOCKET, pool.SO_REUSEADDR, 1)
         except (OSError, AttributeError):
             pass
-        s.bind(socket.getaddrinfo(bind, port)[0][-1])
+        s.bind(pool.getaddrinfo(bind, port)[0][-1])
         s.listen(2)
         s.setblocking(False)
         self._listener = s
@@ -610,7 +611,7 @@ class RemoteServer:
                 return "close"
             return "keep" if conn.out else "close"
         try:
-            data = conn.sock.recv(1024)
+            data = sockets.recv(conn.sock, 1024)
         except OSError as e:
             return "keep" if _again(e) else "close"
         if not data:
@@ -694,7 +695,7 @@ class RemoteServer:
         if conn.done:
             return "keep" if conn.out else "close"
         try:
-            data = conn.sock.recv(1024)
+            data = sockets.recv(conn.sock, 1024)
         except OSError as e:
             return "keep" if _again(e) else "close"
         if not data:
@@ -825,7 +826,7 @@ class RemoteServer:
     def _read_view(self):
         view = self._view
         try:
-            data = view.sock.recv(1024)
+            data = sockets.recv(view.sock, 1024)
         except OSError as e:
             if not _again(e):
                 self._drop_view()
@@ -1049,13 +1050,14 @@ def _own_address():
     except (ImportError, AttributeError):
         pass
     try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        pool = sockets.pool()
+        s = pool.socket(pool.AF_INET, pool.SOCK_DGRAM)
         try:
-            s.connect(socket.getaddrinfo("10.255.255.255", 1)[0][-1])
+            s.connect(pool.getaddrinfo("10.255.255.255", 1)[0][-1])
             return s.getsockname()[0]
         finally:
             s.close()
-    except (OSError, AttributeError, TypeError, IndexError):
+    except (ImportError, OSError, AttributeError, TypeError, IndexError):
         return "localhost"
 
 
