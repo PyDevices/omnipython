@@ -58,6 +58,10 @@ python -m pip install \
 
 ## MicroPython hardware board
 
+OmniPython firmware for each board, and the command that flashes it, is on the
+[firmware downloads page](https://omnipython.org/firmware/). Copy your files
+off the board first: the page says when a flash needs an erase.
+
 Bringing up a board for the first time? [Bring up a board](../guides/bring-up-a-board.md)
 is the guide: what the firmware already has so you do not install it twice,
 how to let the board fetch its own files over Wi-Fi instead of feeding them
