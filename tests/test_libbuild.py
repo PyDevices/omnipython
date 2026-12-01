@@ -333,6 +333,36 @@ class CircuitPythonInstallers(unittest.TestCase):
         self.assertNotIn("adafruit_focaltouch.py", dict(body["urls"]))
 
 
+class StockPackage(unittest.TestCase):
+    def body(self):
+        rendered = libbuild.render_installers(ROOT)
+        return json.loads(rendered[ROOT / libbuild.STOCK_DIR / "package.json"])
+
+    def test_every_file_comes_from_github(self):
+        body = self.body()
+        for _, url in body["urls"]:
+            self.assertTrue(url.startswith("github:PyDevices/"), url)
+        for dep, version in body["deps"] + body["micropython"]:
+            self.assertTrue(dep.startswith("github:PyDevices/"), dep)
+            self.assertEqual(version, "main")
+
+    def test_a_folder_brings_its_board_modules_and_no_host_only_ones(self):
+        urls = dict(self.body()["urls"])
+        self.assertIn("multimer/_src_machine.py", urls)
+        self.assertNotIn("multimer/_src_signal.py", urls)
+        self.assertFalse([name for name in urls if name.endswith(".pyi")])
+
+    def test_the_machine_bus_is_for_micropython_only(self):
+        body = self.body()
+        self.assertNotIn("spibus.py", dict(body["urls"]))
+        self.assertIn(["github:PyDevices/omnipython/drivers/bus/spibus.py", "main"], body["micropython"])
+
+    def test_a_named_file_that_is_gone_fails_the_render(self):
+        with mock.patch.object(libbuild, "STOCK_FILES", (("lib/no_such_module.py", "no_such_module.py"),)):
+            with self.assertRaisesRegex(libbuild.BuildError, "lib/no_such_module.py is gone"):
+                libbuild.render_stock_package(ROOT)
+
+
 class Manifests(unittest.TestCase):
     def setUp(self):
         self.library = Path(tempfile.mkdtemp(prefix="libbuild-manifest-"))
