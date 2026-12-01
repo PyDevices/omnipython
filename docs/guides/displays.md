@@ -258,7 +258,7 @@ Many drivers expose **ILI9341-style** vertical scroll: a top fixed band (TFA), a
 
 The [**omnipython_demo**](https://gallery.omnipython.org/pyscript/pyodide.html?modules=omnipython_demo&deps=omnipython-pygraphics) example demonstrates this model, covers drawing at `vscroll = 0` during redraw, and shows auto-scroll with `multimer`.
 
-Related examples: [`scroll_touch_test.py`](https://gallery.omnipython.org/pyscript/pyodide.html?modules=scroll_touch_test&deps=omnipython-palettes,omnipython-pygraphics) (touch Up/Down), [`appdev_encoder_test.py`](https://gallery.omnipython.org/pyscript/pyodide.html?modules=appdev_encoder_test) (encoder).
+Related examples: [`feathers.py`](https://gallery.omnipython.org/pyscript/pyodide.html?modules=feathers&deps=omnipython-palettes,omnipython-pygraphics) (hardware scrolling with a palette), [`appdev_encoder_test.py`](https://gallery.omnipython.org/pyscript/pyodide.html?modules=appdev_encoder_test) (encoder).
 
 ## Rotation
 
