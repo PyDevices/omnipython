@@ -1,0 +1,48 @@
+# omnipython-stock
+
+omnipython-stock is the part of OmniPython that runs on the official
+MicroPython-compatible and CircuitPython-compatible firmware, with nothing
+built in: displays, widgets, a display in the browser, timers, input, Wi-Fi
+and discovery, in one install, at their newest.
+
+On a board with Wi-Fi, once `omip` is on it
+([Install](../../docs/get-started/install.md)):
+
+```python
+import omip
+
+omip.install("github:PyDevices/omnipython/packages/omnipython-stock")
+```
+
+That's about 200 files. On MicroPython it also brings
+`spibus`, the SPI bus the panel drivers talk through; CircuitPython uses its
+own `FourWire`.
+
+This puts a display in any browser on the board's network:
+
+```python
+import multimer
+import wifi_manager
+from displaydev.remotedisplay import RemoteDisplay
+
+wifi_manager.connect()
+display = RemoteDisplay(320, 240, port=8080)
+display.fill_rect(0, 0, 160, 120, 0xF800)
+display.fill_rect(160, 0, 160, 120, 0x07E0)
+display.show()
+multimer.sleep_ms(120000)
+```
+
+```text
+wifi_manager: joining my-network
+wifi_manager: connected to my-network as 192.0.2.20
+Initializing RemoteDisplay...
+RemoteDisplay: initialized.
+Display at http://192.0.2.20:8080/ and http://omnipython-c6d8c0.local:8080/
+```
+
+The page shows red and green side by side.
+
+[Docs](../../docs/stack.md) · [Examples](../pdwidgets/examples) · [Roadmap](../../ROADMAP.md)
+
+OmniPython is made by [PyDevices](https://pydevices.com).

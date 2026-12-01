@@ -1774,7 +1774,99 @@ def render_installers(root: Path) -> dict[Path, str]:
         }
         out[desktop / "package.json"] = json.dumps(body, indent=2, ensure_ascii=False) + "\n"
     out.update(render_cp_installers(root, drivers))
+    out.update(render_stock_package(root))
     return out
+
+
+# omnipython-stock: the libraries that run on stock MicroPython and CircuitPython
+#
+# One package.json whose files and deps all come from GitHub's main branch, so a
+# board on firmware from micropython.org or circuitpython.org gets the current
+# libraries in one install. It names only modules that have run on stock
+# firmware; one joins by its entry here, and `installers --check` fails if the
+# package.json no longer matches these entries and the files they name.
+
+STOCK_DIR = "packages/omnipython-stock"
+#: (source in this repository, where it lands on the board). A folder brings
+#: every module in it that mip-split.toml ships to a board.
+STOCK_FILES = (
+    ("lib/displaydev/__init__.py", "displaydev/__init__.py"),
+    ("lib/displaydev/busdisplay.py", "displaydev/busdisplay.py"),
+    ("lib/displaydev/fbdisplay.py", "displaydev/fbdisplay.py"),
+    ("lib/displaydev/remotedisplay.py", "displaydev/remotedisplay.py"),
+    ("lib/displaydev/_remotepage.py", "displaydev/_remotepage.py"),
+    ("lib/displaydev/_domkeys.py", "displaydev/_domkeys.py"),
+    ("lib/displaydev/_remotefast.py", "displaydev/_remotefast.py"),
+    ("lib/multimer", "multimer"),
+    ("lib/appdev", "appdev"),
+    ("lib/events.py", "events.py"),
+    ("lib/keys.py", "keys.py"),
+    ("lib/boarddev.py", "boarddev.py"),
+    ("lib/sockets.py", "sockets.py"),
+    ("lib/ssdp.py", "ssdp.py"),
+    ("lib/wifi_manager.py", "wifi_manager.py"),
+    ("lib/orientation.py", "orientation.py"),
+    ("packages/pdwidgets/lib/pdwidgets", "pdwidgets"),
+    ("packages/palettes/lib/palettes", "palettes"),
+    ("drivers/bus/machinei2c.py", "machinei2c.py"),
+    ("drivers/io_expander/ch422g.py", "ch422g.py"),
+    ("drivers/display/ili9341.py", "ili9341.py"),
+)
+#: Files from other repositories' main branches: (repository, source, where it lands).
+STOCK_OTHER_FILES = (
+    ("PyDevices/apps", "lib/chatclient/__init__.py", "chatclient/__init__.py"),
+    ("PyDevices/apps", "lib/chatclient/web.py", "chatclient/web.py"),
+)
+#: Whole packages from other repositories, by the package.json at their root.
+STOCK_DEPS = ("PyDevices/pygraphics",)
+#: What only MicroPython takes: the SPI bus on `machine`. CircuitPython drives
+#: the same panels through its own `fourwire`.
+STOCK_MICROPYTHON = ("drivers/bus/spibus.py",)
+
+
+def _stock_folder(root: Path, source: str, split: dict[str, dict]) -> list[tuple[str, str]]:
+    """(source, landing name) for each module of a folder that ships to a board."""
+    folder = root / source
+    host_only = set(split.get(folder.name, {}).get("host-only", ()))
+    found = []
+    for path in sorted(folder.rglob("*.py")):
+        relative = path.relative_to(folder)
+        if relative.parts[0] in ("examples", "tests") or path.stem in host_only or relative.parts[0] in host_only:
+            continue
+        if not _publishable(path):
+            continue
+        found.append((path.relative_to(root).as_posix(), relative.as_posix()))
+    if not found:
+        raise BuildError(f"{STOCK_DIR}: {source} has no modules to ship")
+    return found
+
+
+def render_stock_package(root: Path) -> dict[Path, str]:
+    """{package.json path: contents} for omnipython-stock."""
+    split = read_split(root)
+    urls: list[list[str]] = []
+    for source, lands in STOCK_FILES:
+        path = root / source
+        if path.is_dir():
+            for file, name in _stock_folder(root, source, split):
+                urls.append([f"{lands}/{name}", f"github:{GITHUB_REPO}/{file}"])
+        elif path.is_file():
+            urls.append([lands, f"github:{GITHUB_REPO}/{source}"])
+        else:
+            raise BuildError(f"{STOCK_DIR}: {source} is gone; take it out of STOCK_FILES in tools/libbuild.py")
+    for repository, source, lands in STOCK_OTHER_FILES:
+        urls.append([lands, f"github:{repository}/{source}"])
+    for source in STOCK_MICROPYTHON:
+        if not (root / source).is_file():
+            raise BuildError(f"{STOCK_DIR}: {source} is gone; take it out of STOCK_MICROPYTHON in tools/libbuild.py")
+    body = {
+        "urls": urls,
+        "deps": [[f"github:{repository}", "main"] for repository in STOCK_DEPS],
+        "micropython": [[f"github:{GITHUB_REPO}/{source}", "main"] for source in STOCK_MICROPYTHON],
+        "description": "The OmniPython libraries that run on stock MicroPython and CircuitPython firmware, from main",
+        "generated": "by tools/libbuild.py installers; edit STOCK_FILES there, not this",
+    }
+    return {root / STOCK_DIR / "package.json": json.dumps(body, indent=2, ensure_ascii=False) + "\n"}
 
 
 def _docstring_summary(path: Path) -> str:
@@ -2162,6 +2254,7 @@ def cmd_installers(args) -> int:
             print(f"orphan: {path.relative_to(root)} has no manifest.py beside it")
         return 1 if stale or orphans else 0
     for path in stale:
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(rendered[path], encoding="utf-8")
     for path in orphans:
         path.unlink()
