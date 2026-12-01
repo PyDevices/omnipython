@@ -59,8 +59,9 @@ pill = pd.Button(screen, label="Active", w=80, h=30, radius=15, x=20, y=100)
 
 ## Use an icon
 
-Icons ship as Python modules under `pdwidgets.icons`, so there are no files to
-copy to a board. Pass the module's dotted path as an `Icon`'s `value`:
+Icons ship inside the package under `pdwidgets.icons`, so there are no files to
+copy to a board. Pass an icon's name, `pdwidgets.icons.` then the icon and its
+size, as an `Icon`'s `value`:
 
 ```python
 from pdwidgets.widgets.icon import Icon

@@ -5,28 +5,42 @@
 
 from pygraphics import FrameBuffer
 
+from .icons import load as load_icon
+
+#: The prefix of a shipped icon's name, as in ``pdwidgets.icons.home_filled_36dp``.
+_SHIPPED = "pdwidgets.icons."
+
+
+def _from_bitmap(buf, width, height, fmt):
+    """A ``FrameBuffer`` over a writable copy of buf, unless it is one already."""
+    if not isinstance(buf, bytearray):
+        buf = bytearray(buf)
+    return FrameBuffer(buf, width, height, fmt)
+
 
 def _from_module(mod):
     """Prefer ``FrameBuffer.from_module``; fall back for native cmod builds."""
     from_module = getattr(FrameBuffer, "from_module", None)
     if from_module is not None:
         return from_module(mod)
-    buf = mod.BITMAP
-    if not isinstance(buf, bytearray):
-        buf = bytearray(buf)
-    return FrameBuffer(buf, mod.WIDTH, mod.HEIGHT, mod.FORMAT)
+    return _from_bitmap(mod.BITMAP, mod.WIDTH, mod.HEIGHT, mod.FORMAT)
 
 
 def load_framebuffer(value):
     """Load a framebuffer from a package module name or filesystem path.
 
-    Package icons are plain Python modules under ``pdwidgets.icons`` (e.g.
-    ``pdwidgets.icons.home_filled_36dp``) with ``WIDTH``, ``HEIGHT``,
+    The icons pdwidgets ships go by ``pdwidgets.icons.<name>_<size>dp`` (e.g.
+    ``pdwidgets.icons.home_filled_36dp``) and come from `pdwidgets.icons.load`.
+    Any other dotted name is a module of your own with ``WIDTH``, ``HEIGHT``,
     ``FORMAT``, and ``BITMAP`` (prefer a writable ``bytearray``). Filesystem
     ``.pbm`` / ``.bmp`` / ``.pgm`` paths still use ``FrameBuffer.from_file``.
     """
     if not isinstance(value, str):
         raise TypeError("icon value must be a module name or file path string")
+
+    if value.startswith(_SHIPPED):
+        width, height, fmt, bitmap = load_icon(value[len(_SHIPPED) :])
+        return _from_bitmap(bitmap, width, height, fmt)
 
     # Dotted import path (no path separators) — preferred for shipped icons.
     if "/" not in value and "\\" not in value and "." in value and not value.endswith(

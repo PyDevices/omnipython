@@ -293,12 +293,36 @@ def _is_url(spec):
     return any(spec.startswith(prefix) for prefix in _URL_PREFIXES)
 
 
+def _repository(url):
+    """The `github:owner/repo` a forge URL is in, or None for any other URL."""
+    for host in _HOSTS:
+        if url.startswith(host):
+            return host + "/".join(url[len(host) :].split("/")[:2])
+    return None
+
+
 def _rewrite_url(url, version):
     for host, form in _HOSTS.items():
         if url.startswith(host):
             parts = url[len(host) :].split("/")
             return "https://" + form.format(parts[0], parts[1], version or "HEAD", p="/".join(parts[2:]))
     return url
+
+
+def _ref(plan, url, own, version):
+    """The branch or tag to fetch url at.
+
+    A version given for a package applies to its own repository only, so a file
+    it lists from another repository comes from that one's default branch. Once
+    a package has set the version of its repository, everything else from there
+    takes it too, so an install from a branch stays on that branch throughout.
+    """
+    repository = _repository(url)
+    if repository in plan.refs:
+        return plan.refs[repository]
+    # A package from an index or a plain web address has no repository of its
+    # own to tell apart, so its version goes where it always went.
+    return version if own is None or repository == own else None
 
 
 class _Plan:
@@ -313,6 +337,8 @@ class _Plan:
         self.force = force
         self.url_base = url_base
         self.seen = []
+        # {repository: version}: the version the first package from each one asked for.
+        self.refs = {}
         # [spec, index, version, folder, installed version]: the package asked
         # for, and each one that names its own folder; folder is None for the target.
         self.roots = []
@@ -573,8 +599,11 @@ def _walk(plan, spec, version, indexes, owner=None):
         owner = entry
         plan.roots.append(entry)
     base = None
+    own = _repository(spec)
+    if own and version and own not in plan.refs:
+        plan.refs[own] = version
     if _is_url(spec):
-        url = _rewrite_url(spec, version)
+        url = _rewrite_url(spec, _ref(plan, spec, own, version))
         if spec.endswith(".py") or spec.endswith(".mpy"):
             name = spec.rsplit("/", 1)[-1]
             if not _frozen_part(plan, spec, [name])[1]:
@@ -632,7 +661,7 @@ def _walk(plan, spec, version, indexes, owner=None):
     for path, url in urls:
         if base and not _is_url(url):
             url = "%s/%s" % (base.rstrip("/"), url[2:] if url.startswith("./") else url)
-        plan.files.append((path, _rewrite_url(url, version), None, owner, entry))
+        plan.files.append((path, _rewrite_url(url, _ref(plan, url, own, version)), None, owner, entry))
     first = True
     for dep, dep_version in body.get("deps", ()):
         found = _walk(plan, dep, dep_version, indexes, None if folder else owner)
