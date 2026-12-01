@@ -403,6 +403,28 @@ class CPythonInstall(Indexes):
         self.install(self.ours_url + "/repo/pkg")
         self.assertEqual(self.landed(), ["core.py", "pkg.py", "sdcard.py"])
 
+    def test_a_version_on_a_github_install_stays_in_its_own_repository(self):
+        bodies = {
+            "https://raw.githubusercontent.com/Org/repo/my-branch/pkg/package.json": {
+                "urls": [["a.py", "github:Org/repo/a.py"], ["b.py", "github:Other/lib/b.py"], ["c.py", "c.py"]],
+                "deps": [["github:Org/repo/dep.py", "main"], ["github:Other/tool", "v2"]],
+            },
+            "https://raw.githubusercontent.com/Other/tool/v2/package.json": {"urls": [["tool.py", "github:Other/tool/tool.py"]]},
+        }
+        plan = self.omip._Plan("py", str(self.target), False)
+        with mock.patch.object(self.omip, "_read_json", side_effect=lambda url: bodies[url]):
+            self.omip._walk(plan, "github:Org/repo/pkg", "my-branch", [self.ours_url])
+        self.assertEqual(
+            {path: url for path, url, _, _, _ in plan.files},
+            {
+                "a.py": "https://raw.githubusercontent.com/Org/repo/my-branch/a.py",
+                "b.py": "https://raw.githubusercontent.com/Other/lib/HEAD/b.py",
+                "c.py": "https://raw.githubusercontent.com/Org/repo/my-branch/pkg/c.py",
+                "dep.py": "https://raw.githubusercontent.com/Org/repo/my-branch/dep.py",
+                "tool.py": "https://raw.githubusercontent.com/Other/tool/v2/tool.py",
+            },
+        )
+
     def test_a_single_file_by_url(self):
         self.install(self.ours_url + "/repo/single.py")
         self.assertEqual(self.landed(), ["single.py"])
