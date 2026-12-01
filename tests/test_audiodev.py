@@ -425,7 +425,7 @@ class AudioOutTests(unittest.TestCase):
         with mock.patch("builtins.__import__", side_effect=import_without_audiocore), mock.patch.object(
             sys, "implementation", SimpleNamespace(name="micropython")
         ):
-            with self.assertRaisesRegex(ImportError, "audiodsp MicroPython usermod"):
+            with self.assertRaisesRegex(ImportError, "OmniPython firmware has"):
                 sample_out.AudioOut(FakePCMOutput(AudioFormat(8000, 1, 16)))
 
     def test_stop_halts_playback(self):

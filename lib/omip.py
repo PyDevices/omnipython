@@ -38,6 +38,12 @@ package needs still goes in `/lib`. Given a target that isn't a `lib` folder,
 such as `/flash`, the package's folder goes inside it, `/flash/apps/home`, and
 what it needs goes in `/flash/lib`.
 
+`omnipython-stock` is the part of OmniPython that runs on stock MicroPython and
+CircuitPython firmware. Once it's installed, a package that needs `omnipython`,
+as every board config does, takes its libraries from it: omip skips
+`omnipython` rather than install the released libraries over it. `force=True`
+installs `omnipython` regardless.
+
 omip keeps a record of what it installed, so a program can say which version a
 board has and `uninstall` knows which files to take away. Each package gets a
 small text file in the library folder's `.omip-installed` folder, named for the
@@ -504,12 +510,26 @@ def _skip_stand_in(plan, spec, module):
     return True
 
 
+# {package: the package that stands in for it once installed}: a board config's
+# dep on omnipython is met by omnipython-stock on stock firmware.
+_STOCK = {"omnipython": "omnipython-stock"}
+
+
+def _skip_for_stock(plan, spec):
+    """Whether spec is met by the stock package for it, installed in the library folder."""
+    stock = _STOCK.get(spec)
+    if not stock or plan.force or _read_record(_record_path(plan.libs, stock)) is None:
+        return False
+    print("Skipping %s: %s is installed in %s and stands in for it. force=True installs it anyway." % (spec, stock, plan.libs))
+    return True
+
+
 def _walk(plan, spec, version, indexes, owner=None):
     """Read spec's JSON and everything it needs into plan. Returns the index it was found on.
 
     owner is the root whose folder spec's files land in; with none, spec is a root.
     """
-    if spec in plan.seen:
+    if spec in plan.seen or (plan.roots and _skip_for_stock(plan, spec)):
         return None
     plan.seen.append(spec)
     entry = [spec, indexes[0], version, None, version or ""]

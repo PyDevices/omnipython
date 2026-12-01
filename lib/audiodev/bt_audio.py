@@ -35,7 +35,10 @@ is itself a Bluetooth speaker (an ``AudioSink`` runs).
 program that writes PCM itself.
 """
 
-import btclassic
+try:
+    import btclassic
+except ImportError:
+    raise ImportError("audiodev.bt_audio needs firmware built with the btclassic module") from None
 import endpointkit
 from audiodev import AudioFormat, PCMOutput, check_latency
 from audiodev.sample_out import AudioOut

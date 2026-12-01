@@ -1798,6 +1798,7 @@ STOCK_FILES = (
     ("lib/displaydev/_domkeys.py", "displaydev/_domkeys.py"),
     ("lib/displaydev/_remotefast.py", "displaydev/_remotefast.py"),
     ("lib/multimer", "multimer"),
+    ("lib/audiodev", "audiodev"),
     ("lib/appdev", "appdev"),
     ("lib/events.py", "events.py"),
     ("lib/keys.py", "keys.py"),
