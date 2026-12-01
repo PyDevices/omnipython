@@ -219,7 +219,7 @@ def AutoDisplay(
             at scale 1 (width, height and scale are then ignored). WinDisplay
             only, for now; the other backends open at width x height.
         **kwargs: Passed on to the backend that wins, so a registered backend
-            can take its own options (``tv=...``). A backend that isn't built
+            can take its own options (``port=...``). A backend that isn't built
             in also gets ``rotation`` as a keyword when it isn't 0. ``scale``,
             ``title``, ``quiet`` and ``maximized`` are window hints for the
             built-in backends and never reach one that isn't.

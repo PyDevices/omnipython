@@ -9,10 +9,8 @@ Each display is an ``FBDisplay``, so a board config can make one its
 - ``castdisplay.cast_display.CastDisplay``: Miracast to a Roku's Screen
   mirroring or a Windows PC's Wireless Display app, about a frame behind, with
   the PC's mouse and keyboard coming back as touches and keys.
-- ``castdisplay.hls_display.HlsDisplay``: live HLS for VLC, any HLS player or a
-  Roku running the PyDevices Companion channel, about ten seconds behind.
-- ``castdisplay.roku_companion.RokuDisplay``: frames shown by the OmniPython
-  Companion channel on a Roku.
+- ``castdisplay.hls_display.HlsDisplay``: live HLS for VLC or any HLS player,
+  about ten seconds behind.
 - ``castdisplay.mirror``: ``mirror_hls`` and ``mirror_cast`` send what a board's
   own panel shows, beside the panel.
 

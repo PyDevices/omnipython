@@ -24,21 +24,19 @@ newest code. From a checkout, put `packages/castdisplay` on `PYTHONPATH` (or
 On a board, Miracast and HLS need an ESP32-P4 and firmware with `castif`,
 `h264enc` and `tsmux`, which OmniPython MP's P4 builds carry. On CPython they
 need [ffmpeg](https://ffmpeg.org) on the PATH, or named in the `FFMPEG`
-environment variable. The Companion channel needs neither, only `pngio`.
+environment variable.
 
 ## Which way to cast
 
 | Method | The screen | What the screen needs | Sound | Input back | Boards | From a desktop |
 |---|---|---|---|---|---|---|
-| [Miracast to a Roku](#miracast-to-a-roku-tv) | Roku TV | Screen mirroring on, nothing installed | yes, 48 kHz, in sync | no: use the Companion channel for the remote | ESP32-P4 | CPython with ffmpeg |
+| [Miracast to a Roku](#miracast-to-a-roku-tv) | Roku TV | Screen mirroring on, nothing installed | yes, 48 kHz, in sync | no | ESP32-P4 | CPython with ffmpeg |
 | [Miracast to Windows](#miracast-to-a-windows-laptop) | Windows laptop | the Wireless Display app open | yes | the laptop's mouse and keyboard | ESP32-P4 | CPython with ffmpeg, from another PC |
-| [The Companion channel](#the-pydevices-companion-channel) | Roku TV | the Companion channel, sideloaded once | sound or the picture, not both; seconds behind | the TV's remote | any board with Wi-Fi and `pngio` | CPython and MicroPython |
-| [HLS video](#hls-video-to-a-roku-or-vlc) | Roku TV, or VLC anywhere | the Companion channel, or any HLS player | no (needs AAC) | none | ESP32-P4 | CPython with ffmpeg |
+| [HLS video](#hls-video-to-vlc) | VLC or any HLS player | nothing | no | none | ESP32-P4 | CPython with ffmpeg |
 
 In short: Miracast for a live picture with sound, on a TV or a laptop, with
-nothing installed on either. The Companion channel for a TV you play with the
-remote, from any runtime and any board with Wi-Fi. HLS for one stream that a
-TV and any number of VLC windows can all watch. How each one does on each
+nothing installed on either. HLS for one stream that any number of VLC
+windows can all watch. How each one does on each
 runtime, in frames a second, is in the [reference](../reference/castdisplay.md).
 
 ## Run any app on the TV
@@ -54,8 +52,7 @@ touch_read = display_drv.touch_read      # a laptop's mouse, for kind="windows"
 keypad_read = display_drv.keypad_read    # and its keyboard
 ```
 
-Swap the display for `HlsDisplay(tv=None)` or `RokuDisplay` to cast the other
-ways. [`castdisplay_simpletest.py`](../../packages/castdisplay/examples/castdisplay_simpletest.py)
+Swap the display for `HlsDisplay()` to serve live video instead. [`castdisplay_simpletest.py`](../../packages/castdisplay/examples/castdisplay_simpletest.py)
 draws on an `HlsDisplay` and prints the address to open in VLC.
 
 ## Miracast to a Roku TV
@@ -74,8 +71,7 @@ of ffmpeg arguments.
 
 `castdisplay.roku_cast.RokuScreen` also controls the TV over its network API
 (ECP, built into every Roku, with **Control by mobile apps** on): power, the
-input, the volume and any key. It uses gallery's `roku_remote` example for
-that when it's installed beside the package.
+input, the volume and any key.
 
 ## Miracast to a Windows laptop
 
@@ -97,28 +93,7 @@ the router, means fewer. `CastDisplay.stats()` counts them as
 `idr_requests`. Windows won't take a cast from itself, so from CPython the
 receiver is a second PC.
 
-## The PyDevices Companion channel
-
-The Companion channel is a small Roku channel, sideloaded once with the TV in
-developer mode. Then a program on the network can use the TV as a display,
-read its remote, speak through it and play video on it, through
-`castdisplay.roku_companion`:
-
-- `RokuDisplay` is a framebuffer display whose frames show full-screen, sent
-  as PNGs. At 480x270 a desktop gets 8 to 14 frames a second onto the TV, and
-  a P4 about 2, the time each PNG takes to encode.
-- The remote's eleven buttons arrive as key presses and releases.
-- `RokuCompanion` has `say()`, `dashboard()`, `frames(url)` and `video(url)`.
-- `RokuAudioSink` streams an app's sound to the TV, 3.5 to 5.5 seconds
-  behind: fine for music, not for a game. The channel plays sound or shows
-  frames, not both.
-
-It's plain sockets plus `pngio`, so it needs no video encoder. OmniPython MP
-firmware has `pngio` built in; on CPython it comes with `omnipython-desktop`
-and needs Pillow. From WSL, give it the TV's address: SSDP discovery doesn't
-cross WSL's NAT.
-
-## HLS video to a Roku or VLC
+## HLS video to VLC
 
 `HlsDisplay` makes the app's screen a live video stream that anything can
 watch, about ten seconds behind: right for a clock, a dashboard or a camera,
@@ -128,13 +103,11 @@ one-second segments and serves them itself, so a busy app doesn't starve it.
 ```python
 from castdisplay.hls_display import HlsDisplay
 
-display_drv = HlsDisplay(tv=None)   # prints http://<board>:8090/r.../stream.m3u8
+display_drv = HlsDisplay()   # prints http://<board>:8090/r.../stream.m3u8
 ```
 
-With a TV's address as `tv=`, the board wakes it, even from standby, and the
-Companion channel plays the stream. Otherwise open the printed address in VLC
-(Media > Open Network Stream). Every viewer gets the same stream. HLS is video
-only: a Roku plays HLS audio only as AAC.
+Open the printed address in VLC (Media > Open Network Stream). Every viewer
+gets the same stream. HLS is video only.
 
 ## Cast the screen a board already has
 
@@ -204,12 +177,11 @@ import backends
 from displaydev.auto import AutoDisplay
 
 backends.require("display", "hls", module="castdisplay.hls_display")
-display_drv = AutoDisplay(1280, 720, tv=None)   # keywords go to the display
+display_drv = AutoDisplay(1280, 720)   # keywords go to the display
 ```
 
 The names are `cast` (module `castdisplay.cast_display`, `sink=` and
-`kind=`), `hls` (`castdisplay.hls_display`, `tv=`) and `roku`
-(`castdisplay.roku_companion`, `tv=`). A cast display is never picked unless
+`kind=`) and `hls` (`castdisplay.hls_display`). A cast display is never picked unless
 something asks for it, so nothing streams to a TV by surprise.
 `OMNIPYTHON_DISPLAY=hls` names one for a single run. The registry itself is in
 the [displays guide](displays.md#write-your-own-backend).
@@ -218,8 +190,8 @@ the [displays guide](displays.md#write-your-own-backend).
 
 The Roku's remote doesn't reach the app over Miracast. The Roku offers no
 input back channel, and while it mirrors, Screen Mirroring is the app in
-front and gets every press. The remote works only while the app's display is
-the Companion channel (`RokuDisplay`).
+front and gets every press. To drive the app from across the room, cast to
+a Windows laptop instead: its mouse and keyboard come back to the app.
 
 [How casting works](../how-it-works/casting.md) describes the Miracast session,
 the encoder pipeline and the limits that come from them.

@@ -3,27 +3,24 @@
 # SPDX-License-Identifier: MIT
 
 # hls_display.py -- a display that is live video: whatever an app draws, the
-# ESP32-P4 encodes as H.264 and serves as HLS, for a Roku TV (the OmniPython
-# Companion channel's video mode), VLC, or any HLS player.
+# ESP32-P4 encodes as H.264 and serves as HLS, for VLC or any HLS player.
 #
 #   from castdisplay.hls_display import HlsDisplay
-#   display_drv = HlsDisplay(tv="192.168.1.129")    # or tv=None, and open the URL it prints
+#   display_drv = HlsDisplay()    # then open the URL it prints
 #
 # or make it a board config's display_drv, and run any app.
 #
 # HLS runs about 10 s behind (the player starts at the oldest segment and keeps
 # its own buffer), so this is for things you watch rather than drive: a clock,
 # a dashboard, a camera, a status board. For an interactive app on a TV, use
-# CastDisplay (cast_display.py: Miracast, about a frame behind) or the
-# Companion channel's RokuDisplay.
+# CastDisplay (cast_display.py: Miracast, about a frame behind).
 #
 # On an ESP32-P4 the stream is castif.Hls, a task on core 0 that encodes
 # (h264enc), segments (tsmux) and serves without the interpreter, so an app
 # holding it for a long redraw can't starve the stream. On CPython (python,
 # python.exe) ffmpeg encodes and segments, and a thread serves. All this class
-# does is hand either one each finished frame at show(). Video only: HLS on a
-# Roku plays audio only as AAC. Desktop MicroPython has no H.264 encoder, by
-# decision, so there it raises.
+# does is hand either one each finished frame at show(). Video only.
+# Desktop MicroPython has no H.264 encoder, by decision, so there it raises.
 import sys
 import time
 
@@ -168,8 +165,8 @@ class HlsDisplay(FBDisplay):
     """An FBDisplay whose frames go out as live HLS.
 
     Args:
-        tv: a Roku's address: it is woken and told to play the stream once
-            there is one. None to serve only (open ``url`` in VLC, say).
+        tv: must be None: open ``url`` in VLC or any HLS player. To show an
+            app on a Roku, use ``CastDisplay`` (Miracast) instead.
         width, height: multiples of 16 (1280x720 by default).
         fps: frames encoded per second; a keyframe, and so a segment, about
             every second whatever the app draws.
@@ -183,12 +180,14 @@ class HlsDisplay(FBDisplay):
 
     def __init__(self, tv=None, width=1280, height=720, fps=20, bitrate=2_000_000,
                  port=8090, segments=4, log=print):
+        if tv:
+            raise ValueError("HlsDisplay serves the stream only: open its url in VLC or any "
+                             "HLS player, or use CastDisplay(kind='roku') for a Roku")
         self._buf = bytearray(width * height * 2)
         super().__init__(self._buf, width=width, height=height, quiet=True)
         self._fbuf = framebuf.FrameBuffer(self._buf, width, height, framebuf.RGB565)
-        self.tv = tv
         self.log = log
-        self.path = "/r%d" % (_ms() & 0xFFFFFF)   # a TV caches by URL: each run its own
+        self.path = "/r%d" % (_ms() & 0xFFFFFF)   # a player caches by URL: each run its own
         if castif is not None:
             self.hls = castif.Hls(width, height, fps=fps, bitrate=bitrate, port=port, path=self.path,
                                   segments=segments)
@@ -202,22 +201,19 @@ class HlsDisplay(FBDisplay):
         self.ip = self._local_ip()
         self.url = "http://%s:%d%s/stream.m3u8" % (self.ip, port, self.path)
         log("HLS at", self.url, "(and http://%s:%d/stream.m3u8)" % (self.ip, port))
-        if tv:
-            import _thread
-
-            try:
-                _thread.stack_size(16 * 1024)
-            except Exception:
-                pass
-            _thread.start_new_thread(self._tell_tv, ())
 
     def _local_ip(self):
         try:
             import network
-        except ImportError:     # a desktop: the address on the route to the TV
-            from .roku_companion import _routed_ip
+        except ImportError:     # CPython: the address on the default route
+            import socket
 
-            return _routed_ip(self.tv or "8.8.8.8")
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                s.connect(("8.8.8.8", 80))
+                return s.getsockname()[0]
+            finally:
+                s.close()
 
         wlan = network.WLAN(network.STA_IF)
         # Wi-Fi power save holds each packet up to a beacon interval: every
@@ -255,26 +251,9 @@ class HlsDisplay(FBDisplay):
     def stats(self):
         return self.hls.stats()
 
-    def _tell_tv(self):
-        """Wake the TV once a few segments exist, and have the Companion
-        channel play the stream; launch once more if the channel isn't up a
-        few seconds later (a TV just out of standby can drop the first launch
-        onto its Home screen)."""
-        from .roku_companion import RokuCompanion
-
-        time.sleep(4)               # three segments in the playlist
-        tv = RokuCompanion(self.tv)
-        self.log("TV on:", tv.power_on())
-        for _ in range(2):
-            self.log("TV plays", self.url)
-            tv.video(self.url)
-            time.sleep(4)
-            if tv._is_active():
-                return
-        self.log("the Companion channel didn't come up on the TV")
-
     def close(self):
-        self.hls.close()
+        if hasattr(self, "hls"):    # a constructor that raised made no stream
+            self.hls.close()
 
     def deinit(self):
         self.close()
@@ -294,7 +273,7 @@ def _can_encode():
 
 # Register HlsDisplay with OmniPython's experimental backend registry, so a
 # config that says ``backends.require("display", "hls", module="castdisplay.hls_display")``
-# gets it from AutoDisplay(width, height, tv=ADDRESS_OR_NONE). OmniPython before
+# gets it from AutoDisplay(width, height). OmniPython before
 # 0.7.7 has no registry; there the display is still built by hand.
 try:
     import backends

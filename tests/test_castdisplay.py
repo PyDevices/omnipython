@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Run castdisplay's own tests (packages/castdisplay/tests) under unittest.
 
-They cover pycast's MPEG-TS muxer against castif's, uibcinput's HID decoding
-and roku_companion's audio sink, all on CPython without a network or ffmpeg.
+They cover pycast's MPEG-TS muxer against castif's and uibcinput's HID
+decoding, all on CPython without a network or ffmpeg.
 """
 
 import os

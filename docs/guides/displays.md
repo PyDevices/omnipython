@@ -281,7 +281,7 @@ backends.register("display", "hls", "castdisplay.hls_display:HlsDisplay", probe=
 # board_config.py
 import backends
 backends.require("display", "hls", module="castdisplay.hls_display")
-display_drv = AutoDisplay(1280, 720, tv=TV)      # extra keywords go to the winner
+display_drv = AutoDisplay(1280, 720, port=8091)   # extra keywords go to the winner
 ```
 
 `register` takes a name, a `"module:Class"` string (nothing is imported until the backend is tried), and an optional `probe()` that returns false when this machine can't run it. `require` imports the module you name, which registers the backend, and raises an `ImportError` that names the module if it isn't installed.
@@ -296,7 +296,7 @@ A backend that isn't built in is never picked unless a config required it or you
 
 On MicroPython there is no scanning for installed backends: `require` is the only way in. A frozen module imports like any other, so what you freeze decides what is present and `require` decides what is used.
 
-castdisplay's Roku, HLS and Miracast displays register themselves as `roku`, `hls` and `cast`, so a config that `require`s one gets it from `AutoDisplay`; `OMNIPYTHON_DISPLAY=hls` names one for a single run. Their options go through `AutoDisplay` as keywords (`tv=` for `roku` and `hls`, `sink=` and `kind=` for `cast`); see the [castdisplay guide](cast-to-a-tv.md#let-autodisplay-pick-a-cast-display).
+castdisplay's HLS and Miracast displays register themselves as `hls` and `cast`, so a config that `require`s one gets it from `AutoDisplay`; `OMNIPYTHON_DISPLAY=hls` names one for a single run. Their options go through `AutoDisplay` as keywords (`port=` for `hls`, `sink=` and `kind=` for `cast`); see the [castdisplay guide](cast-to-a-tv.md#let-autodisplay-pick-a-cast-display).
 
 ## Next
 
