@@ -7,6 +7,7 @@ INDEX: str
 ADAFRUIT: str
 UPSTREAM: str
 TIMEOUT: int
+TRIES: int
 RECORDS: str
 
 def connect(prompt: bool = True, timeout: int = 30) -> bool:
