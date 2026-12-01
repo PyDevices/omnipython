@@ -383,8 +383,8 @@ and Android.
   Get it: open in a browser. Runs on: Web.
 - [`Gallery`](https://gallery.omnipython.org/): Try a piano, a spectrum analyzer, games, dashboards, a TV remote and more, on any host.\
   Get it: open in a browser. Runs on: MP, CP, Desktop, Web, Android.
-- [`omnipython-apps`](https://github.com/PyDevices/apps/blob/main/docs/guides/install-an-app.md): Install every app at once, on a board or a desktop, from GitHub with no release to wait for.\
-  Get it: `mip apps`, `omip` for every app, `pip` from GitHub, from source. Runs on: MP, Desktop.
+- [`omnipython-apps`](https://github.com/PyDevices/apps/blob/main/docs/get-started/install.md): Install every app at once, on a board or a desktop, from a release or the main branch.\
+  Get it: `mip apps`, `pip omnipython-apps`, `omip` for every app, from source. Runs on: MP, Desktop.
 - [`Synth Station`](https://github.com/PyDevices/apps/tree/main/apps/synthstation): Pick an instrument and play it from a MIDI keyboard, with a front panel for its knobs and patches.\
   Get it: `omip`, from the app's folder, `mip app-synthstation`, from source. Runs on: MP, Desktop, Web.
 - [`FM Synth`](https://github.com/PyDevices/apps/tree/main/apps/fmsynth): Play a six-operator FM synthesizer from a MIDI keyboard, with every parameter of a voice on screen and banks in the classic bulk-dump format.\
