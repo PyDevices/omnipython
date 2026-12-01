@@ -203,5 +203,46 @@ class LockedTests(unittest.TestCase):
         self.assertFalse(web_audio.WebPCMOutput(AudioFormat(24000, 1, 16)).locked())
 
 
+
+class FakeInputBuffer:
+    def __init__(self, channels):
+        self.data = channels
+        self.numberOfChannels = len(channels)
+        self.length = len(channels[0])
+
+    def getChannelData(self, channel):
+        return self.data[channel]
+
+
+class TestCapture(unittest.TestCase):
+    def test_python_capture_mono_and_stereo(self):
+        left = [0.0, 0.5, -0.5, 1.5, -1.5]
+        right = [0.25, -0.25, 0.0, 1.0, -1.0]
+        with mock.patch.object(web_audio, "_JSFunction", None):
+            mono = web_audio._capture_pcm16(FakeInputBuffer([left]), 1)
+            stereo = web_audio._capture_pcm16(FakeInputBuffer([left, right]), 2)
+            doubled = web_audio._capture_pcm16(FakeInputBuffer([left]), 2)
+        l16 = [0, 16383, -16383, 32767, -32767]
+        r16 = [8191, -8191, 0, 32767, -32767]
+        self.assertEqual(struct.pack("<5h", *l16), mono)
+        self.assertEqual(struct.pack("<10h", *[v for pair in zip(l16, r16) for v in pair]), stereo)
+        # A mono microphone carries its one channel on both sides of a stereo format.
+        self.assertEqual(struct.pack("<10h", *[v for v in l16 for _ in (0, 1)]), doubled)
+
+    def test_stereo_capture_is_accepted(self):
+        web_audio.WebPCMInput(AudioFormat(48000, 2, 16))
+        with self.assertRaises(ValueError):
+            web_audio.WebPCMInput(AudioFormat(48000, 3, 16))
+
+    def test_read_does_not_wait_for_the_next_block(self):
+        mic = web_audio.WebPCMInput(AudioFormat(48000, 1, 16))
+        mic._ctx = mock.Mock(state="running")
+        buf = bytearray(64)
+        self.assertEqual(0, mic._readinto(buf))
+        mic._pending.write(b"\x01\x00" * 8)
+        self.assertEqual(16, mic._readinto(buf))
+        self.assertEqual(0, mic._readinto(buf))
+
+
 if __name__ == "__main__":
     unittest.main()

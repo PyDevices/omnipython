@@ -327,6 +327,28 @@ class HandsFree(unittest.TestCase):
         self.assertFalse(intercom._mic_open)
         intercom.close()
 
+    def test_a_microphone_that_wont_open_says_why_and_stops_listening(self):
+        # A browser refused the microphone: service() doesn't raise, says
+        # why in mic_error, and doesn't ask again on every step.
+        fmt = Format(16000, 1)
+        network, a, b = pair()
+        mic = FakeMic(fmt, tone(8000))
+        opens = []
+
+        def refuse():
+            opens.append(1)
+            raise OSError("NotAllowedError: Permission denied")
+
+        mic.open = refuse
+        voice = medialink.VoiceActivity(detector="level", hold_ms=40)
+        intercom = medialink.Intercom(a, mic, FakeSpeaker(fmt), voice=voice, codec=codec.PCM16)
+        for _ in range(20):
+            intercom.service()
+        self.assertEqual(intercom.mic_error, "NotAllowedError: Permission denied")
+        self.assertEqual(len(opens), 1)
+        self.assertFalse(intercom.talking)
+        intercom.close()
+
     def test_the_end_of_a_turn_plays_on_a_speaker_that_needs_servicing(self):
         # A computer's speaker takes a write into its own queue and moves it
         # on to the hardware only when written to again or serviced.
