@@ -62,8 +62,8 @@ ADAFRUIT = "https://lib.omnipython.org/adafruit"
 UPSTREAM = "https://micropython.org/pi/v2"
 # Seconds a connection may stay silent before a download gives up.
 TIMEOUT = 30
-# Tries for each file: a Wi-Fi link that stalls once usually answers the next time.
-TRIES = 3
+# Tries for each request: a Wi-Fi link that stalls once usually answers the next time.
+TRIES = 5
 # The folder in each library folder that holds a record of each package omip installed there.
 RECORDS = ".omip-installed"
 
