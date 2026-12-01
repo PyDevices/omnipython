@@ -55,6 +55,13 @@ so judge a link by ``radio.ap_info.rssi``, not by ping times.  See the Wi-Fi
 guide, docs/guides/wifi.md.
 """
 
+import sys
+
+if sys.implementation.name == "circuitpython":
+    # CircuitPython's own wifi module is native.  Finding this file instead
+    # means the build has no radio, and the code below can only fail on time.
+    raise ImportError("no wifi: this CircuitPython build has no radio (no native wifi module)")
+
 from time import sleep_ms, ticks_diff, ticks_ms
 
 import network
