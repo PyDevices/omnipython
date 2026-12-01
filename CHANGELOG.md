@@ -1,3 +1,19 @@
+## v0.8.2.dev7 (2026-12-01)
+
+- medialink: hands-free turns start on a voice, not a beep or a thud (#946)
+- SDLDisplay: the window shows the OmniPython mark on Linux and macOS (#945)
+- WinDisplay: the window shows the interpreter's icon (#943)
+- docs: the stack page gives About and Roku camera their mip names (#942)
+- medialink: service the speaker while a turn plays out (#941)
+- omip: a record of each installed package, versions() and uninstall() (#938)
+- midiports.ble: choose which centrals may play; bledev forgets every bond (#940)
+- docs: the stack page lists Chess (#939)
+- usb.core: a start() that names no speed joins the running host (#937)
+- castdisplay: cast a camera to a Roku or a Windows laptop, full screen (#935)
+- ESP32-P4-WIFI6 Pico-LCD-1.8: room for the video encoder beside Home (#936)
+- Stack page: About, the app that shows what a board is (#933)
+- docs: the stack page lists FM Synth (#932)
+
 ## v0.8.2.dev6 (2026-11-30)
 
 - Library lock: audioinstruments 0.5.4.dev2, applibs 0.1.4.dev2 (#930)
