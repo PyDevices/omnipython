@@ -119,9 +119,18 @@ def _fake_uwin32():
     m.GetClientRect = GetClientRect
 
     m.CreateWindowExW = CreateWindowExW
-    m.RegisterClassExW = lambda c: 1
-    m.GetModuleHandleW = lambda *a: 0
+    m.classes = []
+
+    def RegisterClassExW(c):
+        m.classes.append(c)
+        return 1
+
+    m.RegisterClassExW = RegisterClassExW
+    m.GetModuleHandleW = lambda *a: 0x400000
     m.LoadCursorW = lambda *a: 0
+    # The executable's icon groups, by name or id, as LoadIconW finds them.
+    m.icon_groups = {"APP": 0x1234}
+    m.LoadIconW = lambda instance, name: m.icon_groups.get(name, 0)
     m.AdjustWindowRectEx = lambda w, h, style: (w + 16, h + 39)
     m.work_area = (0, 0, 1920, 1080)
 
@@ -233,6 +242,29 @@ class TestDpiAwareness(_WinDisplayTest):
         names = self.names()
         self.assertIn("SetProcessDPIAware", names)
         self.assertLess(names.index("SetProcessDPIAware"), names.index("GETWORKAREA"))
+
+
+class TestWindowIcon(_WinDisplayTest):
+    """The window shows the interpreter's own icon, as its shortcuts do."""
+
+    def register(self):
+        import displaydev.windisplay as wd
+
+        wd._class_registered = False
+        self.win.classes.clear()
+        wd._ensure_class()
+        return self.win.classes[-1]
+
+    def test_micropython_and_circuitpython_name_it_app(self):
+        self.assertEqual(self.register().hIcon, 0x1234)
+
+    def test_cpython_numbers_it_one(self):
+        self.win.icon_groups = {1: 0x5678}
+        self.assertEqual(self.register().hIcon, 0x5678)
+
+    def test_an_executable_without_one_gets_windows_default(self):
+        self.win.icon_groups = {}
+        self.assertEqual(self.register().hIcon, 0)
 
 
 class TestMaximizedArithmetic(unittest.TestCase):
