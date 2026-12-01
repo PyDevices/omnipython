@@ -133,7 +133,8 @@ class PixelFramebuffer:
         """Build a grid framebuffer mapped onto an addressable LED strip.
 
         Args:
-            pixels: NeoPixel / DotStar-like object with ``__setitem__`` and ``show()``.
+            pixels: NeoPixel / DotStar-like object with ``__setitem__`` and
+                ``show()``, or ``write()`` as MicroPython's ``neopixel.NeoPixel`` has.
             width: Logical grid width.
             height: Logical grid height.
             orientation: `HORIZONTAL` or `VERTICAL` strip layout.
@@ -145,6 +146,9 @@ class PixelFramebuffer:
             rotation: Stored rotation attribute (degrees).
         """
         self._pixels = pixels
+        # MicroPython's neopixel.NeoPixel sends with write(); DotStar and
+        # CircuitPython's strips with show().
+        self._show = pixels.show if hasattr(pixels, "show") else pixels.write
         grid_width, grid_height, self._indices = _build_grid_mapper(
             width,
             height,
@@ -217,7 +221,7 @@ class PixelFramebuffer:
                     strip_index = self._indices[grid_index]
                     self._pixels[strip_index] = tuple(self._buffer[index : index + 3])
                     self._double_buffer[index : index + 3] = self._buffer[index : index + 3]
-        self._pixels.show()
+        self._show()
 
 
 class PixelDisplay(DisplayDriver):

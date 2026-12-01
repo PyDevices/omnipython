@@ -1793,6 +1793,7 @@ STOCK_FILES = (
     ("lib/displaydev/__init__.py", "displaydev/__init__.py"),
     ("lib/displaydev/busdisplay.py", "displaydev/busdisplay.py"),
     ("lib/displaydev/fbdisplay.py", "displaydev/fbdisplay.py"),
+    ("lib/displaydev/pixeldisplay.py", "displaydev/pixeldisplay.py"),
     ("lib/displaydev/remotedisplay.py", "displaydev/remotedisplay.py"),
     ("lib/displaydev/_remotepage.py", "displaydev/_remotepage.py"),
     ("lib/displaydev/_domkeys.py", "displaydev/_domkeys.py"),
@@ -1828,10 +1829,11 @@ STOCK_OTHER_FILES = (
 )
 #: Whole packages from other repositories, by the package.json at their root.
 STOCK_DEPS = ("PyDevices/pygraphics",)
-#: What only MicroPython takes: the SPI bus on `machine`, which CircuitPython
-#: does with its own `fourwire`, and CircuitPython's `wifi` API, which
-#: wifi_manager uses for power saving.
-STOCK_MICROPYTHON = ("drivers/bus/spibus.py", "lib/wifi.py")
+#: What only MicroPython takes: the SPI and I2C display buses on `machine`,
+#: which CircuitPython does with its own `fourwire` and `i2cdisplaybus` (a
+#: CircuitPython config that needs i2cbus installs it itself), and
+#: CircuitPython's `wifi` API, which wifi_manager uses for power saving.
+STOCK_MICROPYTHON = ("drivers/bus/spibus.py", "drivers/bus/i2cbus.py", "lib/wifi.py")
 
 
 def _stock_folder(root: Path, source: str, split: dict[str, dict]) -> list[tuple[str, str]]:
