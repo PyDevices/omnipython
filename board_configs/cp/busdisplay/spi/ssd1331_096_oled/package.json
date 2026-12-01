@@ -6,7 +6,7 @@
     ],
     [
       "ssd1331.py",
-      "github:PyDevices/omnipython/drivers/display/ssd1331.py"
+      "github:PyDevices/omnipython/drivers/display/circuitpython/ssd1331.py"
     ]
   ],
   "deps": [],
