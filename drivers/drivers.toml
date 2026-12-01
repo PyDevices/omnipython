@@ -282,7 +282,7 @@ description = "SH1107 monochrome OLED driver for MicroPython, CircuitPython and 
 modules = ["display/sh1107.py"]
 
 [spibus]
-version = "0.1.0"
+version = "0.2.0"
 native = true
 description = "Pure-Python SPI display bus, for firmware without a native one"
 modules = ["bus/spibus.py"]
