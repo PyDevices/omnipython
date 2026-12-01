@@ -73,7 +73,7 @@ and Android.
 - [`iconkit`](https://github.com/PyDevices/omnipython/blob/main/packages/iconkit/docs/reference/icons.md): Draw Material icons in any colour, in LVGL or with pygraphics; frozen in, they cost no RAM.\
   Get it: `mip iconkit`, `pip omnipython-iconkit`, firmware build. Runs on: MP, CP, Desktop, Web.
 - [`icons`](https://github.com/PyDevices/omnipython/tree/main/packages/icons): Draw Material Symbols icons at any size from a font that stays in flash.\
-  Get it: `mip icons`, `pip omnipython-desktop`, firmware build. Runs on: MP, Desktop.
+  Get it: `mip icons`, `pip omnipython-desktop`, firmware build. Runs on: MP, CP, Desktop.
 - [`pdwidgets`](https://github.com/PyDevices/omnipython/tree/main/packages/pdwidgets): See a whole UI toolkit written in Python, with no C, on the OmniPython core: labels, buttons and other small widgets, as a demonstration. For an interface you ship, use LVGL.\
   Get it: `mip pdwidgets`, `pip omnipython-pdwidgets`. Runs on: MP, CP, Desktop, Web.
 - [`lvgl`](https://github.com/PyDevices/omnipython-lvgl/blob/main/README.md): Use LVGL from Python with the same `import lvgl as lv` everywhere.\
@@ -85,7 +85,7 @@ and Android.
 - [`controlkit`](https://github.com/PyDevices/apps/tree/main/lib/controlkit): Add knobs, sliders, meters, lamp buttons, pad grids and a dot-matrix display to an LVGL screen.\
   Get it: `mip controlkit`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop, Web.
 - [`spectrum`](https://github.com/PyDevices/apps/tree/main/lib/spectrum): Show a spectrum analyzer in part of the screen, sharing the panel with LVGL.\
-  Get it: `mip spectrum`, `pip omnipython-applibs`. Runs on: MP, Desktop, Web.
+  Get it: `mip spectrum`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop, Web.
 - [`jpegio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/jpegio): Decode and encode JPEG, with CircuitPython's `JpegDecoder` API.\
   Get it: firmware build. Runs on: MP, CP, Web.
 - [`jpegio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/jpegio.py): Use the `jpegio` API on a desktop.\
@@ -212,16 +212,16 @@ and Android.
 - [`midiports`](https://github.com/PyDevices/omnipython/tree/main/packages/midiports): Connect `adafruit_midi` to USB, UART, Bluetooth LE, Web MIDI or a computer's own MIDI ports.\
   Get it: `mip midiports`, `pip omnipython-desktop`. Runs on: MP, Desktop, Web.
 - [`soundmodule`](https://github.com/PyDevices/apps/blob/main/docs/guides/play-the-sound-module.md): Play MIDI through a sound engine, headless from a port or through files.\
-  Get it: `mip soundmodule`, `pip omnipython-applibs`. Runs on: MP, Desktop.
+  Get it: `mip soundmodule`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop.
 - [`songmodel`](https://github.com/PyDevices/apps/tree/main/lib/songmodel): Edit a groovebox's song as plain data, and carry it to a front panel.\
-  Get it: `mip songmodel`, `pip omnipython-applibs`. Runs on: MP, Desktop, Web.
+  Get it: `mip songmodel`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop, Web.
 
 ## Connect devices
 
 - [`medialink`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/medialink.md): Send live sound and pictures between boards and computers.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop.
 - [`endpointkit`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/README.md): List what a device can connect to, by kind, and choose where audio, MIDI, network, camera and casting go.\
-  Get it: `mip endpointkit`, `pip omnipython-desktop`. Runs on: MP, Desktop.
+  Get it: `mip endpointkit`, `pip omnipython-desktop`. Runs on: MP, CP, Desktop.
 - [`webserial`](https://github.com/PyDevices/omnipython/blob/main/lib/webserial.py): Choose a browser page's serial ports, through Web Serial, as `endpointkit` endpoints, and read and write the one chosen.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: Web.
 - [`hostcamera`](https://github.com/PyDevices/omnipython/blob/main/utils/hostcamera.py): List a computer's cameras as `endpointkit` endpoints and take JPEG pictures from the one chosen, through ffmpeg.\
@@ -491,11 +491,11 @@ and Android.
 ## Libraries the apps use
 
 - [`deskkit`](https://github.com/PyDevices/apps/blob/main/docs/guides/put-a-clock-on-your-desk.md): Put a clock and the weather on a screen on your desk, with swipes between them and the screen dark at night.\
-  Get it: `mip deskkit`, from source. Runs on: MP on an LVGL touch board.
+  Get it: `mip deskkit`, from source. Runs on: MP, CP, Desktop.
 - [`touchkit`](https://github.com/PyDevices/apps/tree/main/lib/touchkit): Reuse what the apps on an ESP32-P4 touch board share: the shell, settings, clock, network and camera helpers.\
-  Get it: `mip touchkit`, `pip omnipython-applibs`. Runs on: MP on an ESP32-P4 touch board.
+  Get it: `mip touchkit`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop; its camera helpers on ESP32-P4.
 - [`programkit`](https://github.com/PyDevices/apps/tree/main/lib/programkit): Give a program the board it runs on: its roles, a press from any key, touch or Boot button, and rows of text on any display.\
-  Get it: `mip programkit`, from source. Runs on: MP.
+  Get it: `mip programkit`, from source. Runs on: MP, CP, Desktop.
 - [`chatclient`](https://github.com/PyDevices/apps/tree/main/lib/chatclient): Ask any OpenAI-compatible server for a chat reply, whole, streamed, or as JSON held to a schema.\
   Get it: `mip chatclient`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop.
 - [`sayso`](https://github.com/PyDevices/apps/tree/main/lib/sayso): Call the Spotify Web API from a small object layer, with sign-in helpers.\
