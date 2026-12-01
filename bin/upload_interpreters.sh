@@ -47,7 +47,7 @@ if [[ "$DRY_RUN" != "1" ]]; then
     fi
 fi
 
-FILES=(micropython micropython.exe circuitpython micropython.mjs micropython.wasm)
+FILES=(micropython micropython.exe circuitpython circuitpython.exe micropython.mjs micropython.wasm)
 for f in "${FILES[@]}"; do
     if [[ ! -f "$HERE/$f" ]]; then
         echo "error: $HERE/$f not found; build the interpreters first." >&2
@@ -87,6 +87,7 @@ MANIFEST="$HERE/interpreters.json"
         [micropython]="linux-x86_64"
         [micropython.exe]="windows-amd64"
         [circuitpython]="linux-x86_64"
+        [circuitpython.exe]="windows-amd64"
         [micropython.mjs]="node/browser wasm32"
         [micropython.wasm]="node/browser wasm32"
     )
@@ -94,6 +95,7 @@ MANIFEST="$HERE/interpreters.json"
         [micropython]="$MP_VERSION"
         [micropython.exe]="$MP_VERSION"
         [circuitpython]="$CP_VERSION"
+        [circuitpython.exe]="$CP_VERSION"
         [micropython.mjs]="$MP_VERSION"
         [micropython.wasm]="$MP_VERSION"
     )

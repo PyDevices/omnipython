@@ -28,16 +28,20 @@
 #         mp-windows  micropython.exe          (windows-amd64, MinGW cross build)
 #         mp-wasm     micropython.mjs, micropython.wasm
 #         cp-unix     circuitpython            (linux-x86_64)
+#         cp-windows  circuitpython.exe        (windows-amd64, MinGW cross build)
 #       Environment:
 #         MPP_DIR  a omnipython-builds checkout (required)
 #         PYD_DIR  the OmniPython tree to build into the interpreters
 #                  (default: the one this script lives in)
-#         WS_DIR   cp-unix only: a directory holding a checkout of
+#         WS_DIR   cp-* only: a directory holding a checkout of
 #                  omnipython-lvgl
 #         JOBS     make parallelism (default: nproc)
 #
 # Every interpreter carries every module, the way the desktop builds are
 # documented to be made: download one and run your code with nothing installed.
+# All five take one list, "all". On CircuitPython, build_mp.py leaves out a
+# module that declares it doesn't build there yet (its MICROPYTHON_ONLY file),
+# with a line saying why, so a module joins these builds the day it does.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -103,6 +107,12 @@ fetch() {
     fi
 }
 
+# The modules a build went in with, from the record build_mp.py writes beside it.
+modules_built() {
+    python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); print("modules built in:", ", ".join(r["module_set"]))' \
+        "$1/omnipython-build.json"
+}
+
 build() {
     local target="${1:?target}" out="${2:?out-dir}"
     : "${MPP_DIR:?set MPP_DIR to a omnipython-builds checkout}"
@@ -126,36 +136,54 @@ build() {
         mp-unix)
             JOBS="$jobs" python3 build_mp.py --port unix --variant omnipython --modules all
             install -m 755 builds/unix/omnipython/micropython "$out/micropython"
+            modules_built builds/unix/omnipython
             ;;
         mp-windows)
             JOBS="$jobs" python3 build_mp.py --port windows --variant omnipython --modules all
             install -m 755 builds/windows/omnipython/micropython.exe "$out/micropython.exe"
+            modules_built builds/windows/omnipython
             ;;
         mp-wasm)
             JOBS="$jobs" python3 build_mp.py --port webassembly --variant omnipython --modules all
             sed -i 's/[[:space:]]\+$//' builds/webassembly/omnipython/micropython.mjs
             install -m 755 builds/webassembly/omnipython/micropython.mjs "$out/micropython.mjs"
             install -m 755 builds/webassembly/omnipython/micropython.wasm "$out/micropython.wasm"
+            modules_built builds/webassembly/omnipython
             ;;
-        cp-unix)
+        cp-unix|cp-windows)
             : "${WS_DIR:?set WS_DIR to a directory with a checkout of omnipython-lvgl}"
-            local ws cp_dir
+            local ws cp_port
             ws=$(cd "$WS_DIR" && pwd)
-            cp_dir="$HERE/release_interpreters/circuitpython"
             [[ -f "$ws/omnipython-lvgl/ports/circuitpython/manifest.py" ]] || { echo "error: $ws/omnipython-lvgl is not a checkout" >&2; return 1; }
-            # OmniPython, pdwidgets and palettes are frozen from the library, by build_mp.py.
-            # OmniPython must be named: pdwidgets imports its events module.
+            # "all" takes LVGL from modules/.omnipython-lvgl, and a link there
+            # wins, so the build compiles the omnipython-lvgl sources.lock pins.
+            if [[ ! -e "$mpp/modules/.omnipython-lvgl" ]]; then
+                ln -s "$ws/omnipython-lvgl" "$mpp/modules/.omnipython-lvgl"
+            fi
+            cp_port=${target#cp-}
+            # The same list as the MicroPython builds, plus CircuitPython's own
+            # audiospeed, which the coverage variant leaves out (unix-extras).
             # The unix port's default variant, coverage, has the modules we want
             # and instruments the binary, which then reports on every exit that
-            # it can't write its profile data to the machine that built it.
+            # it can't write its profile data to the machine that built it; the
+            # windows port's variant already leaves the instrumenting out.
             JOBS="$jobs" python3 build_mp.py \
-                --interpreter circuitpython --port unix \
-                --modules "audiodsp,displayif,pygraphics,omnipython,pdwidgets,palettes,$ws/omnipython-lvgl/ports/circuitpython,$cp_dir/unix-extras" \
+                --interpreter circuitpython --port "$cp_port" \
+                --modules "all,$HERE/release_interpreters/circuitpython/unix-extras" \
                 "CFLAGS_EXTRA=-fno-profile-arcs -fno-test-coverage" "LDFLAGS_EXTRA=-fno-profile-arcs -fno-test-coverage"
-            install -m 755 builds/circuitpython/unix/coverage/micropython "$out/circuitpython"
+            if [[ "$cp_port" == unix ]]; then
+                install -m 755 builds/circuitpython/unix/coverage/micropython "$out/circuitpython"
+            else
+                # Without its debug information: 96 MB becomes about 24 MB, and
+                # the icon and everything that runs stay.
+                x86_64-w64-mingw32-strip --strip-debug -o "$out/circuitpython.exe" \
+                    builds/circuitpython/windows/coverage/circuitpython.exe
+                chmod 755 "$out/circuitpython.exe"
+            fi
+            modules_built "builds/circuitpython/$cp_port/coverage"
             ;;
         *)
-            echo "error: unknown target '$target' (mp-unix, mp-windows, mp-wasm, cp-unix)" >&2
+            echo "error: unknown target '$target' (mp-unix, mp-windows, mp-wasm, cp-unix, cp-windows)" >&2
             return 1
             ;;
     esac

@@ -1,7 +1,10 @@
 # The interpreters attached to a release: micropython (Linux),
 # micropython.exe (Windows), micropython.mjs and micropython.wasm (browser and
-# Node), and circuitpython (Linux), each with every OmniPython module, plus the
-# interpreters.json manifest that bin/fetch_interpreters.sh checks them against.
+# Node), circuitpython (Linux) and circuitpython.exe (Windows), each built with
+# one module list, every OmniPython module, plus the interpreters.json manifest
+# that bin/fetch_interpreters.sh checks them against. The CircuitPython builds
+# leave out, with a line in the log saying why, each module that declares it
+# doesn't build on CircuitPython yet.
 # The release notes get one line saying which MicroPython and CircuitPython the
 # interpreters are built on, and when either is a preview.
 #
@@ -110,7 +113,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [mp-unix, mp-windows, mp-wasm, cp-unix]
+        target: [mp-unix, mp-windows, mp-wasm, cp-unix, cp-windows]
     steps:
       # The recipe comes from the commit this run is on; the OmniPython that
       # goes into the interpreters comes from the release's tag, which for a
@@ -138,6 +141,7 @@ jobs:
             mp-windows) pkgs="gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 libtool libltdl-dev autoconf automake" ;;
             mp-wasm)    pkgs="" ;;
             cp-unix)    pkgs="libsdl2-dev libffi-dev pkg-config" ;;
+            cp-windows) pkgs="gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 libtool libltdl-dev autoconf automake" ;;
           esac
           if [[ -n "$pkgs" ]]; then
             sudo apt-get update
@@ -145,7 +149,7 @@ jobs:
           fi
 
       - name: CircuitPython's LVGL helpers
-        if: matrix.target == 'cp-unix'
+        if: startsWith(matrix.target, 'cp-')
         env:
           LVGL_REF: ${{ inputs.omnipython-lvgl-ref }}
         run: |
@@ -168,8 +172,27 @@ jobs:
           path: out/*
           if-no-files-found: error
 
-  assemble:
+  # circuitpython.exe runs where it will be used: it starts, says it is
+  # CircuitPython on win32, and carries the modules and the frozen packages.
+  # micropython.exe has no run of its own here; omnipython-builds' windows
+  # workflows run it.
+  cp-windows-run:
     needs: [gate, build]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: interpreter-cp-windows
+          path: bin
+      - name: circuitpython.exe starts and carries the modules
+        run: |
+          bin/circuitpython.exe -c "import sys; print(sys.version); print(sys.implementation, sys.platform); assert sys.implementation.name == 'circuitpython' and sys.platform == 'win32'"
+          bin/circuitpython.exe -c "import pygraphics, lvgl, audiograph, ulab, synthio; print('circuitpython.exe modules ok')"
+          bin/circuitpython.exe -c "import events, pdwidgets, palettes; print('circuitpython.exe frozen packages ok')"
+
+  assemble:
+    needs: [gate, build, cp-windows-run]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -215,6 +238,7 @@ jobs:
             if nm "$b" | grep -q __gcov; then echo "$b is instrumented for coverage" >&2; exit 1; fi
           done
           file bin/micropython.exe | tee /dev/stderr | grep -q 'PE32+'
+          file bin/circuitpython.exe | tee /dev/stderr | grep -q 'PE32+'
           cd bin && node --input-type=module -e "
             import { loadMicroPython } from './micropython.mjs';
             const mp = await loadMicroPython();
@@ -265,6 +289,7 @@ jobs:
             bin/micropython
             bin/micropython.exe
             bin/circuitpython
+            bin/circuitpython.exe
             bin/micropython.mjs
             bin/micropython.wasm
             bin/interpreters.json

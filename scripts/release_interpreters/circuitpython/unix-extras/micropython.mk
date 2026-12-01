@@ -1,7 +1,8 @@
-# What the CircuitPython interpreter attached to a release adds to
+# What the CircuitPython interpreters attached to a release add to
 # CircuitPython's unix coverage variant beyond the OmniPython modules, as a user
 # C module so CircuitPython's own tree is never edited. release_interpreters.sh
-# passes this directory to build_mp.py --modules.
+# passes this directory to build_mp.py --modules for circuitpython and for
+# circuitpython.exe, whose windows port is the unix port built for Windows.
 #
 # audiospeed: CircuitPython's own Resampler and SpeedChanger. The coverage
 # variant hand-lists its sources and leaves this module out. Its rate validator
@@ -9,8 +10,8 @@
 # -Werror=float-conversion refuses, so that warning is downgraded for these
 # objects only.
 
-ifeq ($(findstring /ports/unix,$(abspath $(CURDIR))),)
-$(error unix-extras is for CircuitPython's unix port only)
+ifeq ($(findstring /ports/unix,$(abspath $(CURDIR)))$(findstring /ports/windows,$(abspath $(CURDIR))),)
+$(error unix-extras is for CircuitPython's unix and windows ports only)
 endif
 
 CP_UNIX_EXTRAS_AUDIOSPEED := \

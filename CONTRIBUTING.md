@@ -203,9 +203,11 @@ by
 A release, final (`vX.Y.Z`) or pre-release (`vX.Y.Z.devN`, `vX.Y.ZrcN`), also gets fresh desktop interpreters as release
 assets, built by
 [`release-interpreters.yml`](.github/workflows/release-interpreters.yml):
-`micropython`, `micropython.exe`, `micropython.mjs`, `micropython.wasm` and
-`circuitpython`, each carrying every OmniPython module with this release's
-`omnipython` frozen in, plus an `interpreters.json` listing each file's sha256,
+`micropython`, `micropython.exe`, `micropython.mjs`, `micropython.wasm`,
+`circuitpython` and `circuitpython.exe`, each built with one module list,
+every OmniPython module, with this release's `omnipython` frozen in (the two
+CircuitPython builds leave out a module that declares it doesn't build there
+yet, and the build log says which), plus an `interpreters.json` listing each file's sha256,
 size and version.
 [`bin/fetch_interpreters.sh`](bin/fetch_interpreters.sh) downloads the
 newest set, from a pre-release or a final, and checks it against that

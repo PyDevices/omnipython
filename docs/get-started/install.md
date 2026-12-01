@@ -112,8 +112,9 @@ needed, since another package may need it too.
 
 ## Desktop with MicroPython MIP
 
-Get the `micropython` (or `micropython.exe`) interpreter binary, either by
-running [`./bin/fetch_interpreters.sh`](https://github.com/PyDevices/omnipython/blob/main/bin/fetch_interpreters.sh) from a `omnipython` checkout (downloads
+Get the `micropython` (or `micropython.exe`) interpreter binary, or
+`circuitpython` (or `circuitpython.exe`) for the CircuitPython-compatible one,
+either by running [`./bin/fetch_interpreters.sh`](https://github.com/PyDevices/omnipython/blob/main/bin/fetch_interpreters.sh) from a `omnipython` checkout (downloads
 the latest release's assets into `bin/`) or by downloading it directly from
 the [OmniPython releases page](https://github.com/PyDevices/omnipython/releases).
 Then create a ready-to-use workspace in the default user library location:
