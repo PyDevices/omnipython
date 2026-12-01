@@ -451,6 +451,8 @@ and Android.
   Get it: `omip`, from the app's folder, `mip app-weather`, from source. Runs on: MP on an LVGL touch board.
 - [`Roku remote`](https://github.com/PyDevices/apps/tree/main/apps/roku): Control a Roku TV from the touch screen, over your network.\
   Get it: `omip`, from the app's folder, `mip app-roku`, from source. Runs on: ESP32-P4 touch board.
+- [`Home Assistant`](https://github.com/PyDevices/apps/tree/main/apps/homeassistant): Turn a touch screen into a wall panel for Home Assistant: tap to toggle lights and switches, run scenes, and read sensors.\
+  Get it: `omip`, from the app's folder, from source. Runs on: MP on an LVGL touch board.
 - [`Roku camera`](https://github.com/PyDevices/apps/tree/main/apps/rokucam): Show the board's camera on a Roku, full screen, with the board's screen as its controls.\
   Get it: `omip`, from the app's folder, `mip app-rokucam`, from source. Runs on: ESP32-P4 with a camera, Desktop.
 - [`REPL`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/vtterm.md): Use the board's Python prompt on its own screen, typed on a USB or Bluetooth keyboard.\
@@ -519,7 +521,7 @@ and Android.
 - **E:** [`endpointkit`](#connect-devices), [`Environment sensors`](#drive-a-chip), [`espnowpeers`](#connect-devices), [`ethnet`](#connect-devices), [`events`](#write-an-app), [`Eye Camera`](#run-a-finished-app)
 - **F:** [`FM Synth`](#run-a-finished-app), [`frame_recorder`](#draw-on-a-screen), [`fs_driver`](#draw-on-a-screen)
 - **G:** [`Gallery`](#run-a-finished-app), [`Gamepad`](#run-a-finished-app)
-- **H:** [`h264enc`](#use-cameras-video-and-ai-on-a-board), [`Hands free`](#run-a-finished-app), [`Haptics`](#drive-a-chip), [`Hidden apps`](#run-a-finished-app), [`hmilink`](#connect-devices), [`Home`](#run-a-finished-app), [`hostcamera`](#connect-devices), [`hostnet`](#connect-devices), [`Huey`](#run-a-finished-app), [`Huey's Perch`](#run-a-finished-app)
+- **H:** [`h264enc`](#use-cameras-video-and-ai-on-a-board), [`Hands free`](#run-a-finished-app), [`Haptics`](#drive-a-chip), [`Hidden apps`](#run-a-finished-app), [`hmilink`](#connect-devices), [`Home`](#run-a-finished-app), [`Home Assistant`](#run-a-finished-app), [`hostcamera`](#connect-devices), [`hostnet`](#connect-devices), [`Huey`](#run-a-finished-app), [`Huey's Perch`](#run-a-finished-app)
 - **I:** [`I/O expanders`](#drive-a-chip), [`iconkit`](#draw-on-a-screen), [`icons`](#draw-on-a-screen), [`IMUs`](#drive-a-chip), [`Info`](#run-a-finished-app), [`Infrared`](#drive-a-chip), [`Internet radio`](#run-a-finished-app)
 - **J:** [`Joysticks`](#drive-a-chip), [`jpegio`](#draw-on-a-screen), [`jpegio for CPython`](#draw-on-a-screen), [`jupyter.py`](#run-somewhere-other-than-a-board)
 - **K:** [`keys`](#write-an-app)
