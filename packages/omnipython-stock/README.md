@@ -14,9 +14,10 @@ import omip
 omip.install("github:PyDevices/omnipython/packages/omnipython-stock")
 ```
 
-That's about 140 files. On MicroPython it also brings
-`spibus`, the SPI bus the panel drivers talk through; CircuitPython uses its
-own `FourWire`.
+That's about 140 files. On MicroPython it also brings the buses the panel
+drivers talk through: `spibus`, `i2cbus` and `i80bus` for 8080 parallel
+panels. CircuitPython uses its own `FourWire`, `I2CDisplayBus` and
+`ParallelBus`.
 
 A board config installed after it with `omip` takes its libraries from this
 package, rather than installing `omnipython` over it. Its display and input
