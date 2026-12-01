@@ -456,8 +456,8 @@ class RemoteServer:
 
                     hw = None if self.jpeg_changes else True
                     self._jpeg_engine = jpegio.JpegEncoder(quality=self.quality, hardware=hw, exact=False)
-                except (ImportError, OSError, ValueError, TypeError):
-                    pass
+                except (ImportError, AttributeError, OSError, ValueError, TypeError):
+                    pass  # AttributeError: CircuitPython's jpegio only decodes
         return self._jpeg_engine
 
     def _send_jpeg(self, fb, stride, tiles):
@@ -749,14 +749,14 @@ class RemoteServer:
         # that joins late has a picture.
         if self._jpeg is None:
             try:
-                import jpegio
-            except ImportError:
+                from jpegio import JpegEncoder
+            except ImportError:  # CircuitPython's jpegio has no encoder either
                 conn.out = b"HTTP/1.1 501 Not Implemented\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 conn.done = True
                 conn.flush()
                 return "keep" if conn.out else "close"
             # exact=False lets the ESP32-P4's engine read the frame in place.
-            self._jpeg = jpegio.JpegEncoder(quality=self.quality, exact=False)
+            self._jpeg = JpegEncoder(quality=self.quality, exact=False)
         self._let_go()
         conn.out = (
             b"HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=frame\r\n"
