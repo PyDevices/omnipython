@@ -367,19 +367,21 @@ class BusDisplay(DisplayDriver):
         y1 = y + self.rowstart
         y2 = y1 + h - 1
 
-        # One Memory Write (0x2C) per strip. Do not use Memory Write Continue (0x3C):
+        # One Memory Write per strip. Do not use Memory Write Continue (0x3C):
         # SPI buses release CS between sends, and many ST7789 panels ignore 0x3C, which
         # scatters later chunks (dots / misplaced bars). Each strip gets its own window.
+        # The driver's write_ram_command, as blit_rect sends: the SSD1351 takes 0x5C.
+        ramwr = self._write_ram_command
         if h > w:
             buf = self._fill_strip(h, color_bytes)
             for i in range(w):
                 self._set_window(x1 + i, y1, x1 + i, y2)
-                self.send_color(_RAMWR, buf)
+                self.send_color(ramwr, buf)
         else:
             buf = self._fill_strip(w, color_bytes)
             for i in range(h):
                 self._set_window(x1, y1 + i, x2, y1 + i)
-                self.send_color(_RAMWR, buf)
+                self.send_color(ramwr, buf)
         return (x, y, w, h)
 
     def pixel(self, x: int, y: int, c: int):
@@ -406,7 +408,7 @@ class BusDisplay(DisplayDriver):
             self._param_buf[1] = (c16 >> 8) & 0xFF
         # A pixel is a colour, so it goes the way a blit does: a bus that
         # converts colours as it copies (spibus swap_bytes) converts this one too.
-        self.send_color(_RAMWR, self._param_mv[:2])
+        self.send_color(self._write_ram_command, self._param_mv[:2])
         return (x, y, 1, 1)
 
     ############### API Method Overrides ################
