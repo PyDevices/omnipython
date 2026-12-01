@@ -22,7 +22,9 @@ A package names what it needs from micropython-lib under `upstream` in its JSON,
 beside `deps`. `mip` and `mpremote` ignore that key, so they behave as they
 always have: `mip` takes every file of a package from the one index it was given.
 What a package needs from Adafruit's bundle on CircuitPython goes under
-`circuitpython`, and only omip on CircuitPython reads it.
+`circuitpython`, and only omip on CircuitPython reads it. What only MicroPython
+should get, such as a driver built on `machine`, goes under `micropython`, in
+the form `deps` takes, and only omip on MicroPython reads that.
 
 A package that is the pure-Python stand-in for a module some firmware has built in, as
 pygraphics is for its C module, names that module under `stands_in_for`. `omip` skips it
@@ -582,6 +584,10 @@ def _walk(plan, spec, version, indexes, owner=None):
         # What it needs from Adafruit's bundle in place of those.
         for dep, dep_version in body.get("circuitpython", ()):
             _walk(plan, dep, dep_version, [ADAFRUIT])
+    if _MP:
+        # What only MicroPython takes, such as a bus driver built on `machine`.
+        for dep, dep_version in body.get("micropython", ()):
+            _walk(plan, dep, dep_version, indexes, None if folder else owner)
     return entry[1]
 
 

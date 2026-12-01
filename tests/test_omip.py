@@ -133,6 +133,8 @@ def build_indexes(scratch):
         ours, "frozen-app", {"__init__.py": "A = True\n"}, target="apps/frozen_app",
         deps=[["frozen-core", "latest"], ["on-frozen", "latest"]],
     )
+    # A spibus-like need that only MicroPython should get.
+    write_package(ours, "mp-only-need", {"mp_only.py": "M = True\n"}, micropython=[["gt911", "latest"]])
     write_package(ours, "broken-dep", {"broken_dep.py": "B = True\n"}, deps=[["no-such-dep", "latest"]])
     write_package(ours, "broken-upstream", {"broken_up.py": "B = True\n"}, upstream=[["no-such-upstream", "latest"]])
     (ours / "repo" / "pkg").mkdir(parents=True)
@@ -281,6 +283,10 @@ class CPythonInstall(Indexes):
     def test_a_package_brings_what_it_needs_from_upstream(self):
         self.assertTrue(self.install("bledev"))
         self.assertEqual(self.landed(), ["aioble/__init__.py", "aioble/core.py", "bledev/__init__.py"])
+
+    def test_what_only_micropython_takes_stays_off_cpython(self):
+        self.assertTrue(self.install("mp-only-need"))
+        self.assertEqual(self.landed(), ["mp_only.py"])
 
     def test_nothing_is_skipped_where_nothing_is_frozen(self):
         self.assertTrue(self.install("async-user"))
@@ -1032,6 +1038,11 @@ class MicroPythonRun(Indexes):
         self.assertIn("ASYNCIO True", out)
         self.assertEqual(self.landed(), ["async_user.py", "asyncio/__init__.py", "asyncio/core.py"])
 
+    def test_what_only_micropython_takes_lands_on_micropython(self):
+        out = self.frozen("mp-only-need")
+        self.assertIn("RESULT True", out)
+        self.assertEqual(self.landed(), ["gt911.py", "mp_only.py"])
+
     def test_a_missing_upstream_raises_on_micropython_too(self):
         out = self.run_mp(self.script(MP_INSTALL, package="broken-upstream"))
         self.assertIn("no-such-upstream", out)
@@ -1192,6 +1203,11 @@ class CircuitPythonRun(Indexes):
         self.assertIn("Skipping aioble", out)
         self.assertEqual(self.landed(), ["adafruit_ticks.py", "asyncio/__init__.py", "bledev/__init__.py"])
         self.assertEqual((self.target / "bledev" / "__init__.py").read_text(), "import aioble\n")
+
+    def test_what_only_micropython_takes_stays_off_circuitpython(self):
+        out = self.run_cp(self.script("mp-only-need"))
+        self.assertIn("RESULT True", out, out)
+        self.assertEqual(self.landed(), ["mp_only.py"])
 
     def test_the_record_versions_and_uninstall_on_circuitpython(self):
         target = str(self.target)
