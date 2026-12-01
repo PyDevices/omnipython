@@ -16,6 +16,9 @@ Run it:
 
 Tested on: Waveshare ESP32-S31-Touch-LCD-4.3C on OmniPython firmware
 v1.30.0-preview.322, listing the networks in range.
+
+Also on OmniPython 0.8.2.dev9: its MicroPython firmware on a Waveshare
+ESP32-P4-WIFI6-DEV-KIT.
 """
 
 import endpointkit

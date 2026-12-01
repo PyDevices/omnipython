@@ -19,6 +19,11 @@ Tested on: the unix ports of MicroPython and CircuitPython, and CPython
 
 Also on stock firmware: MicroPython 1.29.0 on an Ai-Thinker
 ESP32-Audio-Kit, and CircuitPython 10.3.2 on an Adafruit Qualia ESP32-S3.
+
+Also on OmniPython 0.8.2.dev9: micropython and circuitpython on Linux,
+micropython.exe and circuitpython.exe on Windows 11, and its MicroPython
+firmware on a Waveshare ESP32-P4-WIFI6-DEV-KIT. And on OmniPython's
+CircuitPython 11 beta firmware on the same board.
 """
 
 import multimer

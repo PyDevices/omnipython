@@ -20,6 +20,9 @@ On CircuitPython, copy it to the board as code.py.
 
 Tested on: ESP32-S3 boards on MicroPython 1.30 preview and CircuitPython
 11.0 alpha, each with the other running wifi_station_simpletest.py.
+
+Also on OmniPython 0.8.2.dev9: its MicroPython firmware on a Waveshare
+ESP32-P4-WIFI6-DEV-KIT.
 """
 
 import wifi

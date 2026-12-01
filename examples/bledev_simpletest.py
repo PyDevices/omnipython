@@ -17,6 +17,9 @@ Run it:
 
 Tested on: an ESP32-S3 board on MicroPython 1.30 preview, and CPython 3.14
 on Windows with bleak.
+
+Also on OmniPython 0.8.2.dev9: its MicroPython firmware on a Waveshare
+ESP32-P4-WIFI6-DEV-KIT.
 """
 
 import asyncio

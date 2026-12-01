@@ -22,6 +22,9 @@ v1.30.0-preview.322, found from Windows' Python under its name, and CPython
 
 Also on stock firmware: MicroPython 1.29.0 on an Ai-Thinker
 ESP32-Audio-Kit.
+
+Also on OmniPython 0.8.2.dev9: its MicroPython firmware on a Waveshare
+ESP32-P4-WIFI6-DEV-KIT.
 """
 
 import time
