@@ -214,6 +214,49 @@ class HandsFree(unittest.TestCase):
         self.assertFalse(intercom._mic_open)
         intercom.close()
 
+    def test_the_end_of_a_turn_plays_on_a_speaker_that_needs_servicing(self):
+        # A computer's speaker takes a write into its own queue and moves it
+        # on to the hardware only when written to again or serviced.
+        fmt = Format(16000, 1)
+
+        class HeldSpeaker(FakeSpeaker):
+            def __init__(self, fmt):
+                super().__init__(fmt)
+                self.held = bytearray()
+
+            def try_write(self, data):
+                self.got += self.held
+                self.held = bytearray(data)
+                return len(data)
+
+            def queued_size(self):
+                return len(self.held)
+
+            def service(self):
+                self.got += self.held
+                self.held = bytearray()
+
+        network, a, b = pair()
+        mic = FakeMic(fmt, tone(3200))
+        heard = HeldSpeaker(fmt)
+        sender = medialink.Intercom(a, mic, None, codec=codec.PCM16)
+        listener = medialink.Intercom(b, None, heard, prebuffer=1)
+        serve = Serve(b)
+        a.connect("b")
+        self.assertTrue(sender.press())
+        serve.stop()
+        while mic.at < 3200 * 2:
+            sender.service()
+            listener.service()
+        sender.release()
+        for _ in range(5):
+            listener.service()
+        # All of the turn played, and nothing waits in the speaker.
+        self.assertEqual(bytes(heard.got)[:6400], tone(3200))
+        self.assertEqual(heard.queued_size(), 0)
+        sender.close()
+        listener.close()
+
     def listen_after_a_click(self, **kwargs):
         """A side that has heard the room for a while opens its microphone
         again, as it does after each of the peer's turns, and the first

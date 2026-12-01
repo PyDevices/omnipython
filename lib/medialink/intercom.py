@@ -404,10 +404,19 @@ class Intercom:
             self._low = self._low_since = None
 
     def _drain(self):
-        if self._pending and self.speaker is not None:
+        if self.speaker is None:
+            return
+        if self._pending:
             took = self.speaker.try_write(self._pending)
             self._pending = self._pending[took:]
             self._playing = True
+        if self._playing:
+            # A computer's speaker can keep the end of a turn in its own
+            # queue until it is serviced. Once nothing more is written, that
+            # tail would never play, and the microphone would wait for it.
+            service = getattr(self.speaker, "service", None)
+            if service is not None:
+                service()
 
     def _queued_ms(self):
         """Sound waiting to be heard: the speaker's queue and what it
