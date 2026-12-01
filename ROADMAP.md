@@ -20,8 +20,6 @@ with each kind of peripheral described honestly by its role.
 ## CircuitPython
 
 - `midiports` on CircuitPython, with `usb_midi` and `busio.UART` backends.
-- Chip drivers on CircuitPython through a small `machine`-over-`busio` layer,
-  so a driver written for MicroPython runs unchanged.
 
 ## On a computer
 

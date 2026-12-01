@@ -25,6 +25,10 @@
       "github:PyDevices/omnipython/drivers/bus/rs485.py"
     ],
     [
+      "digitalio.py",
+      "github:PyDevices/omnipython/drivers/bus/digitalio.py"
+    ],
+    [
       "canbus.py",
       "github:PyDevices/omnipython/drivers/bus/canbus.py"
     ]

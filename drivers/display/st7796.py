@@ -6,7 +6,13 @@
 The init sequence is written out line by line in .init()
 """
 
-from time import sleep_ms
+try:
+    from time import sleep_ms
+except ImportError:  # CircuitPython's time has sleep() only
+    from time import sleep
+
+    def sleep_ms(ms):
+        sleep(ms / 1000)
 
 from micropython import const
 

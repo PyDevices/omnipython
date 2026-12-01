@@ -28,7 +28,6 @@ OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 import struct
 import time
 
-from machine import I2C
 from micropython import const
 
 
@@ -94,7 +93,7 @@ class QMI8658:
 
     def __init__(
             self,
-            i2c_bus: I2C,
+            i2c_bus: "I2C",
             address: int = _QMI8658_I2CADDR_DEFAULT,
             accel_scale: int = _ACCELSCALE_RANGE_8G,
             gyro_scale: int = _GYROSCALE_RANGE_256DPS):

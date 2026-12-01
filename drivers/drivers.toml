@@ -35,8 +35,8 @@ description = "X-Powers AXP2101 PMU: rails, battery and charger, power key (T-Wa
 modules = ["power/axp2101.py"]
 
 [battery_adc]
-version = "0.1.0"
-description = "Battery voltage from machine.ADC through a resistor divider"
+version = "0.1.1"
+description = "Battery voltage from machine.ADC (analogio on CircuitPython) through a resistor divider"
 modules = ["power/battery_adc.py"]
 
 [bma423]
@@ -65,7 +65,7 @@ description = "machine.CAN helper for firmware that exposes TWAI"
 modules = ["bus/canbus.py"]
 
 [ch422g]
-version = "0.1.0"
+version = "0.1.1"
 description = "CH422G I2C IO expander (Waveshare ESP32-S3 RGB boards, etc.)"
 modules = ["io_expander/ch422g.py"]
 
@@ -219,8 +219,13 @@ version = "0.1.0"
 description = "ST LIS3DH accelerometer (PyGamer / PyBadge)"
 modules = ["imu/lis3dh.py"]
 
-[pca9554]
+[machinei2c]
 version = "0.1.0"
+description = "machine.I2C's calls on CircuitPython's busio.I2C, so I2C drivers written for MicroPython run there"
+modules = ["bus/machinei2c.py"]
+
+[pca9554]
+version = "0.1.1"
 description = "PCA9554 I/O expander driver"
 modules = ["io_expander/pca9554.py"]
 
@@ -241,7 +246,7 @@ description = "NXP PCF8563 / BM8563 real-time clock with alarm and countdown, Mi
 modules = ["rtc/pcf8563.py"]
 
 [pi4ioe5v]
-version = "0.1.0"
+version = "0.1.1"
 description = "PI4IOE5V6408 I2C GPIO expander (M5Stack Tab5 LCD reset path)"
 modules = ["io_expander/pi4ioe5v.py"]
 
@@ -251,14 +256,15 @@ description = "QST QMA6100P accelerometer"
 modules = ["imu/qma6100p.py"]
 
 [qmi8658]
-version = "0.1.0"
+version = "0.1.1"
 description = "QMI8658 6-axis IMU"
 modules = ["imu/qmi8658.py"]
 
 [rs485]
-version = "0.1.0"
+version = "0.1.1"
 description = "RS485 as a UART, with an optional driver-enable pin"
 modules = ["bus/rs485.py"]
+requires = ["digitalio"]
 
 [sdcard_nrf]
 version = "0.1.0"
@@ -352,7 +358,7 @@ description = "ST7789VW display driver"
 modules = ["display/st7789vw.py"]
 
 [st7796]
-version = "0.1.0"
+version = "0.1.1"
 description = "ST7796 display driver"
 modules = ["display/st7796.py"]
 
