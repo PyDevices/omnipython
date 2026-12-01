@@ -17,6 +17,11 @@ with each kind of peripheral described honestly by its role.
 - The USB host packages (DFU, HID and MTP first, CDC and MSC after) on a
   desktop through PyUSB, so the same code drives a device from a PC.
 
+## Stock firmware
+
+- `omnipython-stock` on the package index as well as from GitHub, so a board
+  installs it compiled (`.mpy`): about half the flash the source takes.
+
 ## CircuitPython
 
 - `midiports` on CircuitPython, with `usb_midi` and `busio.UART` backends.
