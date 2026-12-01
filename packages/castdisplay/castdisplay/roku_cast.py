@@ -5,9 +5,9 @@
 # roku_cast.py -- a Roku TV as a wireless display you can also control.
 #
 # Two halves, for a OmniPython smart-home app:
-#   * Control, over ECP (gallery's roku_engine): power, keys, launching
-#     apps, reading what is on screen. Works from any host with a socket,
-#     the P4 included.
+#   * Control, over ECP (Roku's External Control Protocol on port 8060):
+#     power, keys, launching apps, reading what is on screen. Works from any
+#     host with a socket, the P4 included.
 #   * Cast, over Miracast-over-Infrastructure (micecast + the castif C task):
 #     mirror a framebuffer to the TV, with sound. Needs the ESP32-P4 firmware
 #     that carries castif.
@@ -15,23 +15,46 @@
 # The Roku needs the MICE Session Request first, and micecast now answers the
 # sink's own OPTIONS before asking for its capabilities (an early GET_PARAMETER
 # earns a 455 from Roku OS, though Windows tolerates it).
-import sys, time, gc
+import socket
+import time
+import gc
 
-# roku_engine lives in gallery's roku_remote example, which mip installs beside
-# this package in /lib. Its package __init__ starts the remote app, so its
-# directory goes on the path instead, unless roku_engine is importable already.
-try:
-    import roku_engine
-except ImportError:
-    _f = __file__.replace("\\", "/")
-    _parent = _f.rsplit("/", 2)[0] if _f.count("/") >= 2 else ".."
-    sys.path.append(_parent + "/roku_remote")
+from .micecast import Session
+
+_ECP_PORT = 8060
+
+
+def _ecp(host, method, path, timeout=8):
+    """``(status, body)`` of one ECP request. A TV in standby takes about
+    5 s to answer a key."""
+    s = socket.socket()
     try:
-        import roku_engine
-    except ImportError:
-        roku_engine = None        # casting still works; TV control does not
+        s.settimeout(timeout)
+        s.connect(socket.getaddrinfo(host, _ECP_PORT)[0][-1])
+        s.send(("%s %s HTTP/1.1\r\nHost: %s:%d\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                % (method, path, host, _ECP_PORT)).encode())
+        data = b""
+        while len(data) < 16384:
+            chunk = s.recv(2048)
+            if not chunk:
+                break
+            data += chunk
+    finally:
+        s.close()
+    head, _, body = data.partition(b"\r\n\r\n")
+    line = head.split(b"\r\n", 1)[0].split()
+    return (int(line[1]) if len(line) > 1 else 0), body
 
-from .micecast import Session  # noqa: E402
+
+def _tag(xml, tag):
+    """The text of the first ``<tag>`` in *xml*, or ``""``."""
+    i = xml.find("<%s>" % tag)
+    if i < 0:
+        return ""
+    i += len(tag) + 2
+    return xml[i:xml.find("</%s>" % tag, i)]
+
+
 
 
 class RokuScreen:
@@ -39,31 +62,34 @@ class RokuScreen:
         self.host = host
         self.name = name
         self.log = log
-        self.eng = None
-        if roku_engine is not None:
-            self.eng = roku_engine.RokuEngine()
-            self.eng.set_host(host)
-            self.eng.connect()
 
     # --- control (ECP) ---
     def is_on(self):
-        return self.eng.power_is_on() if self.eng else None
+        _, body = _ecp(self.host, "GET", "/query/device-info")
+        return _tag(body.decode(), "power-mode") == "PowerOn"
 
     def on(self):
-        if self.eng and not self.eng.power_is_on():
+        if not self.is_on():
             self.log("roku: powering on")
-            self.eng.press("PowerOn")
+            self.press("PowerOn")
             time.sleep(2)
         return self.is_on()
 
     def press(self, key):
-        return self.eng.press(key) if self.eng else None
+        return _ecp(self.host, "POST", "/keypress/" + key)[0]
 
     def launch(self, app_id, query=""):
-        return self.eng.launch(app_id, query) if self.eng else None
+        return _ecp(self.host, "POST", "/launch/%s%s" % (app_id, ("?" + query) if query else ""))[0]
 
     def now_playing(self):
-        return self.eng.query_active_app() if self.eng else None
+        """The active app's name, as the TV's /query/active-app gives it."""
+        _, body = _ecp(self.host, "GET", "/query/active-app")
+        xml = body.decode()
+        i = xml.find("<app")
+        if i < 0:
+            return ""
+        i = xml.find(">", i) + 1
+        return xml[i:xml.find("</app>", i)]
 
     def off(self):
         return self.press("PowerOff")

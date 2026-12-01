@@ -13,7 +13,7 @@ registering imports nothing::
 A board config says which registered backends it wants, in order::
 
     backends.require("display", "hls", module="castdisplay.hls_display")
-    display_drv = AutoDisplay(1280, 720, tv=TV)   # extra keywords go to the winner
+    display_drv = AutoDisplay(1280, 720, port=8091)   # extra keywords go to the winner
 
 A display backend's constructor takes ``width`` and ``height``, optionally
 ``rotation`` (passed only when the caller asks for one), and any keywords of
