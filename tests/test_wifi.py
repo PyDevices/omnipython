@@ -122,5 +122,29 @@ class StaticAddressTests(unittest.TestCase):
             FakeWLAN.ipconfig = ipconfig
 
 
+class CircuitPythonTests(unittest.TestCase):
+    """On CircuitPython the shim never stands in for the native ``wifi``."""
+
+    def tearDown(self):
+        sys.modules.pop("wifi", None)
+
+    def test_a_build_without_a_radio_gets_an_import_error_naming_it(self):
+        name = sys.implementation.name
+        sys.modules.pop("wifi", None)
+        # A CircuitPython time module has no sleep_ms, as on the device.
+        real_time = sys.modules["time"]
+        cp_time = types.ModuleType("time")
+        sys.modules["time"] = cp_time
+        sys.implementation.name = "circuitpython"
+        try:
+            with self.assertRaises(ImportError) as ctx:
+                importlib.import_module("wifi")
+        finally:
+            sys.implementation.name = name
+            sys.modules["time"] = real_time
+        self.assertIn("radio", str(ctx.exception))
+        self.assertNotIn("sleep_ms", str(ctx.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
