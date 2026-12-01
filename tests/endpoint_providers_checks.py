@@ -1116,6 +1116,17 @@ def t_host():
 
     a = hostnet.default_address()
     check(a is None or a.count(".") == 3, "default_address is an address or None: %r" % (a,))
+    import socket
+
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.bind(socket.getaddrinfo("127.0.0.1", 0)[0][-1])
+        if not hasattr(s, "getsockname"):
+            # The unix port: the address comes from the C library, through ffi.
+            got = hostnet._ip(hostnet._getsockname(s))
+            check(got == "127.0.0.1", "getsockname through ffi names the bound address: %r" % (got,))
+    finally:
+        s.close()
     check(isinstance(joystick_names(), list), "joystick_names lists")
     r = Registry()
     hostnet.register(r)
