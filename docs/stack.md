@@ -59,7 +59,7 @@ and Android.
 - [`displaydev`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/displays.md): Drive any display with one API, from an SPI panel on a board to a window on a desktop.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`RemoteDisplay`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/show-a-display-in-a-browser.md): Show a board's screen in a browser and use it from there, or give a board with no screen one; VLC can watch it too.\
-  Get it: `mip omnipython`, `pip omnipython`. Runs on: MP, Desktop.
+  Get it: `mip omnipython`, `pip omnipython`. Runs on: MP, CP, Desktop.
 - [`displayif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/displayif): Reach display hardware from C: the I80, QSPI, MIPI DSI and RGB panel buses that `displaydev` sits on.\
   Get it: firmware build. Runs on: MP, by chip.
 - [`pygraphics`](https://github.com/PyDevices/pygraphics/blob/main/docs/index.md): Draw shapes, text and images into a framebuffer.\
@@ -244,6 +244,8 @@ and Android.
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP.
 - [`ssdp`](https://github.com/PyDevices/omnipython/blob/main/lib/ssdp.py): List a board in computers' Network folder, where a double click opens its page, and find boards, TVs and routers on the network.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP (finding only), Desktop.
+- [`sockets`](https://github.com/PyDevices/omnipython/blob/main/lib/sockets.py): Open and read sockets the same way on MicroPython, CircuitPython's `socketpool` and a desktop.\
+  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop.
 - [`mdns`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/mdns.md): Announce what a device offers on the network, and find what others offer, with CircuitPython's API.\
   Get it: firmware build. Runs on: MP.
 - [`openthread`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/openthread): Make a board a Thread network node on its own 802.15.4 radio: form or join a network and send UDP between nodes.\
@@ -317,8 +319,8 @@ and Android.
   Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
 - [`Touch drivers`](https://github.com/PyDevices/omnipython/blob/main/docs/boards/touch-drivers.md): Read FT6x36, GT911, CST8xx, XPT2046 and other touch panels.\
   Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
-- [`Bus drivers`](https://github.com/PyDevices/omnipython/tree/main/drivers/bus): Talk over SPI, I2C, I80, CAN, RS-485 and GPIO in pure Python.\
-  Get it: `mip` for some chips, otherwise from source. Runs on: MP.
+- [`Bus drivers`](https://github.com/PyDevices/omnipython/tree/main/drivers/bus): Talk over SPI, I2C, I80, CAN, RS-485 and GPIO in pure Python, and run MicroPython's I2C chip drivers on CircuitPython with `MachineI2C`.\
+  Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
 - [`Camera sensors`](https://github.com/PyDevices/omnipython/tree/main/drivers/camera): Set up IMX219 and other CSI sensors.\
   Get it: `mip` for some chips, otherwise from source. Runs on: MP.
 - [`Audio codecs`](https://github.com/PyDevices/omnipython/tree/main/drivers/codec): Set up ES7210, ES8311, ES8388 and AW88298 audio chips.\
@@ -491,7 +493,7 @@ and Android.
 - [`programkit`](https://github.com/PyDevices/apps/tree/main/lib/programkit): Give a program the board it runs on: its roles, a press from any key, touch or Boot button, and rows of text on any display.\
   Get it: `mip programkit`, from source. Runs on: MP.
 - [`chatclient`](https://github.com/PyDevices/apps/tree/main/lib/chatclient): Ask any OpenAI-compatible server for a chat reply, whole, streamed, or as JSON held to a schema.\
-  Get it: `mip chatclient`, `pip omnipython-applibs`. Runs on: MP, Desktop.
+  Get it: `mip chatclient`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop.
 - [`sayso`](https://github.com/PyDevices/apps/tree/main/lib/sayso): Call the Spotify Web API from a small object layer, with sign-in helpers.\
   Get it: `mip sayso`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop.
 
@@ -524,7 +526,7 @@ and Android.
 - **O:** [`Object detection`](#run-a-finished-app), [`offheap`](#draw-on-a-screen), [`omip`](#set-up-a-board), [`OmniPython firmware`](#set-up-a-board), [`omnipython-apps`](#run-a-finished-app), [`omnipython-desktop`](#run-somewhere-other-than-a-board), [`openthread`](#connect-devices), [`orientation`](#write-an-app), [`Ostinato`](#run-a-finished-app)
 - **P:** [`palettes`](#draw-on-a-screen), [`pdwidgets`](#draw-on-a-screen), [`picotts`](#make-and-shape-sound), [`pngio`](#draw-on-a-screen), [`pngio for CPython`](#draw-on-a-screen), [`Power`](#drive-a-chip), [`ppa`](#draw-on-a-screen), [`programkit`](#libraries-the-apps-use), [`PyDevices Workbench`](#set-up-a-board), [`pydevices.com`](#find-the-projects-own-sites), [`PyDevices.github.io`](#find-the-projects-own-sites), [`pygraphics`](#draw-on-a-screen), [`pyscript-template`](#run-somewhere-other-than-a-board), [`pyscript.py`](#run-somewhere-other-than-a-board)
 - **R:** [`Radios`](#drive-a-chip), [`Real-time clocks`](#drive-a-chip), [`RemoteDisplay`](#draw-on-a-screen), [`REPL`](#run-a-finished-app), [`Roku camera`](#run-a-finished-app), [`Roku remote`](#run-a-finished-app)
-- **S:** [`sayso`](#libraries-the-apps-use), [`Security camera`](#run-a-finished-app), [`Settings`](#run-a-finished-app), [`Shell`](#run-a-finished-app), [`songmodel`](#play-and-sequence-music), [`Sound card`](#run-a-finished-app), [`soundmodule`](#play-and-sequence-music), [`spectrum`](#draw-on-a-screen), [`Spotify`](#run-a-finished-app), [`ssdp`](#connect-devices), [`Steps`](#run-a-finished-app), [`Stompbox`](#run-a-finished-app), [`Storage`](#drive-a-chip), [`Surveillance camera`](#run-a-finished-app), [`svgio`](#draw-on-a-screen), [`svgio for CPython`](#draw-on-a-screen), [`Synth Station`](#run-a-finished-app), [`synthio`](#make-and-shape-sound), [`System`](#run-a-finished-app)
+- **S:** [`sayso`](#libraries-the-apps-use), [`Security camera`](#run-a-finished-app), [`Settings`](#run-a-finished-app), [`Shell`](#run-a-finished-app), [`sockets`](#connect-devices), [`songmodel`](#play-and-sequence-music), [`Sound card`](#run-a-finished-app), [`soundmodule`](#play-and-sequence-music), [`spectrum`](#draw-on-a-screen), [`Spotify`](#run-a-finished-app), [`ssdp`](#connect-devices), [`Steps`](#run-a-finished-app), [`Stompbox`](#run-a-finished-app), [`Storage`](#drive-a-chip), [`Surveillance camera`](#run-a-finished-app), [`svgio`](#draw-on-a-screen), [`svgio for CPython`](#draw-on-a-screen), [`Synth Station`](#run-a-finished-app), [`synthio`](#make-and-shape-sound), [`System`](#run-a-finished-app)
 - **T:** [`tflite`](#use-cameras-video-and-ai-on-a-board), [`threadnet`](#connect-devices), [`Touch`](#run-a-finished-app), [`Touch drivers`](#drive-a-chip), [`touchkit`](#libraries-the-apps-use), [`tsmux`](#use-cameras-video-and-ai-on-a-board), [`ttfio`](#draw-on-a-screen), [`ttfio for CPython`](#draw-on-a-screen)
 - **U:** [`ulab`](#use-cameras-video-and-ai-on-a-board), [`usb-core`](#use-usb), [`usb-device-audio`](#use-usb), [`usb-device-msc`](#use-usb), [`usb-device-net`](#use-usb), [`usb-device-video`](#use-usb), [`usb-host-audio`](#use-usb), [`usb-host-cdc`](#use-usb), [`usb-host-dfu`](#use-usb), [`usb-host-endpoints`](#use-usb), [`usb-host-hid`](#use-usb), [`usb-host-msc`](#use-usb), [`usb-host-mtp`](#use-usb), [`usb-host-net`](#use-usb), [`usb-host-video`](#use-usb), [`usb_hid`](#use-usb), [`usbhost`](#use-usb), [`usdl2`](#run-somewhere-other-than-a-board), [`uwin32`](#run-somewhere-other-than-a-board)
 - **V:** [`Video doorbell`](#run-a-finished-app), [`Videophone`](#run-a-finished-app), [`vision`](#use-cameras-video-and-ai-on-a-board), [`vstaudio`](#make-and-shape-sound), [`vstui`](#make-and-shape-sound), [`vtterm`](#draw-on-a-screen)
