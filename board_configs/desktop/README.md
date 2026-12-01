@@ -47,6 +47,10 @@ display_drv = board_config.display_drv
 app = appdev.App(board_config)
 ```
 
+The panel is 800 × 480, drawn at scale 2 and shrunk to fit the screen. In a
+browser (MicroPython's webassembly port or Pyodide) it's 320 × 480.
+`OMNIPYTHON_WIDTH`, `OMNIPYTHON_HEIGHT` and `OMNIPYTHON_SCALE` change them.
+
 `display_drv` is constructed at import time (same shape as MCU board configs).
 Applications instantiate an application coordinator only when they need one. Lazy audio
 roles still come from `board_peripherals`.

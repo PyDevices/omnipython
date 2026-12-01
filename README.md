@@ -1,4 +1,4 @@
-<img src="docs/images/hello.png" width="160" alt="A red rectangle above a green one and a blue one, on black">
+<img src="docs/images/hello.png" width="400" alt="A red rectangle above a green one and a blue one, on black">
 
 # OmniPython
 
@@ -37,10 +37,10 @@ display_drv.show()
 ```
 
 ```text
-display: 320 x 480
+display: 800 x 480
 ```
 
-On a desktop that opens a window at the desktop config's 320 × 480 and draws
+On a desktop that opens a window at the desktop config's 800 × 480 and draws
 the picture at the top of this page. On a board it draws the same layout at
 the size of its screen.
 
