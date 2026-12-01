@@ -62,6 +62,8 @@ ADAFRUIT = "https://lib.omnipython.org/adafruit"
 UPSTREAM = "https://micropython.org/pi/v2"
 # Seconds a connection may stay silent before a download gives up.
 TIMEOUT = 30
+# Tries for each request: a Wi-Fi link that stalls once usually answers the next time.
+TRIES = 5
 # The folder in each library folder that holds a record of each package omip installed there.
 RECORDS = ".omip-installed"
 
@@ -262,8 +264,17 @@ def _request(url, write):
 
 def _read_json(url):
     """The JSON at url, or None when it isn't there."""
-    parts = []
-    status = _request(url, parts.append)
+    tries = TRIES
+    while True:
+        parts = []
+        try:
+            status = _request(url, parts.append)
+            break
+        except OSError as exc:
+            tries -= 1
+            if tries <= 0:
+                raise
+            print("Trying again (%s)" % exc)
     if status == 404:
         return None
     if status != 200:
@@ -658,8 +669,17 @@ def _fetch(path, source, short, target):
     _ensure_parent(dest)
     part = dest + ".part"
     try:
-        with open(part, "wb") as f:
-            status = _request(url, f.write)
+        tries = TRIES
+        while True:
+            try:
+                with open(part, "wb") as f:
+                    status = _request(url, f.write)
+                break
+            except OSError as exc:
+                tries -= 1
+                if tries <= 0:
+                    raise
+                print("Trying again (%s)" % exc)
         if status != 200:
             raise OSError("HTTP %d from %s" % (status, url))
         _replace(part, dest)

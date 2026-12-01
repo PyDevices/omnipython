@@ -224,9 +224,25 @@ class _Stall(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def serve_stall(test):
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Stall)
+class _StallOnce(_Stall):
+    """Stalls on the first request, then sends the whole file, as a Wi-Fi link that recovers."""
+
+    def do_GET(self):
+        self.server.seen += 1
+        if self.server.seen == 1:
+            _Stall.do_GET(self)
+            return
+        body = b'{"urls": []}' if self.path.endswith(".json") else b"WHOLE = 1\n"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def serve_stall(test, handler=_Stall):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     server.release = threading.Event()
+    server.seen = 0
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def stop():
@@ -332,6 +348,17 @@ class CPythonInstall(Indexes):
             self.install(serve_stall(self))
         self.assertEqual(self.landed(), ["stalled.py"])
         self.assertEqual((self.target / "stalled.py").read_text(), "OLD = 1\n")
+
+    def test_a_download_that_stalls_once_is_tried_again(self):
+        self.omip.TIMEOUT = 1
+        self.install(serve_stall(self, _StallOnce))
+        self.assertEqual(self.landed(), ["stalled.py"])
+        self.assertEqual((self.target / "stalled.py").read_text(), "WHOLE = 1\n")
+
+    def test_a_package_json_that_stalls_once_is_tried_again(self):
+        self.omip.TIMEOUT = 1
+        url = serve_stall(self, _StallOnce).replace("stalled.py", "stalled.json")
+        self.assertTrue(self.install(url))
 
     def test_a_missing_file_leaves_nothing_behind(self):
         with self.assertRaisesRegex(OSError, "HTTP 404"):
@@ -869,6 +896,15 @@ class MicroPythonRun(Indexes):
         self.assertIn("nothing came for 1 seconds", out)
         self.assertEqual(self.landed(), ["stalled.py"])
         self.assertEqual((self.target / "stalled.py").read_text(), "OLD = 1\n")
+
+    def test_a_download_that_stalls_once_is_tried_again_on_micropython(self):
+        out = self.run_mp(
+            "import omip\nomip.TIMEOUT = 1\nprint('RESULT', omip.install(%r, target=%r, prompt=False))\n"
+            % (serve_stall(self, _StallOnce), str(self.target))
+        )
+        self.assertIn("Trying again", out)
+        self.assertIn("RESULT True", out)
+        self.assertEqual((self.target / "stalled.py").read_text(), "WHOLE = 1\n")
 
     def test_search_reads_both_indexes(self):
         out = self.run_mp(MP_SEARCH.format(ours=self.ours_url, upstream=self.upstream_url, words=("BLUETOOTH",)))
