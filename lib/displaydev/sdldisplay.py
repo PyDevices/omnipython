@@ -12,7 +12,7 @@ import sys
 
 import usdl2
 
-from displaydev import _DESKTOP_WINDOW_CHROME_H, color_rgb
+from displaydev import _DESKTOP_WINDOW_CHROME_H, _windowicon, color_rgb
 from displaydev._desktop import DesktopDisplay, FrameRecorderMixin
 import events
 import keys
@@ -25,6 +25,13 @@ _JOYSTICK_API = (
     "SDL_NumJoysticks",
 )
 _HAS_JOYSTICK_API = all(hasattr(usdl2, name) for name in _JOYSTICK_API)
+
+# A window icon's pixels are red, green, blue and alpha bytes. SDL names a
+# 32-bit format from its high byte down, so which name means that byte order
+# depends on the host.
+_ICON_FORMAT = (
+    usdl2.SDL_PIXELFORMAT_ABGR8888 if sys.byteorder == "little" else usdl2.SDL_PIXELFORMAT_RGBA8888
+)
 
 # Linux c_lflag bits (MicroPython termios has no ECHO/ICANON constants).
 _TTY_ICANON = 0x002
@@ -393,6 +400,21 @@ def _window_position(win_w, win_h, x, y, usable=None):
     return x, y
 
 
+def _default_icon():
+    """The interpreter's mark as ``(pixels, width, height)``, or None.
+
+    None where the window already has the mark or can't show one: an Android
+    window has no icon, a Windows ``micropython.exe`` carries the mark at every
+    size and SDL shows it, and a ``usdl2`` older than ``SDL_SetWindowIcon``
+    can't set one.
+    """
+    if sys.platform == "android" or not hasattr(usdl2, "SDL_SetWindowIcon"):
+        return None
+    if sys.platform == "win32" and sys.implementation.name == "micropython":
+        return None
+    return (_windowicon.rgba(), _windowicon.SIZE, _windowicon.SIZE)
+
+
 def _hard_process_exit(code: int = 0) -> None:
     """Terminate immediately without SDL teardown (kit subprocesses)."""
     try:
@@ -429,6 +451,9 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         x (int, optional): Window X (default centered).
         y (int, optional): Window Y (default centered).
         quiet (bool): Suppress init chatter when True.
+        icon (tuple or None): The window's icon as ``(pixels, width, height)``,
+            as `set_icon` takes it. Defaults to the OmniPython interpreter's
+            mark; None leaves the icon the desktop gives the window.
 
     Attributes:
         needs_refresh (bool): True — ``appdev.App`` drives periodic ``show()``.
@@ -451,6 +476,7 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         y=usdl2.SDL_WINDOWPOS_CENTERED,
         *,
         quiet=False,
+        icon=True,
     ):
         self._width = width
         self._height = height
@@ -498,6 +524,10 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         get_id = getattr(usdl2, "SDL_GetWindowID", None)
         self._window_id = int(get_id(self._window)) if get_id is not None else None
         self.app = None
+        if icon is True:
+            icon = _default_icon()
+        if icon:
+            self.set_icon(*icon)
         self._lock_window_size()
         self._renderer = usdl2.SDL_CreateRenderer(self._window, -1, render_flags)
         if not self._renderer and (render_flags & usdl2.SDL_RENDERER_ACCELERATED):
@@ -523,6 +553,27 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         super().__init__(quiet=quiet)
         # System-wide SDL queue drain (same callable on every SDLDisplay).
         self.get_events = get_events
+
+    def set_icon(self, pixels, width, height) -> None:
+        """Give the window the icon its title bar, taskbar and switcher show.
+
+        Args:
+            pixels (bytes-like): ``width * height * 4`` bytes of red, green,
+                blue and alpha, row by row from the top left. SDL copies them.
+            width (int): Icon width in pixels.
+            height (int): Icon height in pixels.
+
+        Raises:
+            ValueError: ``pixels`` is shorter than the size says.
+            RuntimeError: SDL could not make an image from the pixels.
+        """
+        surface = usdl2.SDL_CreateRGBSurfaceWithFormatFrom(
+            pixels, width, height, 32, width * 4, _ICON_FORMAT
+        )
+        if not surface:
+            raise RuntimeError(usdl2.SDL_GetError())
+        usdl2.SDL_SetWindowIcon(self._window, surface)
+        usdl2.SDL_FreeSurface(surface)
 
     ############### Required API Methods ################
 
