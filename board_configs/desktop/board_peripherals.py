@@ -23,7 +23,7 @@ import boarddev
 from audiodev import AudioCapability, AudioFactory, AudioFormat, adapt_channels, negotiate
 
 # A browser page also has the camera the browser gives it.
-_BROWSER = sys.platform in ("webassembly", "emscripten") and sys.implementation.name == "micropython"
+_BROWSER = sys.platform in ("webassembly", "emscripten")
 
 PERIPHERALS = frozenset({"audio_out", "pcm_out", "pcm_in"} | ({"camera"} if _BROWSER else set()))
 

@@ -24,9 +24,13 @@ is the one a `Camera` opens, and choosing another while one is open moves it
 there. A browser names its cameras only once the person has let the page use
 one; until then they're "Camera 1", "Camera 2" and so on.
 
-The frames come through the runtime's bridge (``_wasm_bridge``); a runtime
-from before the camera has none, and `Camera` says so.
+In MicroPython's page the frames come through the runtime's bridge
+(``_wasm_bridge``); a runtime from before the camera has none, and `Camera`
+says so. In Pyodide the same calls go to a few lines of JavaScript on the
+page, through ``js``.
 """
+
+import sys
 
 import endpointkit
 
@@ -77,7 +81,159 @@ _DEVICES = """() => {
 _ROUTE = """() => { const b = globalThis.Module && globalThis.Module.omnipythonBridge; return b && b.route ? b : null; }"""
 
 
+# Pyodide's camera: what the MicroPython page's bridge does for it, as one
+# object on the page. Opening asks the browser (getUserMedia) and returns at
+# once; state() says how it went: 0 opening, 1 open, -1 not allowed, -2 no
+# such camera, -3 no camera API here, -4 another error. route('camera', id)
+# picks the camera, and reopens one that's open.
+_PAGE = """() => {
+    let cam = null, chosen = '';
+    const stop = () => {
+        if (!cam) return;
+        cam.token++;
+        if (cam.stream) for (const track of cam.stream.getTracks()) track.stop();
+        if (cam.video) { try { cam.video.pause(); cam.video.srcObject = null; } catch (_) {} }
+        cam = null;
+    };
+    const start = async () => {
+        if (!cam) return;
+        const token = ++cam.token, me = cam;
+        const media = globalThis.navigator && navigator.mediaDevices;
+        if (!media || !media.getUserMedia || typeof document === 'undefined') { me.status = -3; return; }
+        try {
+            const stream = await media.getUserMedia({video: chosen ? {deviceId: {exact: chosen}} : true, audio: false});
+            if (token !== me.token) { for (const track of stream.getTracks()) track.stop(); return; }
+            if (me.stream) for (const track of me.stream.getTracks()) track.stop();
+            me.stream = stream;
+            const video = me.video ||= document.createElement('video');
+            video.muted = true; video.playsInline = true; video.srcObject = stream;
+            if (!video.videoWidth) await new Promise((resolve) => video.addEventListener('loadedmetadata', resolve, {once: true}));
+            await video.play();
+            if (token !== me.token) return;
+            me.readTime = -1;
+            me.status = 1;
+        } catch (error) {
+            if (token !== me.token) return;
+            const name = error && error.name;
+            me.status = name === 'NotAllowedError' || name === 'SecurityError' ? -1
+                : name === 'NotFoundError' || name === 'OverconstrainedError' ? -2 : -4;
+            console.error('OmniPython camera:', error);
+        }
+    };
+    const draw = (w, h, flags, fresh) => {
+        if (!cam || cam.status !== 1) return null;
+        const video = cam.video;
+        if (video.readyState < 2) return null;
+        if (fresh) {
+            if (video.currentTime === cam.readTime) return null;
+            cam.readTime = video.currentTime;
+        }
+        const canvas = cam.canvas ||= document.createElement('canvas');
+        if (canvas.width !== w) canvas.width = w;
+        if (canvas.height !== h) canvas.height = h;
+        const context = cam.context ||= canvas.getContext('2d', {willReadFrequently: true});
+        context.setTransform(flags & 2 ? -1 : 1, 0, 0, flags & 1 ? -1 : 1, flags & 2 ? w : 0, flags & 1 ? h : 0);
+        context.drawImage(video, 0, 0, w, h);
+        context.setTransform(1, 0, 0, 1, 0, 0);
+        return {canvas, context};
+    };
+    return {
+        open: () => { stop(); cam = {token: 0, status: 0, stream: null, video: null, canvas: null, context: null, readTime: -1}; start(); },
+        state: () => (cam ? cam.status : -4),
+        size: () => (cam && cam.status === 1 ? [cam.video.videoWidth, cam.video.videoHeight] : [0, 0]),
+        // The next frame scaled to w x h, as RGB565 bytes (byte-swapped when
+        // flags has 4); null when no new frame has come.
+        read: (w, h, flags) => {
+            const drawn = draw(w, h, flags, true);
+            if (!drawn) return null;
+            const rgba = drawn.context.getImageData(0, 0, w, h).data;
+            const out = new Uint8Array(w * h * 2), swap = flags & 4;
+            for (let i = 0, o = 0; o < out.length; i += 4, o += 2) {
+                const value = ((rgba[i] >> 3) << 11) | ((rgba[i + 1] >> 2) << 5) | (rgba[i + 2] >> 3);
+                out[o + (swap ? 1 : 0)] = value & 0xff;
+                out[o + (swap ? 0 : 1)] = value >> 8;
+            }
+            return out;
+        },
+        // The current frame at the camera's size as a JPEG in base64, or null.
+        jpeg: (quality, flags) => {
+            if (!cam || cam.status !== 1) return null;
+            const drawn = draw(cam.video.videoWidth, cam.video.videoHeight, flags, false);
+            if (!drawn) return null;
+            return drawn.canvas.toDataURL('image/jpeg', Math.max(1, Math.min(100, quality)) / 100).split(',')[1];
+        },
+        close: stop,
+        route: (way, id) => {
+            if (way !== 'camera' || id === chosen) return;
+            chosen = id;
+            if (cam) { cam.status = 0; start(); }
+        },
+    };
+}"""
+
+
+class _PyodideBridge:
+    """The `_wasm_bridge` camera calls, in Pyodide, on `_PAGE`."""
+
+    def __init__(self):
+        import js
+
+        self.page = js.eval(_PAGE)()
+
+    def sleep_ms(self, ms):
+        import time
+
+        time.sleep(ms / 1000)  # Pyodide lets the page run meanwhile
+
+    def camera_open(self):
+        self.page.open()
+
+    def camera_state(self):
+        return int(self.page.state())
+
+    def camera_size(self):
+        w, h = self.page.size().to_py()
+        return int(w), int(h)
+
+    def camera_readinto(self, dst, pic_w, pic_h, x, y, w, h, flags):
+        data = self.page.read(w, h, flags)
+        if not data:  # no new frame: a JavaScript null, which is false
+            return False
+        block = data.to_py()
+        if x == 0 and w == pic_w:
+            start = y * pic_w * 2
+            dst[start:start + len(block)] = block
+            return True
+        row = w * 2
+        for r in range(h):
+            at = ((y + r) * pic_w + x) * 2
+            dst[at:at + row] = block[r * row:(r + 1) * row]
+        return True
+
+    def camera_jpeg(self, quality, flags):
+        import binascii
+
+        text = self.page.jpeg(quality, flags)
+        return binascii.a2b_base64(text) if text else None
+
+    def camera_close(self):
+        self.page.close()
+
+
+_pyodide = []
+
+
 def _bridge():
+    if sys.implementation.name != "micropython":
+        if sys.platform != "emscripten":
+            return None
+        try:
+            import js  # noqa: F401
+        except ImportError:
+            return None
+        if not _pyodide:
+            _pyodide.append(_PyodideBridge())
+        return _pyodide[0]
     try:
         import _wasm_bridge
     except ImportError:
@@ -267,7 +423,11 @@ class Cameras(endpointkit.Provider):
         if devices is None:
             devices = js.eval(_DEVICES)()
         if route is None:
-            route = js.eval(_ROUTE)() or None  # Pyodide: a false jsnull
+            bridge = _bridge()
+            if isinstance(bridge, _PyodideBridge):
+                route = bridge.page
+            else:
+                route = js.eval(_ROUTE)() or None  # Pyodide: a false jsnull
         if has_camera is None:
             has_camera = _bridge() is not None
         self.devices = devices

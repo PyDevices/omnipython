@@ -23,6 +23,7 @@ class Intercom:
     target_ms: int
     catch_up_ms: int | None
     voice: _VoiceGate | None
+    mic_error: str | None
     stats: dict[str, int | None]
     def __init__(
         self,

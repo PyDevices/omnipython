@@ -47,6 +47,9 @@ a sound is speech), so the first word isn't clipped. When the speech stops
 it lets go. While the peer talks the microphone is closed, so the speaker never feeds back into
 it. ``press()`` and ``release()`` still work, for a button beside it. Set
 ``intercom.voice`` to None to stop listening, and back to start again.
+If the microphone won't open (none here, or a browser asked and was told
+no), listening stops, the peer is still heard, and ``intercom.mic_error``
+says why.
 
 A microphone's first moment after it opens can hold a click: on a P4 board
 the first 20 ms frame peaked 4 to 80 times over the room, after a turn
@@ -112,6 +115,8 @@ class Intercom:
         self._last_read = None
         self._auto = False
         self._refused = None
+        #: Why the microphone wouldn't open for hands-free listening, or None.
+        self.mic_error = None
         self.stats = {
             "sent": 0, "played": 0, "underruns": 0, "spurts": 0,
             "latency_ms": None, "max_latency_ms": None, "overflow": 0,
@@ -206,7 +211,7 @@ class Intercom:
                 # Nothing to play on: keep the link answered all the same.
                 self.link.poll()
                 self.link._inbox = []
-            if self.voice is not None and self.mic is not None:
+            if self.voice is not None and self.mic is not None and self.mic_error is None:
                 self._listen_step()
             elif self._mic_open:
                 self._close_mic()
@@ -220,7 +225,13 @@ class Intercom:
             return
         if not self._mic_open:
             self._close_speaker()
-            self.mic.open()
+            try:
+                self.mic.open()
+            except OSError as e:
+                # No microphone, or the person said no. Listening stops; the
+                # peer is still heard. The app shows mic_error.
+                self.mic_error = str(e) or e.__class__.__name__
+                return
             self._mic_open = True
             self._filled = 0
             self._settle = self._settle_frames

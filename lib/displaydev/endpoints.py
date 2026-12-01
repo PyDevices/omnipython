@@ -159,7 +159,7 @@ def register(registry=None):
         _providers.append(registry.register(Fixed("keys", "host-keys", "keyboard", "Computer keyboard")))
         _providers.append(registry.register(Fixed("pointer", "host-pointer", "mouse", "Mouse or touchpad")))
         _providers.append(registry.register(Gamepads()))
-        if _in_browser():
+        if sys.platform in ("webassembly", "emscripten"):  # MicroPython's page or Pyodide
             from displaydev import page_camera
 
             _providers.append(registry.register(page_camera.Cameras()))

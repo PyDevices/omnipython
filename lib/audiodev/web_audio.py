@@ -157,6 +157,53 @@ def _fill_audio_buffer(audio_buffer, buf, channels):
             channel_data[i] = floats[i * channels + channel]
 
 
+# The other way, for the microphone: an AudioBuffer's channels to
+# interleaved little-endian PCM16 in one call. A channel the buffer doesn't
+# have (stereo from a mono microphone) repeats the last one it has.
+_CAPTURE_JS = """
+const have = inputBuffer.numberOfChannels, frames = inputBuffer.length;
+const out = new Uint8Array(frames * 2 * channels);
+const dv = new DataView(out.buffer);
+for (let c = 0; c < channels; c++) {
+  const f = inputBuffer.getChannelData(Math.min(c, have - 1));
+  for (let i = 0, o = c * 2; i < frames; i++, o += 2 * channels) {
+    const s = Math.max(-1, Math.min(1, f[i]));
+    dv.setInt16(o, Math.trunc(s * 32767), true);
+  }
+}
+return out;
+"""
+
+_capture_js = None
+_capture_js_failed = False
+
+
+def _capture_pcm16(input_buffer, channels):
+    """*input_buffer*'s audio as interleaved PCM16 bytes with *channels* channels.
+
+    In the browser this is one JS call; where that isn't possible it converts
+    in Python, with the same result.
+    """
+    global _capture_js, _capture_js_failed
+    if _JSFunction is not None and not _capture_js_failed:
+        try:
+            if _capture_js is None:
+                _capture_js = _JSFunction.new("inputBuffer", "channels", _CAPTURE_JS)
+            data = _capture_js(input_buffer, channels)
+            to_py = getattr(data, "to_py", None)  # Pyodide: one copy
+            return bytes(to_py()) if to_py is not None else bytes(data)
+        except Exception:
+            _capture_js_failed = True
+    have = int(input_buffer.numberOfChannels)
+    blocks = []
+    for c in range(channels):
+        if c < have:
+            blocks.append(_f32_to_pcm16(input_buffer.getChannelData(c)))
+        else:
+            blocks.append(blocks[-1])  # a mono microphone: the same on both sides
+    return _interleave(blocks)
+
+
 def _f32_to_pcm16(channel_data):
     """Convert a float32 channel (JS typed array / sequence) to PCM16 bytes."""
     length = len(channel_data)
@@ -169,6 +216,19 @@ def _f32_to_pcm16(channel_data):
             sample = -1.0
         value = int(sample * 32767.0)
         out[i * 2 : i * 2 + 2] = value.to_bytes(2, "little", signed=True)
+    return bytes(out)
+
+
+def _interleave(blocks):
+    """Interleave equal-length PCM16 blocks, one per channel, into frames."""
+    channels = len(blocks)
+    if channels == 1:
+        return blocks[0]
+    out = bytearray(len(blocks[0]) * channels)
+    for c, block in enumerate(blocks):
+        for i in range(0, len(block), 2):
+            o = i * channels + 2 * c
+            out[o : o + 2] = block[i : i + 2]
     return bytes(out)
 
 
@@ -240,12 +300,21 @@ def _try_resume_context(ctx, timeout_ms=80):
 
 
 _GESTURE_ARMED = False
+_GESTURE_WAITING = []  # contexts to resume at the next tap or key
 
 
 def _arm_resume_on_gesture(ctx):
-    """Resume a suspended context on the next pointer/key event (autoplay unlock)."""
+    """Resume a suspended context on the next pointer/key event (autoplay unlock).
+
+    Every context armed before that event is resumed by it, the speaker's
+    and the microphone's alike, and one armed after it waits for the next.
+    """
     global _GESTURE_ARMED
-    if ctx is None or create_proxy is None or _GESTURE_ARMED:
+    if ctx is None or create_proxy is None:
+        return
+    if not any(c is ctx for c in _GESTURE_WAITING):
+        _GESTURE_WAITING.append(ctx)
+    if _GESTURE_ARMED:
         return
     try:
         from js import document
@@ -253,10 +322,15 @@ def _arm_resume_on_gesture(ctx):
         return
 
     def _on(_ev=None):
-        try:
-            ctx.resume()
-        except Exception:
-            pass
+        global _GESTURE_ARMED
+        _GESTURE_ARMED = False
+        waiting = _GESTURE_WAITING[:]
+        del _GESTURE_WAITING[:]
+        for c in waiting:
+            try:
+                c.resume()
+            except Exception:
+                pass
 
     proxy = create_proxy(_on)
     opts = None
@@ -389,13 +463,17 @@ class WebPCMOutput(PCMOutput):
 
 
 class WebPCMInput(PCMInput):
-    """Microphone capture via getUserMedia + ScriptProcessorNode."""
+    """Microphone capture via getUserMedia + ScriptProcessorNode.
+
+    Mono or stereo. A stereo format from a mono microphone (most of them)
+    carries the one channel on both sides.
+    """
 
     def __init__(self, fmt, *, poll_ms=4, queue_ms=500, samples=2048):
         if fmt.bits != 16 or not fmt.signed or fmt.byteorder != "little":
             raise ValueError("web_audio capture requires signed 16-bit little-endian PCM")
-        if fmt.channels != 1:
-            raise ValueError("web_audio capture requires mono PCM")
+        if fmt.channels not in (1, 2):
+            raise ValueError("web_audio capture takes mono or stereo PCM, not %d channels" % fmt.channels)
         super().__init__(fmt)
         self.poll_ms = int(poll_ms)
         self.samples = int(samples)
@@ -412,9 +490,7 @@ class WebPCMInput(PCMInput):
         self._pending = ByteQueue(self._queue_limit + fmt.frame_size)
 
     def _on_audio(self, event):
-        input_buffer = event.inputBuffer
-        channel = input_buffer.getChannelData(0)
-        pcm = memoryview(_f32_to_pcm16(channel))
+        pcm = memoryview(_capture_pcm16(event.inputBuffer, self.format.channels))
         overflow = len(self._pending) + len(pcm) - self._queue_limit
         if overflow > 0:
             drop = overflow - (overflow % self.format.frame_size)
@@ -433,26 +509,30 @@ class WebPCMInput(PCMInput):
         self._ctx = _new_audio_context(self.format.rate)
         _try_resume_context(self._ctx)
         self._source = self._ctx.createMediaStreamSource(self._stream)
-        self._processor = self._ctx.createScriptProcessor(self.samples, 1, 1)
+        self._processor = self._ctx.createScriptProcessor(self.samples, self.format.channels, 1)
         self._proxy = create_proxy(self._on_audio)
         self._processor.onaudioprocess = self._proxy
         self._source.connect(self._processor)
         self._processor.connect(self._ctx.destination)
 
+    def _ready(self, buf):
+        count = min(len(buf), len(self._pending))
+        return count - count % self.format.frame_size
+
     def _readinto(self, buf):
-        needed = len(buf)
-        while True:
-            count = min(needed, len(self._pending))
-            count -= count % self.format.frame_size
-            if count > 0:
-                return self._pending.readinto(buf, count)
-            _sleep_ms(self.poll_ms)
+        """What has come, without waiting: 0 when nothing has, as the
+        MicroPython page's input does. The blocks come on the browser's
+        event loop, which a read that waited could keep from running."""
+        count = self._ready(buf)
+        if count <= 0:
+            if str(self._ctx.state) != "running":
+                _arm_resume_on_gesture(self._ctx)  # it starts at the next tap
+            return 0
+        return self._pending.readinto(buf, count)
 
     async def _areadinto(self, buf):
-        needed = len(buf)
         while True:
-            count = min(needed, len(self._pending))
-            count -= count % self.format.frame_size
+            count = self._ready(buf)
             if count > 0:
                 return self._pending.readinto(buf, count)
             await _asleep_ms(self.poll_ms)
