@@ -69,3 +69,30 @@ jobs:
       version: ${{ needs.publish.outputs.version }}
       pypi-result: ${{ needs.pypi.result }}
     secrets: inherit
+
+  allapps-page:
+    # omnipython-builds' "All-apps browser page" workflow takes the
+    # omnipython-release event, builds this tag with the newest apps release
+    # into the browser runtime, and publishes the page.
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Mint an installation token for omnipython-builds
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.PYDEVICES_APP_ID }}
+          private-key: ${{ secrets.PYDEVICES_APP_PRIVATE_KEY }}
+          owner: PyDevices
+          repositories: omnipython-builds
+
+      - name: Ask omnipython-builds to build and publish the page
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          OMNIPYTHON_REF: ${{ inputs.release-ref || github.event.release.tag_name }}
+        run: |
+          gh api --method POST repos/PyDevices/omnipython-builds/dispatches \
+            -f event_type=omnipython-release \
+            -f "client_payload[omnipython_ref]=$OMNIPYTHON_REF"
+          echo "asked for the all-apps page at omnipython $OMNIPYTHON_REF"
