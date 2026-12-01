@@ -45,7 +45,14 @@ label.fill(color565(255, 255, 255))
 label.text(LABEL, 4, 4, color565(0, 0, 0))
 display_drv.blit_rect(pixels, box // 2, height - box // 2 - label_height, label_width, label_height)
 
-# Put it on the screen and leave it there for a while.
+# Put it on the screen and leave it there for a while. A window on a
+# computer reads its events meanwhile, or Windows shows it blank and
+# not responding.
 display_drv.show()
 print("Drew on the %dx%d display" % (width, height))
-time.sleep(SECONDS)
+read_events = getattr(display_drv, "get_events", None)
+end = time.time() + SECONDS
+while time.time() < end:
+    if read_events:
+        read_events()
+    time.sleep(0.05)
