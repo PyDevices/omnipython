@@ -131,6 +131,13 @@ def _fake_uwin32():
     # The executable's icon groups, by name or id, as LoadIconW finds them.
     m.icon_groups = {"APP": 0x1234}
     m.LoadIconW = lambda instance, name: m.icon_groups.get(name, 0)
+    m.icon_images = []
+
+    def CreateIconFromResourceEx(data, width, height):
+        m.icon_images.append((bytes(data), width, height))
+        return 0x9ABC
+
+    m.CreateIconFromResourceEx = CreateIconFromResourceEx
     m.AdjustWindowRectEx = lambda w, h, style: (w + 16, h + 39)
     m.work_area = (0, 0, 1920, 1080)
 
@@ -245,7 +252,8 @@ class TestDpiAwareness(_WinDisplayTest):
 
 
 class TestWindowIcon(_WinDisplayTest):
-    """The window shows the interpreter's own icon, as its shortcuts do."""
+    """The window shows the OmniPython mark: the executable's own icon where it
+    has one, and under python.exe the mark an SDL window shows."""
 
     def register(self):
         import displaydev.windisplay as wd
@@ -258,13 +266,33 @@ class TestWindowIcon(_WinDisplayTest):
     def test_micropython_and_circuitpython_name_it_app(self):
         self.assertEqual(self.register().hIcon, 0x1234)
 
-    def test_cpython_numbers_it_one(self):
-        self.win.icon_groups = {1: 0x5678}
-        self.assertEqual(self.register().hIcon, 0x5678)
+    def test_python_exe_gets_the_mark_not_pythons_icon(self):
+        import struct
 
-    def test_an_executable_without_one_gets_windows_default(self):
+        from displaydev import _windowicon
+
+        self.win.icon_groups = {1: 0x5678}  # python.exe's own icon
+        self.assertEqual(self.register().hIcon, 0x9ABC)
+        data, width, height = self.win.icon_images[-1]
+        size = _windowicon.SIZE
+        self.assertEqual((width, height), (size, size))
+        self.assertEqual(struct.unpack_from("<Iii", data), (40, size, size * 2))
+        # The bottom row comes first, in blue, green, red, alpha order.
+        rgba = _windowicon.rgba()
+        row = size * 4
+        want = bytearray()
+        for y in range(size - 1, -1, -1):
+            for x in range(y * row, (y + 1) * row, 4):
+                r, g, b, a = rgba[x : x + 4]
+                want += bytes((b, g, r, a))
+        self.assertEqual(data[40 : 40 + len(want)], want)
+        self.assertEqual(len(data), 40 + size * size * 4 + ((size + 31) // 32) * 4 * size)
+
+    def test_no_icon_from_windows_fails_loudly(self):
         self.win.icon_groups = {}
-        self.assertEqual(self.register().hIcon, 0)
+        self.win.CreateIconFromResourceEx = lambda *a: 0
+        with self.assertRaises(OSError):
+            self.register()
 
 
 class TestMaximizedArithmetic(unittest.TestCase):

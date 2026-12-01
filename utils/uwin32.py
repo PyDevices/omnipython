@@ -302,6 +302,7 @@ if _use_ffi:
     _raw_GetMessageW = user32.func("i", "GetMessageW", "pPII")
     _raw_LoadCursorW = user32.func("P", "LoadCursorW", "PP")
     _raw_LoadIconW = user32.func("P", "LoadIconW", "PP")
+    _raw_CreateIconFromResourceEx = user32.func("P", "CreateIconFromResourceEx", "pIiIiiI")
     _raw_GetSystemMetrics = user32.func("i", "GetSystemMetrics", "i")
     _raw_SystemParametersInfoW = user32.func("i", "SystemParametersInfoW", "IIpI")
     _raw_ScreenToClient = user32.func("i", "ScreenToClient", "Pp")
@@ -1225,6 +1226,8 @@ else:
     user32.LoadCursorW.restype = HCURSOR
     user32.LoadIconW.argtypes = [HINSTANCE, LPCWSTR]
     user32.LoadIconW.restype = HICON
+    user32.CreateIconFromResourceEx.argtypes = [c_void_p, DWORD, BOOL, DWORD, INT, INT, UINT]
+    user32.CreateIconFromResourceEx.restype = HICON
     user32.GetSystemMetrics.argtypes = [INT]
     user32.GetSystemMetrics.restype = INT
     user32.SystemParametersInfoW.argtypes = [UINT, UINT, LPVOID, UINT]
@@ -1514,6 +1517,16 @@ def LoadIconW(instance, icon):
     if isinstance(icon, int):
         icon = MAKEINTRESOURCE(icon)
     return user32.LoadIconW(instance, icon) or 0
+
+
+def CreateIconFromResourceEx(data, width, height):
+    """An icon from *data*, laid out as one image of an ``.ico`` file: a
+    ``BITMAPINFOHEADER``, its pixels and its mask. Returns 0 if Windows can't
+    make one."""
+    if _use_ffi:
+        return _raw_CreateIconFromResourceEx(data, len(data), 1, 0x00030000, width, height, 0) or 0
+    buf = (ctypes.c_ubyte * len(data)).from_buffer_copy(data)
+    return user32.CreateIconFromResourceEx(buf, len(data), True, 0x00030000, width, height, 0) or 0
 
 
 def RegisterClassExW(cls):

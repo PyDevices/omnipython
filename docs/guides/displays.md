@@ -36,7 +36,7 @@ SDL2 desktop backend (CPython, MicroPython Unix, CircuitPython Unix). Uses an SD
 
 SDL2 bindings for **`SDLDisplay`**: `import usdl2` from [`omnipython-desktop`](run-on-the-desktop.md) (PyPI) or the MIP desktop board package in [OmniPython](https://github.com/PyDevices/omnipython) ([`utils/usdl2.py`](https://github.com/PyDevices/omnipython/blob/main/utils/usdl2.py)). A native `usdl2` module is used when already present in the firmware or environment. See [omnipython-desktop](run-on-the-desktop.md).
 
-**The window shows the OmniPython mark** in its taskbar entry and window switcher on Linux and macOS. Give it your own icon with `SDLDisplay(..., icon=(pixels, width, height))` or `display.set_icon(pixels, width, height)`, where `pixels` is `width * height * 4` bytes of red, green, blue and alpha, row by row; `icon=None` keeps the desktop's own. On Windows, `micropython.exe` already carries the mark, so the window takes it from there. The icon needs a `usdl2` that has `SDL_SetWindowIcon`; with an older one the window opens without it.
+**The window shows the OmniPython mark** in its taskbar entry and window switcher on Linux and macOS. Give it your own icon with `SDLDisplay(..., icon=(pixels, width, height))` or `display.set_icon(pixels, width, height)`, where `pixels` is `width * height * 4` bytes of red, green, blue and alpha, row by row; `icon=None` keeps the desktop's own. On Windows, `micropython.exe` already carries the mark, so the window takes it from there; under `python.exe` the window draws the mark itself, rather than show Python's. The icon needs a `usdl2` that has `SDL_SetWindowIcon`; with an older one the window opens without it.
 
 ### WinDisplay
 
