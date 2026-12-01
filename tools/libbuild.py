@@ -1798,6 +1798,15 @@ STOCK_FILES = (
     ("lib/displaydev/_domkeys.py", "displaydev/_domkeys.py"),
     ("lib/displaydev/_remotefast.py", "displaydev/_remotefast.py"),
     ("lib/multimer", "multimer"),
+    # audiodev's PCM classes and machine.I2S adapter, which board configs import
+    # at the top, and sample_out, so audio_out can say it needs audiocore. Not
+    # the pump or the host and Bluetooth backends: they need OmniPython
+    # firmware, and a 4 MB ESP32's 2 MB filesystem has no room to spare.
+    ("lib/audiodev/__init__.py", "audiodev/__init__.py"),
+    ("lib/audiodev/i2s_audio.py", "audiodev/i2s_audio.py"),
+    ("lib/audiodev/pwm_tone.py", "audiodev/pwm_tone.py"),
+    ("lib/audiodev/accel.py", "audiodev/accel.py"),
+    ("lib/audiodev/sample_out.py", "audiodev/sample_out.py"),
     ("lib/appdev", "appdev"),
     ("lib/events.py", "events.py"),
     ("lib/keys.py", "keys.py"),

@@ -128,8 +128,9 @@ def _load_audiocore():
         implementation = getattr(getattr(sys, "implementation", None), "name", "")
         if implementation == "micropython":
             message = (
-                "AudioOut requires the audiocore module; rebuild the firmware "
-                "with the audiodsp MicroPython usermod included"
+                "AudioOut needs the audiocore module, which OmniPython firmware "
+                "has and this firmware doesn't (it comes with the audiodsp "
+                "MicroPython usermod); pcm_out plays raw PCM without it"
             )
         else:
             message = (

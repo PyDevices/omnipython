@@ -69,6 +69,26 @@
       "github:PyDevices/omnipython/lib/multimer/_ticks.py"
     ],
     [
+      "audiodev/__init__.py",
+      "github:PyDevices/omnipython/lib/audiodev/__init__.py"
+    ],
+    [
+      "audiodev/i2s_audio.py",
+      "github:PyDevices/omnipython/lib/audiodev/i2s_audio.py"
+    ],
+    [
+      "audiodev/pwm_tone.py",
+      "github:PyDevices/omnipython/lib/audiodev/pwm_tone.py"
+    ],
+    [
+      "audiodev/accel.py",
+      "github:PyDevices/omnipython/lib/audiodev/accel.py"
+    ],
+    [
+      "audiodev/sample_out.py",
+      "github:PyDevices/omnipython/lib/audiodev/sample_out.py"
+    ],
+    [
       "appdev/__init__.py",
       "github:PyDevices/omnipython/lib/appdev/__init__.py"
     ],

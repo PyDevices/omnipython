@@ -277,6 +277,23 @@ class I2SAdapterTests(unittest.TestCase):
         inp.close()
         self.assertTrue(capture.closed)
 
+    def test_an_i2s_without_a_master_clock_says_what_the_board_needs(self):
+        # MicroPython's own machine.I2S takes no mck, and says only that.
+        def stock_i2s():
+            raise TypeError("extra keyword arguments given")
+
+        fmt = AudioFormat(16000, 1, 16)
+        for device in (I2SPCMOutput(stock_i2s, fmt), I2SPCMInput(stock_i2s, fmt)):
+            with self.assertRaisesRegex(TypeError, "master clock .mck., which OmniPython firmware"):
+                device.open()
+
+    def test_any_other_type_error_from_i2s_is_left_alone(self):
+        def broken_i2s():
+            raise TypeError("can't convert str to int")
+
+        with self.assertRaisesRegex(TypeError, "^can't convert str to int$"):
+            I2SPCMOutput(broken_i2s, AudioFormat(16000, 1, 16)).open()
+
     def test_none_write_is_zero_bytes_not_a_full_buffer(self):
         class NoneI2S(FakeI2S):
             def write(self, data):
@@ -425,7 +442,7 @@ class AudioOutTests(unittest.TestCase):
         with mock.patch("builtins.__import__", side_effect=import_without_audiocore), mock.patch.object(
             sys, "implementation", SimpleNamespace(name="micropython")
         ):
-            with self.assertRaisesRegex(ImportError, "audiodsp MicroPython usermod"):
+            with self.assertRaisesRegex(ImportError, "OmniPython firmware has"):
                 sample_out.AudioOut(FakePCMOutput(AudioFormat(8000, 1, 16)))
 
     def test_stop_halts_playback(self):

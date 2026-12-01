@@ -135,6 +135,10 @@ def build_indexes(scratch):
     )
     # A spibus-like need that only MicroPython should get.
     write_package(ours, "mp-only-need", {"mp_only.py": "M = True\n"}, micropython=[["gt911", "latest"]])
+    # omnipython-stock stands in for omnipython once installed: a board's dep on it is met.
+    write_package(ours, "omnipython", {"omnipython_full.py": "FULL = True\n"})
+    write_package(ours, "omnipython-stock", {"omnipython_stock.py": "STOCK = True\n"})
+    write_package(ours, "stock-board", {"board_config.py": "B = True\n"}, deps=[["omnipython", "latest"], ["gt911", "latest"]])
     write_package(ours, "broken-dep", {"broken_dep.py": "B = True\n"}, deps=[["no-such-dep", "latest"]])
     write_package(ours, "broken-upstream", {"broken_up.py": "B = True\n"}, upstream=[["no-such-upstream", "latest"]])
     (ours / "repo" / "pkg").mkdir(parents=True)
@@ -491,6 +495,30 @@ class CPythonInstall(Indexes):
         self.assertEqual(beside("/flash/", "apps/home"), "/flash/apps/home")
         self.assertEqual(beside("/", "apps/home"), "/apps/home")
         self.assertEqual(beside("/sd", "/apps/home"), "/apps/home")
+
+    # A board config on top of omnipython-stock.
+
+    def test_a_board_on_omnipython_stock_leaves_omnipython_out(self):
+        self.install("omnipython-stock")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.install("stock-board")
+        self.assertEqual(self.landed(), ["board_config.py", "gt911.py", "omnipython_stock.py"])
+        self.assertIn("Skipping omnipython: omnipython-stock is installed", out.getvalue())
+
+    def test_a_board_without_omnipython_stock_brings_omnipython(self):
+        self.install("stock-board")
+        self.assertEqual(self.landed(), ["board_config.py", "gt911.py", "omnipython_full.py"])
+
+    def test_force_brings_omnipython_over_omnipython_stock(self):
+        self.install("omnipython-stock")
+        self.install("stock-board", force=True)
+        self.assertIn("omnipython_full.py", self.landed())
+
+    def test_omnipython_asked_for_by_name_installs_over_omnipython_stock(self):
+        self.install("omnipython-stock")
+        self.install("omnipython")
+        self.assertIn("omnipython_full.py", self.landed())
 
     # The record of what was installed.
 

@@ -47,6 +47,24 @@ def _resolve(value):
     return value() if callable(value) else value
 
 
+def _open_i2s(factory):
+    """The board's ``machine.I2S``, or an error that says why this firmware can't make it.
+
+    MicroPython's own ``machine.I2S`` takes no ``mck``, the master clock a
+    codec such as the ES8388 runs from, so a board that passes one stops
+    there with a bare "extra keyword arguments given".
+    """
+    try:
+        return _resolve(factory)
+    except TypeError as exc:
+        if "keyword" not in str(exc):
+            raise
+        raise TypeError(
+            "machine.I2S on this firmware refused this board's settings (%s). Its codec needs "
+            "a master clock (mck), which OmniPython firmware's I2S drives" % exc
+        ) from None
+
+
 def _close_i2s(i2s):
     if i2s is None:
         return
@@ -104,7 +122,7 @@ class I2SPCMOutput(PCMOutput):
         return self._i2s
 
     def _open(self):
-        self._i2s = _resolve(self._i2s_factory)
+        self._i2s = _open_i2s(self._i2s_factory)
         if hasattr(self._i2s, "open"):
             self._i2s.open()
         self._poll = _arm_i2s_asyncio(self._i2s)
@@ -213,7 +231,7 @@ class I2SPCMInput(PCMInput):
         return self._i2s
 
     def _open(self):
-        self._i2s = _resolve(self._i2s_factory)
+        self._i2s = _open_i2s(self._i2s_factory)
         if hasattr(self._i2s, "open"):
             self._i2s.open()
 

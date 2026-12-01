@@ -14,9 +14,15 @@ import omip
 omip.install("github:PyDevices/omnipython/packages/omnipython-stock")
 ```
 
-That's about 200 files. On MicroPython it also brings
+That's about 210 files. On MicroPython it also brings
 `spibus`, the SPI bus the panel drivers talk through; CircuitPython uses its
 own `FourWire`.
+
+A board config installed after it with `omip` takes its libraries from this
+package, rather than installing `omnipython` over it. Its display and input
+work. `audio_out` and Bluetooth audio need OmniPython firmware, and so does
+`pcm_out` on a board whose codec needs a master clock; each says so when you
+ask for it.
 
 This puts a display in any browser on the board's network:
 
