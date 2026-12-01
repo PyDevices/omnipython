@@ -393,8 +393,6 @@ and Android.
   Get it: `omip`, from the app's folder, `mip app-bit_world`, from source. Runs on: MP, Desktop, Web.
 - [`Ostinato`](https://github.com/PyDevices/apps/blob/main/docs/guides/run-ostinato.md): Sequence patterns and edit songs in a groovebox.\
   Get it: from source. Runs on: Desktop, Web.
-- [`Vamp`](https://github.com/PyDevices/apps/blob/main/docs/guides/put-vamp-on-a-board.md): Run a groovebox on a board with no screen of its own.\
-  Get it: from source. Runs on: MP.
 - [`Internet radio`](https://github.com/PyDevices/apps/tree/main/programs/internet-radio): Play MP3 streams over Wi-Fi, with a press to change station.\
   Get it: from source. Runs on: MP with Wi-Fi and audio out.
 - [`MIDI module`](https://github.com/PyDevices/apps/tree/main/programs/midi-module): Play General MIDI from a 5-pin DIN socket through a SoundFont.\
@@ -527,7 +525,7 @@ and Android.
 - **S:** [`sayso`](#libraries-the-apps-use), [`Security camera`](#run-a-finished-app), [`Settings`](#run-a-finished-app), [`Shell`](#run-a-finished-app), [`songmodel`](#play-and-sequence-music), [`Sound card`](#run-a-finished-app), [`soundmodule`](#play-and-sequence-music), [`spectrum`](#draw-on-a-screen), [`Spotify`](#run-a-finished-app), [`ssdp`](#connect-devices), [`Steps`](#run-a-finished-app), [`Stompbox`](#run-a-finished-app), [`Storage`](#drive-a-chip), [`Surveillance camera`](#run-a-finished-app), [`svgio`](#draw-on-a-screen), [`svgio for CPython`](#draw-on-a-screen), [`Synth Station`](#run-a-finished-app), [`synthio`](#make-and-shape-sound), [`System`](#run-a-finished-app)
 - **T:** [`tflite`](#use-cameras-video-and-ai-on-a-board), [`threadnet`](#connect-devices), [`Touch`](#run-a-finished-app), [`Touch drivers`](#drive-a-chip), [`touchkit`](#libraries-the-apps-use), [`tsmux`](#use-cameras-video-and-ai-on-a-board), [`ttfio`](#draw-on-a-screen), [`ttfio for CPython`](#draw-on-a-screen)
 - **U:** [`ulab`](#use-cameras-video-and-ai-on-a-board), [`usb-core`](#use-usb), [`usb-device-audio`](#use-usb), [`usb-device-msc`](#use-usb), [`usb-device-net`](#use-usb), [`usb-device-video`](#use-usb), [`usb-host-audio`](#use-usb), [`usb-host-cdc`](#use-usb), [`usb-host-dfu`](#use-usb), [`usb-host-endpoints`](#use-usb), [`usb-host-hid`](#use-usb), [`usb-host-msc`](#use-usb), [`usb-host-mtp`](#use-usb), [`usb-host-net`](#use-usb), [`usb-host-video`](#use-usb), [`usb_hid`](#use-usb), [`usbhost`](#use-usb), [`usdl2`](#run-somewhere-other-than-a-board), [`uwin32`](#run-somewhere-other-than-a-board)
-- **V:** [`Vamp`](#run-a-finished-app), [`Video doorbell`](#run-a-finished-app), [`Videophone`](#run-a-finished-app), [`vision`](#use-cameras-video-and-ai-on-a-board), [`vstaudio`](#make-and-shape-sound), [`vstui`](#make-and-shape-sound), [`vtterm`](#draw-on-a-screen)
+- **V:** [`Video doorbell`](#run-a-finished-app), [`Videophone`](#run-a-finished-app), [`vision`](#use-cameras-video-and-ai-on-a-board), [`vstaudio`](#make-and-shape-sound), [`vstui`](#make-and-shape-sound), [`vtterm`](#draw-on-a-screen)
 - **W:** [`Wake word`](#run-a-finished-app), [`Walkie-talkie`](#run-a-finished-app), [`wasm.py`](#run-somewhere-other-than-a-board), [`Watch`](#run-a-finished-app), [`Weather`](#run-a-finished-app), [`webserial`](#connect-devices), [`wifi`](#connect-devices), [`wifi_manager`](#connect-devices), [`wifinet`](#connect-devices)
 
 <!-- PYDEVICES-STACK: END -->
