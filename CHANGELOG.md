@@ -1,3 +1,8 @@
+## v0.8.2.dev10 (2026-12-01)
+
+- Library lock: applibs 0.1.4.dev7, controlkit icons without svgio (#997)
+- multimer: a program run with -m ends cleanly with a timer still running (#996)
+
 ## v0.8.2.dev9 (2026-12-01)
 
 - ROADMAP: omnipython-stock on the index, compiled (#994)
