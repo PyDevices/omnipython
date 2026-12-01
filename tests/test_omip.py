@@ -955,15 +955,23 @@ class MicroPythonRun(Indexes):
         out = self.frozen("async-user", extra=", force=True", before="omip.UPSTREAM = 'http://127.0.0.1:9'")
         self.assertIn("Couldn't get http://127.0.0.1:9", out)
 
-    def romfs(self):
+    def romfs(self, source="COPY = False\n"):
         rom = self.scratch / "rom"
         rom.mkdir()
-        (rom / "romonly.py").write_text("COPY = False\n", encoding="utf-8")
+        (rom / "romonly.py").write_text(source, encoding="utf-8")
         return "omip._ROMFS = (%r,)\nsys.path.append(%r)" % (str(rom), str(rom))
 
     def test_a_module_in_the_romfs_is_skipped_like_a_frozen_one(self):
         out = self.frozen("rom-user", before=self.romfs())
         self.assertIn("Skipping rom-user: it's frozen into this firmware", out)
+        self.assertEqual(self.landed(), [])
+
+    def test_checking_for_a_module_in_the_firmware_doesnt_run_it(self):
+        # As a board_config builds its display when imported.
+        source = "import sys\nprint('BUILT A DISPLAY')\n"
+        out = self.frozen("rom-user", before=self.romfs(source))
+        self.assertIn("Skipping rom-user: it's frozen into this firmware", out)
+        self.assertNotIn("BUILT A DISPLAY", out)
         self.assertEqual(self.landed(), [])
 
     def test_a_module_in_the_romfs_is_installed_when_the_target_comes_ahead_of_it(self):
