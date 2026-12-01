@@ -148,6 +148,20 @@ Use `--target lib` when installing into a workspace whose import path expects a
 `lib/` directory. Add `--no-mpy` when the same tree must be readable by
 CircuitPython or CPython.
 
+`micropython` already has OmniPython and the desktop board config frozen in,
+so this adds only the extras for other hosts; `omip` does the same install,
+and says which parts it skips because they're frozen:
+
+```bash
+micropython -c "import omip; omip.install('github:PyDevices/omnipython/board_configs/desktop', target='lib')"
+```
+
+`circuitpython` has OmniPython frozen in but not the board config, and has no
+network to fetch it with, so install for it with `micropython`, adding
+`--no-mpy`: CircuitPython can't load MicroPython's `.mpy` files. Both
+interpreters read `~/.micropython/lib`, so if you use both, install there with
+`--no-mpy`, or give each its own folder.
+
 ## Freezing OmniPython into one binary
 
 If you want a single `micropython.exe` (or board image) that runs with nothing
