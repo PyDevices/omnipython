@@ -1,3 +1,8 @@
+## v0.8.2.dev12 (2026-12-01)
+
+- Library lock: applibs 0.1.4.dev8, with Home's dark theme on every shell (#1008)
+- WinDisplay: under python.exe the window shows the OmniPython mark (#1007)
+
 ## v0.8.2.dev11 (2026-12-01)
 
 - omnipython-desktop: install on Pyodide, leaving out zeroconf, resvg-py and freetype-py (#1005)
