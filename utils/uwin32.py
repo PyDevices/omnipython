@@ -301,6 +301,7 @@ if _use_ffi:
     _raw_PostMessageW = user32.func("i", "PostMessageW", "PI" + _W + _L)
     _raw_GetMessageW = user32.func("i", "GetMessageW", "pPII")
     _raw_LoadCursorW = user32.func("P", "LoadCursorW", "PP")
+    _raw_LoadIconW = user32.func("P", "LoadIconW", "PP")
     _raw_GetSystemMetrics = user32.func("i", "GetSystemMetrics", "i")
     _raw_SystemParametersInfoW = user32.func("i", "SystemParametersInfoW", "IIpI")
     _raw_ScreenToClient = user32.func("i", "ScreenToClient", "Pp")
@@ -1222,6 +1223,8 @@ else:
     user32.GetMessageW.restype = BOOL
     user32.LoadCursorW.argtypes = [HINSTANCE, LPCWSTR]
     user32.LoadCursorW.restype = HCURSOR
+    user32.LoadIconW.argtypes = [HINSTANCE, LPCWSTR]
+    user32.LoadIconW.restype = HICON
     user32.GetSystemMetrics.argtypes = [INT]
     user32.GetSystemMetrics.restype = INT
     user32.SystemParametersInfoW.argtypes = [UINT, UINT, LPVOID, UINT]
@@ -1501,6 +1504,16 @@ def LoadCursorW(instance, cursor):
     if isinstance(cursor, int):
         cursor = MAKEINTRESOURCE(cursor)
     return user32.LoadCursorW(instance, cursor)
+
+
+def LoadIconW(instance, icon):
+    """The icon group *icon* (a name or an id) from *instance*'s resources, or 0 if it has none."""
+    if _use_ffi:
+        i = icon if isinstance(icon, int) else _wstr(icon)
+        return _raw_LoadIconW(instance, i) or 0
+    if isinstance(icon, int):
+        icon = MAKEINTRESOURCE(icon)
+    return user32.LoadIconW(instance, icon) or 0
 
 
 def RegisterClassExW(cls):

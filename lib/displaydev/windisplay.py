@@ -246,6 +246,21 @@ def maximized_size():
     return _maximized_client(work_w, work_h, frame_w, frame_h)
 
 
+# The interpreter's own icon, so the window's title bar and taskbar button show
+# what its Explorer entry and shortcuts do: MicroPython's and CircuitPython's
+# Windows builds name their icon group "APP", CPython's python.exe numbers it 1.
+# Windows picks the title bar's small size from the same group.
+_ICON_GROUPS = ("APP", 1)
+
+
+def _app_icon(instance):
+    for name in _ICON_GROUPS:
+        icon = win.LoadIconW(instance, name)
+        if icon:
+            return icon
+    return 0
+
+
 def _ensure_class():
     global _wndproc_ref, _class_registered
     if _class_registered:
@@ -256,6 +271,7 @@ def _ensure_class():
     cls.style = win.CS_HREDRAW | win.CS_VREDRAW
     cls.lpfnWndProc = _wndproc_ref
     cls.hInstance = win.GetModuleHandleW()
+    cls.hIcon = _app_icon(cls.hInstance)
     cls.hCursor = win.LoadCursorW(None, win.IDC_ARROW)
     cls.hbrBackground = win.COLOR_WINDOW + 1
     cls.lpszClassName = _CLASS_NAME
