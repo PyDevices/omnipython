@@ -387,6 +387,13 @@ def _exit_hook():
         pass
     except BaseException as e:
         _note("the keep-alive loop stopped: " + repr(e))
+    _shutdown()
+
+
+def _shutdown():
+    # Run the teardown, cancel every timer and stop the wake source. A POSIX
+    # timer left armed would deliver its signal after CPython has put the
+    # default action back, and that action ends the process.
     _stop()
     try:
         from . import _dispatch
@@ -411,11 +418,11 @@ def ensure_installed():
 def _install():
     if ambient() or interactive():
         _state["strategy"] = AMBIENT
-        on_exit(_stop)
+        on_exit(_shutdown)
         _maybe_input_hook()
         return AMBIENT
     if batch():
-        on_exit(_stop)
+        on_exit(_shutdown)
         _state["strategy"] = NONE
         return NONE
     _install_crash_guard()
