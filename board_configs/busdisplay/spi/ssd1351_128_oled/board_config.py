@@ -17,6 +17,7 @@ display_bus = SPIBus(
     command=6,
     chip_select=5,
     reset=9,
+    swap_bytes=True,  # the SSD1351 takes each colour high byte first
 )
 
 display_drv = SSD1351(

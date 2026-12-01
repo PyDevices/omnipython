@@ -14,6 +14,7 @@
 unpublished = [
     "display/community/",
     "display/work_in_progress/",
+    "display/circuitpython/",
     "touch/circuitpython/",
     "bus/_rp2_wip.py",
     "display/st7796_test.py",
@@ -318,7 +319,7 @@ description = "SSD1331 display driver"
 modules = ["display/ssd1331.py"]
 
 [ssd1351]
-version = "0.1.0"
+version = "0.2.0"
 description = "SSD1351 display driver"
 modules = ["display/ssd1351.py"]
 
