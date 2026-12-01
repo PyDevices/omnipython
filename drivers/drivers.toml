@@ -314,7 +314,7 @@ description = "SSD1327 grayscale OLED driver for MicroPython, CircuitPython and 
 modules = ["display/ssd1327.py"]
 
 [ssd1331]
-version = "0.1.0"
+version = "0.2.0"
 description = "SSD1331 display driver"
 modules = ["display/ssd1331.py"]
 
