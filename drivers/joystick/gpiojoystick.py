@@ -2,9 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-from appdev import JoystickDriver
-
-
 def _pin_level(pin):
     """Read a pin-like object (``Pin.value()`` / ``DigitalInOut.value``)."""
     value = pin.value
@@ -18,7 +15,7 @@ def _axis_u16(axis):
     return axis.value
 
 
-class GPIOJoystick(JoystickDriver):
+class GPIOJoystick:
     """
     A driver for a joystick that uses GPIO inputs.
 
