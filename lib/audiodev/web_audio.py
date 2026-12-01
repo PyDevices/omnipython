@@ -25,12 +25,19 @@ from audiodev.bytequeue import ByteQueue
 
 try:
     from js import AudioContext, Object, navigator
-    from pyscript.ffi import create_proxy
 except ImportError:  # pragma: no cover - non-browser import for tooling
     AudioContext = None
     Object = None
     navigator = None
-    create_proxy = None
+
+# PyScript's create_proxy, or Pyodide's own on a page without PyScript.
+try:
+    from pyscript.ffi import create_proxy
+except ImportError:
+    try:
+        from pyodide.ffi import create_proxy
+    except ImportError:  # pragma: no cover - non-browser import for tooling
+        create_proxy = None
 
 try:
     from js import Function as _JSFunction
@@ -62,7 +69,7 @@ async def _asleep_ms(milliseconds):
 
 def _require_browser():
     if AudioContext is None or create_proxy is None:
-        raise ImportError("web_audio requires PyScript / browser JS interop")
+        raise ImportError("web_audio needs a browser page: PyScript or Pyodide")
 
 
 def _pcm16_to_f32(buf, channels):

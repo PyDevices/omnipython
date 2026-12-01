@@ -43,7 +43,9 @@ def host_kind():
         get_ipython()  # noqa: F821
         return "jupyter"
     except Exception:
-        return "desktop"
+        pass
+    # Pyodide without PyScript draws on the page's canvas the same way.
+    return "pyscript" if sys.platform == "emscripten" else "desktop"
 
 
 
