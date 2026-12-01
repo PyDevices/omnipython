@@ -1829,11 +1829,19 @@ STOCK_OTHER_FILES = (
 )
 #: Whole packages from other repositories, by the package.json at their root.
 STOCK_DEPS = ("PyDevices/pygraphics",)
-#: What only MicroPython takes: the SPI and I2C display buses on `machine`,
-#: which CircuitPython does with its own `fourwire` and `i2cdisplaybus` (a
-#: CircuitPython config that needs i2cbus installs it itself), and
-#: CircuitPython's `wifi` API, which wifi_manager uses for power saving.
-STOCK_MICROPYTHON = ("drivers/bus/spibus.py", "drivers/bus/i2cbus.py", "lib/wifi.py")
+#: What only MicroPython takes: the SPI, I2C and 8080 parallel display buses
+#: on `machine` (i80bus drives the pins through gpio_pin's register writes),
+#: which CircuitPython does with its own `fourwire`, `i2cdisplaybus` and
+#: `paralleldisplaybus` (a CircuitPython config that needs i2cbus installs it
+#: itself), and CircuitPython's `wifi` API, which wifi_manager uses for power
+#: saving.
+STOCK_MICROPYTHON = (
+    "drivers/bus/spibus.py",
+    "drivers/bus/i2cbus.py",
+    "drivers/bus/i80bus.py",
+    "drivers/bus/gpio_pin.py",
+    "lib/wifi.py",
+)
 
 
 def _stock_folder(root: Path, source: str, split: dict[str, dict]) -> list[tuple[str, str]]:

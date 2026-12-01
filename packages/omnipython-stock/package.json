@@ -493,6 +493,14 @@
       "main"
     ],
     [
+      "github:PyDevices/omnipython/drivers/bus/i80bus.py",
+      "main"
+    ],
+    [
+      "github:PyDevices/omnipython/drivers/bus/gpio_pin.py",
+      "main"
+    ],
+    [
       "github:PyDevices/omnipython/lib/wifi.py",
       "main"
     ]

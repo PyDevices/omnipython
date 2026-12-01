@@ -364,6 +364,15 @@ class StockPackage(unittest.TestCase):
         self.assertNotIn("i2cbus.py", dict(body["urls"]))
         self.assertIn(["github:PyDevices/omnipython/drivers/bus/i2cbus.py", "main"], body["micropython"])
 
+    def test_the_parallel_bus_is_for_micropython_only(self):
+        # The T-Display-S3, T-HMI, WT32-SC01 Plus, BPI-Centi-S3 and RP2040
+        # ILI9341 configs import i80bus, which needs gpio_pin; CircuitPython
+        # has its own paralleldisplaybus.
+        body = self.body()
+        for name in ("i80bus.py", "gpio_pin.py"):
+            self.assertNotIn(name, dict(body["urls"]))
+            self.assertIn(["github:PyDevices/omnipython/drivers/bus/%s" % name, "main"], body["micropython"])
+
     def test_pixeldisplay_comes_for_the_led_grid_configs(self):
         urls = dict(self.body()["urls"])
         self.assertEqual(urls["displaydev/pixeldisplay.py"], "github:PyDevices/omnipython/lib/displaydev/pixeldisplay.py")
