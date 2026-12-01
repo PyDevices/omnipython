@@ -419,7 +419,11 @@ _TYPE_MIDI_GENERIC, _TYPE_APPLICATION = 0x02, 0x100000
 # struct snd_seq_client_info, snd_seq_port_info and snd_seq_port_subscribe.
 # port_info holds a kernel pointer, so its size follows the pointer's.
 _CLIENT_INFO = "<ii64sI8s32s4i56s"
-_PORT_INFO = "<BB64s2x7i" + ("Q" if struct.calcsize("P") == 8 else "I") + "IBBB57s"
+try:
+    _POINTER = "Q" if struct.calcsize("P") == 8 else "I"
+except ValueError:  # CircuitPython's struct has no "P" (nor ALSA to open)
+    _POINTER = "I"
+_PORT_INFO = "<BB64s2x7i" + _POINTER + "IBBB57s"
 _SUBSCRIBE = "<BBBBIIB3x64s"
 
 

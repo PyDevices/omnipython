@@ -49,12 +49,8 @@ Where it works:
 import sys
 import time
 
-try:
-    import socket as _socket
-except ImportError:  # CircuitPython names it socketpool
-    _socket = None
-
 from multimer import every
+from sockets import pool as _pool
 
 #: SSDP's multicast group and port.
 GROUP = "239.255.255.250"
@@ -94,20 +90,6 @@ def device_type(kind):
 
 # -- sockets on every port --------------------------------------------------
 
-_pool_cache = []
-
-
-def _pool():
-    """``socket`` on MicroPython and CPython, a ``socketpool.SocketPool`` on CircuitPython."""
-    if _socket is not None:
-        return _socket
-    if not _pool_cache:
-        import socketpool
-        import wifi
-
-        _pool_cache.append(socketpool.SocketPool(wifi.radio))
-    return _pool_cache[0]
-
 
 def _ip(addr):
     """The IPv4 address in *addr*: a ``(host, port)`` tuple, or MicroPython's raw sockaddr bytes."""
@@ -131,7 +113,8 @@ def _routed_address():
     """The address a computer sends from by default, or None on a board or when it can't tell."""
     if sys.implementation.name != "cpython":
         return None
-    s = _socket.socket(_socket.AF_INET, _socket.SOCK_DGRAM)
+    pool = _pool()
+    s = pool.socket(pool.AF_INET, pool.SOCK_DGRAM)
     try:
         # A documentation address (RFC 5737): connecting sends nothing.
         s.connect(("192.0.2.1", 9))
@@ -215,8 +198,8 @@ class Search:
         if src:
             # On a computer, ask from the routed address: the default may
             # be a virtual adapter's (WSL's, a VPN's).
-            s.setsockopt(_socket.IPPROTO_IP, _socket.IP_MULTICAST_IF, _quad(src))
-            s.setsockopt(_socket.IPPROTO_IP, _socket.IP_MULTICAST_TTL, 2)
+            s.setsockopt(pool.IPPROTO_IP, pool.IP_MULTICAST_IF, _quad(src))
+            s.setsockopt(pool.IPPROTO_IP, pool.IP_MULTICAST_TTL, 2)
             s.bind((src, 0))
         s.setblocking(False)
         self._sock = s

@@ -154,6 +154,7 @@ pdwidgets.widgets.toast
 pdwidgets.widgets.toggle
 pdwidgets.widgets.toggle_button
 pngio
+sockets
 ssdp
 svgio
 threadnet

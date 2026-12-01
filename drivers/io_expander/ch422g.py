@@ -8,8 +8,14 @@ Register "addresses" are separate 7-bit I2C slave addresses (the chip's
 matches ``esp-arduino-libs/ESP32_IO_Expander`` ``esp_io_expander_ch422g``.
 """
 
-from machine import Pin
 from micropython import const
+
+try:
+    from machine import Pin as _Pin
+
+    _OUT, _IN = _Pin.OUT, _Pin.IN
+except ImportError:  # CircuitPython: no machine, so the modes are this driver's own
+    _OUT, _IN = 1, 0
 
 # Fixed CH422G command/register slave addresses (byte-addr >> 1).
 _WR_SET = const(0x24)  # 0x48 >> 1 — direction / OE / OD
@@ -24,8 +30,8 @@ _OD_EN = const(1 << 2)
 class CH422G:
     """Minimal CH422G driver with PCA9554-style ``Pin`` helpers."""
 
-    OUT = Pin.OUT
-    IN = Pin.IN
+    OUT = _OUT
+    IN = _IN
 
     def __init__(self, i2c, address=0x20, initial=0xFF):
         """``initial`` is the IO0..IO7 output state written at construction.
@@ -89,15 +95,15 @@ class CH422G:
         raw = self.i2c.readfrom(_RD_IO, 1)[0]
         return (raw >> pin) & 1
 
-    def Pin(self, pin, mode=Pin.OUT, value=None):
+    def Pin(self, pin, mode=_OUT, value=None):
         return _CH422GPin(self, pin, mode, value)
 
 
 class _CH422GPin:
     """Pin-like wrapper; supports ``machine.Pin``-style ``init`` for sdcard.py."""
 
-    OUT = Pin.OUT
-    IN = Pin.IN
+    OUT = _OUT
+    IN = _IN
 
     def __init__(self, chip, pin, mode, value):
         self._chip = chip
@@ -105,12 +111,12 @@ class _CH422GPin:
         self.init(mode, value=value)
 
     def init(self, mode=-1, pull=-1, *, value=None, drive=-1, alt=-1):
-        if mode == Pin.OUT or mode == -1:
+        if mode == _OUT or mode == -1:
             self._chip.enable_all_io_output()
-        elif mode == Pin.IN:
+        elif mode == _IN:
             self._chip.enable_all_io_input()
         else:
-            raise ValueError("mode must be Pin.OUT or Pin.IN")
+            raise ValueError("mode must be OUT or IN")
         if value is not None:
             self._chip.digital_write(self._pin, value)
 

@@ -1,9 +1,14 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett / PyDevices
 #
 # SPDX-License-Identifier: MIT
-"""Thin battery helper over ``machine.ADC`` + resistor divider."""
+"""Thin battery helper over ``machine.ADC`` (``analogio`` on CircuitPython) + resistor divider."""
 
-from machine import ADC, Pin
+try:
+    from machine import ADC, Pin
+except ImportError:  # CircuitPython reads analog pins through analogio
+    import analogio
+
+    ADC = None
 
 
 class BatteryADC:
@@ -15,6 +20,9 @@ class BatteryADC:
 
     def __init__(self, pin, *, scale=2.0, atten=None):
         self._scale = scale
+        if ADC is None:
+            self._adc = analogio.AnalogIn(pin)
+            return
         try:
             self._adc = ADC(Pin(pin))
         except TypeError:
@@ -31,11 +39,15 @@ class BatteryADC:
                 pass
 
     def read_u16(self):
+        if ADC is None:
+            return self._adc.value
         return self._adc.read_u16()
 
     @property
     def voltage(self):
         """Battery voltage in volts."""
+        if ADC is None:
+            return (self._adc.value / 65535.0) * self._adc.reference_voltage * self._scale
         try:
             return (self._adc.read_uv() / 1_000_000.0) * self._scale
         except AttributeError:

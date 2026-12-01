@@ -132,6 +132,7 @@
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/omip.py" = "/lib/omip.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/orientation.py" = "/lib/orientation.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/utils/pngio.py" = "/lib/pngio.py"
+"https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/sockets.py" = "/lib/sockets.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/ssdp.py" = "/lib/ssdp.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/utils/svgio.py" = "/lib/svgio.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/threadnet.py" = "/lib/threadnet.py"

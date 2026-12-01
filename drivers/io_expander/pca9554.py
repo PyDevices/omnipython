@@ -3,7 +3,12 @@
 # SPDX-License-Identifier: MIT
 
 # A driver for the PCA9554 I2C I/O expander
-import machine  
+try:
+    from machine import Pin as _Pin
+
+    _OUT, _IN = _Pin.OUT, _Pin.IN
+except ImportError:  # CircuitPython: no machine, so the modes are this driver's own
+    _OUT, _IN = 1, 0
 
 
 class PCA9554:
@@ -45,6 +50,10 @@ class PCA9554:
         # Or use the __call__ method for similar behavior
         out_pin(1)
     """
+
+    #: The pin modes: ``machine.Pin``'s on MicroPython, so either may be passed.
+    OUT = _OUT
+    IN = _IN
 
     def __init__(self, i2c, address):
         """
@@ -136,7 +145,7 @@ class PCA9554:
             Sets up the pin as input or output based on the mode.
             """
             self.mode = mode
-            if self.mode == machine.Pin.OUT:
+            if self.mode == _OUT:
                 self.parent.config &= ~(1 << self.pin)
                 self.value(value)
             else:
@@ -159,13 +168,13 @@ class PCA9554:
                 ValueError: If attempting to write to an input pin or read from an output pin.
             """
             if val is None:
-                if self.mode == machine.Pin.IN:
+                if self.mode == _IN:
                     input_state = self.parent.read_input()
                     return (input_state >> self.pin) & 1
                 else:
                     raise ValueError("Cannot read from an output pin")
             else:
-                if self.mode == machine.Pin.OUT:
+                if self.mode == _OUT:
                     if val:
                         self.parent.output_state |= (1 << self.pin)
                     else:

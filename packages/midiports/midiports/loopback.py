@@ -83,7 +83,7 @@ def _run(exe, *args):
     # Start in midi.exe's own folder: a console started from a network share
     # as the working directory can't launch it.
     done = subprocess.run(
-        [exe, *args], cwd=os.path.dirname(exe), capture_output=True, check=False,
+        [exe] + list(args), cwd=os.path.dirname(exe), capture_output=True, check=False,
     )
     text = done.stdout.decode("utf-8", errors="replace")
     if done.returncode != 0:
