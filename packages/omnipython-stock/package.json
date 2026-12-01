@@ -97,6 +97,18 @@
       "github:PyDevices/omnipython/lib/sockets.py"
     ],
     [
+      "ssdp.py",
+      "github:PyDevices/omnipython/lib/ssdp.py"
+    ],
+    [
+      "wifi_manager.py",
+      "github:PyDevices/omnipython/lib/wifi_manager.py"
+    ],
+    [
+      "orientation.py",
+      "github:PyDevices/omnipython/lib/orientation.py"
+    ],
+    [
       "pdwidgets/__init__.py",
       "github:PyDevices/omnipython/packages/pdwidgets/lib/pdwidgets/__init__.py"
     ],
