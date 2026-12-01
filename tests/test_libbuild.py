@@ -357,6 +357,17 @@ class StockPackage(unittest.TestCase):
         self.assertNotIn("spibus.py", dict(body["urls"]))
         self.assertIn(["github:PyDevices/omnipython/drivers/bus/spibus.py", "main"], body["micropython"])
 
+    def test_the_i2c_bus_is_for_micropython_only(self):
+        # The SH1106, SH1107 and SSD1306 board configs import it; a
+        # CircuitPython config that needs it installs its own.
+        body = self.body()
+        self.assertNotIn("i2cbus.py", dict(body["urls"]))
+        self.assertIn(["github:PyDevices/omnipython/drivers/bus/i2cbus.py", "main"], body["micropython"])
+
+    def test_pixeldisplay_comes_for_the_led_grid_configs(self):
+        urls = dict(self.body()["urls"])
+        self.assertEqual(urls["displaydev/pixeldisplay.py"], "github:PyDevices/omnipython/lib/displaydev/pixeldisplay.py")
+
     def test_a_named_file_that_is_gone_fails_the_render(self):
         with mock.patch.object(libbuild, "STOCK_FILES", (("lib/no_such_module.py", "no_such_module.py"),)):
             with self.assertRaisesRegex(libbuild.BuildError, "lib/no_such_module.py is gone"):

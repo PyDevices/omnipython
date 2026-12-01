@@ -13,6 +13,10 @@
       "github:PyDevices/omnipython/lib/displaydev/fbdisplay.py"
     ],
     [
+      "displaydev/pixeldisplay.py",
+      "github:PyDevices/omnipython/lib/displaydev/pixeldisplay.py"
+    ],
+    [
       "displaydev/remotedisplay.py",
       "github:PyDevices/omnipython/lib/displaydev/remotedisplay.py"
     ],
@@ -782,6 +786,10 @@
   "micropython": [
     [
       "github:PyDevices/omnipython/drivers/bus/spibus.py",
+      "main"
+    ],
+    [
+      "github:PyDevices/omnipython/drivers/bus/i2cbus.py",
       "main"
     ],
     [
