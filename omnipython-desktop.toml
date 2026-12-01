@@ -68,6 +68,7 @@
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/_remotepage.py" = "/lib/displaydev/_remotepage.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/_webcanvas.py" = "/lib/displaydev/_webcanvas.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/_webinput.py" = "/lib/displaydev/_webinput.py"
+"https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/_windowicon.py" = "/lib/displaydev/_windowicon.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/androidsdl.py" = "/lib/displaydev/androidsdl.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/auto.py" = "/lib/displaydev/auto.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/busdisplay.py" = "/lib/displaydev/busdisplay.py"

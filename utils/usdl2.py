@@ -623,6 +623,9 @@ _FFI_FUNCS = (
     ("SDL_CreateWindow", "P", "siiiii"),
     ("SDL_DestroyWindow", "v", "P"),
     ("SDL_GetWindowID", "I", "P"),
+    ("_lib_SDL_SetWindowIcon", "v", "PP"),
+    ("_lib_SDL_CreateRGBSurfaceWithFormatFrom", "P", "PiiiiI"),
+    ("_lib_SDL_FreeSurface", "v", "P"),
     ("SDL_SetWindowSize", "v", "Pii"),
     ("SDL_SetWindowResizable", "v", "Pi"),
     ("SDL_SetWindowMinimumSize", "v", "Pii"),
@@ -762,6 +765,9 @@ else:
         ("_raw_SDL_CreateWindow", _v, (_c.c_char_p, _i, _i, _i, _i, _u)),
         ("SDL_DestroyWindow", None, (_v,)),
         ("SDL_GetWindowID", _u, (_v,)),
+        ("_lib_SDL_SetWindowIcon", None, (_v, _v)),
+        ("_lib_SDL_CreateRGBSurfaceWithFormatFrom", _v, (_v, _i, _i, _i, _i, _u)),
+        ("_lib_SDL_FreeSurface", None, (_v,)),
         ("SDL_SetWindowSize", None, (_v, _i, _i)),
         ("SDL_SetWindowResizable", None, (_v, _i)),
         ("SDL_SetWindowMinimumSize", None, (_v, _i, _i)),
@@ -887,6 +893,9 @@ else:
 _lib_SDL_PumpEvents = globals()["_lib_SDL_PumpEvents"]
 _lib_SDL_PollEvent = globals()["_lib_SDL_PollEvent"]
 _lib_SDL_UpdateTexture = globals()["_lib_SDL_UpdateTexture"]
+_lib_SDL_CreateRGBSurfaceWithFormatFrom = globals()["_lib_SDL_CreateRGBSurfaceWithFormatFrom"]
+_lib_SDL_FreeSurface = globals()["_lib_SDL_FreeSurface"]
+_lib_SDL_SetWindowIcon = globals()["_lib_SDL_SetWindowIcon"]
 _lib_SDL_RenderReadPixels = globals()["_lib_SDL_RenderReadPixels"]
 _lib_SDL_GetDisplayUsableBounds = globals()["_lib_SDL_GetDisplayUsableBounds"]
 _lib_SDL_GetDesktopDisplayMode = globals()["_lib_SDL_GetDesktopDisplayMode"]
@@ -1093,6 +1102,30 @@ def SDL_PollEvent(event):
 
 def SDL_UpdateTexture(texture, rect, pixels, pitch):
     return _lib_SDL_UpdateTexture(texture, _wrap_buf(rect), _wrap_buf(pixels), pitch)
+
+
+# A surface reads its pixels in place, so the buffer handed to SDL (or the copy
+# _wrap_buf made of it) is kept here until SDL_FreeSurface.
+_surface_pixels = {}
+
+
+def SDL_CreateRGBSurfaceWithFormatFrom(pixels, width, height, depth, pitch, format):
+    if height < 0 or pitch < 0 or height * pitch > len(pixels):
+        raise ValueError("pixels too short for height * pitch")
+    buf = _wrap_buf(pixels)
+    surface = _lib_SDL_CreateRGBSurfaceWithFormatFrom(buf, width, height, depth, pitch, format)
+    if surface:
+        _surface_pixels[surface] = buf
+    return surface
+
+
+def SDL_FreeSurface(surface):
+    _lib_SDL_FreeSurface(surface)
+    _surface_pixels.pop(surface, None)
+
+
+def SDL_SetWindowIcon(window, surface):
+    _lib_SDL_SetWindowIcon(window, surface)
 
 
 def SDL_RenderReadPixels(renderer, rect, format, pixels, pitch):
