@@ -26,7 +26,7 @@ The tables are grouped by what the widget is for.
 | `Chip` | `pdwidgets.widgets.chip` | Compact selectable filter chip. |
 | `Divider` | `pdwidgets.widgets.divider` | Thin horizontal rule for separating sections. |
 | `Icon` | `pdwidgets.widgets.icon` | Monochrome or RGB565 icon display. |
-| `Image` | `pdwidgets.widgets.image` | Raster image widget (package icon module or `.pbm` / `.bmp` path). |
+| `Image` | `pdwidgets.widgets.image` | Raster image widget (shipped icon, icon module or `.pbm` / `.bmp` path). |
 
 ## Text and input
 

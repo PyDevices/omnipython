@@ -39,7 +39,9 @@ class Icon(Widget):
 
         Asset kinds (via `pdwidgets._icon_load.load_framebuffer`):
 
-        * **Package module** — ``pdwidgets.icons.<stem>`` (monochrome or RGB565).
+        * **Shipped icon** — ``pdwidgets.icons.<stem>`` (monochrome or RGB565).
+        * **Module of your own** — any other dotted name, a module with
+          ``WIDTH``, ``HEIGHT``, ``FORMAT`` and ``BITMAP``.
         * **Filesystem** — monochrome ``.pbm`` or RGB565 ``.bmp`` via
           ``FrameBuffer.from_file``.
 
@@ -54,7 +56,7 @@ class Icon(Widget):
             fg (int): The color of the icon (monochrome assets only).
             bg (int): The background color of the icon.
             visible (bool): The visibility of the icon.
-            value (str): Module name (e.g. ``pdwidgets.icons.home_filled_36dp``)
+            value (str): Icon or module name (e.g. ``pdwidgets.icons.home_filled_36dp``)
                 or a filesystem ``.pbm`` / ``.bmp`` path.
             padding (tuple): The padding on each side of the icon.
             chroma (int): Transparent color key for color (RGB565) icons.
