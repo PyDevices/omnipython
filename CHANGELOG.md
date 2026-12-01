@@ -1,3 +1,18 @@
+## v0.8.2.dev8 (2026-12-01)
+
+- Interpreters: circuitpython.exe on every release, one module list for all (#959)
+- Stack page: the all-apps page, and ttfio in Pyodide (#958)
+- Pyodide: ttfio draws with Pillow's FreeType, the display finds the canvas (#957)
+- hostnet: imports on a build with no socket module (#956)
+- hostnet: the unix port reports its address (#955)
+- displays guide: link feathers for vertical scrolling (#953)
+- RokuScreen: launch waits up to 25 s for a cold channel (#954)
+- stack page: Vamp removed (#952)
+- castdisplay: drop the Roku Companion channel; RokuScreen speaks ECP (#951)
+- Release: rebuild the all-apps page at the new omnipython tag (#950)
+- ROADMAP: planned work for omnipython (#949)
+- CONTRIBUTING: the release steps, in place of a missing runbook link (#948)
+
 ## v0.8.2.dev7 (2026-12-01)
 
 - medialink: hands-free turns start on a voice, not a beep or a thud (#946)
