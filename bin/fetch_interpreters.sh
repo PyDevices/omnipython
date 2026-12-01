@@ -13,7 +13,9 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=PyDevices/omnipython
 TAG="${1:-}"
-FILES=(micropython micropython.exe circuitpython micropython.mjs micropython.wasm)
+FILES=(micropython micropython.exe circuitpython circuitpython.exe micropython.mjs micropython.wasm)
+# Releases before v0.8.2.dev8 have no circuitpython.exe; a fetch of one skips it.
+OPTIONAL=(circuitpython.exe)
 MANIFEST=interpreters.json
 SCAN_LIMIT=100
 
@@ -26,7 +28,7 @@ if ! gh auth status >/dev/null 2>&1; then
     exit 1
 fi
 
-# Native binaries (micropython, micropython.exe, circuitpython) only run on
+# Native binaries (micropython, micropython.exe, circuitpython, circuitpython.exe) only run on
 # the platform/arch they were built for; wasm and the Windows binary are the
 # portable fallbacks. Warn rather than fail, since a mismatch just means some
 # of the fetched files won't run here, not that the fetch itself is wrong.
@@ -34,10 +36,10 @@ case "$(uname -s)-$(uname -m)" in
     Linux-x86_64) ;;
     *)
         echo "warning: this looks like $(uname -s)-$(uname -m), not linux-x86_64." >&2
-        echo "         micropython, micropython.exe, and circuitpython are native binaries" >&2
-        echo "         built for linux-x86_64 / windows-amd64 and won't run here." >&2
+        echo "         micropython, micropython.exe, circuitpython and circuitpython.exe are native" >&2
+        echo "         binaries built for linux-x86_64 / windows-amd64 and won't run here." >&2
         echo "         Use micropython.wasm (+ micropython.mjs) in Node or a browser instead," >&2
-        echo "         or micropython.exe under Windows/Wine." >&2
+        echo "         or micropython.exe and circuitpython.exe under Windows/Wine." >&2
         ;;
 esac
 
@@ -66,9 +68,22 @@ if [[ "$HAVE_MANIFEST" -eq 0 ]]; then
          "skipping sha256 verification." >&2
 fi
 
+is_optional() {
+    local o
+    for o in "${OPTIONAL[@]}"; do [[ "$o" == "$1" ]] && return 0; done
+    return 1
+}
+GOT=()
 for f in "${FILES[@]}"; do
+    if is_optional "$f" && ! gh release view "$TAG" --repo "$REPO" --json assets \
+            --jq '.assets[].name' | grep -qx "$f"; then
+        echo "note: $TAG has no $f (it is attached from v0.8.2.dev8 on); skipping it."
+        continue
+    fi
     gh release download "$TAG" --repo "$REPO" --pattern "$f" --dir "$HERE" --clobber
+    GOT+=("$f")
 done
+FILES=("${GOT[@]}")
 
 if [[ "$HAVE_MANIFEST" -eq 1 ]]; then
     echo "Verifying sha256 against $MANIFEST"
@@ -98,5 +113,7 @@ fi
 # micropython.mjs is a JS module loaded by the browser/Node host (see
 # tools/_browser_host.py, which serves it as application/javascript); nothing
 # execs it directly, so it does not need the executable bit.
-chmod +x "$HERE"/micropython "$HERE"/micropython.exe "$HERE"/circuitpython
+for f in micropython micropython.exe circuitpython circuitpython.exe; do
+    if [[ -f "$HERE/$f" ]]; then chmod +x "$HERE/$f"; fi
+done
 echo "Done: $(ls -la "$HERE"/micropython | awk '{print $5}') bytes micropython, etc."

@@ -278,7 +278,7 @@ class TheManifest(Scratch):
         for name in ("micropython", "circuitpython"):
             (bindir / name).write_text("#!/bin/sh\necho 3.4.0\n")
             (bindir / name).chmod(0o755)
-        for name in ("micropython.exe", "micropython.mjs", "micropython.wasm"):
+        for name in ("micropython.exe", "circuitpython.exe", "micropython.mjs", "micropython.wasm"):
             (bindir / name).write_text("x")
         record = {"pinned": True, "omnipython-builds": {"commit": "a" * 40}, "modules": {"m": "b" * 40}}
         (self.dir / "sources.json").write_text(json.dumps(record, indent=2))
@@ -288,6 +288,7 @@ class TheManifest(Scratch):
         manifest = json.loads((bindir / "interpreters.json").read_text())
         self.assertEqual(manifest["sources"], record)
         self.assertIn("micropython.wasm", manifest["files"])
+        self.assertEqual(manifest["files"]["circuitpython.exe"]["platform"], "windows-amd64")
 
     def test_without_a_record_the_manifest_is_as_before(self):
         text = (ROOT / "bin" / "upload_interpreters.sh").read_text()
@@ -368,7 +369,7 @@ class TheLineFromARealManifest(Scratch):
         (bindir / "circuitpython").write_text(f"#!/bin/sh\necho '3.4.0; CircuitPython {cp}-dirty on 2026-10-21'\n")
         for name in ("micropython", "circuitpython"):
             (bindir / name).chmod(0o755)
-        for name in ("micropython.exe", "micropython.mjs", "micropython.wasm"):
+        for name in ("micropython.exe", "circuitpython.exe", "micropython.mjs", "micropython.wasm"):
             (bindir / name).write_text("x")
         subprocess.run(["bash", str(bindir / "upload_interpreters.sh"), "v1.2.3"], check=True,
                        capture_output=True, env=dict(os.environ, DRY_RUN="1"))

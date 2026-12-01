@@ -32,6 +32,7 @@ python/
 bin/micropython
 bin/micropython.exe
 bin/circuitpython
+bin/circuitpython.exe
 bin/micropython.mjs
 bin/micropython.wasm
 bin/interpreters.json
