@@ -79,7 +79,9 @@ class RokuScreen:
         return _ecp(self.host, "POST", "/keypress/" + key)[0]
 
     def launch(self, app_id, query=""):
-        return _ecp(self.host, "POST", "/launch/%s%s" % (app_id, ("?" + query) if query else ""))[0]
+        # a cold start of a heavy channel (YouTube) answers after 8 s or more
+        return _ecp(self.host, "POST", "/launch/%s%s" % (app_id, ("?" + query) if query else ""),
+                    timeout=25)[0]
 
     def now_playing(self):
         """The active app's name, as the TV's /query/active-app gives it."""
