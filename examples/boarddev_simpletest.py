@@ -15,6 +15,9 @@ Run it:
     micropython boarddev_simpletest.py
 
 Tested on: the unix port of MicroPython and CPython 3.12 on Linux.
+
+Also on stock firmware: MicroPython 1.29.0 on an Ai-Thinker
+ESP32-Audio-Kit, and CircuitPython 10.3.2 on an Adafruit Qualia ESP32-S3.
 """
 
 from boarddev import audio_provider, env_get, env_int, env_set

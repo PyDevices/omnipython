@@ -18,6 +18,9 @@ Run it:
 
 Tested on: Waveshare ESP32-S31-Touch-LCD-4.3C on OmniPython firmware
 v1.30.0-preview.322: it joined, and turned power saving on.
+
+Also on stock firmware: MicroPython 1.29.0 on an Ai-Thinker
+ESP32-Audio-Kit, and CircuitPython 10.3.2 on an Adafruit Qualia ESP32-S3.
 """
 
 import wifi_manager
