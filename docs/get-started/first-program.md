@@ -16,8 +16,11 @@ display_drv.fill_rect(w // 2 + 8, h // 2 + 8, w // 2 - 24, h // 2 - 24, 0x001F)
 display_drv.show()
 ```
 
-Save it as `hello.py` and run it with `python hello.py` on a desktop, or copy
-it to a board and run it there. On a desktop it prints:
+Save it as `hello.py` and run it with `python -i hello.py` on a desktop, or
+copy it to a board and run it there. The `-i` leaves Python at its prompt when
+the program ends, so the window stays open until you leave the prompt
+(Ctrl-D, or Ctrl-Z then Enter in Python on Windows).
+`micropython -i hello.py` does the same. On a desktop it prints:
 
 ```text
 display: 320 x 480

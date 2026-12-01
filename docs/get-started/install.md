@@ -117,6 +117,13 @@ Get the `micropython` (or `micropython.exe`) interpreter binary, or
 either by running [`./bin/fetch_interpreters.sh`](https://github.com/PyDevices/omnipython/blob/main/bin/fetch_interpreters.sh) from a `omnipython` checkout (downloads
 the latest release's assets into `bin/`) or by downloading it directly from
 the [OmniPython releases page](https://github.com/PyDevices/omnipython/releases).
+
+The commands below run it by name, so it has to be on your `PATH`. On Linux
+or macOS, add the checkout's `bin/` to `PATH`, or make a downloaded file
+executable with `chmod +x micropython` and move it to a folder on `PATH`,
+such as `~/.local/bin`. On Windows, put `micropython.exe` in a folder on
+`PATH`.
+
 Then create a ready-to-use workspace in the default user library location:
 
 ```bash
