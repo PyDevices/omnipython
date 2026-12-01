@@ -210,8 +210,10 @@ CircuitPython builds leave out a module that declares it doesn't build there
 yet, and the build log says which), plus an `interpreters.json` listing each file's sha256,
 size and version.
 [`bin/fetch_interpreters.sh`](bin/fetch_interpreters.sh) downloads the
-newest set, from a pre-release or a final, and checks it against that
-manifest; name a tag to take that release's set. To rebuild without releasing,
+newest set, from a pre-release or a final, and checks each file's size and
+sha256 against the release and that manifest before it replaces anything in
+`bin/`; it stops and names the file on any mismatch. Name a tag to take that
+release's set, or `--dir` to put the files somewhere else. To rebuild without releasing,
 run the workflow by hand from the Actions tab: it keeps the files as a run
 artifact and attaches nothing unless you tick "attach" with a release tag, which also
 rebuilds and attaches to a release that was published without them. The
