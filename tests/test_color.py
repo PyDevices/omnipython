@@ -3,9 +3,11 @@
 # SPDX-License-Identifier: MIT
 """Tests for the color helpers and ``alloc_buffer`` in ``displaydev``."""
 
+from pathlib import Path
+import re
 import unittest
 
-import _env  # noqa: F401
+import _env
 
 from displaydev import (
     alloc_buffer,
@@ -75,12 +77,34 @@ class TestColorRgb(unittest.TestCase):
         self.assertEqual(color_rgb(color565(0, 0, 0)), (0, 0, 0))
         self.assertEqual(color_rgb(color565(255, 255, 255)), (255, 255, 255))
 
-    def test_round_trip_is_lossy_for_primaries(self):
-        # RGB565 packs 5/6/5 bits, so expanding back is only approximate and
-        # adjacent channels can bleed in from the shared low byte.
+    def test_primaries_round_trip_exactly(self):
+        # Each channel's top bits are copied into the bits below them, so full
+        # red, green and blue come back as 255, and no channel picks up bits
+        # from the one beside it in the shared low byte.
         self.assertEqual(color_rgb(color565(255, 0, 0)), (255, 0, 0))
-        self.assertEqual(color_rgb(color565(0, 255, 0)), (0, 252, 0))
-        self.assertEqual(color_rgb(color565(0, 0, 255)), (0, 3, 255))
+        self.assertEqual(color_rgb(color565(0, 255, 0)), (0, 255, 0))
+        self.assertEqual(color_rgb(color565(0, 0, 255)), (0, 0, 255))
+
+    def test_every_rgb565_value_expands_by_bit_replication(self):
+        for c in range(0x10000):
+            r5, g6, b5 = c >> 11, (c >> 5) & 0x3F, c & 0x1F
+            expected = (r5 << 3 | r5 >> 2, g6 << 2 | g6 >> 4, b5 << 3 | b5 >> 2)
+            self.assertEqual(color_rgb(c), expected, hex(c))
+            self.assertEqual(color_rgb(bytes((c & 0xFF, c >> 8))), expected, hex(c))
+
+
+class TestWebCanvasBlit(unittest.TestCase):
+    def test_javascript_expansion_matches_color_rgb(self):
+        # The browser canvas expands RGB565 in JavaScript, with the same bit
+        # operations as color_rgb; these lines are valid Python too.
+        src = (Path(_env.ROOT) / "lib/displaydev/_webcanvas.py").read_text()
+        exprs = dict(re.findall(r"const ([rgb]) = (.+);", src))
+        self.assertEqual(sorted(exprs), ["b", "g", "r"])
+        code = {k: compile(v, k, "eval") for k, v in exprs.items()}
+        for c in range(0x10000):
+            env = {"lo": c & 0xFF, "hi": c >> 8}
+            got = tuple(eval(code[k], env) for k in "rgb")
+            self.assertEqual(got, color_rgb(c), hex(c))
 
 
 class TestAllocBuffer(unittest.TestCase):

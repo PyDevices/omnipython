@@ -36,7 +36,7 @@ def blit565(ctx, buf, x, y, w, h):
             for (let i = 0, j = 0, n = w * h; j < n; i += 2, j++) {
               const lo = src[i], hi = src[i + 1];
               const r = (hi & 0xF8) | ((hi >> 5) & 0x07);
-              const g = ((hi << 5) & 0xE0) | ((lo >> 3) & 0x1F);
+              const g = ((hi << 5) & 0xE0) | ((lo >> 3) & 0x1C) | ((hi >> 1) & 0x03);
               const b = ((lo << 3) & 0xF8) | ((lo >> 2) & 0x07);
               out[j] = 0xFF000000 | (b << 16) | (g << 8) | r;
             }
