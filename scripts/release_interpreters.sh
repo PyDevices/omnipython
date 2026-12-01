@@ -39,12 +39,14 @@
 #
 # Every interpreter carries every module, the way the desktop builds are
 # documented to be made: download one and run your code with nothing installed.
-# All five take one list, "all". On CircuitPython, build_mp.py leaves out a
+# All five take one list, MODULES: "all", and pdwidgets, which "all" leaves
+# out to save a board's flash and a desktop has room for. On CircuitPython, build_mp.py leaves out a
 # module that declares it doesn't build there yet (its MICROPYTHON_ONLY file),
 # with a line saying why, so a module joins these builds the day it does.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
+MODULES="all,pdwidgets"
 SOURCES="$HERE/release_interpreters/sources.py"
 RELEASE_TAG='^v[0-9]+\.[0-9]+\.[0-9]+((\.dev|a|b|rc)[0-9]+)?$'
 
@@ -134,17 +136,17 @@ build() {
     cd "$mpp"
     case "$target" in
         mp-unix)
-            JOBS="$jobs" python3 build_mp.py --port unix --variant omnipython --modules all
+            JOBS="$jobs" python3 build_mp.py --port unix --variant omnipython --modules "$MODULES"
             install -m 755 builds/unix/omnipython/micropython "$out/micropython"
             modules_built builds/unix/omnipython
             ;;
         mp-windows)
-            JOBS="$jobs" python3 build_mp.py --port windows --variant omnipython --modules all
+            JOBS="$jobs" python3 build_mp.py --port windows --variant omnipython --modules "$MODULES"
             install -m 755 builds/windows/omnipython/micropython.exe "$out/micropython.exe"
             modules_built builds/windows/omnipython
             ;;
         mp-wasm)
-            JOBS="$jobs" python3 build_mp.py --port webassembly --variant omnipython --modules all
+            JOBS="$jobs" python3 build_mp.py --port webassembly --variant omnipython --modules "$MODULES"
             sed -i 's/[[:space:]]\+$//' builds/webassembly/omnipython/micropython.mjs
             install -m 755 builds/webassembly/omnipython/micropython.mjs "$out/micropython.mjs"
             install -m 755 builds/webassembly/omnipython/micropython.wasm "$out/micropython.wasm"
@@ -169,7 +171,7 @@ build() {
             # windows port's variant already leaves the instrumenting out.
             JOBS="$jobs" python3 build_mp.py \
                 --interpreter circuitpython --port "$cp_port" \
-                --modules "all,$HERE/release_interpreters/circuitpython/unix-extras" \
+                --modules "$MODULES,$HERE/release_interpreters/circuitpython/unix-extras" \
                 "CFLAGS_EXTRA=-fno-profile-arcs -fno-test-coverage" "LDFLAGS_EXTRA=-fno-profile-arcs -fno-test-coverage"
             if [[ "$cp_port" == unix ]]; then
                 install -m 755 builds/circuitpython/unix/coverage/micropython "$out/circuitpython"
