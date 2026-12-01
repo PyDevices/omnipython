@@ -7,7 +7,8 @@
 Headless: an app imports board_peripherals directly, or the
 ``remote-display`` board config installed beside it gives the board a
 screen in a web browser. A display on the DSI connector brings its own
-board_config instead (see fbdisplay/esp32-p4-wifi6-dev-kit_kedei-5in-dsi),
+board_config instead (see fbdisplay/esp32-p4-wifi6-dev-kit_kedei-5in-dsi
+or fbdisplay/esp32-p4-wifi6-dev-kit_pi-7in-dsi),
 which loads this file.
 PERIPHERALS = lazy roles only: nothing is constructed until it is asked for.
 
