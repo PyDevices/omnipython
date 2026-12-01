@@ -448,7 +448,7 @@ and Android.
 - [`Roku remote`](https://github.com/PyDevices/apps/tree/main/apps/roku): Control a Roku TV from the touch screen, over your network.\
   Get it: `omip`, from the app's folder, `mip app-roku`, from source. Runs on: ESP32-P4 touch board.
 - [`Roku camera`](https://github.com/PyDevices/apps/tree/main/apps/rokucam): Show the board's camera on a Roku, full screen, with the board's screen as its controls.\
-  Get it: `omip`, from the app's folder, from source. Runs on: ESP32-P4 with a camera, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-rokucam`, from source. Runs on: ESP32-P4 with a camera, Desktop.
 - [`REPL`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/vtterm.md): Use the board's Python prompt on its own screen, typed on a USB or Bluetooth keyboard.\
   Get it: `omip`, from the app's folder, `mip app-repl`, from source. Runs on: MP.
 - [`Wake word`](https://github.com/PyDevices/apps/tree/main/apps/wake): Listen on a USB microphone for "Hey Jarvis" and flash on each detection.\
@@ -466,7 +466,7 @@ and Android.
 - [`Info`](https://github.com/PyDevices/apps/tree/main/apps/info): See whether the board is well: frame rate, touch, memory, boot, network, audio and what the board is.\
   Get it: `omip`, from the app's folder, `mip app-info`, from source. Runs on: MP, CP, Desktop.
 - [`About`](https://github.com/PyDevices/apps/tree/main/apps/about): See what the board is: its name and chip, the firmware and its build date, OmniPython and package versions, memory and storage free, the network and the open-source licences and credits.\
-  Get it: `omip`, from the app's folder, from source. Runs on: MP, CP, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-about`, from source. Runs on: MP, CP, Desktop.
 - [`Settings`](https://github.com/PyDevices/apps/tree/main/apps/settings): Change the board's name, what its network, Bluetooth and USB sound card show, and Wi-Fi power saving.\
   Get it: `omip`, from the app's folder, `mip app-settings`, from source. Runs on: MP, CP.
 - [`Hidden apps`](https://github.com/PyDevices/apps/tree/main/apps/hidden): See the apps Home hides because they can't run on this board, and why, and put one back.\
