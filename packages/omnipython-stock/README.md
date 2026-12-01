@@ -19,9 +19,10 @@ That's about 210 files. On MicroPython it also brings
 own `FourWire`.
 
 A board config installed after it with `omip` takes its libraries from this
-package, rather than installing `omnipython` over it. Its display, input and
-`pcm_out` work; `audio_out` and Bluetooth audio need OmniPython firmware, and
-say so when you ask for them.
+package, rather than installing `omnipython` over it. Its display and input
+work. `audio_out` and Bluetooth audio need OmniPython firmware, and so does
+`pcm_out` on a board whose codec needs a master clock; each says so when you
+ask for it.
 
 This puts a display in any browser on the board's network:
 
