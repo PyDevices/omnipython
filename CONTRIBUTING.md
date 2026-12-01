@@ -173,11 +173,10 @@ These hold the design together. Some are checked by a test or by `libbuild.py ch
 
 ## Releases
 
-The release procedure itself is the same for every OmniPython repository and
-is in the [organization's runbook](https://github.com/PyDevices/.github/blob/main/docs/publishing-automation.md):
-the steps, the shared workflows, the secrets, retrying an interrupted
-publication and correcting a bad release. This section covers what a release
-of this repository produces.
+A release runs from this repository's workflows. Run **Prepare release** with
+the new version: it opens a pull request that sets `VERSION` and writes the
+changelog. Merge it, then run **Tag release**, which tags `vX.Y.Z` and
+publishes. This section covers what a release produces.
 
 One published GitHub Release named `vX.Y.Z` publishes every artifact generated
 from this repository with version `X.Y.Z`. `VERSION` must already contain that
@@ -309,8 +308,7 @@ with explicit `/lib/...` destinations. CI fails if any discovered `lib/` or
 
 Confirm the generated package set is what you expect — adding or removing a
 publishable entry under `lib/` or `utils/` changes the next release
-automatically — then follow the standard procedure in the
-[org-wide runbook](https://github.com/PyDevices/.github/blob/main/docs/publishing-automation.md).
+automatically — then run Prepare release as above.
 
 Published PyPI files and MIP releases are immutable in practice; publish a
 new version to correct a release.
