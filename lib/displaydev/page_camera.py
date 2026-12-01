@@ -267,7 +267,7 @@ class Cameras(endpointkit.Provider):
         if devices is None:
             devices = js.eval(_DEVICES)()
         if route is None:
-            route = js.eval(_ROUTE)()
+            route = js.eval(_ROUTE)() or None  # Pyodide: a false jsnull
         if has_camera is None:
             has_camera = _bridge() is not None
         self.devices = devices

@@ -15,15 +15,19 @@ as on a board: the same box, and ink within 2 %.
 """
 
 import io
+import sys
 
 try:
     import freetype
 except ImportError as e:  # pragma: no cover - the message is the point
-    raise ImportError(
-        "ttfio needs freetype-py on CPython. Install it with:  pip install freetype-py"
-    ) from e
+    # Pyodide has no freetype-py; its Pillow carries FreeType (_ttfio_pillow).
+    if sys.platform != "emscripten":
+        raise ImportError(
+            "ttfio needs freetype-py on CPython. Install it with:  pip install freetype-py"
+        ) from e
+    freetype = None
 
-_FLAGS = freetype.FT_LOAD_RENDER | freetype.FT_LOAD_NO_HINTING
+_FLAGS = freetype.FT_LOAD_RENDER | freetype.FT_LOAD_NO_HINTING if freetype else 0
 
 
 def _round(v):
@@ -120,3 +124,7 @@ class Font:
         for row in range(h):
             out[row * stride:row * stride + w] = src[row * pitch:row * pitch + w]
         return buf
+
+
+if freetype is None:
+    from _ttfio_pillow import Font  # noqa: F811

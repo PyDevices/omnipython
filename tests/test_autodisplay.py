@@ -22,6 +22,12 @@ class TestHostKind(unittest.TestCase):
         with mock.patch.dict(sys.modules, {"pyscript": fake}):
             self.assertEqual(host_kind(), "pyscript")
 
+    def test_pyodide_without_pyscript(self):
+        with mock.patch.dict(sys.modules, {"pyscript": None}), mock.patch.object(
+            builtins, "get_ipython", create=True, side_effect=NameError
+        ), mock.patch.object(ad.sys, "platform", "emscripten"):
+            self.assertEqual(host_kind(), "pyscript")
+
     def test_jupyter(self):
         with mock.patch.dict(sys.modules, {"pyscript": None}), mock.patch.object(
             builtins, "get_ipython", create=True, return_value=object()

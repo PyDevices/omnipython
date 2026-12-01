@@ -60,6 +60,47 @@ class SameAsTheBoard(unittest.TestCase):
         self.assertEqual(self.font.metrics(13.5), (15, -1, 0))
 
 
+try:
+    import PIL.ImageFont  # noqa: F401
+except ImportError:
+    PIL = None
+
+
+@unittest.skipIf(PIL is None, "Pillow isn't installed")
+class PyodideAsTheBoard(unittest.TestCase):
+    """Pyodide's ttfio (_ttfio_pillow), which Pillow's hinted FreeType draws:
+    each icon within a pixel of the board's box, with its ink within 5 %."""
+
+    def setUp(self):
+        import _ttfio_pillow
+
+        with open(FONT, "rb") as f:
+            self.font = _ttfio_pillow.Font(f.read())
+
+    def test_each_icon_lands_near_where_the_board_puts_it(self):
+        for cp, (box, ink) in BOARD.items():
+            with self.subTest(icon=hex(cp)):
+                got = self.font.glyph(cp, 20)
+                self.assertEqual(got[4], box[4])
+                for a, b in zip(got[:4], box[:4]):
+                    self.assertLessEqual(abs(a - b), 1)
+                self.assertLess(abs(sum(self.font.render(cp, 20)) - ink) / ink, 0.05)
+
+    def test_metrics_and_characters_match_the_board(self):
+        self.assertEqual(self.font.units_per_em, 960)
+        self.assertEqual(self.font.metrics(20), (22, -2, 0))
+        self.assertEqual(self.font.metrics(13.5), (15, -1, 0))
+        self.assertTrue(self.font.has(0xE8B8))
+        self.assertFalse(self.font.has("A"))
+        self.assertIsNone(self.font.glyph("A", 20))
+
+    def test_render_takes_a_buffer_and_stride(self):
+        w, h = self.font.glyph(0xE8B8, 20)[:2]
+        buf = bytearray((w + 3) * h)
+        self.font.render(0xE8B8, 20, buf, stride=w + 3)
+        self.assertEqual(sum(buf), sum(self.font.render(0xE8B8, 20)))
+
+
 class WithoutFreetype(unittest.TestCase):
     def test_the_message_says_how_to_install_it(self):
         saved = {k: sys.modules.pop(k) for k in list(sys.modules) if k == "ttfio" or k.startswith("freetype")}

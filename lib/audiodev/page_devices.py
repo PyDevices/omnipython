@@ -89,7 +89,8 @@ class PageAudio(endpointkit.Provider):
         if devices is None:
             devices = _js().eval(_DEVICES)("audioinput" if capture else "audiooutput")
         if bridge is None:
-            bridge = _js().eval(_BRIDGE)()
+            # Pyodide gives JavaScript's null as a jsnull, which is false.
+            bridge = _js().eval(_BRIDGE)() or None
         if sinks is None:
             sinks = capture or bool(_js().eval(_SINKS)())
         self.devices = devices
