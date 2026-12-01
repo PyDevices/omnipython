@@ -19,6 +19,37 @@ DC_CMD = const(0)
 DC_DATA = const(1)
 CS_ACTIVE = const(0)
 CS_INACTIVE = const(1)
+# swap_bytes copies colours through a buffer this size, a piece at a time, so
+# a full-frame blit doesn't need a second frame of RAM.
+_SWAP_CHUNK = const(4096)
+
+
+def _swap_copy_python(dst, src, n):
+    """Copy ``n`` bytes of ``src`` to ``dst`` with each 16-bit word's bytes swapped."""
+    for i in range(0, n, 2):
+        dst[i] = src[i + 1]
+        dst[i + 1] = src[i]
+
+
+# The same copy as viper code, when the firmware has the native emitter. It is
+# compiled from a string because a viper decorator in this file would be a
+# SyntaxError on firmware built without the emitter, and the file couldn't be
+# shipped as bytecode.
+_SWAP_COPY_VIPER = (
+    "@micropython.viper\n"
+    "def swap_copy(dst: ptr8, src: ptr8, n: int):\n"
+    "    i = 0\n"
+    "    while i < n:\n"
+    "        dst[i] = src[i + 1]\n"
+    "        dst[i + 1] = src[i]\n"
+    "        i += 2\n"
+)
+try:
+    _scope = {}
+    exec(_SWAP_COPY_VIPER, _scope)
+    _swap_copy = _scope["swap_copy"]
+except (SyntaxError, NameError):  # no native emitter, no exec, or CPython
+    _swap_copy = _swap_copy_python
 
 
 def _pin_unset(pin) -> bool:
@@ -47,6 +78,12 @@ class SPIBus:
         command: D/C pin (int, name str, or Pin); omit/-1 for 9-bit DC-in-stream.
         chip_select: CS pin (int, name str, or Pin); omit/-1 for no CS.
         reset: Reset pin (int, name str, or Pin); omit/-1 for none.
+        swap_bytes (bool): ``send_color()`` sends each 16-bit word of the
+            data with its two bytes swapped, for a panel that wants its RGB565
+            colours the other way round. The caller's buffer isn't changed, and
+            ``send()`` never swaps. Needs a ``command`` pin.
+        dma: Accepted so a board config written for a DMA bus runs here too;
+            this bus has no DMA, and each send returns when the data is out.
     """
 
     def __init__(
@@ -65,6 +102,8 @@ class SPIBus:
         command: int = -1,
         chip_select: int = -1,
         reset: int = -1,
+        swap_bytes=False,
+        dma=None,
     ) -> None:
         print("SPIBus loading...")
 
@@ -133,6 +172,9 @@ class SPIBus:
         self._cs = (
             Pin(chip_select, Pin.OUT, value=CS_INACTIVE) if self._has_cs else None
         )
+        if swap_bytes and not self._has_dc:
+            raise ValueError("swap_bytes needs a command pin")
+        self._swap_buf = bytearray(_SWAP_CHUNK) if swap_bytes else None
         self._reset = None if _pin_unset(reset) else Pin(reset, Pin.OUT, value=1)
         if self._reset is not None:
             # Match CircuitPython FourWire: pulse reset on construct.
@@ -263,10 +305,15 @@ class SPIBus:
         calls for every strip of a fill or blit when the bus offers it: the
         same transfer as ``send`` without its optional-argument checks, and
         only for a bus with a D/C pin (a 9-bit bus falls back to ``send``).
+        A bus built with ``swap_bytes=True`` swaps each 16-bit word as it
+        copies the data out.
         """
         dc = self._dc
         if dc is None:
             return self.send(command, data)
+        swap_buf = self._swap_buf
+        if swap_buf is not None and len(data) & 1:
+            raise ValueError("swap_bytes needs whole 16-bit words")
         if not self._soft:
             self._spi_init(**self._init_kw)
         cs = self._cs
@@ -277,9 +324,27 @@ class SPIBus:
         dc(DC_CMD)
         write(self._buf1)
         dc(DC_DATA)
-        write(data)
+        if swap_buf is None:
+            write(data)
+        else:
+            self._write_swapped(data, swap_buf)
         if cs is not None:
             cs(CS_INACTIVE)
+
+    def _write_swapped(self, data, swap_buf):
+        """Write ``data`` with each 16-bit word swapped, a chunk at a time."""
+        length = len(data)
+        src = memoryview(data)
+        out = memoryview(swap_buf)
+        write = self._spi_write
+        start = 0
+        while start < length:
+            n = length - start
+            if n > _SWAP_CHUNK:
+                n = _SWAP_CHUNK
+            _swap_copy(out, src[start : start + n], n)
+            write(out[:n])
+            start += n
 
     def deinit(self) -> None:
         """
