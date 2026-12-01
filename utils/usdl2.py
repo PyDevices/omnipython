@@ -623,7 +623,7 @@ _FFI_FUNCS = (
     ("SDL_CreateWindow", "P", "siiiii"),
     ("SDL_DestroyWindow", "v", "P"),
     ("SDL_GetWindowID", "I", "P"),
-    ("SDL_SetWindowIcon", "v", "PP"),
+    ("_lib_SDL_SetWindowIcon", "v", "PP"),
     ("_lib_SDL_CreateRGBSurfaceWithFormatFrom", "P", "PiiiiI"),
     ("_lib_SDL_FreeSurface", "v", "P"),
     ("SDL_SetWindowSize", "v", "Pii"),
@@ -765,7 +765,7 @@ else:
         ("_raw_SDL_CreateWindow", _v, (_c.c_char_p, _i, _i, _i, _i, _u)),
         ("SDL_DestroyWindow", None, (_v,)),
         ("SDL_GetWindowID", _u, (_v,)),
-        ("SDL_SetWindowIcon", None, (_v, _v)),
+        ("_lib_SDL_SetWindowIcon", None, (_v, _v)),
         ("_lib_SDL_CreateRGBSurfaceWithFormatFrom", _v, (_v, _i, _i, _i, _i, _u)),
         ("_lib_SDL_FreeSurface", None, (_v,)),
         ("SDL_SetWindowSize", None, (_v, _i, _i)),
@@ -895,6 +895,7 @@ _lib_SDL_PollEvent = globals()["_lib_SDL_PollEvent"]
 _lib_SDL_UpdateTexture = globals()["_lib_SDL_UpdateTexture"]
 _lib_SDL_CreateRGBSurfaceWithFormatFrom = globals()["_lib_SDL_CreateRGBSurfaceWithFormatFrom"]
 _lib_SDL_FreeSurface = globals()["_lib_SDL_FreeSurface"]
+_lib_SDL_SetWindowIcon = globals()["_lib_SDL_SetWindowIcon"]
 _lib_SDL_RenderReadPixels = globals()["_lib_SDL_RenderReadPixels"]
 _lib_SDL_GetDisplayUsableBounds = globals()["_lib_SDL_GetDisplayUsableBounds"]
 _lib_SDL_GetDesktopDisplayMode = globals()["_lib_SDL_GetDesktopDisplayMode"]
@@ -1121,6 +1122,10 @@ def SDL_CreateRGBSurfaceWithFormatFrom(pixels, width, height, depth, pitch, form
 def SDL_FreeSurface(surface):
     _lib_SDL_FreeSurface(surface)
     _surface_pixels.pop(surface, None)
+
+
+def SDL_SetWindowIcon(window, surface):
+    _lib_SDL_SetWindowIcon(window, surface)
 
 
 def SDL_RenderReadPixels(renderer, rect, format, pixels, pitch):
