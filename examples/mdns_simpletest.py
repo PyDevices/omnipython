@@ -20,6 +20,9 @@ Run it:
 Tested on: CPython 3.12 on Linux (WSL) and CPython 3.14 on Windows 11, and
 a Seeed XIAO ESP32-C5 on OmniPython firmware v1.30.0-preview.322, which
 found a service a Windows computer advertised.
+
+Also on OmniPython 0.8.2.dev9: its MicroPython firmware on a Waveshare
+ESP32-P4-WIFI6-DEV-KIT.
 """
 
 import mdns

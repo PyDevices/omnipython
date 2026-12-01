@@ -24,6 +24,10 @@ On CircuitPython, copy it to the board as code.py.
 Tested on: ESP32-S3 boards on MicroPython 1.30 preview and CircuitPython
 11.0 alpha, each with the other running hmilink_device_simpletest.py,
 and CPython 3.14 on Windows.
+
+Also on OmniPython 0.8.2.dev9: micropython on Linux and micropython.exe on
+Windows 11, and with the device on its MicroPython firmware on a Waveshare
+ESP32-P4-WIFI6-DEV-KIT and the panel on desktop micropython.
 """
 
 import time

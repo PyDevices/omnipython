@@ -16,6 +16,10 @@ Run it:
     micropython medialink_simpletest.py
 
 Tested on: CPython 3.12 and the unix MicroPython port, on Linux.
+
+Also on OmniPython 0.8.2.dev9: micropython on Linux and micropython.exe on
+Windows 11, and its MicroPython firmware on a Waveshare ESP32-P4-WIFI6-DEV-
+KIT.
 """
 
 import math

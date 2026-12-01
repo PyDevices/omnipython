@@ -16,6 +16,10 @@ Run it:
     micropython audiodev_simpletest.py
 
 Tested on: the unix port of MicroPython and CPython 3.12 on Linux.
+
+Also on OmniPython 0.8.2.dev9: micropython and circuitpython on Linux,
+micropython.exe and circuitpython.exe on Windows 11, and its MicroPython
+firmware on a Waveshare ESP32-P4-WIFI6-DEV-KIT.
 """
 
 import board_config

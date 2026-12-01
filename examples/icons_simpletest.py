@@ -20,6 +20,11 @@ Run it:
 Tested on: the MicroPython unix port v1.30.0-preview.160 built with
 ``--modules ttfio,icons``, and CPython 3.12 on Linux with
 omnipython-desktop's ttfio over freetype-py.
+
+Also on OmniPython 0.8.2.dev9: micropython and circuitpython on Linux,
+micropython.exe and circuitpython.exe on Windows 11, and its MicroPython
+firmware on a Waveshare ESP32-P4-WIFI6-DEV-KIT. And on OmniPython's
+CircuitPython 11 beta firmware on the same board.
 """
 
 import icons
