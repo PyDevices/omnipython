@@ -21,10 +21,17 @@ shows what's there, but choosing one raises: change it in the operating
 system's own settings.
 """
 
-import socket
 import struct
 import sys
 import time
+
+# CircuitPython's unix port builds no network stack, so there is no socket to
+# ask. The provider itself needs none (it takes its address and interface
+# callables), so the import still works; asking the host's address says so.
+try:
+    import socket
+except ImportError:
+    socket = None
 
 import endpointkit
 
@@ -58,7 +65,13 @@ def _ip(addr):
 
 
 def default_address():
-    """The address the system would send from, or None when there's no route."""
+    """The address the system would send from, or None when there's no route.
+
+    Raises:
+        ImportError: this interpreter has no ``socket`` module.
+    """
+    if socket is None:
+        raise ImportError("hostnet can't read the host's address: this interpreter has no socket module")
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(socket.getaddrinfo(_PROBE[0], _PROBE[1])[0][-1])
