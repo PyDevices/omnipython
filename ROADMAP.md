@@ -14,6 +14,20 @@ with each kind of peripheral described honestly by its role.
 - The HID, CDC and MSC host drivers on CircuitPython's own `usb.core` (RP2040,
   i.MX): they lack only `configuration_descriptor()` and the private
   `_release_all()` there. Audio, video and net need the usbhost engine.
+- The USB host packages (DFU, HID and MTP first, CDC and MSC after) on a
+  desktop through PyUSB, so the same code drives a device from a PC.
+
+## CircuitPython
+
+- `midiports` on CircuitPython, with `usb_midi` and `busio.UART` backends.
+- Chip drivers on CircuitPython through a small `machine`-over-`busio` layer,
+  so a driver written for MicroPython runs unchanged.
+
+## On a computer
+
+- Chip drivers on a PC, first through a u2if RP2040 bridge: open-source
+  firmware on a QT Py or Feather RP2040, the bridge Blinka already speaks.
+  FT232H and other USB-to-I2C adapters come later.
 
 ## BLE
 
@@ -36,6 +50,7 @@ with each kind of peripheral described honestly by its role.
 
 ## medialink
 
+- Hands free keeps both sides talking on a USB speakerphone that cancels its own echo
 - Talk both ways at once on a videophone, on boards whose speaker and
   microphone share one I2S port: that needs a duplex I2S path.
 - Decode pictures beside the sound rather than in the same loop, so a
