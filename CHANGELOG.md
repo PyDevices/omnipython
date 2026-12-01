@@ -1,3 +1,13 @@
+## v0.8.2.dev11 (2026-12-01)
+
+- omnipython-desktop: install on Pyodide, leaving out zeroconf, resvg-py and freetype-py (#1005)
+- desktop board config: an 800 x 480 panel, 320 x 480 in a browser (#1004)
+- Examples: note the simpletests that ran on OmniPython 0.8.2.dev9 (#1003)
+- Stack page: omnipython-apps from PyPI (#1002)
+- Stack page: CircuitPython and desktop runs for eight libraries (#1001)
+- Get started: firmware link, interpreter on PATH, hello.py keeps its window (#1000)
+- Stack: Home Assistant, a wall panel app (#999)
+
 ## v0.8.2.dev10 (2026-12-01)
 
 - Library lock: applibs 0.1.4.dev7, controlkit icons without svgio (#997)
