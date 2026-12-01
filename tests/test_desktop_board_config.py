@@ -97,6 +97,27 @@ class DesktopBoardConfigContractTests(unittest.TestCase):
     def test_omnipython_maximized_opens_maximised(self):
         self.assertTrue(self._load_with_env({"OMNIPYTHON_MAXIMIZED": "1"})["maximized"])
 
+    def _size(self, platform, env=None):
+        clean = {k: v for k, v in os.environ.items() if k not in ("OMNIPYTHON_WIDTH", "OMNIPYTHON_HEIGHT")}
+        with mock.patch.dict(os.environ, clean, clear=True), mock.patch.object(sys, "platform", platform):
+            kwargs = self._load_with_env(env or {})
+        _purge_board_modules()
+        return kwargs["width"], kwargs["height"]
+
+    def test_desktop_default_is_800_by_480(self):
+        for platform in ("linux", "win32", "darwin"):
+            self.assertEqual(self._size(platform), (800, 480), platform)
+
+    def test_browser_default_is_320_by_480(self):
+        # MicroPython's webassembly port says "webassembly", Pyodide "emscripten".
+        for platform in ("webassembly", "emscripten"):
+            self.assertEqual(self._size(platform), (320, 480), platform)
+
+    def test_environment_overrides_the_default(self):
+        env = {"OMNIPYTHON_WIDTH": "1024", "OMNIPYTHON_HEIGHT": "600"}
+        self.assertEqual(self._size("linux", env), (1024, 600))
+        self.assertEqual(self._size("emscripten", env), (1024, 600))
+
     def test_not_maximised_by_default(self):
         env = {k: v for k, v in os.environ.items() if k != "OMNIPYTHON_MAXIMIZED"}
         with mock.patch.dict(os.environ, env, clear=True):

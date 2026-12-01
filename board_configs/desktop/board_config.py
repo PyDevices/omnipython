@@ -9,7 +9,10 @@ import sys
 from boarddev import env_bool, env_float, env_int
 from displaydev.auto import AutoDisplay
 
-_width = env_int("OMNIPYTHON_WIDTH", 320)
+# A browser page keeps the phone-shaped panel that fits beside its controls;
+# every other host opens a 7" landscape panel.
+_BROWSER = sys.platform in ("webassembly", "emscripten")
+_width = env_int("OMNIPYTHON_WIDTH", 320 if _BROWSER else 800)
 _height = env_int("OMNIPYTHON_HEIGHT", 480)
 _rotation = env_int("OMNIPYTHON_ROTATION", 0)
 _scale = env_float("OMNIPYTHON_SCALE", 2.0)

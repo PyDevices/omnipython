@@ -23,7 +23,7 @@ the program ends, so the window stays open until you leave the prompt
 `micropython -i hello.py` does the same. On a desktop it prints:
 
 ```text
-display: 320 x 480
+display: 800 x 480
 ```
 
 and opens a window with this in it:

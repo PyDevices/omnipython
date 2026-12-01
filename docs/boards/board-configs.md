@@ -342,8 +342,9 @@ app = appdev.App(board_config)
 
 LVGL instead creates an independent coordinator in `display_driver`.
 
-Panel size overrides (before `import board_config`): `OMNIPYTHON_WIDTH`,
-`OMNIPYTHON_HEIGHT`, `OMNIPYTHON_ROTATION`, `OMNIPYTHON_SCALE`, and
+The desktop panel is 800 × 480 at scale 2, shrunk to fit the screen; in a
+browser it's 320 × 480. Panel size overrides (before `import board_config`):
+`OMNIPYTHON_WIDTH`, `OMNIPYTHON_HEIGHT`, `OMNIPYTHON_ROTATION`, `OMNIPYTHON_SCALE`, and
 `OMNIPYTHON_MAXIMIZED=1` to open maximised with the panel the window's whole
 client area at scale 1 (WinDisplay, on Windows; see
 [Displays](../guides/displays.md#windisplay)). Apps should read geometry from
