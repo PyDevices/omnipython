@@ -95,6 +95,23 @@ class TestExitFromATimerOnCPython(unittest.TestCase):
                     self.assertNotIn("RecursionError", out)
 
 
+    @unittest.skipUnless(sys.platform == "linux", "the real-time timer signal is Linux's")
+    def test_a_live_timer_under_dash_m_lets_the_program_end(self):
+        # Under -m nothing keeps the program alive, so a periodic timer is
+        # still armed when the interpreter shuts down. Its signal must not
+        # arrive after the handler is gone: that ended the process with
+        # "Real-time signal 4" (exit 166) once the tests had passed.
+        for i in range(10):
+            with self.subTest(run=i):
+                result = run(
+                    [sys.executable, "-m", "multimer_live_timer_probe", LIB],
+                    timeout=TIMEOUT,
+                    env={"MULTIMER_SOURCE": "signal"},
+                )
+                out = result.stdout + result.stderr
+                self.assertIn("body done", out)
+                self.assertEqual(result.returncode, 0, out)
+
 
 class TestEveryEntryPointKeepsTheExit(unittest.TestCase):
     """Each place a scheduler, an interrupt or a C callback calls into a wake
