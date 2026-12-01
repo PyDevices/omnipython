@@ -55,6 +55,7 @@ whether it came in the firmware or from an install:
     omip.versions().get("omnipython")
 """
 
+import builtins
 import gc
 import json
 import os
@@ -371,8 +372,17 @@ def _in_firmware(name):
 
     Imports it from the firmware alone, then forgets it. A module in the firmware's
     ROMFS image counts as frozen, since it comes ahead of a copy in the library folder too.
+    The module stops at its first import statement, so a board_config that builds a
+    display when imported doesn't build one here.
     """
     before = dict(sys.modules)
+    real_import = builtins.__import__
+
+    def stop_at_first_import(module, globals=None, locals=None, fromlist=(), level=0):
+        if globals is not None and globals.get("__name__") == name:
+            raise _Found
+        return real_import(module, globals, locals, fromlist, level)
+
     # A copy already imported, or a parent package, may have come from the filesystem.
     for key in before:
         if key == name or name.startswith(key + "."):
@@ -380,11 +390,18 @@ def _in_firmware(name):
     path = sys.path[:]
     sys.path[:] = _firmware_paths(path)
     try:
-        module = __import__(name)
+        try:
+            builtins.__import__ = stop_at_first_import
+        except (AttributeError, TypeError):
+            # A firmware that can't override builtins imports the module whole, as before.
+            pass
+        module = real_import(name)
         for part in name.split(".")[1:]:
             module = getattr(module, part)
         # A built-in module has no file; only what was frozen from Python source does.
         return "frozen" if hasattr(module, "__file__") else "built-in"
+    except _Found:
+        return "frozen"
     except ImportError as exc:
         message = str(exc)
         if "named " not in message:
@@ -396,11 +413,30 @@ def _in_firmware(name):
     except Exception:
         return "frozen"
     finally:
+        _restore_import(real_import)
         sys.path[:] = path
         for key in list(sys.modules):
             if key not in before:
                 del sys.modules[key]
         sys.modules.update(before)
+
+
+class _Found(BaseException):
+    """Raised inside a module `_in_firmware` found, to stop it running.
+
+    A BaseException, so a module's own `except Exception` doesn't catch it.
+    """
+
+
+def _restore_import(real_import):
+    """Put `__import__` back as it was before `_in_firmware` replaced it."""
+    try:
+        # MicroPython and CircuitPython drop the override and fall back to their own.
+        del builtins.__import__
+    except (AttributeError, KeyError, TypeError):
+        pass
+    if getattr(builtins, "__import__", None) is not real_import:
+        builtins.__import__ = real_import
 
 
 def _firmware_paths(paths=None):
