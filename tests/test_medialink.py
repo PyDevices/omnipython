@@ -641,6 +641,36 @@ class SharedPort(unittest.TestCase):
         self.assertEqual(port.holder, "microphone")
         self.assertEqual(b.floor, medialink.TALKING)
 
+    def test_a_turn_that_comes_while_listening_hands_free_plays(self):
+        # The board listens hands-free with its microphone open; the peer
+        # takes the floor and its first frames arrive in one burst, before
+        # the board has looked at the floor again. The microphone has to
+        # let the port go before the speaker can have it.
+        fmt = Format(16000, 1)
+        speech = tone(16000 // 4)
+        network, a, b = pair()
+        port = OnePort()
+        speaker = PortSpeaker(fmt, port)
+        quiet = struct.pack("<h", 3) * 16000
+        voice = medialink.VoiceActivity(detector="level")
+        board = medialink.Intercom(b, PortMic(fmt, quiet, port), speaker, prebuffer=2, voice=voice)
+        talker = medialink.Intercom(a, FakeMic(fmt, speech), FakeSpeaker(fmt), codec=codec.PCM16)
+        serve = Serve(b)
+        a.connect("b")
+        serve.stop()
+        for _ in range(3):
+            board.service()
+        self.assertEqual(port.holder, "microphone")
+        serve = Serve(b)
+        self.assertTrue(talker.press())
+        for _ in range(4):
+            talker.service()
+        serve.stop()
+        for _ in range(5):
+            board.service()
+        self.assertTrue(speaker.got)
+        self.assertEqual(port.holder, "speaker")
+
     def test_the_speaker_is_let_go_once_the_turn_has_played(self):
         # Some boards' Wi-Fi sends badly while their I2S runs, so a speaker
         # left open after a turn keeps the board from asking for the floor.

@@ -12,6 +12,8 @@ class _VoiceGate(Protocol):
     def level(self) -> int: ...
     @property
     def speaking(self) -> bool: ...
+    @property
+    def onset_ms(self) -> int: ...
     def feed(self, pcm: bytes | bytearray | memoryview) -> bool: ...
     def reset(self) -> None: ...
 
@@ -22,6 +24,8 @@ class VoiceActivity:
     channels: int
     hold_ms: int
     detector: Literal["audiofeatures", "level"]
+    speech_only: bool
+    onset_ms: int
     level: int
     def __init__(
         self,
@@ -30,6 +34,7 @@ class VoiceActivity:
         *,
         hold_ms: int = 600,
         detector: Literal["audiofeatures", "level"] | None = None,
+        speech_only: bool = True,
     ) -> None: ...
     @property
     def speaking(self) -> bool:
