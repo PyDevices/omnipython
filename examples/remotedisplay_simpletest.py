@@ -24,6 +24,7 @@ page open in Chromium.
 
 import time
 
+import multimer
 from displaydev import color565
 from displaydev.remotedisplay import RemoteDisplay
 
@@ -40,10 +41,12 @@ display.fill_rect(120, 20, 80, 80, color565(0, 255, 0))
 display.fill_rect(220, 20, 80, 80, color565(0, 0, 255))
 print("Click or type in the page; watching for %d seconds." % SECONDS)
 
-# Print what the browser sends: clicks, drags and keys.
+# Print what the browser sends: clicks, drags and keys. Wait with
+# multimer rather than time.sleep(): on CircuitPython the page is served
+# only while multimer waits.
 end = time.time() + SECONDS
 while time.time() < end:
     for event in display.get_events():
         print(event)
-    time.sleep(0.05)
+    multimer.sleep_ms(50)
 display.deinit()

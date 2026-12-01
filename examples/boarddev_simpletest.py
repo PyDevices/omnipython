@@ -32,6 +32,10 @@ import board_config  # noqa: E402
 for name in sorted(getattr(board_config, "PERIPHERALS", ())):
     print("This board has:", name)
 
-# Where this board's sound comes from.
-print("Audio comes from", audio_provider().__name__)
+# Where this board's sound comes from. A board with no audio library
+# installed, such as one on stock firmware, has none.
+try:
+    print("Audio comes from", audio_provider().__name__)
+except ImportError:
+    print("No audio library is installed")
 print("The display is %dx%d" % (board_config.display_drv.width, board_config.display_drv.height))
