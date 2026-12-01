@@ -1,6 +1,11 @@
 # What omnipython-desktop needs from PyPI for the modules in utils/. The
 # release adds each line to its dependencies.
-zeroconf>=0.132  # mdns.py
-Pillow>=9  # jpegio.py, pngio.py and svgio.py, over Pillow on CPython
-resvg-py>=0.5  # svgio.py draws with resvg
-freetype-py>=2.3  # ttfio.py draws with FreeType, unhinted
+#
+# A package with no wheel for Pyodide carries the marker
+# `; sys_platform != 'emscripten'`, so micropip leaves it out and the module
+# that uses it takes its browser path. Write the marker with single quotes:
+# the release puts each line inside double quotes in pyproject.toml.
+zeroconf>=0.132; sys_platform != 'emscripten'  # mdns.py; a browser page can't reach the local network
+Pillow>=9  # jpegio.py, pngio.py and svgio.py, over Pillow on CPython; ttfio.py's FreeType on Pyodide
+resvg-py>=0.5; sys_platform != 'emscripten'  # svgio.py draws with resvg; on Pyodide, with the page's canvas
+freetype-py>=2.3; sys_platform != 'emscripten'  # ttfio.py draws with FreeType, unhinted; on Pyodide, with Pillow's
