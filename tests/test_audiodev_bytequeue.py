@@ -29,6 +29,18 @@ from audiodev.bytequeue import ByteQueue  # noqa: E402
 
 
 class ByteQueueTests(unittest.TestCase):
+    def test_takes_16_bit_samples_as_bytes(self):
+        # CircuitPython's synthio hands over 16-bit samples, not bytes.
+        from array import array
+
+        samples = array("h", [1, -2, 300])
+        q = ByteQueue(limit=40, chunk=16)
+        self.assertEqual(q.write(samples), 6)
+        self.assertEqual(q.take(6), samples.tobytes())
+        self.assertEqual(q.unread(samples), 6)
+        self.assertEqual(q.push(samples), 6)
+        self.assertEqual(q.take(12), samples.tobytes() * 2)
+
     def test_fifo_order_across_chunks(self):
         q = ByteQueue(limit=40, chunk=16)
         self.assertEqual(q.write(bytes(range(20))), 20)
