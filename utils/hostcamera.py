@@ -19,7 +19,10 @@ Register the provider and the cameras the computer has appear under
 
 `take` returns what ``medialink.FileCamera.take`` and a board's
 ``camera.capture_jpeg`` do, so a program that sends or saves pictures runs
-the same on a computer.
+the same on a computer. `PanelCamera` goes further and reads the camera the
+way cameraif reads a board's, ``capture_scaled`` into an RGB565 picture
+included, so a camera app with a live preview runs unchanged (it needs
+Pillow); it's the desktop's ``board_peripherals.camera()`` on CPython.
 
 This runs on CPython only, and needs ``ffmpeg`` on the path: it lists the
 cameras with it and keeps one running while a camera is open, reading the
@@ -48,6 +51,13 @@ try:
 except ImportError:  # MicroPython
     subprocess = None
     threading = None
+
+try:
+    import io
+
+    from PIL import Image, ImageChops
+except ImportError:  # MicroPython, or CPython without Pillow: no PanelCamera
+    Image = None
 
 #: How often, in milliseconds, `endpointkit.poll` lists the cameras again.
 RESCAN_MS = 3000
@@ -459,6 +469,171 @@ class Camera:
                 pass
 
     close = deinit
+
+
+def _rgb565(image, swap):
+    """RGB565 bytes of a Pillow image, little-endian unless *swap*."""
+    r, g, b = image.convert("RGB").split()
+    # Each byte is built from disjoint bits, so adding them never clips.
+    hi = ImageChops.add(r.point(lambda v: v & 0xF8), g.point(lambda v: v >> 5))
+    lo = ImageChops.add(g.point(lambda v: (v & 0x1C) << 3), b.point(lambda v: v >> 3))
+    return Image.merge("LA", (hi, lo) if swap else (lo, hi)).tobytes()
+
+
+class PanelCamera:
+    """A computer's camera read the way cameraif reads a board's.
+
+    `capture_scaled` scales the next picture into a block of an RGB565
+    picture, such as a preview's buffer or a panel's framebuffer, and
+    `capture_jpeg` returns one as a JPEG, so a camera app runs on a
+    computer as it does on a board. Pictures come from a `Camera`; Pillow
+    decodes and scales them.
+
+    Args:
+        spec (str): the camera: what `device` returns, or None for the first one.
+        format (object): a board's camera mode, and ignored: a computer's
+            camera keeps its own size.
+        flip (bool): turn the picture upside down.
+        mirror (bool): mirror it left to right.
+        fps (int): pictures a second. Default 15.
+        camera (Camera): the `Camera` to read instead of opening *spec*.
+
+    Raises:
+        OSError: without Pillow, or as `Camera` does: on MicroPython, without
+            ffmpeg, or when no camera is found or it gives no picture.
+    """
+
+    def __init__(self, spec=None, format=None, flip=False, mirror=False, fps=15, camera=None):
+        if Image is None:
+            raise OSError("A camera preview on a computer needs Pillow: pip install pillow")
+        self._cam = camera if camera is not None else Camera(spec, fps=fps, quality=3)
+        self._flip = bool(flip)
+        self._mirror = bool(mirror)
+        self._jpeg = None
+        try:
+            self._size = self._decode(self._cam.take()).size
+        except OSError:
+            self.close()
+            raise
+
+    def _decode(self, jpeg):
+        self._jpeg = jpeg
+        image = Image.open(io.BytesIO(jpeg))
+        image.load()
+        return image
+
+    def size(self):
+        """``(width, height, bytes_per_frame)`` of the camera's picture, in RGB565."""
+        w, h = self._size
+        return (w, h, w * h * 2)
+
+    def capture_scaled(self, dst, pic_w, pic_h, *, x=0, y=0, w=0, h=0, rotate=0, mirror=False, src_rect=None, swap=False, timeout=1000):
+        """Scale the next picture into a block of a *pic_w* x *pic_h* RGB565 picture.
+
+        Takes what cameraif's ``capture_scaled`` takes.
+
+        Args:
+            dst: the picture's buffer.
+            pic_w: its width.
+            pic_h: its height.
+            x: the block's left edge.
+            y: its top edge.
+            w: its width; 0 fills to the picture's edge.
+            h: its height; 0 fills to the picture's edge.
+            rotate: 0, 90, 180 or 270 degrees, clockwise.
+            mirror: mirror this picture, on top of the camera's mirror.
+            src_rect: ``(x, y, w, h)`` of the camera's picture to take, or
+                None for all of it.
+            swap: swap each pixel's two bytes, for big-endian RGB565.
+            timeout: milliseconds to wait for a new picture.
+
+        Returns:
+            The ``(width, height)`` written, or None when no picture came.
+        """
+        if rotate not in (0, 90, 180, 270):
+            raise ValueError("rotate is 0, 90, 180 or 270")
+        w = w or pic_w - x
+        h = h or pic_h - y
+        try:
+            image = self._decode(self._cam.take(timeout / 1000))
+        except NoPicture:
+            return None
+        if src_rect is not None:
+            sx, sy, sw, sh = src_rect
+            image = image.crop((sx, sy, sx + sw, sy + sh))
+        if self._flip:
+            image = image.transpose(Image.FLIP_TOP_BOTTOM)
+        if self._mirror != bool(mirror):
+            image = image.transpose(Image.FLIP_LEFT_RIGHT)
+        if rotate:
+            image = image.rotate(-rotate, expand=True)
+        block = _rgb565(image.resize((w, h), Image.BILINEAR), swap)
+        row = w * 2
+        if x == 0 and w == pic_w:
+            at = y * pic_w * 2
+            dst[at : at + len(block)] = block
+        else:
+            for r in range(h):
+                at = ((y + r) * pic_w + x) * 2
+                dst[at : at + row] = block[r * row : (r + 1) * row]
+        return (w, h)
+
+    def capture_jpeg(self, quality=80, timeout=1000):
+        """The next picture as a JPEG, at the camera's size; None when none came.
+
+        A flip or a mirror is applied, re-encoding at *quality*; without
+        either, the camera's own JPEG comes back as it is.
+        """
+        try:
+            jpeg = self._cam.take(timeout / 1000)
+        except NoPicture:
+            return None
+        if not (self._flip or self._mirror):
+            return jpeg
+        image = self._decode(jpeg)
+        if self._flip:
+            image = image.transpose(Image.FLIP_TOP_BOTTOM)
+        if self._mirror:
+            image = image.transpose(Image.FLIP_LEFT_RIGHT)
+        out = io.BytesIO()
+        image.convert("RGB").save(out, "JPEG", quality=quality)
+        return out.getvalue()
+
+    def flip(self, on=None):
+        """Read or set the upside-down turn."""
+        if on is not None:
+            self._flip = bool(on)
+        return self._flip
+
+    def mirror(self, on=None):
+        """Read or set the left-to-right mirror."""
+        if on is not None:
+            self._mirror = bool(on)
+        return self._mirror
+
+    def exposure(self, pct=None, raw=False):
+        """None: ffmpeg leaves the camera's exposure to the camera."""
+        return None
+
+    def gain(self, pct=None, raw=False):
+        """None: ffmpeg leaves the camera's gain to the camera."""
+        return None
+
+    def reg(self, *args):
+        """None: a computer's camera has no sensor registers to write."""
+        return None
+
+    def close(self):
+        """Stop the camera."""
+        self._cam.deinit()
+
+    deinit = close
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
 
 
 def open_camera(spec=None, **kwargs):

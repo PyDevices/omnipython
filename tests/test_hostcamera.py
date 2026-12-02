@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""hostcamera on CPython: the listings it reads, the provider, and a camera that gives JPEGs.
+"""hostcamera on CPython: the listings it reads, the provider, a camera that
+gives JPEGs, and the camera read the way cameraif reads a board's.
 
 The camera runs the real ffmpeg on a test pattern where ffmpeg is installed,
 and skips the rest. ``HOSTCAMERA_PLANT=<name>`` breaks one thing from `PLANTS`
@@ -25,11 +26,18 @@ import endpointkit  # noqa: E402
 import hostcamera  # noqa: E402
 
 PLANTS = ("audio_listed", "no_split", "stale_picture", "leaves_ffmpeg", "one_node", "duplicates_merge",
-          "poll_blind", "chosen_ignored", "stale_on_timeout")
-NEEDS_FFMPEG = ("no_split", "stale_picture", "leaves_ffmpeg", "stale_on_timeout")
+          "poll_blind", "chosen_ignored", "stale_on_timeout", "panel_unmirrored", "panel_block_misplaced")
+NEEDS_FFMPEG = ("no_split", "stale_picture", "leaves_ffmpeg", "stale_on_timeout", "panel_unmirrored",
+                "panel_block_misplaced")
 PLANT = os.environ.get("HOSTCAMERA_PLANT")
 FFMPEG = shutil.which("ffmpeg")
 PATTERN = ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=10"]
+# Colour bars that stand still, light on the left and dark on the right.
+BARS = ["-f", "lavfi", "-i", "smptebars=size=320x240:rate=10"]
+try:
+    import PIL  # noqa: F401  (PanelCamera decodes with Pillow)
+except ImportError:
+    PIL = None
 
 DSHOW_NEW = """\
 [in#0 @ 000001c35f8bf900] "Logi Webcam C920e" (video)
@@ -99,6 +107,23 @@ def plant():
         hostcamera.Cameras.poll = lambda self: None
     elif PLANT == "chosen_ignored":
         hostcamera.device = lambda registry=None: None
+    elif PLANT == "panel_unmirrored":
+        hostcamera.PanelCamera.mirror = lambda self, on=None: False
+        real_init = hostcamera.PanelCamera.__init__
+
+        def init(self, *args, **kwargs):
+            real_init(self, *args, **kwargs)
+            self._mirror = False
+
+        hostcamera.PanelCamera.__init__ = init
+    elif PLANT == "panel_block_misplaced":
+        real = hostcamera.PanelCamera.capture_scaled
+
+        def capture_scaled(self, dst, pic_w, pic_h, **kw):
+            kw["x"] = kw["y"] = 0
+            return real(self, dst, pic_w, pic_h, **kw)
+
+        hostcamera.PanelCamera.capture_scaled = capture_scaled
 
 
 def _merging_scan(self):
@@ -233,6 +258,43 @@ class Pictures(unittest.TestCase):
             hostcamera.Camera(source=PATTERN, ffmpeg=["/nonexistent/ffmpeg"])
 
 
+def _pixel(buf, pic_w, x, y):
+    at = (y * pic_w + x) * 2
+    return int.from_bytes(buf[at : at + 2], "little")
+
+
+@unittest.skipIf(FFMPEG is None or PIL is None, "no ffmpeg or Pillow here")
+class PanelPictures(unittest.TestCase):
+    def open(self, **kwargs):
+        camera = hostcamera.PanelCamera(camera=hostcamera.Camera(source=BARS), **kwargs)
+        self.addCleanup(camera.close)
+        return camera
+
+    def test_size_is_the_cameras(self):
+        self.assertEqual(self.open().size(), (320, 240, 320 * 240 * 2))
+
+    def test_a_block_lands_where_asked_and_nowhere_else(self):
+        camera = self.open()
+        buf = bytearray(100 * 80 * 2)
+        self.assertEqual(camera.capture_scaled(buf, 100, 80, x=10, y=5, w=50, h=40, timeout=15000), (50, 40))
+        self.assertNotEqual(_pixel(buf, 100, 12, 7), 0, "the block's top-left is drawn")
+        self.assertEqual(_pixel(buf, 100, 5, 2), 0, "above and left of the block stays as it was")
+        self.assertEqual(_pixel(buf, 100, 70, 60), 0, "below and right of the block stays as it was")
+
+    def test_mirror_turns_the_picture_left_to_right(self):
+        plain = bytearray(64 * 48 * 2)
+        mirrored = bytearray(64 * 48 * 2)
+        self.open().capture_scaled(plain, 64, 48, timeout=15000)
+        self.open(mirror=True).capture_scaled(mirrored, 64, 48, timeout=15000)
+        self.assertNotEqual(_pixel(plain, 64, 2, 10), _pixel(plain, 64, 61, 10), "the bars differ left and right")
+        self.assertEqual(_pixel(mirrored, 64, 2, 10), _pixel(plain, 64, 61, 10))
+        self.assertEqual(_pixel(mirrored, 64, 61, 10), _pixel(plain, 64, 2, 10))
+
+    def test_capture_jpeg_gives_a_whole_jpeg(self):
+        jpeg = self.open(mirror=True).capture_jpeg(80, timeout=15000)
+        self.assertTrue(jpeg.startswith(b"\xff\xd8") and jpeg.endswith(b"\xff\xd9"))
+
+
 class Planted(unittest.TestCase):
     """Each plant makes the checks above fail."""
 
@@ -245,7 +307,8 @@ class Planted(unittest.TestCase):
                     self.skipTest("%s only breaks the picture checks, which need ffmpeg" % name)
                 env = dict(os.environ, HOSTCAMERA_PLANT=name)
                 result = subprocess.run([sys.executable, "-m", "unittest", "tests.test_hostcamera.Listings",
-                                         "tests.test_hostcamera.Provider", "tests.test_hostcamera.Pictures"],
+                                         "tests.test_hostcamera.Provider", "tests.test_hostcamera.Pictures",
+                                         "tests.test_hostcamera.PanelPictures"],
                                         cwd=ROOT, env=env, capture_output=True, text=True, timeout=240)
                 self.assertNotEqual(result.returncode, 0, name + " passed\n" + result.stderr)
 

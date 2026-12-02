@@ -62,7 +62,16 @@ class BoardPeripheralsSelectTests(unittest.TestCase):
 
     def test_devices_roles(self):
         bd = self._load()
-        self.assertEqual(bd.PERIPHERALS, frozenset({"audio_out", "pcm_out", "pcm_in"}))
+        # CPython reaches the computer's cameras (hostcamera.PanelCamera).
+        self.assertEqual(bd.PERIPHERALS, frozenset({"audio_out", "pcm_out", "pcm_in", "camera"}))
+
+    def test_camera_opens_the_chosen_host_camera(self):
+        bd = self._load()
+        fake = mock.Mock()
+        fake.device.return_value = "HP 5MP Camera"
+        with mock.patch.dict(sys.modules, {"hostcamera": fake}):
+            bd.camera(flip=True)
+        fake.PanelCamera.assert_called_once_with("HP 5MP Camera", format=None, flip=True, mirror=False)
 
 
 if __name__ == "__main__":
