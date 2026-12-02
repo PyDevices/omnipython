@@ -3,7 +3,13 @@ Adapted from:
     https://github.com/lewisxhe/SensorLib/blob/master/src/touch/TouchClassCST226.cpp
 """
 
-from time import sleep_ms
+try:
+    from time import sleep_ms
+except ImportError:  # CircuitPython's time has no sleep_ms
+    from time import sleep
+
+    def sleep_ms(ms):
+        sleep(ms / 1000)
 
 from machine import Pin
 from micropython import const

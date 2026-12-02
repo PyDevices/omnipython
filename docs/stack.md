@@ -321,6 +321,8 @@ and Android.
   Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
 - [`Bus drivers`](https://github.com/PyDevices/omnipython/tree/main/drivers/bus): Talk over SPI, I2C, I80, CAN, RS-485 and GPIO in pure Python, and run MicroPython's I2C chip drivers on CircuitPython with `MachineI2C`.\
   Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
+- [`machine for CircuitPython`](https://github.com/PyDevices/omnipython/blob/main/drivers/bus/machine.py): Run chip drivers written for MicroPython's `machine.Pin`, `I2C` and `SPI` on CircuitPython, unchanged.\
+  Get it: `mip` for some chips, otherwise from source. Runs on: CP.
 - [`Camera sensors`](https://github.com/PyDevices/omnipython/tree/main/drivers/camera): Set up IMX219 and other CSI sensors.\
   Get it: `mip` for some chips, otherwise from source. Runs on: MP.
 - [`Audio codecs`](https://github.com/PyDevices/omnipython/tree/main/drivers/codec): Set up ES7210, ES8311, ES8388 and AW88298 audio chips.\
@@ -328,9 +330,9 @@ and Android.
 - [`Environment sensors`](https://github.com/PyDevices/omnipython/tree/main/drivers/env): Read temperature, humidity and pressure from AHTx0, BMP280 and DPS310.\
   Get it: from source. Runs on: MP.
 - [`Haptics`](https://github.com/PyDevices/omnipython/tree/main/drivers/haptic): Buzz a DRV2605 motor driver.\
-  Get it: `mip` for some chips, otherwise from source. Runs on: MP.
+  Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
 - [`IMUs`](https://github.com/PyDevices/omnipython/tree/main/drivers/imu): Read motion from BMA423, LIS3DH, QMA6100P and QMI8658.\
-  Get it: `mip` for some chips, otherwise from source. Runs on: MP.
+  Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
 - [`Buttons and keypads`](https://github.com/PyDevices/omnipython/tree/main/drivers/input): Wire physical buttons, keypads and encoders into `appdev`.\
   Get it: `mip` for some chips, otherwise from source. Runs on: MP.
 - [`I/O expanders`](https://github.com/PyDevices/omnipython/tree/main/drivers/io_expander): Add pins with CH422G, PCA9554, PI4IOE5V and XL9535.\
@@ -342,9 +344,9 @@ and Android.
 - [`LEDs`](https://github.com/PyDevices/omnipython/tree/main/drivers/led): Light DotStar LEDs.\
   Get it: from source. Runs on: MP.
 - [`Power`](https://github.com/PyDevices/omnipython/tree/main/drivers/power): Manage an AXP2101 PMU, or read a battery through a resistor divider.\
-  Get it: `mip` for some chips, otherwise from source. Runs on: MP.
+  Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
 - [`Radios`](https://github.com/PyDevices/omnipython/tree/main/drivers/radio): Use an SX1262 radio.\
-  Get it: `mip` for some chips, otherwise from source. Runs on: MP.
+  Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
 - [`Real-time clocks`](https://github.com/PyDevices/omnipython/tree/main/drivers/rtc): Keep time with a PCF8563.\
   Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
 - [`Storage`](https://github.com/PyDevices/omnipython/tree/main/drivers/storage): Read SD cards on an nRF52.\
@@ -526,7 +528,7 @@ and Android.
 - **J:** [`Joysticks`](#drive-a-chip), [`jpegio`](#draw-on-a-screen), [`jpegio for CPython`](#draw-on-a-screen), [`jupyter.py`](#run-somewhere-other-than-a-board)
 - **K:** [`keys`](#write-an-app)
 - **L:** [`LEDs`](#drive-a-chip), [`lib`](#find-the-projects-own-sites), [`lite-assistant`](#connect-devices), [`LoRa`](#run-a-finished-app), [`lvgl`](#draw-on-a-screen)
-- **M:** [`mcuctl`](#set-up-a-board), [`mdns`](#connect-devices), [`mdns for CPython`](#connect-devices), [`medialink`](#connect-devices), [`micropython shim`](#run-somewhere-other-than-a-board), [`MIDI Controller`](#run-a-finished-app), [`MIDI module`](#run-a-finished-app), [`midiEngine`](#run-a-finished-app), [`midiports`](#play-and-sequence-music), [`mip`](#find-the-projects-own-sites), [`MP3 player`](#run-a-finished-app), [`mp4mux`](#use-cameras-video-and-ai-on-a-board), [`mpvst`](#make-and-shape-sound), [`multimer`](#write-an-app)
+- **M:** [`machine for CircuitPython`](#drive-a-chip), [`mcuctl`](#set-up-a-board), [`mdns`](#connect-devices), [`mdns for CPython`](#connect-devices), [`medialink`](#connect-devices), [`micropython shim`](#run-somewhere-other-than-a-board), [`MIDI Controller`](#run-a-finished-app), [`MIDI module`](#run-a-finished-app), [`midiEngine`](#run-a-finished-app), [`midiports`](#play-and-sequence-music), [`mip`](#find-the-projects-own-sites), [`MP3 player`](#run-a-finished-app), [`mp4mux`](#use-cameras-video-and-ai-on-a-board), [`mpvst`](#make-and-shape-sound), [`multimer`](#write-an-app)
 - **O:** [`Object detection`](#run-a-finished-app), [`offheap`](#draw-on-a-screen), [`omip`](#set-up-a-board), [`OmniPython Apps launcher`](#run-a-finished-app), [`OmniPython firmware`](#set-up-a-board), [`omnipython-apps`](#run-a-finished-app), [`omnipython-desktop`](#run-somewhere-other-than-a-board), [`omnipython-stock`](#set-up-a-board), [`openthread`](#connect-devices), [`orientation`](#write-an-app), [`Ostinato`](#run-a-finished-app)
 - **P:** [`palettes`](#draw-on-a-screen), [`pdwidgets`](#draw-on-a-screen), [`picotts`](#make-and-shape-sound), [`pngio`](#draw-on-a-screen), [`pngio for CPython`](#draw-on-a-screen), [`Power`](#drive-a-chip), [`ppa`](#draw-on-a-screen), [`programkit`](#libraries-the-apps-use), [`PyDevices Workbench`](#set-up-a-board), [`pydevices.com`](#find-the-projects-own-sites), [`PyDevices.github.io`](#find-the-projects-own-sites), [`pygraphics`](#draw-on-a-screen), [`pyscript-template`](#run-somewhere-other-than-a-board), [`pyscript.py`](#run-somewhere-other-than-a-board)
 - **R:** [`Radios`](#drive-a-chip), [`Real-time clocks`](#drive-a-chip), [`RemoteDisplay`](#draw-on-a-screen), [`REPL`](#run-a-finished-app), [`Roku camera`](#run-a-finished-app), [`Roku remote`](#run-a-finished-app)
