@@ -76,7 +76,10 @@ class Dfu:
     @staticmethod
     def match(dev):
         """For usb.core.find(custom_match=...): a device in DFU mode."""
-        return bool(_interfaces(_host(dev))[0])
+        try:
+            return bool(_interfaces(_host(dev))[0])
+        except usb.core.USBError:
+            return False    # on a computer, a device whose descriptors can't be read
 
     def __init__(self, dev, alternate=0):
         dev = _host(dev)

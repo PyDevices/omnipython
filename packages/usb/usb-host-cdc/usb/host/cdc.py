@@ -109,8 +109,11 @@ class Serial:
     def match(dev):
         """For usb.core.find(custom_match=...): a CDC-ACM device, or a vendor
         USB-serial adapter (CH34x, CP210x, FTDI, PL2303)."""
-        dev = _host(dev)
-        return _find(dev) is not None or cdc_chips.find(dev) is not None
+        try:
+            dev = _host(dev)
+            return _find(dev) is not None or cdc_chips.find(dev) is not None
+        except usb.core.USBError:
+            return False    # on a computer, a device whose descriptors can't be read
 
     def __init__(self, dev, *, baudrate=None, timeout=0, dtr=True):
         """``timeout`` in ms: how long a read waits for the first byte (0: a

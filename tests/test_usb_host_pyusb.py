@@ -215,6 +215,15 @@ class DescriptorTests(unittest.TestCase):
         self.assertFalse(Dfu.match(FakePyUSB(KBD_CONFIG)))
         self.assertEqual(dev.log, [])
 
+    def test_a_device_whose_descriptors_cant_be_read_is_no_match(self):
+        # libusb on Windows can't read some devices' configurations at all.
+        class Unreadable(FakePyUSB):
+            def __iter__(self):
+                raise USBError("Entity not found", None, 2)
+
+        self.assertFalse(Dfu.match(Unreadable(DFU_CONFIG)))
+        self.assertFalse(HidDevice.match()(Unreadable(KBD_CONFIG)))
+
 
 class DfuOverPyUSBTests(unittest.TestCase):
     def test_a_read_fills_the_packages_own_buffers(self):

@@ -163,7 +163,10 @@ class MTP:
     @staticmethod
     def match(dev):
         """For usb.core.find(custom_match=...): a phone in MTP or PTP mode, or a camera."""
-        return _find(_host(dev)) is not None
+        try:
+            return _find(_host(dev)) is not None
+        except usb.core.USBError:
+            return False    # on a computer, a device whose descriptors can't be read
 
     def __init__(self, dev, timeout=5000):
         dev = _host(dev)

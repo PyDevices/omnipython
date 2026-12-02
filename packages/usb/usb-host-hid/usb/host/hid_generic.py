@@ -219,8 +219,12 @@ class Gamepad:
     def match(dev):
         """For usb.core.find(custom_match=...): a device with a gamepad or
         joystick report descriptor."""
-        dev = _host(dev)
-        for itf in _interfaces(dev):
+        try:
+            dev = _host(dev)
+            every = _interfaces(dev)
+        except usb.core.USBError:
+            return False    # on a computer, a device whose descriptors can't be read
+        for itf in every:
             try:
                 apps = parse(_descriptor(dev, itf[0], itf[5]))[2]
             except usb.core.USBError:

@@ -203,7 +203,12 @@ class Device:
     def match(protocol=KEYBOARD):
         """For usb.core.find(custom_match=...): a device with a boot keyboard
         (or mouse) interface."""
-        return lambda dev: any(x[1] == protocol for x in _interfaces(_host(dev)))
+        def test(dev):
+            try:
+                return any(x[1] == protocol for x in _interfaces(_host(dev)))
+            except usb.core.USBError:
+                return False    # on a computer, a device whose descriptors can't be read
+        return test
 
     def __init__(self, dev, protocol=KEYBOARD, boot=True, interface=None):
         dev = _host(dev)

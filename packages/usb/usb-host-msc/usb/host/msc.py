@@ -52,7 +52,10 @@ class Drive:
     @staticmethod
     def match(dev):
         """For usb.core.find(custom_match=...): a Bulk-Only mass storage device."""
-        return Drive._interface(_host(dev)) is not None
+        try:
+            return Drive._interface(_host(dev)) is not None
+        except usb.core.USBError:
+            return False    # on a computer, a device whose descriptors can't be read
 
     @staticmethod
     def _interface(dev):
