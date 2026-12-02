@@ -74,7 +74,7 @@ INDEX = "https://lib.omnipython.org"
 ADAFRUIT = "https://lib.omnipython.org/adafruit"
 UPSTREAM = "https://micropython.org/pi/v2"
 # A CircuitPython board config is named for its MicroPython one with this in front.
-CP_PREFIX = "cp-"
+_CP_PREFIX = "cp-"
 # Seconds a connection may stay silent before a download gives up.
 TIMEOUT = 30
 # Tries for each request: a Wi-Fi link that stalls once usually answers the next time.
@@ -639,13 +639,13 @@ def _board_config_for_here(plan, spec, version, indexes, body):
     `machine`. On MicroPython a `cp-` config stops the install the same way.
     body is spec's JSON, or None when no index has spec.
     """
-    if _MP and spec.startswith(CP_PREFIX) and body is not None and _is_board_config(body):
+    if _MP and spec.startswith(_CP_PREFIX) and body is not None and _is_board_config(body):
         raise OSError(
-            "%s is a board config for CircuitPython. On MicroPython, install %s" % (spec, spec[len(CP_PREFIX) :])
+            "%s is a board config for CircuitPython. On MicroPython, install %s" % (spec, spec[len(_CP_PREFIX) :])
         )
-    if not _CP or spec.startswith(CP_PREFIX) or (body is not None and not _is_board_config(body)):
+    if not _CP or spec.startswith(_CP_PREFIX) or (body is not None and not _is_board_config(body)):
         return None
-    twin = CP_PREFIX + spec
+    twin = _CP_PREFIX + spec
     found, where = _look_up(plan, twin, version, indexes)
     if found:
         if body is not None:
@@ -959,7 +959,7 @@ def uninstall(package, target=None):
     name = _record_name(package)
     # On CircuitPython a board's plain name installed its cp- config, so it uninstalls that too.
     asked = name
-    names = [name, CP_PREFIX + name] if _CP and not name.startswith(CP_PREFIX) else [name]
+    names = [name, _CP_PREFIX + name] if _CP and not name.startswith(_CP_PREFIX) else [name]
     found = None
     for name in names:
         for libs in (target, _libs_for_app(target)):
