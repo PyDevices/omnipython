@@ -1,3 +1,14 @@
+## v0.8.2 (2026-12-02)
+
+- Library lock: the finals, applibs 0.1.4, audioinstruments 0.5.4, audioeffects 0.5.3, pygraphics 0.2.2 (#1032)
+- Android: the panel fills the screen less its system bars (#1031)
+- iconkit: retired in favour of icons and ttfio; iconkit.mask is icons.mask, iconkit.gfx is icons.gfx, iconkit.lvicons is icons.lvgl (#1030)
+- USB docs: a Samsung phone shares its files over MTP only with consent (#1029)
+- USB support: MTP from a computer opened a session on a phone (#1028)
+- DEV-KIT 7-inch DSI on CircuitPython: touch proven, unproven note removed (#1027)
+- Desktop camera role on CPython, and ssdp from MicroPython on a computer (#1026)
+- USB host: the DFU, HID, MTP, CDC and MSC packages run on a computer (#1025)
+
 ## v0.8.2.dev15 (2026-12-02)
 
 - Library lock: applibs 0.1.4.dev12, whose launcher says when a folder holds no app (#1023)
