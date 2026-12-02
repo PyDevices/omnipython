@@ -86,9 +86,6 @@ supervisor.status_bar.display = False
 
 display_drv = FBDisplay(fb, bitmap=_bitmap, display=display)
 
-# TOUCH UNPROVEN ON CIRCUITPYTHON (2026-12-01): the controller answers at 0x38
-# and reads no contacts when idle, but no taps have been read on this build.
-# The same panel and table are proven on MicroPython.
 touch = FT6x36(_regs, address=0x38)
 # The touch panel reads 180 degrees from the display: the default table
 # shifted by two rotations.
