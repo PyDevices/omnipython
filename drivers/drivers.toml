@@ -5,7 +5,8 @@
 # `requires` names other driver packages it imports. A board package names
 # the drivers it uses with require() in its manifest.py. Bump `version`
 # when you change a driver. `native = true` marks a module the firmware
-# builds in (OmniPython's display buses, MicroPython's `machine`): its
+# builds in (OmniPython's display buses, MicroPython's `machine`,
+# CircuitPython's and Blinka's `digitalio`): its
 # package is the pure-Python version for other firmware, and a board
 # needn't require it. See CONTRIBUTING.md.
 
@@ -89,6 +90,7 @@ modules = ["touch/cst8xx.py"]
 version = "0.1.0"
 description = "MicroPython shim for CircuitPython board configs that import ``digitalio``"
 modules = ["bus/digitalio.py"]
+native = true
 
 [dotstar]
 version = "0.1.0"
@@ -221,10 +223,10 @@ description = "ST LIS3DH accelerometer (PyGamer / PyBadge)"
 modules = ["imu/lis3dh.py"]
 
 [machine]
-version = "0.1.0"
-description = "machine.Pin, I2C and SPI on CircuitPython's digitalio and busio, so drivers written for MicroPython import and run there"
+version = "0.1.1"
+description = "machine.Pin, I2C and SPI on CircuitPython's digitalio and busio, or Blinka's on a PC through a u2if USB bridge, so drivers written for MicroPython import and run there"
 modules = ["bus/machine.py"]
-requires = ["digitalio", "machinei2c"]
+requires = ["machinei2c"]
 native = true
 
 [machinei2c]
@@ -290,7 +292,7 @@ description = "SH1107 monochrome OLED driver for MicroPython, CircuitPython and 
 modules = ["display/sh1107.py"]
 
 [spibus]
-version = "0.2.0"
+version = "0.2.1"
 native = true
 description = "Pure-Python SPI display bus, for firmware without a native one"
 modules = ["bus/spibus.py"]

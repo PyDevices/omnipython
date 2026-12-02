@@ -39,7 +39,7 @@ SPI sends only from RAM; it has its own name so it can't shadow upstream's.
 | [`camera/imx219.py`](camera/imx219.py) | Sony IMX219 (Raspberry Pi Camera v2) described for `cameraif.Camera(sensor=...)`: modes, controls and tuning |
 | [`bus/rs485.py`](bus/rs485.py) | UART (+ optional DE) |
 | [`bus/canbus.py`](bus/canbus.py) | `machine.CAN` helper when firmware exposes TWAI |
-| [`bus/machine.py`](bus/machine.py) | `machine.Pin`, `I2C` and `SPI` on CircuitPython, so these drivers run there |
+| [`bus/machine.py`](bus/machine.py) | `machine.Pin`, `I2C` and `SPI` on CircuitPython, or on a PC through a USB bridge, so these drivers run there |
 | `bus/`, `touch/`, `display/`, `io_expander/`, `input/`, `joystick/` | Existing display/touch/bus helpers |
 
 Use `machine.SDCard` for SDMMC/SDIO slots; use micropython-lib's `sdcard` for SPI CS paths.
@@ -63,6 +63,54 @@ On a T-Watch S3 that prints the battery's state, such as `full`. You get
 `Pin`, `I2C` and `SPI`. CircuitPython has no pin interrupts, so leave a
 driver's interrupt pin out and it polls. On MicroPython the same file hands
 back the built-in `machine`.
+
+## On a PC
+
+The same drivers run in desktop Python on Windows and Linux, talking to real
+chips through a USB bridge: an RP2040 board running the open-source
+[u2if](https://github.com/execuc/u2if) firmware, which
+[Adafruit Blinka](https://github.com/adafruit/Adafruit_Blinka) drives.
+`bus/machine.py` builds `Pin`, `I2C` and `SPI` on Blinka there, so a script
+reads the chip as it would on a board:
+
+```python
+from machine import I2C, Pin
+from pcf8563 import PCF8563
+
+rtc = PCF8563(I2C(0, sda=Pin(24), scl=Pin(25)))
+print(rtc.datetime())
+```
+
+On a QT Py RP2040 with a Seeed Round Display, that prints the display's clock,
+such as `(2026, 12, 2, 2, 17, 12, 34, 0)`. To set it up:
+
+1. Hold the board's BOOT button while you plug it in, and copy u2if's `.uf2`
+   for your board (`u2if_qtpy_v0.6.0.uf2` for a QT Py RP2040, `u2if_feather`,
+   `u2if_itsybitsy`, `u2if_qt2040_trinkey`, or `u2if_pico_i2s` for a Pico)
+   from [its releases](https://github.com/execuc/u2if/releases) onto the
+   drive that appears. u2if can't restart into that drive itself, so use the
+   BOOT button again to put other firmware back.
+2. `pip install adafruit-blinka hidapi`, and set `BLINKA_U2IF=1` in the
+   environment.
+3. Put `bus/machine.py`, `bus/machinei2c.py` and the chip's driver beside
+   your script. A driver that imports `micropython` also needs
+   `pip install omnipython-desktop`.
+
+On Linux, let your user open the bridge with a udev rule, such as
+`/etc/udev/rules.d/99-u2if.rules` holding
+`SUBSYSTEMS=="usb", ATTRS{idVendor}=="239a", ATTRS{idProduct}=="00f7", MODE="0666"`
+(the QT Py's ID; a Pico's is `cafe:4005`). Under WSL, attach the board with
+`usbipd attach --wsl` and also set `RP2040_U2IF_RESET_DELAY=-1`: Blinka
+restarts the bridge when it opens it, and the restarted board comes back on
+Windows, not in WSL.
+
+A pin number is the bridge's GPIO, so `Pin(24)` is GP24, and each bus works
+only on the pins u2if gives it: on a QT Py, I2C on GP24 and GP25 (the SDA and
+SCL pads) or GP22 and GP23 (the STEMMA QT port), and SPI on GP6, GP3 and GP4.
+Blinka uses the first bridge it finds, so plug in one at a time. Every
+transfer is a USB round trip, a few milliseconds each: fine for a sensor or a
+clock, slow for a display, where filling a 240x240 screen takes about 20
+seconds. There are no pin interrupts, as on CircuitPython.
 
 The audio backends aren't drivers here: they're in [`lib/audiodev/`](../lib/audiodev/),
 with the desktop bindings they use in [`utils/usdl2.py`](../utils/usdl2.py) (SDL2) and

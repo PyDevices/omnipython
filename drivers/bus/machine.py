@@ -28,8 +28,14 @@ MicroPython from CircuitPython finds this one, so check
 ``sys.implementation.name`` instead.
 
 On MicroPython this file is the built-in ``machine``, untouched, so a
-``lib`` folder shared by both is safe. On CPython it raises ``ImportError``,
-as a missing ``machine`` would.
+``lib`` folder shared by both is safe.
+
+On a PC, the same drivers reach real chips through a USB bridge: an RP2040
+board running the u2if firmware, driven by Adafruit Blinka. With
+``adafruit-blinka`` and ``hidapi`` installed and ``BLINKA_U2IF=1`` set,
+desktop Python builds ``I2C``, ``SPI`` and ``Pin`` the same way, on the
+bridge's pins (``Pin(24)`` is the bridge's GP24). Without Blinka or a bridge,
+it raises ``ImportError``, as a missing ``machine`` would.
 """
 
 import sys
@@ -44,9 +50,17 @@ if sys.implementation.name == "micropython":
     finally:
         sys.path = _path
         del _path
-elif sys.implementation.name != "circuitpython":
-    raise ImportError("no machine module on %s" % sys.implementation.name)
 else:
+    if sys.implementation.name != "circuitpython":
+        # On a PC, Adafruit Blinka is CircuitPython's board, busio and
+        # digitalio for a USB bridge, such as an RP2040 running u2if.
+        try:
+            import board
+        except Exception as exc:  # Blinka raises NotImplementedError with no bridge
+            raise ImportError(
+                "no machine module on %s: for chip drivers on a PC, plug in a u2if board, "
+                "pip install adafruit-blinka hidapi and set BLINKA_U2IF=1 (%s)" % (sys.implementation.name, exc)
+            ) from exc
     import board
     import busio
     import digitalio
@@ -61,11 +75,12 @@ else:
         if isinstance(pin, microcontroller.Pin):
             return pin
         if isinstance(pin, int):
-            name = "GPIO%d" % pin
-            found = getattr(microcontroller.pin, name, None)
-            if found is None:
-                raise ValueError("no pin %s on this board; pass a name from board or microcontroller.pin" % name)
-            return found
+            # CircuitPython names a GPIO "GPIO11"; Blinka's RP2040 bridges name it "GP11".
+            for name in ("GPIO%d" % pin, "GP%d" % pin):
+                found = getattr(microcontroller.pin, name, None)
+                if found is not None:
+                    return found
+            raise ValueError("no pin GPIO%d on this board; pass a name from board or microcontroller.pin" % pin)
         if isinstance(pin, str):
             found = getattr(board, pin, None) or getattr(microcontroller.pin, pin, None)
             if found is None:
