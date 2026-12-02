@@ -80,6 +80,7 @@ ADAFRUIT = "https://lib.omnipython.org/adafruit"
 UPSTREAM = "https://micropython.org/pi/v2"
 # A CircuitPython board config is named for its MicroPython one with this in front.
 _CP_PREFIX = "cp-"
+_BOARD_CONFIG_FILES = ("board_config.py", "board_config.mpy")
 # Seconds a connection may stay silent before a download gives up.
 TIMEOUT = 30
 # Tries for each request: a Wi-Fi link that stalls once usually answers the next time.
@@ -628,12 +629,15 @@ def _look_up(plan, spec, version, indexes):
 
 
 def _is_board_config(body):
-    """Whether a package JSON is a board config's: every one installs `board_config.py`."""
+    """Whether a package JSON is a board config's: every one installs `board_config`.
+
+    A compiled channel lists it as `board_config.mpy`.
+    """
     for path, _ in body.get("hashes", ()):
-        if path == "board_config.py":
+        if path in _BOARD_CONFIG_FILES:
             return True
     for path, _ in body.get("urls", ()):
-        if path == "board_config.py":
+        if path in _BOARD_CONFIG_FILES:
             return True
     return False
 

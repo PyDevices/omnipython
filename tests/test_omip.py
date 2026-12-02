@@ -57,6 +57,12 @@ def write_package(root, name, files, channels=("py", MPY_CHANNEL) + CP_CHANNELS,
         (folder / "latest.json").write_text(json.dumps(body), encoding="utf-8")
 
 
+def write_micropython_config(root, name, text, **keys):
+    """A MicroPython board config as the index has one: source on py, compiled on the others."""
+    write_package(root, name, {"board_config.py": text}, channels=["py"], **keys)
+    write_package(root, name, {"board_config.mpy": text}, channels=(MPY_CHANNEL,) + CP_CHANNELS, **keys)
+
+
 def files_in(folder):
     """The files under folder, as sorted relative paths, leaving out omip's records of what it installed."""
     return sorted(
@@ -143,9 +149,9 @@ def build_indexes(scratch):
     write_package(ours, "stock-board", {"board_config.py": "B = True\n"}, deps=[["omnipython", "latest"], ["gt911", "latest"]])
     # A board with a config for each interpreter, one with only MicroPython's (its
     # CircuitPython one only on the untested index), and one with only CircuitPython's.
-    write_package(ours, "twin-board", {"board_config.py": "import machine\nKIND = 'mp'\n"}, deps=[["core", "latest"]])
+    write_micropython_config(ours, "twin-board", "import machine\nKIND = 'mp'\n", deps=[["core", "latest"]])
     write_package(ours, "cp-twin-board", {"board_config.py": "KIND = 'cp'\n"}, deps=[["core", "latest"]])
-    write_package(ours, "mp-only-board", {"board_config.py": "import machine\n"})
+    write_micropython_config(ours, "mp-only-board", "import machine\n")
     write_package(ours / "untested", "cp-mp-only-board", {"board_config.py": "KIND = 'cp'\n"})
     write_package(ours, "cp-solo-board", {"board_config.py": "KIND = 'cp'\n"})
     write_package(ours, "broken-dep", {"broken_dep.py": "B = True\n"}, deps=[["no-such-dep", "latest"]])
@@ -944,8 +950,8 @@ class MicroPythonRun(Indexes):
     def test_a_boards_plain_name_brings_its_micropython_config(self):
         out = self.board_install("twin-board")
         self.assertIn("RESULT True", out, out)
-        self.assertEqual(self.landed(), ["board_config.py", "core.py"], out)
-        self.assertEqual((self.target / "board_config.py").read_text(), "import machine\nKIND = 'mp'\n")
+        self.assertEqual(self.landed(), ["board_config.mpy", "core.py"], out)
+        self.assertEqual((self.target / "board_config.mpy").read_text(), "import machine\nKIND = 'mp'\n")
 
     def test_a_circuitpython_config_stops_before_a_file_is_written(self):
         out = self.board_install("cp-twin-board")
