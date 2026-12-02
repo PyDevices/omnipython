@@ -1,0 +1,18 @@
+{
+  "board": "cp-esp32-p4-wifi6-dev-kit_pi-7in-dsi",
+  "runs": [
+    {
+      "hardware": "Waveshare ESP32-P4-WIFI6-DEV-KIT with a generic 7-inch 800x480 Raspberry Pi DSI display (CircuitPython)",
+      "firmware": "circuitpython 11.0.0 (Waveshare ESP32-P4-WIFI6-DEV-KIT with ESP32P4), 11.0.0-beta.0 on 2026-12-01",
+      "date": "2026-12-01",
+      "smoke": "passed",
+      "checks": [
+        "board_config imports",
+        "display draws",
+        "touch reads"
+      ],
+      "skipped": [],
+      "tool": "tools/mark_tested.py"
+    }
+  ]
+}
