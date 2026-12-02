@@ -25,9 +25,13 @@ microphone; until then they're "Speaker 1", "Microphone 1" and so on. One
 that can't send a page's sound to a chosen speaker (no
 ``AudioContext.setSinkId``) lists the default alone for ``audio.out``.
 
-The routing is the runtime's (``Module.omnipythonBridge.route``); a runtime
-from before it lists the default alone.
+In MicroPython's page the routing is the runtime's
+(``Module.omnipythonBridge.route``), and a runtime from before it lists the
+default alone. In Pyodide it's `audiodev.web_audio`'s, which plays and
+records there.
 """
+
+import sys
 
 import endpointkit
 
@@ -66,6 +70,18 @@ def _js():
     return js
 
 
+def _bridge():
+    """What routes the page's sound: the MicroPython page's runtime, or
+    `audiodev.web_audio` in Pyodide; None when neither can."""
+    if sys.implementation.name != "micropython":
+        if sys.platform != "emscripten":
+            return None
+        from audiodev import web_audio
+
+        return web_audio.router()
+    return _js().eval(_BRIDGE)() or None
+
+
 class PageAudio(endpointkit.Provider):
     """The page's speakers (``capture`` False) or microphones (True).
 
@@ -76,7 +92,7 @@ class PageAudio(endpointkit.Provider):
             None.
         bridge (object): what routes the page's sound, with ``route(way,
             device_id)`` and ``routeError(way)`` (the last routing's error,
-            once, or null); the runtime's when None.
+            once, or null); the page's when None.
         sinks (bool): whether a speaker can be chosen; asked of the browser
             when None.
     """
@@ -89,8 +105,7 @@ class PageAudio(endpointkit.Provider):
         if devices is None:
             devices = _js().eval(_DEVICES)("audioinput" if capture else "audiooutput")
         if bridge is None:
-            # Pyodide gives JavaScript's null as a jsnull, which is false.
-            bridge = _js().eval(_BRIDGE)() or None
+            bridge = _bridge()
         if sinks is None:
             sinks = capture or bool(_js().eval(_SINKS)())
         self.devices = devices
