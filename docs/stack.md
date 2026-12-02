@@ -198,8 +198,8 @@ and Android.
   Get it: from source, firmware build. Runs on: MP, Desktop, Web, Android.
 - [`btclassic`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/btclassic): Make a classic ESP32 a Bluetooth speaker and hands-free unit: play from a phone or computer with its track, cover and controls, and take the phone's calls.\
   Get it: firmware build. Runs on: MP on classic ESP32 and the ESP32-S31.
-- [`picotts`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/picotts): Make a board with PSRAM speak, with no network and no computer.\
-  Get it: firmware build. Runs on: MP.
+- [`picotts`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/picotts): Speak text with no network, on a board with PSRAM or on a desktop.\
+  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, Desktop.
 - [`mpvst`](https://github.com/PyDevices/mpvst/blob/main/README.md): Run Python instruments and effects in your DAW as a VST3 plug-in.\
   Get it: download. Runs on: Desktop DAW.
 - [`vstaudio`](https://github.com/PyDevices/mpvst/blob/main/docs/reference/script-api.md): Receive the DAW's notes and automation in a plug-in's Python script, and hand back the audio it makes.\
