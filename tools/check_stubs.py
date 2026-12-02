@@ -40,7 +40,6 @@ SOURCES = [
     ROOT / "lib",
     ROOT / "utils",
     ROOT / "packages" / "palettes" / "lib",
-    ROOT / "packages" / "iconkit" / "lib",
     ROOT / "packages" / "pdwidgets" / "lib",
     ROOT / "packages" / "midiports",
     ROOT / "packages" / "endpointkit",

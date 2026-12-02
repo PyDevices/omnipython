@@ -1,11 +1,10 @@
-# Publish a palettes, pdwidgets or iconkit release: build the distribution from the
+# Publish a palettes or pdwidgets release: build the distribution from the
 # package's folder at the release tag, check the wheel installs and imports,
 # upload it to PyPI, and attach it to the GitHub Release. OmniPython's own releases (vX.Y.Z tags) go through
 # publish-release-packages.yml instead.
 #
 # Every version goes to PyPI, pre-releases included. The library index (PyDevices/lib) is asked for
-# the folder at its tag, and so is the mip index for iconkit, the one folder
-# package its profiles take.
+# the folder at its tag.
 name: Publish package release
 
 on:
@@ -28,7 +27,6 @@ jobs:
       github.event_name == 'workflow_dispatch'
       || startsWith(github.event.release.tag_name, 'palettes-v')
       || startsWith(github.event.release.tag_name, 'pdwidgets-v')
-      || startsWith(github.event.release.tag_name, 'iconkit-v')
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.release.outputs.tag }}
@@ -42,8 +40,8 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release-ref }}
         run: |
-          if [[ ! "$RELEASE_TAG" =~ ^(palettes|pdwidgets|iconkit)-v([0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+|\.dev[0-9]+)?)$ ]]; then
-            echo "Release ref must be palettes-vX.Y.Z, pdwidgets-vX.Y.Z or iconkit-vX.Y.Z[{a|b|rc}N|.devN]: $RELEASE_TAG" >&2
+          if [[ ! "$RELEASE_TAG" =~ ^(palettes|pdwidgets)-v([0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+|\.dev[0-9]+)?)$ ]]; then
+            echo "Release ref must be palettes-vX.Y.Z or pdwidgets-vX.Y.Z[{a|b|rc}N|.devN]: $RELEASE_TAG" >&2
             exit 1
           fi
           {
@@ -67,9 +65,9 @@ jobs:
       install-dependencies: ${{ needs.resolve.outputs.package == 'pdwidgets' }}
 
   pypi:
-    # PyPI's Trusted Publisher for omnipython-palettes, -pdwidgets and -iconkit
+    # PyPI's Trusted Publisher for omnipython-palettes and -pdwidgets
     # names this file and the pypi environment, which allows the
-    # palettes-v*, pdwidgets-v* and iconkit-v* tags.
+    # palettes-v* and pdwidgets-v* tags.
     needs: [resolve, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -105,11 +103,9 @@ jobs:
         run: gh release upload "${{ needs.resolve.outputs.tag }}" dist/* --clobber --repo "$GITHUB_REPOSITORY"
 
   request-library-publication:
-    # The library index (PyDevices/lib) builds this folder at this tag. The mip
-    # index also takes iconkit (its `folder` profile, finals only: the
-    # reusable workflow skips the request for a pre-release). Its palettes and
-    # pdwidgets profiles are locked to the archived repositories, so those two
-    # ask the library index alone.
+    # The library index (PyDevices/lib) builds this folder at this tag. The old
+    # mip index's palettes and pdwidgets profiles are locked to the archived
+    # repositories, so these ask the library index alone.
     needs: [resolve, build]
     uses: PyDevices/.github/.github/workflows/reusable-request-mip-publication.yml@publishing-v32
     with:
@@ -117,7 +113,7 @@ jobs:
       version: ${{ needs.resolve.outputs.version }}
       profile: ${{ needs.resolve.outputs.package }}
       prerelease: ${{ needs.resolve.outputs.prerelease == 'true' }}
-      legacy-index: ${{ needs.resolve.outputs.package == 'iconkit' }}
+      legacy-index: false
     secrets: inherit
 
   report-release-health:

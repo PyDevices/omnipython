@@ -20,10 +20,6 @@
     "pdwidgets": {
       "description": "Cross-platform widget toolkit for OmniPython",
       "pypi": "omnipython-pdwidgets"
-    },
-    "iconkit": {
-      "description": "Material Design icons as flash-resident alpha masks, drawn in LVGL or pygraphics",
-      "pypi": "omnipython-iconkit"
     }
   },
   "pinned": {

@@ -62,8 +62,6 @@ events
 frame_recorder
 hostcamera
 hostnet
-iconkit
-iconkit.gfx
 icons
 icons.gfx
 jpegio

@@ -72,3 +72,16 @@ Frozen, the font costs no RAM. The first icon you draw makes ttfio's 8 KB
 working buffer; a few detailed icons at large sizes need more, and it doubles
 when one does. Without freezing, importing icons loads the font into RAM, so
 freeze it on a board that is short of it.
+
+## Coming from iconkit
+
+iconkit is retired, and icons does what it did. Every one of iconkit's 129
+names is in the built-in font, at any size rather than 24 and 48 px:
+
+- `iconkit.mask(name, size)` is `icons.mask(name, size)`.
+- `iconkit.gfx.draw(fb, name, x, y, color)` is `icons.gfx.draw(fb, name, x, y, color, size)`, and `gfx.rgb565` takes a `size` too.
+- `iconkit.lvicons.image(parent, name, size, color)` is `icons.lvgl.image(parent, name, size, color)`.
+- `iconkit.names(size)` is `icons.names()`, and `iconkit.add(module)` is `icons.add(module)` with a font module from `tools/make_icons.py`.
+
+icons draws with `ttfio`, so on a board it needs OmniPython firmware; stock
+MicroPython and CircuitPython don't have it.

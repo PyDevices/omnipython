@@ -9,7 +9,7 @@
 
 Bars fixed before the first run:
 
-- 520 names, sorted, every one found by has(), and iconkit's 129 among them;
+- 520 names, sorted, every one found by has(), and the everyday ones among them;
 - every icon draws at 16, 20 and 24 px with ink in it, inside its square, and
   one that needs more scratch than the font starts with grows it and draws;
 - mask() keeps a drawn mask and gives the same bytes again; into a buffer it
@@ -29,7 +29,7 @@ sys.path.insert(0, HERE + "/..")
 import icons  # noqa: E402
 from icons import _material, gfx  # noqa: E402
 
-ICONKIT = (
+EVERYDAY = (
     "home", "settings", "wifi", "bluetooth", "battery_full", "volume_up", "volume_off",
     "mic", "search", "close", "check", "menu", "arrow_back", "play_arrow", "pause",
     "music_note", "videocam", "photo_camera", "notifications", "lock", "usb", "cast",
@@ -55,7 +55,7 @@ def raises(exc, fn, *args):
 names = icons.names()
 check(len(names) == 520 and names == sorted(names), "520 names, sorted (got %d)" % len(names))
 check(all(icons.has(n) for n in names), "has() finds every name")
-check(all(n in names for n in ICONKIT), "iconkit's everyday icons are all here")
+check(all(n in names for n in EVERYDAY), "the everyday icons are all here")
 
 empty = []
 spill = []

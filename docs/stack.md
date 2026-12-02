@@ -70,10 +70,8 @@ and Android.
   Get it: `mip vtterm`. Runs on: MP, CP, Desktop.
 - [`palettes`](https://github.com/PyDevices/omnipython/tree/main/packages/palettes): Turn a palette index into a color your display can show.\
   Get it: `mip palettes`, `pip omnipython-palettes`, firmware build. Runs on: MP, CP, Desktop, Web.
-- [`iconkit`](https://github.com/PyDevices/omnipython/blob/main/packages/iconkit/docs/reference/icons.md): Draw Material icons in any colour, in LVGL or with pygraphics; frozen in, they cost no RAM.\
-  Get it: `mip iconkit`, `pip omnipython-iconkit`, firmware build. Runs on: MP, CP, Desktop, Web.
-- [`icons`](https://github.com/PyDevices/omnipython/tree/main/packages/icons): Draw Material Symbols icons at any size from a font that stays in flash.\
-  Get it: `mip icons`, `pip omnipython-desktop`, firmware build. Runs on: MP, CP, Desktop.
+- [`icons`](https://github.com/PyDevices/omnipython/tree/main/packages/icons): Draw Material Symbols icons at any size, in LVGL or with pygraphics, from a font that stays in flash. On a board it needs OmniPython firmware, whose `ttfio` draws them: stock MicroPython and CircuitPython have none.\
+  Get it: `mip icons`, `pip omnipython-desktop`, firmware build. Runs on: MP, CP, Desktop, Web.
 - [`pdwidgets`](https://github.com/PyDevices/omnipython/tree/main/packages/pdwidgets): See a whole UI toolkit written in Python, with no C, on the OmniPython core: labels, buttons and other small widgets, as a demonstration. For an interface you ship, use LVGL.\
   Get it: `mip pdwidgets`, `pip omnipython-pdwidgets`. Runs on: MP, CP, Desktop, Web.
 - [`lvgl`](https://github.com/PyDevices/omnipython-lvgl/blob/main/README.md): Use LVGL from Python with the same `import lvgl as lv` everywhere.\
@@ -524,7 +522,7 @@ and Android.
 - **F:** [`FM Synth`](#run-a-finished-app), [`frame_recorder`](#draw-on-a-screen), [`fs_driver`](#draw-on-a-screen)
 - **G:** [`Gallery`](#run-a-finished-app), [`Gamepad`](#run-a-finished-app)
 - **H:** [`h264enc`](#use-cameras-video-and-ai-on-a-board), [`Hands free`](#run-a-finished-app), [`Haptics`](#drive-a-chip), [`Hidden apps`](#run-a-finished-app), [`hmilink`](#connect-devices), [`Home`](#run-a-finished-app), [`Home Assistant`](#run-a-finished-app), [`hostcamera`](#connect-devices), [`hostnet`](#connect-devices), [`Huey`](#run-a-finished-app), [`Huey's Perch`](#run-a-finished-app)
-- **I:** [`I/O expanders`](#drive-a-chip), [`iconkit`](#draw-on-a-screen), [`icons`](#draw-on-a-screen), [`IMUs`](#drive-a-chip), [`Info`](#run-a-finished-app), [`Infrared`](#drive-a-chip), [`Internet radio`](#run-a-finished-app)
+- **I:** [`I/O expanders`](#drive-a-chip), [`icons`](#draw-on-a-screen), [`IMUs`](#drive-a-chip), [`Info`](#run-a-finished-app), [`Infrared`](#drive-a-chip), [`Internet radio`](#run-a-finished-app)
 - **J:** [`Joysticks`](#drive-a-chip), [`jpegio`](#draw-on-a-screen), [`jpegio for CPython`](#draw-on-a-screen), [`jupyter.py`](#run-somewhere-other-than-a-board)
 - **K:** [`keys`](#write-an-app)
 - **L:** [`LEDs`](#drive-a-chip), [`lib`](#find-the-projects-own-sites), [`lite-assistant`](#connect-devices), [`LoRa`](#run-a-finished-app), [`lvgl`](#draw-on-a-screen)
