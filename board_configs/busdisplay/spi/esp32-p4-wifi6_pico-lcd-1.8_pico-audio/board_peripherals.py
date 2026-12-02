@@ -539,10 +539,11 @@ def sdcard():
 def camera(**kwargs):
     """The camera on the MIPI-CSI connector, through ``cameraif``.
 
-    The firmware finds which sensor it is. Any ``cameraif.Camera`` keyword
-    passes straight through. The SCCB bus is the board I2C, by port, so
-    cameraif joins the bus already open rather than opening a second
-    controller on the same pins.
+    The firmware finds the sensors it knows (an OV5647 has run on it), and
+    ``camera_sensors`` also tries the ones described in Python, such as the
+    IMX219. Any ``cameraif.Camera`` keyword passes straight through. The SCCB
+    bus is the board I2C, by port, so cameraif joins the bus already open
+    rather than opening a second controller on the same pins.
     """
     import cameraif
 
@@ -553,7 +554,11 @@ def camera(**kwargs):
     if "i2c" not in kwargs:
         i2c()
         kwargs["i2c"] = _I2C_PORT
-    return cameraif.Camera(**kwargs)
+    try:
+        import camera_sensors  # also finds sensors described in Python (an IMX219)
+    except ImportError:
+        return cameraif.Camera(**kwargs)
+    return camera_sensors.open(**kwargs)
 
 
 def radio():

@@ -29,6 +29,7 @@ import _env  # noqa: E402
 _BOARDS = {
     "panel": "board_configs/fbdisplay/esp32-p4-wifi6-touch-lcd-4b/board_peripherals.py",
     "dev-kit": "board_configs/nodisplay/esp32-p4-wifi6-dev-kit/board_peripherals.py",
+    "pico": "board_configs/busdisplay/spi/esp32-p4-wifi6_pico-lcd-1.8_pico-audio/board_peripherals.py",
 }
 
 
