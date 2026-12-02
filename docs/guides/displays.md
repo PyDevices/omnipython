@@ -46,6 +46,8 @@ Native Win32 HWND backend for **CPython on Windows** (`uwin32`). Logical RGB565 
 
 **Open it maximised** and the panel is the window: `WinDisplay(maximized=True)` opens maximised into the work area (the screen less the taskbar), with the panel exactly the window's client area at `scale=1`, no margin and no autoscale, the way an installed web app fills its window. `width`, `height`, `scale`, `x` and `y` are ignored; `rotation` still says which way up the panel is. Read the size from `display.width` / `display.height` once it is open, or call `displaydev.windisplay.maximized_size()` to learn it before opening anything. With the desktop board config, set `OMNIPYTHON_MAXIMIZED=1` (other desktop backends ignore it). A maximised display keeps the size it opened at, so pass `rotation=` up front rather than rotating it later.
 
+On Android, `maximized=True` makes the panel the area the app can draw, the screen less its status and navigation bars, divided by `scale`, so Home fills a phone with no bars at its sides. `width` and `height` then only say which way the phone turns: wider than tall locks it landscape. The desktop board config does this on Android by default; set `OMNIPYTHON_WIDTH` and `OMNIPYTHON_HEIGHT` for a fixed panel instead.
+
 ```python
 import os
 os.environ["OMNIPYTHON_MAXIMIZED"] = "1"

@@ -370,8 +370,8 @@ and Android.
   Get it: from source. Runs on: Android.
 - [`android-runner`](https://github.com/PyDevices/android-runner/blob/main/README.md): Build the Runner app that `android.py` installs. You rarely need this yourself.\
   Get it: download. Runs on: Android.
-- [`android-template`](https://github.com/PyDevices/android-template/blob/main/README.md): Start your own Android app and build it into an APK.\
-  Get it: GitHub template. Runs on: Android.
+- [`android-template`](https://github.com/PyDevices/android-template/blob/main/README.md): Install OmniPython Apps on an Android phone from one APK that keeps itself current, or start your own Android app from it.\
+  Get it: download, GitHub template. Runs on: Android.
 - [`pyscript-template`](https://github.com/PyDevices/pyscript-template/blob/main/README.md): Start an installable browser app that works offline.\
   Get it: GitHub template. Runs on: Web.
 

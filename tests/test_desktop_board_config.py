@@ -124,6 +124,27 @@ class DesktopBoardConfigContractTests(unittest.TestCase):
         with mock.patch.dict(os.environ, env, clear=True):
             self.assertFalse(self._load_with_env({})["maximized"])
 
+    def _maximized(self, platform, env):
+        clean = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("OMNIPYTHON_WIDTH", "OMNIPYTHON_HEIGHT", "OMNIPYTHON_MAXIMIZED")
+        }
+        with mock.patch.dict(os.environ, clean, clear=True), mock.patch.object(sys, "platform", platform):
+            kwargs = self._load_with_env(env)
+        _purge_board_modules()
+        return kwargs["maximized"]
+
+    def test_android_fills_the_screen_by_default(self):
+        self.assertTrue(self._maximized("android", {}))
+
+    def test_android_with_a_size_keeps_it(self):
+        self.assertFalse(self._maximized("android", {"OMNIPYTHON_WIDTH": "1280", "OMNIPYTHON_HEIGHT": "720"}))
+        self.assertFalse(self._maximized("android", {"OMNIPYTHON_MAXIMIZED": "0"}))
+
+    def test_desktop_does_not_fill_by_default(self):
+        self.assertFalse(self._maximized("linux", {}))
+
 
 class DesktopBoardConfigHeadlessSmoke(unittest.TestCase):
     def setUp(self):

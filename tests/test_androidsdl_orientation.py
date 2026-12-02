@@ -135,3 +135,33 @@ class WaitBeforeCreateWindowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(androidsdl is None, _SKIP)
+class FillVisible(unittest.TestCase):
+    """maximized=True makes the panel the drawable SDL settled on, over scale."""
+
+    def _fill(self, drawable, scale, rotation=0, landscape=True):
+        d = types.SimpleNamespace(
+            _window=object(), _renderer=object(), _scale=scale, _rotation=rotation,
+            _width=800, _height=480,
+        )
+        d._rebind_logical_texture = mock.Mock()
+        d._reset_vscroll = mock.Mock()
+        with mock.patch.object(androidsdl, "_sdl_output_size", return_value=drawable):
+            androidsdl.AndroidSDLDisplay._fill_visible(d, landscape)
+        return d
+
+    def test_panel_is_the_drawable_over_scale(self):
+        d = self._fill((2214, 1080), 2.0)
+        self.assertEqual((d._width, d._height), (1107, 540))
+        d._rebind_logical_texture.assert_called_once_with(1107, 540)
+
+    def test_rotated_panel_stores_unrotated_size(self):
+        d = self._fill((2214, 1080), 2.0, rotation=90)
+        self.assertEqual((d._width, d._height), (540, 1107))
+        d._rebind_logical_texture.assert_called_once_with(1107, 540)
+
+    def test_wrong_shape_is_an_error(self):
+        with self.assertRaises(RuntimeError):
+            self._fill((1080, 2214), 2.0, landscape=True)

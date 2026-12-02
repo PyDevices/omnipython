@@ -252,6 +252,7 @@ class AndroidSDLDisplay(SDLDisplay):
         y=usdl2.SDL_WINDOWPOS_CENTERED,
         *,
         quiet=False,
+        maximized=False,
     ):
         lw, lh = _logical_size(width, height, rotation)
         landscape = lw > lh
@@ -281,6 +282,29 @@ class AndroidSDLDisplay(SDLDisplay):
         self._scale = 1.0 if scale <= 0 else float(scale)
         self._orient_settle_until = 0.0
         self._await_drawable(landscape)
+        if maximized:
+            self._fill_visible(landscape)
+
+    def _fill_visible(self, landscape):
+        """Make the panel the area the app can draw, at this display's scale.
+
+        The area is the drawable SDL settled on, the screen less the status
+        and navigation bars, so the panel fills it with no bars at the sides.
+        """
+        size = _sdl_output_size(self._window, self._renderer)
+        if not _aspect_ok(size, landscape):
+            raise RuntimeError(
+                "AndroidSDLDisplay: the drawable is %r, not the %s area to fill"
+                % (size, "landscape" if landscape else "portrait")
+            )
+        w = max(1, round(size[0] / self._scale))
+        h = max(1, round(size[1] / self._scale))
+        if self._rotation % 180:
+            self._width, self._height = h, w
+        else:
+            self._width, self._height = w, h
+        self._rebind_logical_texture(w, h)
+        self._reset_vscroll()
 
     def _fit_scale(self, desktop_w, desktop_h, quiet):
         """Do not let board_config scale drive CreateWindow on Android.
