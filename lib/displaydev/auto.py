@@ -113,6 +113,7 @@ def _make_android(width, height, rotation, scale, title, canvas_id, quiet, maxim
         title=title,
         scale=scale,
         quiet=quiet,
+        maximized=maximized,
         window_flags=(usdl2.SDL_WINDOW_SHOWN | usdl2.SDL_WINDOW_ALLOW_HIGHDPI),
     )
 
@@ -221,9 +222,11 @@ def AutoDisplay(
             (PS/JN ignore rotation/scale/title as their APIs dictate).
         canvas_id: PyScript canvas DOM id for the primary ``PSDisplay``.
         quiet: Suppress driver init chatter when True.
-        maximized: Open maximised, the panel exactly the window's client area
-            at scale 1 (width, height and scale are then ignored). WinDisplay
-            only, for now; the other backends open at width x height.
+        maximized: Make the panel the whole area the window can draw. On
+            Windows the panel is the maximised window's client area at scale
+            1 (width, height and scale are then ignored). On Android it is the
+            screen less the system bars, divided by scale, turned the way
+            width and height say. The other backends open at width x height.
         **kwargs: Passed on to the backend that wins, so a registered backend
             can take its own options (``port=...``). A backend that isn't built
             in also gets ``rotation`` as a keyword when it isn't 0. ``scale``,

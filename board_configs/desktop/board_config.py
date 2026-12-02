@@ -16,9 +16,14 @@ _width = env_int("OMNIPYTHON_WIDTH", 320 if _BROWSER else 800)
 _height = env_int("OMNIPYTHON_HEIGHT", 480)
 _rotation = env_int("OMNIPYTHON_ROTATION", 0)
 _scale = env_float("OMNIPYTHON_SCALE", 2.0)
-# Open maximised, the panel the window's whole client area at scale 1
-# (WIDTH, HEIGHT and SCALE are then ignored); Windows only, for now.
-_maximized = env_bool("OMNIPYTHON_MAXIMIZED", False)
+# Open maximised, the panel the window's whole client area: on Windows at
+# scale 1 (WIDTH, HEIGHT and SCALE are then ignored), on Android the screen
+# less its system bars, at SCALE, turned the way WIDTH and HEIGHT say. An
+# Android phone fills its screen unless you give it a size.
+_ANDROID_FILL = sys.platform == "android" and not (
+    env_int("OMNIPYTHON_WIDTH", 0) or env_int("OMNIPYTHON_HEIGHT", 0)
+)
+_maximized = env_bool("OMNIPYTHON_MAXIMIZED", _ANDROID_FILL)
 
 display_drv = AutoDisplay(
     width=_width,

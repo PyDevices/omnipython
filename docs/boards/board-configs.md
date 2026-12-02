@@ -348,7 +348,9 @@ browser it's 320 × 480. Panel size overrides (before `import board_config`):
 `OMNIPYTHON_WIDTH`, `OMNIPYTHON_HEIGHT`, `OMNIPYTHON_ROTATION`, `OMNIPYTHON_SCALE`, and
 `OMNIPYTHON_MAXIMIZED=1` to open maximised with the panel the window's whole
 client area at scale 1 (WinDisplay, on Windows; see
-[Displays](../guides/displays.md#windisplay)). Apps should read geometry from
+[Displays](../guides/displays.md#windisplay)). On Android the panel fills the
+screen less its status and navigation bars, at `OMNIPYTHON_SCALE`, unless you
+set a width or height or `OMNIPYTHON_MAXIMIZED=0`. Apps should read geometry from
 `display_drv`, not module-level names on `board_config`.
 
 Set the env vars **before** `import board_config` (or any import that loads
