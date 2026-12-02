@@ -1,3 +1,15 @@
+## v0.8.3.dev0 (2026-12-02)
+
+- omip: CircuitPython 10 and 11 take .mpy files compiled for their major (#1046)
+- usdl2: blend modes take SDL2's values, so NONE no longer blends (#1045)
+- omip: a board's plain name installs its CircuitPython config there (#1044)
+- usdl2: the pixel formats, blend mode and event the C module already has (#1043)
+- ssdp and midiports: Cast targets and MIDI on desktop MicroPython again (#1041)
+- desktop: tflite over LiteRT on CPython, and SDL joystick state in usdl2 (#1035)
+- midiports: usb_midi and busio.UART ports on CircuitPython (#1037)
+- machine: MicroPython's Pin, I2C and SPI on CircuitPython, for the chip drivers (#1036)
+- Release interpreters: built from omnipython-builds without iconkit, omnipython-lvgl 9.6.3, and C++ for Windows (#1034)
+
 ## v0.8.2 (2026-12-02)
 
 - Library lock: the finals, applibs 0.1.4, audioinstruments 0.5.4, audioeffects 0.5.3, pygraphics 0.2.2 (#1032)
