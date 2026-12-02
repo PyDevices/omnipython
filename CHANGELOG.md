@@ -1,3 +1,13 @@
+## v0.8.2.dev14 (2026-12-02)
+
+- Library lock: applibs 0.1.4.dev10, the newest apps release (#1020)
+- Board config: the DEV-KIT with a 7-inch Raspberry Pi DSI display, on CircuitPython (#1016)
+- Stack page: soundmodule, sayso and Spotify run in the browser too (#1019)
+- Releases: omnipython and omnipython-desktop say they need Python 3.10 (#1017)
+- Stack: the omnipython-apps launcher, and Home Assistant from mip (#1018)
+- Stack: picotts speaks on desktops from omnipython-audiodsp (#1015)
+- ESP32-P4-WIFI6 with Pico-LCD-1.8: camera() finds an IMX219 too (#1014)
+
 ## v0.8.2.dev13 (2026-12-02)
 
 - WinDisplay: opens on Python 3.12, and its errors are no longer hidden (#1012)
