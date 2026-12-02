@@ -4,7 +4,15 @@ spibus
 """
 
 import sys
-from time import sleep_us
+
+try:
+    from time import sleep_us
+except ImportError:  # CircuitPython's and CPython's time have no sleep_us
+    from time import sleep
+
+    def sleep_us(us):
+        sleep(us / 1_000_000)
+
 
 from machine import SPI, Pin
 

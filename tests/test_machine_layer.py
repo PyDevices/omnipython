@@ -110,13 +110,19 @@ _digitalio = types.SimpleNamespace(
 )
 
 
-def _load_on_circuitpython():
-    """machine.py as CircuitPython would import it, with fresh fakes."""
-    pins = types.SimpleNamespace(GPIO10=_CpuPin("GPIO10"), GPIO11=_CpuPin("GPIO11"), GPIO3=_CpuPin("GPIO3"))
+def _load_on_circuitpython(implementation="circuitpython", prefix="GPIO"):
+    """machine.py as CircuitPython would import it, with fresh fakes.
+
+    With ``implementation="cpython"`` and ``prefix="GP"``, the fakes are
+    Blinka's on a PC, driving an RP2040 bridge whose pins are named GP0 on.
+    """
+    pins = types.SimpleNamespace(**{prefix + n: _CpuPin(prefix + n) for n in ("10", "11", "3")})
     board_i2c = _Bus("board.I2C")
     board_spi = _Bus("board.SPI")
     fakes = {
-        "board": types.SimpleNamespace(SCL=pins.GPIO11, SDA=pins.GPIO10, I2C=lambda: board_i2c, SPI=lambda: board_spi),
+        "board": types.SimpleNamespace(
+            SCL=getattr(pins, prefix + "11"), SDA=getattr(pins, prefix + "10"), I2C=lambda: board_i2c, SPI=lambda: board_spi
+        ),
         "busio": types.SimpleNamespace(I2C=_Bus, SPI=_Bus),
         "digitalio": _digitalio,
         "microcontroller": types.SimpleNamespace(Pin=_CpuPin, pin=pins),
@@ -127,7 +133,7 @@ def _load_on_circuitpython():
     saved_impl = sys.implementation
     sys.modules.update(fakes)
     # No cache_tag, so the import writes no bytecode under the fake name.
-    sys.implementation = types.SimpleNamespace(name="circuitpython", cache_tag=None)
+    sys.implementation = types.SimpleNamespace(name=implementation, cache_tag=None)
     try:
         spec.loader.exec_module(module)
     finally:
@@ -241,10 +247,77 @@ class SPITest(unittest.TestCase):
 
 
 class OtherInterpretersTest(unittest.TestCase):
-    def test_cpython_has_no_machine(self):
+    def _load_on_cpython(self, board):
+        """machine.py on CPython with sys.modules["board"] set to *board*."""
         spec = importlib.util.spec_from_file_location("machine_on_cpython", str(_BUS / "machine.py"))
-        with self.assertRaises(ImportError):
+        saved = sys.modules.get("board")
+        sys.modules["board"] = board
+        try:
             spec.loader.exec_module(importlib.util.module_from_spec(spec))
+        finally:
+            if saved is None:
+                sys.modules.pop("board", None)
+            else:
+                sys.modules["board"] = saved
+
+    def test_cpython_without_blinka_has_no_machine(self):
+        # None in sys.modules makes the import raise ImportError, as with no Blinka.
+        with self.assertRaisesRegex(ImportError, "BLINKA_U2IF"):
+            self._load_on_cpython(None)
+
+    def test_cpython_with_blinka_but_no_bridge_has_no_machine(self):
+        # A module whose import fails the way Blinka's board does with nothing plugged in.
+        finder = _RaisingFinder("board", NotImplementedError("Board not supported"))
+        sys.meta_path.insert(0, finder)
+        try:
+            with self.assertRaisesRegex(ImportError, "Board not supported"):
+                self._load_on_cpython_fresh()
+        finally:
+            sys.meta_path.remove(finder)
+
+    def _load_on_cpython_fresh(self):
+        spec = importlib.util.spec_from_file_location("machine_on_cpython", str(_BUS / "machine.py"))
+        saved = sys.modules.pop("board", None)
+        try:
+            spec.loader.exec_module(importlib.util.module_from_spec(spec))
+        finally:
+            sys.modules.pop("board", None)
+            if saved is not None:
+                sys.modules["board"] = saved
+
+
+class _RaisingFinder:
+    """An import finder whose one module raises *exc* when imported."""
+
+    def __init__(self, name, exc):
+        self.name = name
+        self.exc = exc
+
+    def find_spec(self, name, path=None, target=None):
+        if name != self.name:
+            return None
+        return importlib.util.spec_from_loader(name, self)
+
+    def create_module(self, spec):
+        return None
+
+    def exec_module(self, module):
+        raise self.exc
+
+
+class BlinkaBridgeTest(unittest.TestCase):
+    """On a PC, Blinka's board, busio and digitalio drive a u2if bridge."""
+
+    def setUp(self):
+        self.machine, self.pins, _, _ = _load_on_circuitpython("cpython", prefix="GP")
+
+    def test_a_number_is_the_bridges_gp_pin(self):
+        self.assertIs(self.machine.Pin(11).id, self.pins.GP11)
+
+    def test_i2c_on_numbered_pins_opens_busio_on_the_bridge(self):
+        i2c = self.machine.I2C(0, scl=self.machine.Pin(11), sda=self.machine.Pin(10), freq=100_000)
+        self.assertEqual(i2c._i2c.args, (self.pins.GP11, self.pins.GP10))
+        self.assertEqual(i2c._i2c.kwargs, {"frequency": 100_000})
 
 
 if __name__ == "__main__":

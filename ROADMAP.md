@@ -22,9 +22,8 @@ with each kind of peripheral described honestly by its role.
 
 ## On a computer
 
-- Chip drivers on a PC, first through a u2if RP2040 bridge: open-source
-  firmware on a QT Py or Feather RP2040, the bridge Blinka already speaks.
-  FT232H and other USB-to-I2C adapters come later.
+- Chip drivers on a PC through an FT232H or MCP2221 adapter, which Blinka
+  also drives, as they run today through a u2if RP2040 bridge.
 
 ## BLE
 
