@@ -210,10 +210,15 @@ class Search:
         src = _routed_address()
         if src:
             # On a computer, ask from the routed address: the default may
-            # be a virtual adapter's (WSL's, a VPN's).
-            s.setsockopt(pool.IPPROTO_IP, pool.IP_MULTICAST_IF, _quad(src))
-            s.setsockopt(pool.IPPROTO_IP, pool.IP_MULTICAST_TTL, 2)
-            s.bind((src, 0))
+            # be a virtual adapter's (WSL's, a VPN's). MicroPython's
+            # Windows socket has no IP_MULTICAST_IF and its unix one names
+            # neither option, so there binding to the address does it alone.
+            level = getattr(pool, "IPPROTO_IP", 0)
+            if hasattr(pool, "IP_MULTICAST_IF"):
+                s.setsockopt(level, pool.IP_MULTICAST_IF, _quad(src))
+            if hasattr(pool, "IP_MULTICAST_TTL"):
+                s.setsockopt(level, pool.IP_MULTICAST_TTL, 2)
+            s.bind(_sockaddr(pool, src, 0))
         s.setblocking(False)
         self._sock = s
         self._dest = _sockaddr(pool, GROUP, PORT)

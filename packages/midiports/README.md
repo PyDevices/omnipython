@@ -123,6 +123,11 @@ On CircuitPython, copy this package's `midiports/__init__.py`,
 `usb_device.py` and `uart.py` into a `lib/midiports/` folder on the
 `CIRCUITPY` drive, and get `adafruit_midi` with `circup install adafruit_midi`.
 
+MicroPython on a computer or in a browser page also needs the ports a board
+doesn't carry (`windows`, `linux`, `webmidi` and the rest), which the index
+publishes as `midiports-desktop`. OmniPython's desktop setup installs it, and
+`omip.install("midiports-desktop")` adds it by hand.
+
 On desktop Python, the Windows port needs `uwin32` from `omnipython-desktop`.
 `midiports` isn't on PyPI yet, so put this folder on your path. Adafruit
 publishes `adafruit_midi` there as `adafruit-circuitpython-midi`.

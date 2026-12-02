@@ -162,7 +162,7 @@ These hold the design together. Some are checked by a test or by `libbuild.py ch
 - `lib/` is the core, and it installs as the `omnipython` package. Each folder under `packages/` publishes on its own, under its own name, with its own version.
 - MIP names and Python imports are unprefixed (`displaydev`, `audiodev`, `appdev`, `events`, `keys`, `multimer`). PyPI distribution names are always `omnipython-*`.
 - `displaydev` needs `events` and `keys`; `appdev` needs `events`, `keys` and `multimer`.
-- Every top-level component in `lib/` ships inside the `omnipython` MIP package. Only a directory marked `own-package` in [`mip-split.toml`](mip-split.toml) also publishes on its own; `bledev` is the one that does (install aioble from micropython-lib first). Every library component in `utils/` is bundled into `omnipython-desktop`, which depends on `omnipython`.
+- Every top-level component in `lib/` ships inside the `omnipython` MIP package. Only a directory marked `own-package` in [`mip-split.toml`](mip-split.toml) also publishes on its own; `bledev` is the one that does (install aioble from micropython-lib first). Every library component in `utils/` is bundled into `omnipython-desktop`, which depends on `omnipython`. A top-level package's `host-only` modules in `mip-split.toml` publish as `<name>-desktop` (`midiports-desktop`), which `omnipython-desktop` also depends on.
 - Don't rename the GitHub repository: MIP URLs and the docs pin its name.
 
 **Imports**

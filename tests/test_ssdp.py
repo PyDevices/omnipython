@@ -169,5 +169,74 @@ class Answers(unittest.TestCase):
         self.assertEqual(q.read(), [])
 
 
+class _Pool:
+    """A socket module with only the names a desktop MicroPython port has."""
+
+    AF_INET = 2
+    SOCK_DGRAM = 2
+
+    def __init__(self, **options):
+        self.made = []
+        for name, value in options.items():
+            setattr(self, name, value)
+
+    def socket(self, family, kind):
+        sock = _OptionSocket()
+        self.made.append(sock)
+        return sock
+
+    def getaddrinfo(self, host, port):
+        return [(self.AF_INET, self.SOCK_DGRAM, 0, "", (host, port))]
+
+
+class _OptionSocket(FakeUdp):
+    def __init__(self):
+        FakeUdp.__init__(self)
+        self.options = []
+        self.bound = None
+
+    def setsockopt(self, level, option, value):
+        self.options.append((level, option, value))
+
+    def bind(self, addr):
+        self.bound = addr
+
+    def setblocking(self, flag):
+        pass
+
+
+class SearchOnAComputer(unittest.TestCase):
+    """Search from the routed address with whatever multicast options the port's socket names."""
+
+    def setUp(self):
+        self._saved = ssdp._pool, ssdp._routed_address
+        ssdp._routed_address = lambda: "192.168.1.20"
+
+    def tearDown(self):
+        ssdp._pool, ssdp._routed_address = self._saved
+
+    def _search(self, pool):
+        ssdp._pool = lambda: pool
+        q = ssdp.Search("roku:ecp")
+        q.send()
+        return pool.made[0]
+
+    def test_windows_micropython_has_no_ip_multicast_if(self):
+        sock = self._search(_Pool(IPPROTO_IP=0, IP_MULTICAST_TTL=10))
+        self.assertEqual(sock.options, [(0, 10, 2)])
+        self.assertEqual(sock.bound, ("192.168.1.20", 0))
+        self.assertEqual(len(sock.sent), 1)
+
+    def test_unix_micropython_names_neither_option(self):
+        sock = self._search(_Pool())
+        self.assertEqual(sock.options, [])
+        self.assertEqual(sock.bound, ("192.168.1.20", 0))
+        self.assertEqual(len(sock.sent), 1)
+
+    def test_cpython_sets_the_interface_and_ttl(self):
+        sock = self._search(_Pool(IPPROTO_IP=0, IP_MULTICAST_IF=32, IP_MULTICAST_TTL=33))
+        self.assertEqual(sock.options, [(0, 32, bytes([192, 168, 1, 20])), (0, 33, 2)])
+
+
 if __name__ == "__main__":
     unittest.main()
