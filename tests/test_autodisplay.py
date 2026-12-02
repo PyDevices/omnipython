@@ -203,6 +203,49 @@ class TestAutoDisplay(unittest.TestCase):
         env_set.assert_called_once_with("SDL_AUDIODRIVER", "directsound")
         pg_mod.PGDisplay.assert_called_once()
 
+    def test_win32_windisplay_fault_is_raised_not_hidden(self):
+        # A WinDisplay that imports but fails to open is a fault to show, not
+        # a reason to open a window some other way (or fail later in SDL).
+        win_mod = types.ModuleType("displaydev.windisplay")
+        win_mod.WinDisplay = mock.Mock(side_effect=OSError("no window class"))
+        pg_mod = types.ModuleType("displaydev.pgdisplay")
+        pg_mod.PGDisplay = mock.Mock(name="PGDisplay_should_not_be_used")
+        with mock.patch.object(ad, "host_kind", return_value="desktop"), mock.patch.object(
+            ad.sys, "platform", "win32"
+        ), mock.patch.dict(sys.modules, {"displaydev.windisplay": win_mod, "displaydev.pgdisplay": pg_mod}):
+            with self.assertRaisesRegex(OSError, "no window class"):
+                AutoDisplay(width=10, height=10, quiet=True)
+        pg_mod.PGDisplay.assert_not_called()
+
+    def test_win32_import_fault_other_than_missing_is_raised(self):
+        # An error while importing WinDisplay that isn't "can't import" (a
+        # Python whose ctypes lacks a name, say) must reach the caller too.
+        finder = mock.Mock(side_effect=AttributeError("module 'ctypes.wintypes' has no attribute 'HCURSOR'"))
+        real_import = builtins.__import__
+
+        def fake_import(name, *args, **kwargs):
+            if name == "displaydev.windisplay":
+                finder()
+            return real_import(name, *args, **kwargs)
+
+        with mock.patch.object(ad, "host_kind", return_value="desktop"), mock.patch.object(
+            ad.sys, "platform", "win32"
+        ), mock.patch.object(builtins, "__import__", fake_import):
+            with self.assertRaisesRegex(AttributeError, "HCURSOR"):
+                AutoDisplay(width=10, height=10, quiet=True)
+
+    def test_no_backend_error_says_why_each_declined(self):
+        with mock.patch.object(ad, "host_kind", return_value="desktop"), mock.patch.object(
+            ad.sys, "platform", "win32"
+        ), mock.patch("boarddev.env_set"), mock.patch.dict(
+            sys.modules, {"displaydev.windisplay": None, "displaydev.pgdisplay": None}
+        ), mock.patch.object(ad, "_make_sdl", side_effect=ad.backends.Decline("no SDL2 here")):
+            with self.assertRaises(ImportError) as caught:
+                AutoDisplay(width=10, height=10, quiet=True)
+        message = str(caught.exception)
+        self.assertIn("win: WinDisplay can't be imported", message)
+        self.assertIn("pygame: PGDisplay needs pygame", message)
+
     def test_win32_skips_directsound_for_pyscript(self):
         display = mock.Mock(name="PSDisplay")
         display.get_events = mock.Mock()

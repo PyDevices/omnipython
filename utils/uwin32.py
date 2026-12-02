@@ -1022,7 +1022,9 @@ else:
     HINSTANCE = wintypes.HINSTANCE
     HMENU = wintypes.HMENU
     HICON = wintypes.HICON
-    HCURSOR = wintypes.HCURSOR
+    # A cursor handle is an icon handle. Older Pythons' ctypes.wintypes (3.12
+    # among them) have no HCURSOR, and asking for it stopped this module loading.
+    HCURSOR = wintypes.HICON
     HBRUSH = wintypes.HBRUSH
     HBITMAP = wintypes.HBITMAP
     HANDLE = wintypes.HANDLE
