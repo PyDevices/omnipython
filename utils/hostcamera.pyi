@@ -70,5 +70,51 @@ class Camera:
         """Stop ffmpeg and let go of the camera."""
     def close(self) -> None: ...
 
+class PanelCamera:
+    """A computer's camera read the way cameraif reads a board's, Pillow decoding its pictures."""
+
+    def __init__(
+        self,
+        spec: str | None = None,
+        format: object = None,
+        flip: bool = False,
+        mirror: bool = False,
+        fps: int = 15,
+        camera: Camera | None = None,
+    ) -> None: ...
+    def size(self) -> tuple[int, int, int]:
+        """``(width, height, bytes_per_frame)`` of the camera's picture, in RGB565."""
+    def capture_scaled(
+        self,
+        dst: bytearray | memoryview,
+        pic_w: int,
+        pic_h: int,
+        *,
+        x: int = 0,
+        y: int = 0,
+        w: int = 0,
+        h: int = 0,
+        rotate: int = 0,
+        mirror: bool = False,
+        src_rect: tuple[int, int, int, int] | None = None,
+        swap: bool = False,
+        timeout: int = 1000,
+    ) -> tuple[int, int] | None:
+        """Scale the next picture into a block of a *pic_w* x *pic_h* RGB565 picture."""
+    def capture_jpeg(self, quality: int = 80, timeout: int = 1000) -> bytes | None:
+        """The next picture as a JPEG, at the camera's size; None when none came."""
+    def flip(self, on: bool | None = None) -> bool:
+        """Read or set the upside-down turn."""
+    def mirror(self, on: bool | None = None) -> bool:
+        """Read or set the left-to-right mirror."""
+    def exposure(self, pct: int | None = None, raw: bool = False) -> None: ...
+    def gain(self, pct: int | None = None, raw: bool = False) -> None: ...
+    def reg(self, *args: Any) -> None: ...
+    def close(self) -> None:
+        """Stop the camera."""
+    def deinit(self) -> None: ...
+    def __enter__(self) -> PanelCamera: ...
+    def __exit__(self, *exc: object) -> None: ...
+
 def open_camera(spec: str | None = None, **kwargs: Any) -> Camera:
     """Open the camera *spec* (`device`'s answer, or None for the first one) as a `Camera`."""

@@ -53,7 +53,9 @@ browser (MicroPython's webassembly port or Pyodide) it's 320 × 480.
 
 `display_drv` is constructed at import time (same shape as MCU board configs).
 Applications instantiate an application coordinator only when they need one. Lazy audio
-roles still come from `board_peripherals`.
+roles still come from `board_peripherals`, and so does `camera` in a browser page
+and on CPython, where it opens the computer's camera through ffmpeg and Pillow
+(`hostcamera.PanelCamera`).
 
 This bundle installs:
 - [`board_config.py`](board_config.py)

@@ -68,7 +68,8 @@ class DesktopBoardConfigContractTests(unittest.TestCase):
         self.assertIs(board_config.display_drv, display)
         self.assertIs(board_config.host_read, display.get_events)
         self.assertFalse(hasattr(board_config, "app"))
-        self.assertEqual(board_config.PERIPHERALS, frozenset({"audio_out", "pcm_out", "pcm_in"}))
+        # CPython has the computer's cameras too (hostcamera.PanelCamera).
+        self.assertEqual(board_config.PERIPHERALS, frozenset({"audio_out", "pcm_out", "pcm_in", "camera"}))
         import board_peripherals
 
         self.assertTrue(callable(board_peripherals.audio_out))

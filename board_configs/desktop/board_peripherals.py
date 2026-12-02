@@ -9,9 +9,11 @@ type. ``pcm_out``/``pcm_in`` hand back a raw ``PCMOutput``/``PCMInput``;
 ``audio_out`` hands back an ``AudioOut`` sample player. There is no
 ``audio_in`` -- capture has no player layer.
 
-In a browser page there's a ``camera`` role too: the camera the browser
-gives the page, read the way cameraif reads a board's
-(`displaydev.page_camera`).
+There's a ``camera`` role in a browser page and on CPython, read the way
+cameraif reads a board's: in a page, the camera the browser gives it
+(`displaydev.page_camera`); on CPython, the computer's camera chosen under
+``camera`` in endpointkit, or the first one, through ffmpeg
+(``hostcamera.PanelCamera``).
 
 Unlike the single-backend host packages beside this one, the backend here is
 probed at first use via ``audiodev.auto``.
@@ -22,10 +24,12 @@ import sys
 import boarddev
 from audiodev import AudioCapability, AudioFactory, AudioFormat, adapt_channels, negotiate
 
-# A browser page also has the camera the browser gives it.
+# A browser page also has the camera the browser gives it, and CPython the
+# computer's cameras (MicroPython can't run ffmpeg to reach one).
 _BROWSER = sys.platform in ("webassembly", "emscripten")
+_CAMERA = _BROWSER or sys.implementation.name == "cpython"
 
-PERIPHERALS = frozenset({"audio_out", "pcm_out", "pcm_in"} | ({"camera"} if _BROWSER else set()))
+PERIPHERALS = frozenset({"audio_out", "pcm_out", "pcm_in"} | ({"camera"} if _CAMERA else set()))
 
 # Audio roles are factories: first attribute access must not construct, so a
 # caller can pass a format. See boarddev.bind_lazy.
@@ -119,3 +123,12 @@ if _BROWSER:
         from displaydev.page_camera import Camera
 
         return Camera(format=format, flip=flip, mirror=mirror, **kwargs)
+
+elif _CAMERA:
+
+    def camera(format=None, flip=False, mirror=False, **kwargs):
+        """The computer's camera, open: `hostcamera.PanelCamera` on the one
+        chosen under ``camera``, or the first one found."""
+        import hostcamera
+
+        return hostcamera.PanelCamera(hostcamera.device(), format=format, flip=flip, mirror=mirror, **kwargs)

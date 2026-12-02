@@ -82,6 +82,18 @@ class Description(unittest.TestCase):
         self.assertNotEqual(a, ssdp._uuid_for("board", "two"))
         self.assertEqual([len(p) for p in a.split("-")], [8, 4, 4, 4, 12])
 
+    def test_a_computer_without_unique_id_or_uuid_still_has_an_id(self):
+        # MicroPython's unix and Windows ports: no machine.unique_id, no uuid.
+        from unittest import mock
+
+        with mock.patch.dict(sys.modules, {"machine": object(), "microcontroller": None, "uuid": None}):
+            first = ssdp._uuid_for("chess")
+            self.assertEqual(first, ssdp._uuid_for("chess"))
+        with mock.patch.dict(sys.modules, {"machine": object(), "microcontroller": None, "uuid": None}), mock.patch(
+            "builtins.open", side_effect=OSError
+        ), mock.patch.dict(os.environ, {"COMPUTERNAME": "DESK-1"}):
+            self.assertEqual(ssdp._computer_id(), b"DESK-1")
+
     def test_device_type(self):
         self.assertEqual(ssdp.device_type("board"), "urn:omnipython-org:device:board:1")
         self.assertEqual(ssdp.device_type("urn:x:device:y:1"), "urn:x:device:y:1")
