@@ -92,6 +92,12 @@ SDL_HAT_UP: int
 SDL_HAT_RIGHT: int
 SDL_HAT_DOWN: int
 SDL_HAT_LEFT: int
+SDL_QUERY: int
+SDL_IGNORE: int
+SDL_ENABLE: int
+SDL_JOYSTICK_TYPE_UNKNOWN: int
+SDL_JOYSTICK_TYPE_GAMECONTROLLER: int
+SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS: str
 
 def SDL_DEFINE_PIXELFORMAT(type: int, order: int, layout: int, bits: int, bytes: int) -> int:
     """Define a pixel format."""
@@ -268,6 +274,28 @@ def SDL_GetWindowSize(window: int) -> tuple[int, int]: ...
 def SDL_GetRendererOutputSize(renderer: int) -> tuple[int, int]: ...
 def SDL_GetAudioDeviceName(index: int, iscapture: int) -> str | None: ...
 def SDL_JoystickName(joystick: object) -> str | None: ...
+# These are bound straight to the SDL library, so they're typed as callables:
+# stubtest sees a foreign function, not a Python one.
+SDL_WasInit: Callable[[int], int]
+SDL_QuitSubSystem: Callable[[int], None]
+SDL_NumJoysticks: Callable[[], int]
+SDL_JoystickOpen: Callable[[int], int]
+SDL_JoystickClose: Callable[[object], None]
+SDL_JoystickInstanceID: Callable[[object], int]
+SDL_JoystickUpdate: Callable[[], None]
+SDL_JoystickEventState: Callable[[int], int]
+SDL_JoystickGetAttached: Callable[[object], int]
+SDL_JoystickNumAxes: Callable[[object], int]
+SDL_JoystickNumButtons: Callable[[object], int]
+SDL_JoystickNumHats: Callable[[object], int]
+SDL_JoystickGetAxis: Callable[[object, int], int]
+SDL_JoystickGetButton: Callable[[object, int], int]
+SDL_JoystickGetHat: Callable[[object, int], int]
+SDL_JoystickAttachVirtual: Callable[[int, int, int, int], int]
+SDL_JoystickDetachVirtual: Callable[[int], int]
+SDL_JoystickSetVirtualAxis: Callable[[object, int, int], int]
+SDL_JoystickSetVirtualButton: Callable[[object, int, int], int]
+SDL_JoystickSetVirtualHat: Callable[[object, int, int], int]
 def SDL_OpenAudioDevice(
     device: str | bytes | None,
     iscapture: int,

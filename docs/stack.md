@@ -310,6 +310,8 @@ and Android.
   Get it: firmware build, opt-in. Runs on: MP on ESP32-S3, P4.
 - [`tflite`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/tflite): Run TensorFlow Lite Micro models on a board, from speech to person detection.\
   Get it: firmware build, opt-in. Runs on: MP on ESP32-S3, P4.
+- [`tflite for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/tflite.py): Use the `tflite` API on a desktop, over LiteRT (`pip install ai-edge-litert`).\
+  Get it: `pip omnipython-desktop`. Runs on: Desktop.
 - [`ulab`](https://github.com/v923z/micropython-ulab): Work with numpy-like arrays.\
   Get it: firmware build. Runs on: MP, CP, Web.
 
@@ -458,11 +460,11 @@ and Android.
 - [`Roku camera`](https://github.com/PyDevices/apps/tree/main/apps/rokucam): Show the board's camera on a Roku, full screen, with the board's screen as its controls.\
   Get it: `omip`, from the app's folder, `mip app-rokucam`, from source. Runs on: ESP32-P4 with a camera, Desktop.
 - [`REPL`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/vtterm.md): Use the board's Python prompt on its own screen, typed on a USB or Bluetooth keyboard.\
-  Get it: `omip`, from the app's folder, `mip app-repl`, from source. Runs on: MP.
+  Get it: `omip`, from the app's folder, `mip app-repl`, from source. Runs on: MP, Desktop.
 - [`Wake word`](https://github.com/PyDevices/apps/tree/main/apps/wake): Listen on a USB microphone for "Hey Jarvis" and flash on each detection.\
-  Get it: `omip`, from the app's folder, `mip app-wake`, from source. Runs on: ESP32-P4 touch board.
+  Get it: `omip`, from the app's folder, `mip app-wake`, from source. Runs on: ESP32-P4 touch board, Desktop.
 - [`Gamepad`](https://github.com/PyDevices/apps/tree/main/apps/gamepad): Make the board a game controller for a computer, or see what a gamepad plugged into it sends.\
-  Get it: `omip`, from the app's folder, `mip app-gamepad`, from source. Runs on: MP on a touch board with native USB or a USB host port.
+  Get it: `omip`, from the app's folder, `mip app-gamepad`, from source. Runs on: MP on a touch board with native USB or a USB host port; Desktop and Web, to test a gamepad.
 - [`MIDI Controller`](https://github.com/PyDevices/apps/tree/main/apps/midicontroller): Play a synth or a DAW from the touch screen: pads, knobs, faders, a mixer, an XY pad and keys, over USB, BLE MIDI, a computer's MIDI ports or a browser's Web MIDI.\
   Get it: `omip`, from the app's folder, `mip app-midicontroller`, from source. Runs on: MP on a touch board.
 - [`Home`](https://github.com/PyDevices/apps/tree/main/apps/home): Launch the apps from pages, one page per category.\
@@ -480,7 +482,7 @@ and Android.
 - [`Hidden apps`](https://github.com/PyDevices/apps/tree/main/apps/hidden): See the apps Home hides because they can't run on this board, and why, and put one back.\
   Get it: `omip`, from the app's folder, `mip app-hidden`, from source. Runs on: MP, CP.
 - [`Shell`](https://github.com/PyDevices/apps/tree/main/apps/shell): Look after the board's files from its own screen, typed on a keyboard.\
-  Get it: `omip`, from the app's folder, `mip app-shell`, from source. Runs on: MP.
+  Get it: `omip`, from the app's folder, `mip app-shell`, from source. Runs on: MP, Desktop.
 - [`Touch`](https://github.com/PyDevices/apps/tree/main/apps/touchcal): Check a touchscreen with five targets, and get the rotation and calibration that would fix it.\
   Get it: `omip`, from the app's folder, `mip app-touchcal`, from source. Runs on: MP, CP on a touchscreen.
 - [`Battery`](https://github.com/PyDevices/apps/tree/main/apps/battery): See the battery's charge, voltage and state, and set the screen's brightness.\
@@ -533,7 +535,7 @@ and Android.
 - **P:** [`palettes`](#draw-on-a-screen), [`pdwidgets`](#draw-on-a-screen), [`picotts`](#make-and-shape-sound), [`pngio`](#draw-on-a-screen), [`pngio for CPython`](#draw-on-a-screen), [`Power`](#drive-a-chip), [`ppa`](#draw-on-a-screen), [`programkit`](#libraries-the-apps-use), [`PyDevices Workbench`](#set-up-a-board), [`pydevices.com`](#find-the-projects-own-sites), [`PyDevices.github.io`](#find-the-projects-own-sites), [`pygraphics`](#draw-on-a-screen), [`pyscript-template`](#run-somewhere-other-than-a-board), [`pyscript.py`](#run-somewhere-other-than-a-board)
 - **R:** [`Radios`](#drive-a-chip), [`Real-time clocks`](#drive-a-chip), [`RemoteDisplay`](#draw-on-a-screen), [`REPL`](#run-a-finished-app), [`Roku camera`](#run-a-finished-app), [`Roku remote`](#run-a-finished-app)
 - **S:** [`sayso`](#libraries-the-apps-use), [`Security camera`](#run-a-finished-app), [`Settings`](#run-a-finished-app), [`Shell`](#run-a-finished-app), [`sockets`](#connect-devices), [`songmodel`](#play-and-sequence-music), [`Sound card`](#run-a-finished-app), [`soundmodule`](#play-and-sequence-music), [`spectrum`](#draw-on-a-screen), [`Spotify`](#run-a-finished-app), [`ssdp`](#connect-devices), [`Steps`](#run-a-finished-app), [`Stompbox`](#run-a-finished-app), [`Storage`](#drive-a-chip), [`Surveillance camera`](#run-a-finished-app), [`svgio`](#draw-on-a-screen), [`svgio for CPython`](#draw-on-a-screen), [`Synth Station`](#run-a-finished-app), [`synthio`](#make-and-shape-sound), [`System`](#run-a-finished-app)
-- **T:** [`tflite`](#use-cameras-video-and-ai-on-a-board), [`threadnet`](#connect-devices), [`Touch`](#run-a-finished-app), [`Touch drivers`](#drive-a-chip), [`touchkit`](#libraries-the-apps-use), [`tsmux`](#use-cameras-video-and-ai-on-a-board), [`ttfio`](#draw-on-a-screen), [`ttfio for CPython`](#draw-on-a-screen)
+- **T:** [`tflite`](#use-cameras-video-and-ai-on-a-board), [`tflite for CPython`](#use-cameras-video-and-ai-on-a-board), [`threadnet`](#connect-devices), [`Touch`](#run-a-finished-app), [`Touch drivers`](#drive-a-chip), [`touchkit`](#libraries-the-apps-use), [`tsmux`](#use-cameras-video-and-ai-on-a-board), [`ttfio`](#draw-on-a-screen), [`ttfio for CPython`](#draw-on-a-screen)
 - **U:** [`ulab`](#use-cameras-video-and-ai-on-a-board), [`usb-core`](#use-usb), [`usb-device-audio`](#use-usb), [`usb-device-msc`](#use-usb), [`usb-device-net`](#use-usb), [`usb-device-video`](#use-usb), [`usb-host-audio`](#use-usb), [`usb-host-cdc`](#use-usb), [`usb-host-dfu`](#use-usb), [`usb-host-endpoints`](#use-usb), [`usb-host-hid`](#use-usb), [`usb-host-msc`](#use-usb), [`usb-host-mtp`](#use-usb), [`usb-host-net`](#use-usb), [`usb-host-video`](#use-usb), [`usb_hid`](#use-usb), [`usbhost`](#use-usb), [`usdl2`](#run-somewhere-other-than-a-board), [`uwin32`](#run-somewhere-other-than-a-board)
 - **V:** [`Video doorbell`](#run-a-finished-app), [`Videophone`](#run-a-finished-app), [`vision`](#use-cameras-video-and-ai-on-a-board), [`vstaudio`](#make-and-shape-sound), [`vstui`](#make-and-shape-sound), [`vtterm`](#draw-on-a-screen)
 - **W:** [`Wake word`](#run-a-finished-app), [`Walkie-talkie`](#run-a-finished-app), [`wasm.py`](#run-somewhere-other-than-a-board), [`Watch`](#run-a-finished-app), [`Weather`](#run-a-finished-app), [`webserial`](#connect-devices), [`wifi`](#connect-devices), [`wifi_manager`](#connect-devices), [`wifinet`](#connect-devices)

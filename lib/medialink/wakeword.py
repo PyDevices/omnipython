@@ -13,8 +13,9 @@ speech. When it stops, the next turn needs the word again.
 
 `MicroWakeWord` is the detector: one of ESPHome's microWakeWord
 models, run by the firmware's ``tflite`` module on features from
-audiodsp's ``audiofeatures``. A board whose firmware has both runs it;
-CircuitPython and CPython don't, for now. It follows ESPHome's
+audiodsp's ``audiofeatures``. A board whose firmware has both runs it,
+and so does CPython with audiodsp and omnipython-desktop's ``tflite``, which
+needs ``pip install ai-edge-litert``; CircuitPython doesn't. It follows ESPHome's
 micro_wake_word: the mean of the last few probabilities must pass the
 model's cutoff, nothing fires while it warms up, and after a detection the
 probabilities must fall back below the cutoff before the next.
@@ -43,7 +44,8 @@ class MicroWakeWord:
         if model is None:
             import tflite
 
-            folder = manifest[: manifest.rfind("/") + 1]
+            # Windows paths may end the folder with a backslash.
+            folder = manifest[: max(manifest.rfind("/"), manifest.rfind("\\")) + 1]
             model = tflite.Model(folder + info["model"])
         if frontend is None:
             import audiofeatures
@@ -97,7 +99,7 @@ class MicroWakeWord:
                 fresh = self._filled == self.stride
                 if fresh:
                     self._filled = 0
-                    self._newest = self.model.predict([self._fill])[0][0][0]
+                    self._newest = int(self.model.predict([self._fill])[0][0][0])
                     self._probabilities = self._probabilities[1:] + [self._newest]
                 # After a detection, count only the slices below the cutoff.
                 if self._newest < self.cutoff:

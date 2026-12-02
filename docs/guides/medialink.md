@@ -200,7 +200,8 @@ intercom = medialink.Intercom(link, mic, speaker, voice=wake)
 The model's `.json` manifest and its `.tflite` sit side by side, from
 ESPHome's micro-wake-word-models. It needs firmware with `tflite` and
 audiodsp's `audiofeatures`, which the ESP32-S3 and ESP32-P4 MicroPython
-builds can carry; `WAKE_WORD` in the hands-free example turns it on.
+builds can carry; `WAKE_WORD` in the hands-free example turns it on. On
+CPython it runs on LiteRT: `pip install ai-edge-litert`.
 
 An `Intercom` with no speaker only sends, and one with no microphone only
 listens: `Intercom(link, mic, None, voice=voice)` is a baby monitor that
