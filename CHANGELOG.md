@@ -1,3 +1,8 @@
+## v0.8.2.dev13 (2026-12-02)
+
+- WinDisplay: opens on Python 3.12, and its errors are no longer hidden (#1012)
+- P4 DEV-KIT board config: a 7" Raspberry Pi DSI display (800x480) (#1010)
+
 ## v0.8.2.dev12 (2026-12-01)
 
 - Library lock: applibs 0.1.4.dev8, with Home's dark theme on every shell (#1008)
