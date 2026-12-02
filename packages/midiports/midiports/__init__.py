@@ -632,6 +632,8 @@ class WholeMessages(PortIn):
         return n
 
     def close(self):
-        self.port.close()
+        # A UART has deinit() where a file or a USB port has close().
+        close = getattr(self.port, "close", None) or self.port.deinit
+        close()
 
     deinit = close

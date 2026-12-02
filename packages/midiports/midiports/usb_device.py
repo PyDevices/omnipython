@@ -29,6 +29,17 @@ Install ``usb-device-midi`` from micropython-lib first
 (``mip.install("usb-device-midi")``), unless your firmware already has it
 frozen in. It needs a port with ``machine.USBDevice``.
 
+On CircuitPython, ``ports()`` hands back CircuitPython's own ``usb_midi``
+ports, its input wrapped in `WholeMessages <midiports.WholeMessages>` for
+the package's ``any()`` and arrival times. CircuitPython makes its USB
+interfaces in ``boot.py``, before your program runs, so the parts of this
+module that make one don't apply there: ``ports()`` raises if ``usb_midi``
+was turned off in ``boot.py`` or if you pass a ``name`` (set one with
+``usb_midi.set_names()`` in ``boot.py``), and `MIDIPortsInterface` raises
+when made. A stamp there is taken by the read that finds the message, so
+it's as fine as how often you poll, and ``ring`` is unused: the USB stack
+holds what arrives.
+
 Received events go straight from the USB stack into the ring below, without
 ``micropython.schedule``. That queue holds only a few callbacks and every
 ``machine.Timer`` and pin interrupt shares it. Whenever an app's timers fill
@@ -60,9 +71,32 @@ your loop.
 import time
 from array import array
 
-from usb.device.midi import MIDIInterface
+from . import _TICKS_TYPE, PortIn, PortOut, Stamps, WholeMessages, _count, _stamp, ticks_us
 
-from . import _TICKS_TYPE, PortIn, PortOut, Stamps, _count, _stamp, ticks_us
+
+class _MadeInBootPy:
+    """Stands in for ``usb.device.midi.MIDIInterface`` on CircuitPython,
+    which makes its USB MIDI interface itself, in ``boot.py``."""
+
+    def __init__(self, *args, **kwargs):
+        raise NotImplementedError(
+            "CircuitPython makes its USB MIDI interface in boot.py; use usb_device.ports() for its ports"
+        )
+
+
+try:
+    import usb_midi  # CircuitPython
+
+    MIDIInterface = _MadeInBootPy
+except ImportError:
+    usb_midi = None
+    try:
+        from usb.device.midi import MIDIInterface
+    except ImportError:
+        raise ImportError(
+            "MIDI over USB needs micropython-lib's usb-device-midi on MicroPython "
+            '(mip.install("usb-device-midi")) or usb_midi on CircuitPython'
+        )
 
 # Bytes carried by each USB-MIDI Code Index Number (USB MIDI 1.0, table 4-1).
 # 0 and 1 are reserved (cable events) and carry nothing we pass on.
@@ -296,13 +330,46 @@ class MIDIPortsInterface(MIDIInterface):
         return nbytes
 
 
+class _Stream(PortOut):
+    """One of CircuitPython's ``usb_midi`` ports with the contract's calls.
+    ``close()`` leaves it open: CircuitPython made it in ``boot.py``."""
+
+    def __init__(self, port):
+        self._port = port
+
+    def readinto(self, buf, nbytes=None):
+        return self._port.readinto(buf, _count(buf, nbytes))
+
+    def write(self, buf, nbytes=None):
+        return self._port.write(buf, _count(buf, nbytes))
+
+
+def _usb_midi_ports(stamps, name):
+    if name is not None:
+        raise ValueError("on CircuitPython, name the USB MIDI ports in boot.py with usb_midi.set_names()")
+    midi_in = midi_out = None
+    for port in usb_midi.ports:
+        if isinstance(port, usb_midi.PortIn):
+            midi_in = midi_in or port
+        elif isinstance(port, usb_midi.PortOut):
+            midi_out = midi_out or port
+    if midi_in is None or midi_out is None:
+        raise OSError("USB MIDI is off: boot.py turned it off with usb_midi.disable(); remove that and reset the board")
+    return WholeMessages(_Stream(midi_in), stamps=stamps), _Stream(midi_out)
+
+
 def ports(ring=256, stamps=None, name=None):
     """Start the USB device with one MIDI interface; ``(midi_in, midi_out)``.
 
     The built-in USB serial port stays, so the REPL survives. Calling this
     re-enumerates the board on the host, which lists it as *name*: the
     board's name, ``boarddev.name()`` from OmniPython, when None.
+
+    On CircuitPython it hands back the ``usb_midi`` ports ``boot.py`` left
+    on, and re-enumerates nothing (see the module's notes).
     """
+    if usb_midi is not None:
+        return _usb_midi_ports(stamps, name)
     import usb.device
 
     if name is None:
