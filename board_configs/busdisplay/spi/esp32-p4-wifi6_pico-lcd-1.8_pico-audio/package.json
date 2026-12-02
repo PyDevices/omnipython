@@ -15,6 +15,14 @@
     [
       "es8311.py",
       "github:PyDevices/omnipython/drivers/codec/es8311.py"
+    ],
+    [
+      "camera_sensors.py",
+      "github:PyDevices/omnipython/drivers/camera/camera_sensors.py"
+    ],
+    [
+      "imx219.py",
+      "github:PyDevices/omnipython/drivers/camera/imx219.py"
     ]
   ],
   "deps": [

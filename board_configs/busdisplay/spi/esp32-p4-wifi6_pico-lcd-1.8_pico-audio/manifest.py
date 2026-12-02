@@ -12,6 +12,8 @@ metadata(
 require("omnipython")
 require("st7735r_1")
 require("es8311")
+require("camera_sensors")
+require("imx219")
 
 module("board_config.py")
 module("board_peripherals.py")

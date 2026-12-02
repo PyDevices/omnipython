@@ -9,7 +9,8 @@ ESP32-C6 for Wi-Fi and Bluetooth.
 It needs MicroPython firmware with the C6's Wi-Fi: the `WIFI6_DEV_KIT_H2`
 variant with `--flash 32MB`, from
 [omnipython-builds' boards table](https://github.com/PyDevices/omnipython-builds/blob/main/docs/reference/boards.md).
-That firmware has the camera drivers in, and finds the sensor itself.
+That firmware has the camera drivers in and finds the sensors it knows, such
+as the OV5647; `camera_sensors` also tries the IMX219.
 
 ## Before you power it
 
@@ -41,7 +42,7 @@ omip.install("github:PyDevices/omnipython/board_configs/busdisplay/spi/esp32-p4-
 | `display_drv` | the 160x128 screen, 16-bit, landscape |
 | `pcm_out(format=None)`, `audio_out` | the Pico-Audio, 48 kHz 16-bit stereo by default; or the ES8311, 24 kHz 16-bit mono |
 | `pcm_in(format=None)` | the board's microphone through the ES8311, 24 kHz 16-bit mono |
-| `camera` | the camera on the CSI connector, through `cameraif`; for other settings, `board_peripherals.camera(**kw)` passes keywords through |
+| `camera` | the camera on the CSI connector, through `camera_sensors` and `cameraif`; for other settings, `board_peripherals.camera(**kw)` passes keywords through |
 | `sdcard` | the microSD slot as `machine.SDCard`; mount it yourself |
 | `i2c` | the I2C bus the camera and the ES8311 share |
 | `boot_button` | the BOOT button, low when pressed |
