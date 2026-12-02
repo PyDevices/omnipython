@@ -34,7 +34,8 @@ ports, its input wrapped in `WholeMessages <midiports.WholeMessages>` for
 the package's ``any()`` and arrival times. CircuitPython makes its USB
 interfaces in ``boot.py``, before your program runs, so the parts of this
 module that make one don't apply there: ``ports()`` raises if ``usb_midi``
-was turned off in ``boot.py`` or if you pass a ``name`` (set one with
+is off (an ESP32-S3 starts with it off; ``usb_midi.enable()`` in ``boot.py``
+turns it on) or if you pass a ``name`` (set one with
 ``usb_midi.set_names()`` in ``boot.py``), and `MIDIPortsInterface` raises
 when made. A stamp there is taken by the read that finds the message, so
 it's as fine as how often you poll, and ``ring`` is unused: the USB stack
@@ -354,7 +355,8 @@ def _usb_midi_ports(stamps, name):
         elif isinstance(port, usb_midi.PortOut):
             midi_out = midi_out or port
     if midi_in is None or midi_out is None:
-        raise OSError("USB MIDI is off: boot.py turned it off with usb_midi.disable(); remove that and reset the board")
+        raise OSError("USB MIDI is off: turn it on in boot.py with usb_midi.enable() and reset the board "
+                      "(an ESP32-S3 starts with it off; usb_hid.disable() there frees USB endpoints for it)")
     return WholeMessages(_Stream(midi_in), stamps=stamps), _Stream(midi_out)
 
 

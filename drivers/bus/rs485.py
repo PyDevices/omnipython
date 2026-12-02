@@ -56,8 +56,9 @@ class RS485:
         return n
 
     def read(self, n=-1):
-        if UART is None and n < 0:
-            n = None  # CircuitPython's "all there is"
+        """Up to *n* bytes, or with no *n*, all there are; None if none came."""
+        if n < 0:
+            return self.uart.read()
         return self.uart.read(n)
 
     def readline(self):

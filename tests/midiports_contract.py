@@ -759,7 +759,7 @@ def c_usb_device_midi_turned_off():
     usb_device, _mod = _install_usb_midi(enabled=False)
     try:
         why = raises(OSError, usb_device.ports)
-        expect(why is not None and "usb_midi.disable" in why, "MIDI off says so: %r" % (why,))
+        expect(why is not None and "usb_midi.enable()" in why, "MIDI off says so: %r" % (why,))
     finally:
         _remove_usb_midi()
 
@@ -2121,7 +2121,7 @@ CHECKS = (
     ("usb_device: 200 of 200 through events and back", c_usb_device_round_trip),
     ("usb_device: ports() lists the board under its name", c_usb_device_ports_names_the_board),
     ("usb_device on CircuitPython: usb_midi's ports, 200 of 200, whole and stamped", c_usb_device_on_circuitpython),
-    ("usb_device on CircuitPython: MIDI turned off in boot.py says so", c_usb_device_midi_turned_off),
+    ("usb_device on CircuitPython: MIDI off says how to turn it on", c_usb_device_midi_turned_off),
     ("usb_device: no USB MIDI module at all says what's needed", c_usb_device_neither),
     ("usb_host: 200 of 200 over a fake usb.core, packets to whole messages", c_usb_host),
     ("usb_host all_ports: two devices merged whole, out to both, arrivals and departures", c_usb_host_all),
