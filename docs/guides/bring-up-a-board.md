@@ -159,7 +159,7 @@ them over USB, so the board needs no network. It follows the board's rules for
 MicroPython and for CircuitPython alike:
 
 ```bash
-mcuctl -d <port> omip omnipython esp32-s3-touch-lcd-4_3
+mcuctl omip omnipython esp32-s3-touch-lcd-4_3 -d <port>
 ```
 
 On CircuitPython it goes through the CIRCUITPY drive when the computer can
