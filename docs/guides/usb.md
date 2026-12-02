@@ -506,6 +506,16 @@ first, with [Zadig](https://zadig.akeo.ie/) for example. A keyboard, a mouse,
 a phone or a drive is held by its Windows driver, so libusb can't open it
 there: read those from Linux or from a board.
 
+A phone over MTP opens a session and gives its `device_info()` on a computer,
+but a Samsung phone may not share its files there. It shares its storage only
+with a host its MTP service recognises, and Windows' own MTP driver presents
+itself as one. `usb.host.mtp` doesn't, and neither does libmtp, so the phone
+asks "Allow access to phone data?" on every connection, and anything that lists
+files raises `NoStorageError` until it's answered. In testing, the phone's
+handling of that answer kept its storage from appearing, so reading a Samsung
+phone's files from a computer needs the phone's owner to allow access each
+time, and hasn't been done unattended.
+
 A read that times out on a computer cancels its transfer, as libusb does, so a
 report that arrives in the same instant can be lost. A board keeps the
 transfer armed instead.
