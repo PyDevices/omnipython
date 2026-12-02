@@ -157,21 +157,26 @@ top-level = true
 
 [usb-host-cdc]
 top-level = true
+pypi-desktop = true
 
 [usb-host-dfu]
 top-level = true
+pypi-desktop = true
 
 [usb-host-endpoints]
 top-level = true
 
 [usb-host-hid]
 top-level = true
+pypi-desktop = true
 
 [usb-host-msc]
 top-level = true
+pypi-desktop = true
 
 [usb-host-mtp]
 top-level = true
+pypi-desktop = true
 
 [usb-host-net]
 top-level = true

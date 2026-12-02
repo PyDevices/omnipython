@@ -267,20 +267,20 @@ and Android.
   Get it: `mip usb-core`. Runs on: MP.
 - [`usb-host-endpoints`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): List what's plugged into the board's USB host port as `endpointkit` endpoints, kept current as devices come and go.\
   Get it: `mip usb-host-endpoints`. Runs on: MP.
-- [`usb-host-dfu`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Read the flash of a board sitting in its USB DFU bootloader.\
-  Get it: `mip usb-host-dfu`. Runs on: MP.
-- [`usb-host-hid`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Read a keyboard or mouse plugged into the board.\
-  Get it: `mip usb-host-hid`. Runs on: MP.
+- [`usb-host-dfu`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Read the flash of a board sitting in its USB DFU bootloader, from a host board or a computer.\
+  Get it: `mip usb-host-dfu`, `pip omnipython-desktop`. Runs on: MP, Desktop.
+- [`usb-host-hid`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Read a keyboard or mouse plugged into the board, or into a computer.\
+  Get it: `mip usb-host-hid`, `pip omnipython-desktop`. Runs on: MP, Desktop.
 - [`usb-host-msc`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Mount a USB flash drive.\
-  Get it: `mip usb-host-msc`. Runs on: MP.
+  Get it: `mip usb-host-msc`, `pip omnipython-desktop`. Runs on: MP, Desktop.
 - [`usb-host-cdc`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Talk to a USB serial device.\
-  Get it: `mip usb-host-cdc`. Runs on: MP.
+  Get it: `mip usb-host-cdc`, `pip omnipython-desktop`. Runs on: MP, Desktop.
 - [`usb-host-audio`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Play to a USB speaker or record from a USB microphone.\
   Get it: `mip usb-host-audio`. Runs on: MP.
 - [`usb-host-video`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Stream a USB webcam.\
   Get it: `mip usb-host-video`. Runs on: MP.
 - [`usb-host-mtp`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Copy photos and files off a phone or camera over MTP.\
-  Get it: `mip usb-host-mtp`. Runs on: MP.
+  Get it: `mip usb-host-mtp`, `pip omnipython-desktop`. Runs on: MP, Desktop.
 - [`usb-host-net`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Get internet through a phone's USB tethering.\
   Get it: `mip usb-host-net`. Runs on: MP.
 - [`usb-device-audio`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Make the board a USB speaker, microphone or headset.\

@@ -119,6 +119,16 @@ def _array(data):
     return list(struct.unpack_from("<%dI" % n, data, 4))
 
 
+def _host(dev):
+    """dev, with every call this package makes. A board's usb.core Device has
+    them all. On a computer usb.core is PyUSB's, and its device is wrapped by
+    the adapter that omnipython-desktop installs beside these packages."""
+    if dev is None or hasattr(dev, "configuration_descriptor"):
+        return dev
+    from _usb_pyusb import Device
+    return Device(dev)
+
+
 def _find(dev):
     """(interface, bulk IN, bulk OUT, IN packet size), or None.
 
@@ -153,9 +163,10 @@ class MTP:
     @staticmethod
     def match(dev):
         """For usb.core.find(custom_match=...): a phone in MTP or PTP mode, or a camera."""
-        return _find(dev) is not None
+        return _find(_host(dev)) is not None
 
     def __init__(self, dev, timeout=5000):
+        dev = _host(dev)
         found = _find(dev) if dev is not None else None
         if found is None:
             raise ValueError("not an MTP or PTP device")

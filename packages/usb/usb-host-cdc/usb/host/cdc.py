@@ -25,6 +25,19 @@ import usb.core
 
 from usb.host import _chips as cdc_chips
 
+# CPython's and CircuitPython's time have no ticks. Their monotonic clock
+# doesn't wrap, so a difference there is a plain subtraction.
+try:
+    _ticks_ms, _ticks_diff = time.ticks_ms, time.ticks_diff
+except AttributeError:
+
+    def _ticks_ms():
+        return time.monotonic_ns() // 1000000
+
+    def _ticks_diff(end, start):
+        return end - start
+
+
 _SET_LINE_CODING = 0x20
 _SET_CONTROL_LINE_STATE = 0x22
 
@@ -38,6 +51,16 @@ def _strip_status(buf, n, packet, skip):
         buf[kept:kept + len(data)] = data
         kept += len(data)
     return kept
+
+
+def _host(dev):
+    """dev, with every call this package makes. A board's usb.core Device has
+    them all. On a computer usb.core is PyUSB's, and its device is wrapped by
+    the adapter that omnipython-desktop installs beside these packages."""
+    if dev is None or hasattr(dev, "configuration_descriptor"):
+        return dev
+    from _usb_pyusb import Device
+    return Device(dev)
 
 
 def _find(dev):
@@ -86,6 +109,7 @@ class Serial:
     def match(dev):
         """For usb.core.find(custom_match=...): a CDC-ACM device, or a vendor
         USB-serial adapter (CH34x, CP210x, FTDI, PL2303)."""
+        dev = _host(dev)
         return _find(dev) is not None or cdc_chips.find(dev) is not None
 
     def __init__(self, dev, *, baudrate=None, timeout=0, dtr=True):
@@ -93,6 +117,7 @@ class Serial:
         poll that returns at once). ``baudrate`` is sent as the line coding;
         a vendor adapter always gets one (115200 if none is given), because
         it has no other default."""
+        dev = _host(dev)
         found = _find(dev) if dev is not None else None
         self._chip = None
         if found is not None:
@@ -140,9 +165,10 @@ class Serial:
     def _fill(self, timeout):
         if self._pending:
             return True
-        end = time.ticks_add(time.ticks_ms(), max(1, timeout))
+        timeout = max(1, timeout)
+        start = _ticks_ms()
         while True:
-            left = time.ticks_diff(end, time.ticks_ms())
+            left = timeout - _ticks_diff(_ticks_ms(), start)
             # A kept read: the transfer stays armed through a timeout, so a
             # packet the device has already handed over is never canceled
             # with it and lost. It comes back with the next read.

@@ -34,6 +34,7 @@ are in
 | ESP32-S2 | ESP-IDF's USB host library | Full speed | The same build; the classes are checked on the S3 and P4 |
 | ESP32-P4 on CircuitPython | ESP-IDF's USB host library | High speed | A wireless keyboard and mouse dongle; drives and streams haven't been tried |
 | Arduino GIGA R1 Display Shield | TinyUSB's host, on the USB-A port | Full speed | Control, bulk and interrupt transfers only: a drive, a keyboard and a MIDI controller work |
+| A computer, Linux or Windows | libusb, through PyUSB (`omnipython-desktop`) | The computer's | DFU, HID, MTP, CDC and MSC. Checked on Linux with a GIGA's DFU bootloader and a CircuitPython board's keyboard, mouse, serial port and drive; MTP hasn't been tried on a phone. On Windows only a device with the WinUSB driver opens |
 
 ### Host: what isn't supported
 

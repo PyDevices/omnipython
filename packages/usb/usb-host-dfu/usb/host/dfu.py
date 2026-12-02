@@ -45,6 +45,16 @@ _STATE_ERROR = 10
 DFUSE = 0x011A
 
 
+def _host(dev):
+    """dev, with every call this package makes. A board's usb.core Device has
+    them all. On a computer usb.core is PyUSB's, and its device is wrapped by
+    the adapter that omnipython-desktop installs beside these packages."""
+    if dev is None or hasattr(dev, "configuration_descriptor"):
+        return dev
+    from _usb_pyusb import Device
+    return Device(dev)
+
+
 def _interfaces(dev):
     """[(interface, alternate, name string index)] of the DFU-mode interfaces
     (class 0xFE, subclass 1, protocol 2), and the DFU functional descriptor's
@@ -66,9 +76,10 @@ class Dfu:
     @staticmethod
     def match(dev):
         """For usb.core.find(custom_match=...): a device in DFU mode."""
-        return bool(_interfaces(dev)[0])
+        return bool(_interfaces(_host(dev))[0])
 
     def __init__(self, dev, alternate=0):
+        dev = _host(dev)
         if dev is None:
             raise ValueError("no device")
         found, functional = _interfaces(dev)

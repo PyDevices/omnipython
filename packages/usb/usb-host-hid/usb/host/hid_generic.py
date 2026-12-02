@@ -47,7 +47,7 @@ ESP32-S31's host port with a full-speed pad in the PS3 layout.
 """
 
 import usb.core
-from usb.host.hid import _interfaces
+from usb.host.hid import _host, _interfaces
 
 BUTTON_DOWN = 6
 BUTTON_UP = 7
@@ -219,6 +219,7 @@ class Gamepad:
     def match(dev):
         """For usb.core.find(custom_match=...): a device with a gamepad or
         joystick report descriptor."""
+        dev = _host(dev)
         for itf in _interfaces(dev):
             try:
                 apps = parse(_descriptor(dev, itf[0], itf[5]))[2]
@@ -232,6 +233,7 @@ class Gamepad:
     def __init__(self, dev, interface=None, tolerance=0):
         """``tolerance`` is how far an axis has to move before it's an event,
         in the device's own units; 0 reports every change."""
+        dev = _host(dev)
         if dev is None:
             raise ValueError("no device")
         found = None

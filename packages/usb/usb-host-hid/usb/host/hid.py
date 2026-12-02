@@ -69,6 +69,16 @@ _Y = 6
 _WHEEL = 7
 
 
+def _host(dev):
+    """dev, with every call this package makes. A board's usb.core Device has
+    them all. On a computer usb.core is PyUSB's, and its device is wrapped by
+    the adapter that omnipython-desktop installs beside these packages."""
+    if dev is None or hasattr(dev, "configuration_descriptor"):
+        return dev
+    from _usb_pyusb import Device
+    return Device(dev)
+
+
 def _interfaces(dev):
     """(interface, protocol, interrupt IN, IN packet size, interrupt OUT,
     report descriptor length) of each HID interface, in order."""
@@ -193,9 +203,10 @@ class Device:
     def match(protocol=KEYBOARD):
         """For usb.core.find(custom_match=...): a device with a boot keyboard
         (or mouse) interface."""
-        return lambda dev: any(x[1] == protocol for x in _interfaces(dev))
+        return lambda dev: any(x[1] == protocol for x in _interfaces(_host(dev)))
 
     def __init__(self, dev, protocol=KEYBOARD, boot=True, interface=None):
+        dev = _host(dev)
         if dev is None:
             raise ValueError("no device")
         every = _interfaces(dev)
