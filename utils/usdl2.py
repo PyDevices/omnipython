@@ -155,6 +155,19 @@ SDL_HAT_RIGHT = const(0x02)
 SDL_HAT_DOWN = const(0x04)
 SDL_HAT_LEFT = const(0x08)
 
+# SDL_JoystickEventState / SDL_EventState
+SDL_QUERY = const(-1)
+SDL_IGNORE = const(0)
+SDL_ENABLE = const(1)
+
+# SDL_JoystickType, for SDL_JoystickAttachVirtual
+SDL_JOYSTICK_TYPE_UNKNOWN = const(0)
+SDL_JOYSTICK_TYPE_GAMECONTROLLER = const(1)
+
+# Joystick input goes on reaching the program while none of its SDL windows
+# has the focus ("1"), or while some other window has it.
+SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS = "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS"
+
 
 ###############################################################################
 #                          SDL2 Pixel Formats                                 #
@@ -649,6 +662,22 @@ _FFI_FUNCS = (
     ("SDL_JoystickClose", "v", "P"),
     ("SDL_JoystickInstanceID", "i", "P"),
     ("_raw_SDL_JoystickName", "s", "P"),
+    ("SDL_WasInit", "I", "I"),
+    ("SDL_QuitSubSystem", "v", "I"),
+    ("SDL_JoystickUpdate", "v", ""),
+    ("SDL_JoystickEventState", "i", "i"),
+    ("SDL_JoystickGetAttached", "i", "P"),
+    ("SDL_JoystickNumAxes", "i", "P"),
+    ("SDL_JoystickNumButtons", "i", "P"),
+    ("SDL_JoystickNumHats", "i", "P"),
+    ("SDL_JoystickGetAxis", "h", "Pi"),
+    ("SDL_JoystickGetButton", "B", "Pi"),
+    ("SDL_JoystickGetHat", "B", "Pi"),
+    ("SDL_JoystickAttachVirtual", "i", "iiii"),
+    ("SDL_JoystickDetachVirtual", "i", "i"),
+    ("SDL_JoystickSetVirtualAxis", "i", "Pih"),
+    ("SDL_JoystickSetVirtualButton", "i", "PiB"),
+    ("SDL_JoystickSetVirtualHat", "i", "PiB"),
     ("_raw_SDL_GetKeyName", "s", "i"),
     ("_lib_SDL_PumpEvents", "v", ""),
     ("_lib_SDL_PollEvent", "i", "P"),
@@ -811,6 +840,22 @@ else:
         ("SDL_JoystickClose", None, (_v,)),
         ("SDL_JoystickInstanceID", _i, (_v,)),
         ("_raw_SDL_JoystickName", _c.c_char_p, (_v,)),
+        ("SDL_WasInit", _u, (_u,)),
+        ("SDL_QuitSubSystem", None, (_u,)),
+        ("SDL_JoystickUpdate", None, ()),
+        ("SDL_JoystickEventState", _i, (_i,)),
+        ("SDL_JoystickGetAttached", _i, (_v,)),
+        ("SDL_JoystickNumAxes", _i, (_v,)),
+        ("SDL_JoystickNumButtons", _i, (_v,)),
+        ("SDL_JoystickNumHats", _i, (_v,)),
+        ("SDL_JoystickGetAxis", _c.c_int16, (_v, _i)),
+        ("SDL_JoystickGetButton", _c.c_uint8, (_v, _i)),
+        ("SDL_JoystickGetHat", _c.c_uint8, (_v, _i)),
+        ("SDL_JoystickAttachVirtual", _i, (_i, _i, _i, _i)),
+        ("SDL_JoystickDetachVirtual", _i, (_i,)),
+        ("SDL_JoystickSetVirtualAxis", _i, (_v, _i, _c.c_int16)),
+        ("SDL_JoystickSetVirtualButton", _i, (_v, _i, _c.c_uint8)),
+        ("SDL_JoystickSetVirtualHat", _i, (_v, _i, _c.c_uint8)),
         ("_raw_SDL_GetKeyName", _c.c_char_p, (_i,)),
         ("_lib_SDL_PumpEvents", None, ()),
         ("_lib_SDL_PollEvent", _i, (_v,)),
