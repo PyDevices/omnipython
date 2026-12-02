@@ -126,12 +126,23 @@ pypi-extras = { ble = ["bleak>=1.0"] }
 #
 # `pypi-desktop = true` also ships the package inside omnipython-desktop on PyPI,
 # for the people who have no mip: the wheel carries the files its package.json
-# lists, adafruit_midi at its pinned tag among them. The only key a top-level
-# section may add.
+# lists, adafruit_midi at its pinned tag among them.
+#
+# `host-only` names the modules a top-level package's manifest.py keeps off a
+# board, because only a computer or a browser page can run them. They publish
+# to the index as `<name>-desktop`, which requires the package, and
+# omnipython-desktop requires that, so a desktop install has the whole
+# package. Every module of the package is in its manifest.py or here:
+# tests/test_mip_split.py fails on one that is in neither. These two are the
+# only keys a top-level section may add.
 
 [midiports]
 top-level = true
 pypi-desktop = true
+# A computer's MIDI ports (Windows, Linux), its loopback check, the
+# endpointkit providers for them, and a browser page's Web MIDI, Web
+# Bluetooth MIDI and tab-to-tab ports.
+host-only = ["endpoints", "linux", "loopback", "tabs", "webble", "webmidi", "windows"]
 
 [endpointkit]
 top-level = true

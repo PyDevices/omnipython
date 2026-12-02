@@ -321,11 +321,11 @@ def read_split(root: Path) -> dict[str, dict]:
         if unknown:
             raise BuildError(f"{MIP_SPLIT_FILE} [{package}] has unknown keys: {', '.join(unknown)}")
         if section.get("top-level"):
-            extra = sorted(set(section) - {"top-level", "pypi-desktop"})
+            extra = sorted(set(section) - {"top-level", "pypi-desktop", "host-only"})
             if extra:
                 raise BuildError(
                     f"{MIP_SPLIT_FILE} [{package}] is top-level, so it takes no other keys "
-                    f"(remove {', '.join(extra)}). Its manifest.py says what it requires and ships."
+                    f"(remove {', '.join(extra)}). Its manifest.py says what it requires and ships to a board."
                 )
         elif "requires" in section and not section.get("own-package"):
             raise BuildError(
@@ -350,6 +350,37 @@ def _host_only(root: Path, package: str, section: dict) -> frozenset[str]:
             f"which would leave a microcontroller unable to import {package}"
         )
     return names
+
+
+#: What a top-level package's host-only modules publish as: midiports' are
+#: midiports-desktop, which requires midiports.
+HOST_SUFFIX = "-desktop"
+
+
+def _top_level_host_only(source: Path, name: str, section: dict, manifest: str) -> list[str]:
+    """The files of top-level package *name* that ship to a computer, not a board.
+
+    They are modules of the import package of the same name inside *source*
+    that its manifest.py leaves out, so a firmware never freezes them.
+    """
+    names = sorted(section.get("host-only", ()))
+    if not names:
+        return []
+    package_dir = source / name
+    if not package_dir.is_dir():
+        raise BuildError(f"{MIP_SPLIT_FILE} [{name}] has host-only modules, but {package_dir.relative_to(source.parent)} is not a folder")
+    present = {path.stem for path in package_dir.glob("*.py")}
+    missing = sorted(set(names) - present)
+    if missing:
+        raise BuildError(f"{MIP_SPLIT_FILE} [{name}] names modules that no longer exist: {', '.join(missing)}")
+    if "__init__" in names:
+        raise BuildError(f"{MIP_SPLIT_FILE} [{name}] would move __init__ to the host package, which would leave a board unable to import {name}")
+    shipped = re.search(rf'package\(\s*["\']{re.escape(name)}["\']\s*,\s*files=\(([^)]*)\)', manifest)
+    if shipped:
+        both = sorted(set(names) & {Path(f).stem for f in re.findall(r'["\']([^"\']+)["\']', shipped.group(1))})
+        if both:
+            raise BuildError(f"{name}/manifest.py ships {', '.join(both)} to a board, and {MIP_SPLIT_FILE} [{name}] names it host-only")
+    return [f"{module}.py" for module in names]
 
 
 def check_no_host_imports(package_dir: Path, host_only: frozenset[str]) -> None:
@@ -507,6 +538,7 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
         encoding="utf-8",
     )
 
+    desktop_requires = ["omnipython"]
     for name in top_level:
         source = package_source(root, name)
         if not source.is_dir():
@@ -531,6 +563,31 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
                 (destination / "manifest.py").write_text(text, encoding="utf-8")
             elif path.name != "package.json" and _publishable(path):
                 _copy(path, destination / path.name)
+        # The modules its manifest keeps off a board (a computer's MIDI
+        # ports) publish as <name>-desktop beside it, which omnipython-desktop
+        # requires. Not inside omnipython-desktop: a desktop firmware freezes
+        # that package's folders, and half a package frozen would hide the
+        # whole one installed in /lib.
+        host_files = _top_level_host_only(source, name, split[name], manifest)
+        if host_files:
+            host_name = name + HOST_SUFFIX
+            host_root = add(host_name, f"{name}/ host-only modules")
+            (host_root / name).mkdir()
+            for file_name in host_files:
+                shutil.copy2(source / name / file_name, host_root / name / file_name)
+            (host_root / "manifest.py").write_text(
+                render_manifest(
+                    description=f"{name} for a computer or a browser page: the modules a board doesn't carry.",
+                    version=version,
+                    pypi=None,
+                    requires=(name,),
+                    payloads=(_files_payload(name, host_files),),
+                    library=library,
+                    local=local,
+                ),
+                encoding="utf-8",
+            )
+            desktop_requires.append(host_name)
 
     desktop = add("omnipython-desktop", "lib/ host-only modules, utils/")
     desktop_payloads: list[str] = []
@@ -553,7 +610,7 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
             description=lock.repo["omnipython-desktop"]["description"],
             version=version,
             pypi="omnipython-desktop",
-            requires=("omnipython",),
+            requires=tuple(desktop_requires),
             payloads=tuple(desktop_payloads),
             library=library,
             local=local,
@@ -952,6 +1009,7 @@ def local_names(root: Path, lock: Lock) -> frozenset[str]:
     if (root / DESKTOP_BOARD_DIR).is_dir():
         names.add(DESKTOP_BOARD_PACKAGE)
     names.update(name for name, section in split.items() if section.get("own-package") or section.get("top-level"))
+    names.update(name + HOST_SUFFIX for name, section in split.items() if section.get("top-level") and section.get("host-only"))
     return frozenset(names)
 
 

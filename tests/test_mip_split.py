@@ -59,7 +59,7 @@ class TestTopLevelPackages(unittest.TestCase):
     def test_every_section_is_a_directory_with_a_manifest_and_no_other_keys(self):
         for package, section in top_level_sections(load_split()).items():
             with self.subTest(package=package):
-                self.assertEqual(set(section) - {"pypi-desktop"}, {"top-level"}, "the manifest.py says everything else")
+                self.assertEqual(set(section) - {"pypi-desktop", "host-only"}, {"top-level"}, "the manifest.py says everything else")
                 self.assertTrue((package_dir(package) / "manifest.py").is_file(), f"{package}/manifest.py")
                 self.assertFalse((ROOT / "lib" / package).exists(), f"lib/{package} would be ambiguous")
 
@@ -68,6 +68,28 @@ class TestTopLevelPackages(unittest.TestCase):
             if section.get("pypi-desktop"):
                 with self.subTest(package=package):
                     self.assertTrue((package_dir(package) / "package.json").is_file(), f"{package}/package.json")
+
+    def test_every_module_reaches_the_index(self):
+        # package.json (a github: install) lists every module of the package.
+        # The index publishes the ones its manifest.py freezes, as the package,
+        # and the host-only ones as <name>-desktop; a module in neither would
+        # be missing from every install from the index.
+        own = "github:PyDevices/omnipython/"
+        for package, section in top_level_sections(load_split()).items():
+            folder = package_dir(package)
+            listing = folder / "package.json"
+            if not listing.is_file():
+                continue
+            manifest = (folder / "manifest.py").read_text(encoding="utf-8")
+            if "files=" not in manifest:
+                continue  # package("name") ships the whole folder
+            shipped = set()
+            for name, files in re.findall(r'package\(\s*"([^"]+)"\s*,\s*files=\(([^)]*)\)', manifest):
+                shipped.update(f"{name}/{f}" for f in re.findall(r'"([^"]+)"', files))
+            shipped.update(f"{package}/{module}.py" for module in section.get("host-only", ()))
+            listed = {path for path, url in json.loads(listing.read_text(encoding="utf-8"))["urls"] if url.startswith(own)}
+            with self.subTest(package=package):
+                self.assertEqual(sorted(listed - shipped), [], "in package.json but in neither manifest.py nor host-only")
 
     def test_every_package_directory_is_listed(self):
         listed = set(top_level_sections(load_split()))

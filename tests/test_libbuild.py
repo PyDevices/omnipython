@@ -106,6 +106,7 @@ class BuiltRepository(unittest.TestCase):
         split = _split()
         expected = {"omnipython", "omnipython-desktop"}
         expected.update(name for name, section in split.items() if section.get("top-level") or section.get("own-package"))
+        expected.update(name + "-desktop" for name, section in split.items() if section.get("top-level") and section.get("host-only"))
         expected.update(_folders())
         tested = {p["name"] for p in self.everything["packages"] if p.get("tested")}
         self.assertEqual({p["name"] for p in self.index["packages"]}, expected | tested)
@@ -206,6 +207,8 @@ class BuiltRepository(unittest.TestCase):
         device = set(self.paths("omnipython")) | set(self.paths("bledev"))
         desktop = set(self.paths("omnipython-desktop"))
         for package, section in _split().items():
+            if section.get("top-level"):
+                continue
             for module in section.get("host-only", ()):
                 path = f"{package}/{module}.py"
                 with self.subTest(path=path):
@@ -214,7 +217,21 @@ class BuiltRepository(unittest.TestCase):
         self.assertIn("displaydev/auto.py", device)
 
     def test_desktop_brings_omnipython_with_it(self):
-        self.assertEqual(self.deps("omnipython-desktop"), ["omnipython"])
+        self.assertEqual(self.deps("omnipython-desktop"), ["omnipython", "midiports-desktop"])
+
+    def test_a_top_level_package_ships_its_host_only_modules_beside_it(self):
+        # A computer's MIDI ports reach desktop MicroPython from the index; a
+        # board installing midiports doesn't carry them.
+        board = set(self.paths("midiports"))
+        host = set(self.paths("midiports-desktop"))
+        for module in _split()["midiports"]["host-only"]:
+            path = f"midiports/{module}.py"
+            with self.subTest(path=path):
+                self.assertNotIn(path, board)
+                self.assertIn(path, host)
+        self.assertIn("midiports/__init__.py", board)
+        self.assertEqual(self.deps("midiports-desktop"), ["midiports"])
+        self.assertNotIn("midiports", {p.split("/")[0] for p in self.paths("omnipython-desktop")})
 
     def test_a_required_sibling_is_named_by_library_in_the_tree(self):
         manifest = (self.out / "library" / "usb-host-msc" / "manifest.py").read_text(encoding="utf-8")
