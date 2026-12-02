@@ -42,8 +42,9 @@ Where it works:
   answers and the questions by default, so run it from Windows' Python.
 - CircuitPython: `search` only. Its ``socketpool`` can't join a multicast
   group, so `advertise` raises ``OSError``.
-- MicroPython's unix port: `search` only. It has no id for the device,
-  so `advertise` raises ``OSError``.
+- MicroPython's unix and Windows ports: both. With no ``machine.unique_id``
+  there, an entry's UUID comes from the computer: its machine id
+  (``/etc/machine-id``) where it keeps one, or else its name.
 """
 
 import sys
@@ -51,6 +52,9 @@ import time
 
 from multimer import every
 from sockets import pool as _pool
+
+# MicroPython's ports for a computer.
+_DESKTOPS = ("linux", "win32", "darwin")
 
 #: SSDP's multicast group and port.
 GROUP = "239.255.255.250"
@@ -112,7 +116,16 @@ def _quad(ip):
 def _routed_address():
     """The address a computer sends from by default, or None on a board or when it can't tell."""
     if sys.implementation.name != "cpython":
-        return None
+        if sys.platform not in _DESKTOPS:
+            return None
+        # MicroPython on a computer: its sockets may have no getsockname,
+        # and hostnet knows how to ask the system.
+        try:
+            import hostnet
+
+            return hostnet.default_address()
+        except (ImportError, NotImplementedError):
+            return None
     pool = _pool()
     s = pool.socket(pool.AF_INET, pool.SOCK_DGRAM)
     try:
@@ -301,8 +314,30 @@ def _uid():
     try:
         import uuid
     except ImportError:
-        raise OSError("ssdp needs an id for this device, and this port has no machine.unique_id")
+        return _computer_id()
     return uuid.getnode().to_bytes(6, "big")
+
+
+def _computer_id():
+    """The computer's lasting id, for MicroPython on a computer: its machine
+    id where the system keeps one, else its name."""
+    for path in ("/etc/machine-id", "/var/lib/dbus/machine-id", "/proc/sys/kernel/hostname", "/etc/hostname"):
+        try:
+            with open(path) as f:
+                text = f.read().strip()
+        except OSError:
+            continue
+        if text:
+            return text.encode()
+    try:
+        import os
+
+        text = os.getenv("COMPUTERNAME") or os.getenv("HOSTNAME")  # Windows names itself here
+    except (ImportError, AttributeError):
+        text = None
+    if not text:
+        raise OSError("ssdp needs an id for this device, and found no machine.unique_id, machine id or computer name")
+    return text.encode()
 
 
 def _uuid_for(*parts):
@@ -443,8 +478,8 @@ class _Service:
         s.bind(_sockaddr(pool, "0.0.0.0", PORT))
         # IPPROTO_IP is 0 everywhere; unix MicroPython doesn't name it.
         s.setsockopt(getattr(pool, "IPPROTO_IP", 0), pool.IP_ADD_MEMBERSHIP, _quad(GROUP) + _quad(src or "0.0.0.0"))
-        if src:
-            s.setsockopt(pool.IPPROTO_IP, pool.IP_MULTICAST_IF, _quad(src))
+        if src and hasattr(pool, "IP_MULTICAST_IF"):
+            s.setsockopt(getattr(pool, "IPPROTO_IP", 0), pool.IP_MULTICAST_IF, _quad(src))
         s.setblocking(False)
         self._sock = s
         self._dest = _sockaddr(pool, GROUP, PORT)
