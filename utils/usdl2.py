@@ -726,9 +726,29 @@ if _use_ffi:
 else:
     import ctypes
 
+    def _windows_sdl2():
+        # pip installs pysdl2-dll beside omnipython-desktop on Windows, so a
+        # computer with no SDL of its own still opens a window. Without it,
+        # Windows looks for SDL2.dll in its usual places.
+        try:
+            import sdl2dll
+        except ImportError:
+            sdl2dll = None
+        if sdl2dll is not None:
+            import os
+
+            return ctypes.CDLL(os.path.join(sdl2dll.get_dllpath(), "SDL2.dll"))
+        try:
+            return ctypes.CDLL("SDL2.dll")
+        except OSError as exc:
+            raise OSError(
+                "Could not load SDL2.dll ({}); pip install pysdl2-dll, or put "
+                "SDL2.dll beside python.exe".format(exc)
+            )
+
     def _load_sdl2():
         if sys.platform == "win32":
-            return ctypes.CDLL("SDL2.dll")
+            return _windows_sdl2()
         # Desktop SONAME first; p4a / Android APKs typically expose libSDL2.so.
         names = ("libSDL2-2.0.so.0", "libSDL2.so")
         if sys.platform == "android":

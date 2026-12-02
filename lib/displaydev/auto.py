@@ -118,34 +118,38 @@ def _make_android(width, height, rotation, scale, title, canvas_id, quiet, maxim
 
 
 def _make_win(width, height, rotation, scale, title, canvas_id, quiet, maximized):
+    # Only a WinDisplay that can't be imported here (a Python with no way to
+    # call Win32) hands over to pygame or SDL, and it says why. Anything else
+    # WinDisplay raises is a fault, and surfaces rather than hide behind a
+    # window that opened another way.
     try:
         from displaydev.windisplay import WinDisplay
+    except ImportError as exc:
+        if not quiet:
+            print("WinDisplay can't run here (%s); trying pygame, then SDL" % exc)
+        # pygame / SDL fallback: SDL2 WASAPI glitches with pygame small-chunk
+        # playback; DirectSound does not. Must land before PGDisplay.pg.init().
+        from boarddev import env_get, env_set
 
-        return WinDisplay(
-            width=width,
-            height=height,
-            rotation=rotation,
-            title=title,
-            scale=scale,
-            quiet=quiet,
-            maximized=maximized,
-        )
-    except Exception:
-        pass
-    # pygame / SDL fallback: SDL2 WASAPI glitches with pygame small-chunk
-    # playback; DirectSound does not. Must land before PGDisplay.pg.init().
-    from boarddev import env_get, env_set
-
-    if env_get("SDL_AUDIODRIVER") is None:
-        env_set("SDL_AUDIODRIVER", "directsound")
-    raise backends.Decline("WinDisplay")
+        if env_get("SDL_AUDIODRIVER") is None:
+            env_set("SDL_AUDIODRIVER", "directsound")
+        raise backends.Decline("WinDisplay can't be imported (%s)" % exc)
+    return WinDisplay(
+        width=width,
+        height=height,
+        rotation=rotation,
+        title=title,
+        scale=scale,
+        quiet=quiet,
+        maximized=maximized,
+    )
 
 
 def _make_pygame(width, height, rotation, scale, title, canvas_id, quiet, maximized):
     try:
         from displaydev.pgdisplay import PGDisplay
-    except Exception:
-        raise backends.Decline("PGDisplay")
+    except ImportError as exc:
+        raise backends.Decline("PGDisplay needs pygame (%s)" % exc)
     return PGDisplay(
         width=width,
         height=height,
@@ -247,6 +251,7 @@ def AutoDisplay(
     override = env_get("OMNIPYTHON_DISPLAY")
 
     seen = []
+    declined = []
     for name, spec, builtin in backends.candidates("display", override):
         seen.append(name)
         try:
@@ -273,12 +278,16 @@ def AutoDisplay(
                 return factory(width=width, height=height, **options)
             except TypeError as exc:
                 raise TypeError("display backend %r: %s" % (name, exc))
-        except backends.Decline:
+        except backends.Decline as exc:
             if override:
                 raise ImportError(
-                    "display backend %r (OMNIPYTHON_DISPLAY) can't run here" % name
+                    "display backend %r (OMNIPYTHON_DISPLAY) can't run here: %s" % (name, exc)
                 )
+            declined.append("%s: %s" % (name, exc))
     raise ImportError(
-        "no usable display backend; the ones registered are: %s"
-        % ", ".join(backends.names("display"))
+        "no usable display backend; the ones registered are: %s%s"
+        % (
+            ", ".join(backends.names("display")),
+            "; declined: " + "; ".join(declined) if declined else "",
+        )
     )

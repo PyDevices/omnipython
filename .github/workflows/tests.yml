@@ -90,6 +90,45 @@ jobs:
           SDL_AUDIODRIVER: dummy
         run: python -m unittest discover -s tests -v
 
+  # WinDisplay and usdl2 on real Windows Pythons, the oldest we support to the
+  # newest. Nothing on Linux can see a Win32 binding that a Python lacks:
+  # 3.12's ctypes.wintypes has no HCURSOR, which kept WinDisplay from loading
+  # there, so Home opened through SDL or not at all.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10', '3.12', '3.14']
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install pysdl2-dll, the SDL2.dll omnipython-desktop brings on Windows
+        run: python -m pip install pysdl2-dll
+
+      - name: Open a WinDisplay, and load SDL2 from pysdl2-dll
+        shell: python
+        env:
+          PYTHONPATH: lib;utils;drivers
+        run: |
+          import os
+          import sdl2dll
+          from displaydev.windisplay import WinDisplay
+          display = WinDisplay(width=320, height=240, quiet=True)
+          display.fill(0xF800)
+          display.show()
+          display.deinit()
+          import usdl2
+          loaded = os.path.normcase(usdl2._libSDL2._name)
+          expected = os.path.normcase(os.path.join(sdl2dll.get_dllpath(), "SDL2.dll"))
+          assert loaded == expected, (loaded, expected)
+          print("WinDisplay opened; usdl2 loaded", loaded)
+
   # The audio pump's C half. `lib/audiodev/pump.py` decides things CPython
   # can be shown deciding (tests/test_pump.py, with stand-ins), but whether
   # the pump's own thread produces the SAME BYTES as the old pull, and
