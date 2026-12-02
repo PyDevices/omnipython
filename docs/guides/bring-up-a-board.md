@@ -152,6 +152,21 @@ When it finishes, reset the board (`machine.reset()`, or the button) before you
 while Wi-Fi is connected — [§10](#10-odds-and-ends-worth-knowing) has the
 numbers — and in your own programs the display comes up first.
 
+### Without Wi-Fi: from the computer
+
+`mcuctl omip` works out the files `omip` would, on the computer, and copies
+them over USB, so the board needs no network. It follows the board's rules for
+MicroPython and for CircuitPython alike:
+
+```bash
+mcuctl -d <port> omip omnipython esp32-s3-touch-lcd-4_3
+```
+
+On CircuitPython it goes through the CIRCUITPY drive when the computer can
+write it, and over the serial REPL when the board has the filesystem for
+itself. [Install packages](https://github.com/PyDevices/mcuctl/blob/main/docs/guides/install-packages.md)
+in mcuctl's docs has the rest.
+
 ### Without Wi-Fi: a ROMFS image
 
 A board with no network, the XIAO nRF52840 on stock MicroPython among them,
@@ -206,8 +221,11 @@ omip.install("omnipython", mpy=False)   # released, but as .py source
 ```
 
 Bytecode is smaller and loads faster; source is what you can read on the board
-and what a CircuitPython or CPython tree needs. `mpremote mip` and
-`micropython -m mip` spell the same thing `--no-mpy`.
+and what CPython needs. CircuitPython reads `.mpy` files of its own, not
+MicroPython's, so the index compiles a set for each CircuitPython major it
+supports, 10 and 11, and `omip` takes the one for the board's major; any other
+major takes source. `mpremote mip` and `micropython -m mip` spell `mpy=False`
+`--no-mpy`.
 
 ### Single files from GitHub
 

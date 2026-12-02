@@ -25,6 +25,9 @@ beside its sources. A firmware manifest uses it with::
 It then compiles that tree into ``<out>/index``, the layout ``mip`` reads:
 ``package/<mpy version>/<name>/latest.json``, ``package/py/<name>/...`` and the
 files under ``file/<hash[:2]>/<hash>``, with ``.mpy`` and ``.py`` for each.
+Given CircuitPython's mpy-cross for a major (``--cp-mpy-cross``), it also
+writes ``package/<major>.x/...``, compiled for CircuitPython, whose ``.mpy``
+files MicroPython can't read and the other way round.
 
 ``build --tree-only`` stops after the tree, which needs no ``mpy-cross``:
 that is what a firmware build asks for.
@@ -1382,8 +1385,18 @@ def read_manifest(library: str, library_path: Path, name: str, upstream: Path | 
 
 
 class MpyCross:
-    def __init__(self, path: str | None):
-        path = path or os.environ.get("MPY_CROSS") or shutil.which("mpy-cross")
+    """One mpy-cross, and the index channel its files go on.
+
+    MicroPython's channel is its bytecode version, ``6``. CircuitPython's
+    mpy-cross writes ``.mpy`` files only CircuitPython reads, and Adafruit
+    builds its bundle once per CircuitPython major, so its channel is named for
+    the major as the bundle names it: ``10.x``. ``circuitpython`` says which
+    kind the caller expects, so one passed in the wrong place is refused.
+    """
+
+    def __init__(self, path: str | None, circuitpython: bool = False):
+        if not circuitpython:
+            path = path or os.environ.get("MPY_CROSS") or shutil.which("mpy-cross")
         if not path:
             raise BuildError("mpy-cross not found: pip install mpy-cross, or pass --mpy-cross")
         self.path = path
@@ -1393,6 +1406,12 @@ class MpyCross:
             raise BuildError(f"can't read the bytecode version from {path} --version: {out.strip()}")
         self.banner = out.strip()
         self.mpy_version = match.group(1)
+        major = re.match(r"CircuitPython (\d+)\.", self.banner)
+        if circuitpython and not major:
+            raise BuildError(f"{path} is not CircuitPython's mpy-cross: {self.banner}")
+        if major and not circuitpython:
+            raise BuildError(f"{path} is CircuitPython's mpy-cross; pass it with --cp-mpy-cross: {self.banner}")
+        self.channel = f"{major.group(1)}.x" if major else self.mpy_version
 
     def compile(self, source: Path, target_path: str, dest: Path, opt) -> None:
         args = [self.path, "-s", target_path, "-o", str(dest)]
@@ -1445,13 +1464,15 @@ class Compiled:
     deps: dict[str, list[str]] = field(default_factory=dict)  # requires that are
 
 
-def assemble_cp_configs(root: Path, out: Path, version: str, prefix: int) -> dict[str, bool]:
+def assemble_cp_configs(root: Path, out: Path, version: str, prefix: int, channels: tuple[str, ...] = ()) -> dict[str, bool]:
     """Publish the CircuitPython board configs into the index at out. Returns {name: tested}.
 
     Each config is named ``cp-<folder>``, since several share a folder name with
     a MicroPython config. Its files go on the index as the ones its generated
-    package.json names by URL, and its channel is ``py``: CircuitPython reads
-    that one. It counts as tested with a tested.json beside it, as a board does.
+    package.json names by URL, as source, on the ``py`` channel and on each
+    CircuitPython ``.mpy`` channel in ``channels``, so a board that takes its
+    major's ``.mpy`` files finds its config beside them. It counts as tested
+    with a tested.json beside it, as a board does.
     """
     base = root / BOARD_ROOT / "cp"
     names: dict[str, bool] = {}
@@ -1476,8 +1497,9 @@ def assemble_cp_configs(root: Path, out: Path, version: str, prefix: int) -> dic
             package["deps"] = body["deps"]
         if body.get("circuitpython"):
             package["circuitpython"] = body["circuitpython"]
-        for stem in ("latest", version):
-            _write_json(package, out / "package" / "py" / name / f"{stem}.json", minify=True)
+        for kind in ("py", *channels):
+            for stem in ("latest", version):
+                _write_json(package, out / "package" / kind / name / f"{stem}.json", minify=True)
         entries.append(
             {
                 "name": name,
@@ -1485,7 +1507,7 @@ def assemble_cp_configs(root: Path, out: Path, version: str, prefix: int) -> dic
                 "author": "",
                 "description": body.get("description", ""),
                 "license": "MIT",
-                "versions": {"py": [version]},
+                "versions": {kind: [version] for kind in ("py", *channels)},
                 "path": name,
             }
         )
@@ -1502,10 +1524,29 @@ def assemble_cp_configs(root: Path, out: Path, version: str, prefix: int) -> dic
     return names
 
 
+def cp_mpy_crosses(paths: list[str] | None) -> list[MpyCross]:
+    """CircuitPython's mpy-cross for each major the index compiles for, from --cp-mpy-cross or $CP_MPY_CROSS.
+
+    None given means no CircuitPython channel: CircuitPython boards take ``py``.
+    """
+    if not paths:
+        paths = [p for p in os.environ.get("CP_MPY_CROSS", "").split(os.pathsep) if p]
+    crosses = [MpyCross(path, circuitpython=True) for path in paths]
+    channels = [cross.channel for cross in crosses]
+    for channel in channels:
+        if channels.count(channel) > 1:
+            raise BuildError(f"two CircuitPython mpy-cross programs are both for {channel}")
+    return sorted(crosses, key=lambda cross: int(cross.channel.split(".")[0]))
+
+
 def compile_index(
-    tree: Tree, out: Path, mpy_cross: MpyCross, library: str, upstream: Path | None, prefix: int
+    tree: Tree, out: Path, mpy_crosses: list[MpyCross], library: str, upstream: Path | None, prefix: int
 ) -> Compiled:
-    """Compile every package in the tree into one index at ``out``."""
+    """Compile every package in the tree into one index at ``out``.
+
+    Each package goes on the ``py`` channel as source and on one channel for
+    each mpy-cross, compiled by it.
+    """
     file_dir = out / "file"
     compiled_info = Compiled()
     left_out = compiled_info.left_out
@@ -1520,7 +1561,8 @@ def compile_index(
                 raise BuildError(f"{name}/manifest.py has no version")
             if manifest.left_out:
                 left_out[name] = manifest.left_out
-            mpy_hashes, py_hashes = [], []
+            py_hashes: list[list[str]] = []
+            compiled_hashes: dict[str, list[list[str]]] = {cross.channel: [] for cross in mpy_crosses}
             seen: dict[str, Path] = {}
             for item in manifest.files:
                 if item.target_path in seen:
@@ -1536,21 +1578,25 @@ def compile_index(
                     # Native and viper code compile for one architecture only,
                     # and an index serves every board of a bytecode version, so
                     # the file ships as source and compiles on the board.
-                    mpy_hashes.append([item.target_path, py_hash])
+                    for hashes in compiled_hashes.values():
+                        hashes.append([item.target_path, py_hash])
                     continue
                 tagged = scratch_dir / "tagged.py"
                 tagged.write_bytes(data)
                 compiled = scratch_dir / "tagged.mpy"
-                mpy_cross.compile(tagged, item.target_path, compiled, item.opt)
-                mpy_hashes.append([item.target_path[:-2] + "mpy", _write_hashed(compiled.read_bytes(), file_dir, prefix, where)])
+                for cross in mpy_crosses:
+                    cross.compile(tagged, item.target_path, compiled, item.opt)
+                    compiled_hashes[cross.channel].append(
+                        [item.target_path[:-2] + "mpy", _write_hashed(compiled.read_bytes(), file_dir, prefix, where)]
+                    )
             for target_path, full_path in tree.data.get(name, ()):
                 # Not Python: the same file in every channel.
                 if target_path in seen:
                     raise BuildError(f"{name}: {target_path} comes from both {seen[target_path]} and {full_path}")
                 seen[target_path] = full_path
                 short = _write_hashed(full_path.read_bytes(), file_dir, prefix, f"{name}: {target_path}")
-                mpy_hashes.append([target_path, short])
-                py_hashes.append([target_path, short])
+                for hashes in (*compiled_hashes.values(), py_hashes):
+                    hashes.append([target_path, short])
             needs = tree.needs.get(name)
             deps = needs["deps"] if needs else list(manifest.deps)
             for dep in deps:
@@ -1567,7 +1613,7 @@ def compile_index(
             # What it needs from Adafruit's bundle on CircuitPython, in
             # place of those. Only omip on CircuitPython reads this key.
             adafruit = list(needs["circuitpython"]) if needs and needs["circuitpython"] else list(tree.circuitpython.get(name, ()))
-            for kind, hashes in ((mpy_cross.mpy_version, mpy_hashes), ("py", py_hashes)):
+            for kind, hashes in (*compiled_hashes.items(), ("py", py_hashes)):
                 body = {"v": PACKAGE_JSON_VERSION, "hashes": hashes, "version": version}
                 if tree.urls.get(name):
                     body["urls"] = tree.urls[name]
@@ -1592,7 +1638,7 @@ def compile_index(
                     "author": "",
                     "description": top.get("description") or "",
                     "license": top.get("license") or "MIT",
-                    "versions": {"py": [version], mpy_cross.mpy_version: [version]},
+                    "versions": {kind: [version] for kind in ("py", *compiled_hashes)},
                     "path": name,
                 }
             )
@@ -2195,7 +2241,7 @@ def cmd_build(args) -> int:
     unknown = sorted(set(overrides) - set(lock.pinned))
     if unknown:
         raise BuildError(f"--source names packages {LOCKFILE} doesn't pin: {', '.join(unknown)}")
-    mpy_cross = None if args.tree_only else MpyCross(args.mpy_cross)
+    mpy_crosses = [] if args.tree_only else [MpyCross(args.mpy_cross), *cp_mpy_crosses(args.cp_mpy_cross)]
 
     if out.exists():
         shutil.rmtree(out)
@@ -2222,7 +2268,7 @@ def cmd_build(args) -> int:
     # library plus the board and driver packages a tested record covers.
     index = out / "index"
     untested = index / UNTESTED_DIR
-    compiled = compile_index(tree, untested, mpy_cross, library, upstream, args.hash_prefix)
+    compiled = compile_index(tree, untested, mpy_crosses, library, upstream, args.hash_prefix)
     with_desktop = dict(boards)
     if DESKTOP_BOARD_PACKAGE in tree.packages:
         with_desktop[DESKTOP_BOARD_PACKAGE] = root / DESKTOP_BOARD_DIR
@@ -2233,7 +2279,8 @@ def cmd_build(args) -> int:
         for name in hardware
     }
     mark_entries(untested, marks)
-    cp_configs = assemble_cp_configs(root, untested, version, args.hash_prefix)
+    cp_channels = tuple(cross.channel for cross in mpy_crosses[1:])
+    cp_configs = assemble_cp_configs(root, untested, version, args.hash_prefix, cp_channels)
     main_names = (set(tree.packages) - hardware) | set(tested) | {name for name, ok in cp_configs.items() if ok}
     write_subset(untested, index, main_names, marks)
     entries = json.loads((untested / "index.json").read_text(encoding="utf-8"))["packages"]
@@ -2246,7 +2293,8 @@ def cmd_build(args) -> int:
         count = write_pyscript_toml(source, source_url, PYSCRIPT_PACKAGES, index / PYSCRIPT_TOML)
         print(f"pyscript:     {index / PYSCRIPT_TOML} ({count} files)")
 
-    print(f"{mpy_cross.banner}")
+    for cross in mpy_crosses:
+        print(f"{cross.channel + ':':<13} {cross.banner}")
     print(f"library tree: {tree.path}")
     print(f"index:        {index} ({len(main_names)} packages)")
     print(f"untested:     {untested} ({len(entries)} packages)")
@@ -2364,6 +2412,12 @@ def main(argv=None) -> int:
     build.add_argument("--cache", default=str(ROOT / "build" / "lib-sources"), help="where pinned sources are cloned")
     build.add_argument("--source", action="append", default=[], metavar="NAME=PATH", help="use a local checkout for a pinned package")
     build.add_argument("--mpy-cross", help="the mpy-cross to use (default: $MPY_CROSS, then PATH)")
+    build.add_argument(
+        "--cp-mpy-cross",
+        action="append",
+        help="CircuitPython's mpy-cross for one major, which gets a channel named for it (10.x); give one for each major. "
+        "Default: the paths in $CP_MPY_CROSS, separated by the path separator. None: no CircuitPython channel",
+    )
     build.add_argument("--upstream-lib", help="a micropython-lib checkout, to include the upstream packages a require() names")
     build.add_argument("--library-name", default=DEFAULT_LIBRARY_NAME, help=f"the name firmware builds add_library() it under (default {DEFAULT_LIBRARY_NAME})")
     build.add_argument("--base-url", help="the address the index will be served from; writes an index.html that shows it")

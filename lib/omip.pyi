@@ -9,6 +9,7 @@ UPSTREAM: str
 TIMEOUT: int
 TRIES: int
 RECORDS: str
+CP_MPY_MAJORS: tuple[int, ...]
 
 def connect(prompt: bool = True, timeout: int = 30) -> bool:
     """Get the board online, if it isn't already. Returns whether it is online."""
