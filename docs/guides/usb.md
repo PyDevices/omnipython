@@ -466,6 +466,50 @@ Things to know before you buy or plug in:
 
 This covers MicroPython. CircuitPython's USB host isn't covered here.
 
+## A computer as the host
+
+The DFU, HID, MTP, CDC and MSC host packages also run on a computer, so the
+code that reads a bootloader, a keyboard or a serial port from a board does the
+same from a PC. `pip install omnipython-desktop` installs them, with PyUSB
+underneath. Take the device from PyUSB's `usb.core.find` and hand it to the
+package as you would on a board:
+
+```python
+import usb.core
+from usb.host.dfu import Dfu
+
+dfu = Dfu(usb.core.find(custom_match=Dfu.match))
+print(dfu.alternates())      # an Arduino GIGA: [(0, 'Internal Flash  2MB'), (1, 'Ext RAW  Flash 16MB'), ...]
+data = dfu.read(0x08000000, 0x10000)
+```
+
+On Linux your user has to be allowed to open the device, which a udev rule
+does, such as `SUBSYSTEM=="usb", ATTR{idVendor}=="2341", MODE="0666"` in a
+file under `/etc/udev/rules.d/`. The package takes the interface it uses from
+the kernel's driver (`usbhid` for a keyboard, `cdc_acm` for a serial port,
+`usb-storage` for a drive) and gives it back on `close()`. While a program
+holds a keyboard, its keys go to the program and not to the desktop.
+
+On Windows, find the device with `libusb_package.find`, which takes the same
+arguments and brings the libusb DLL that `omnipython-desktop` installs there:
+
+```python
+import libusb_package
+from usb.host.dfu import Dfu
+
+dfu = Dfu(libusb_package.find(custom_match=Dfu.match))
+```
+
+libusb opens a device on Windows only through the WinUSB driver. A bootloader
+or a USB-serial chip with no driver of its own needs WinUSB installed for it
+first, with [Zadig](https://zadig.akeo.ie/) for example. A keyboard, a mouse,
+a phone or a drive is held by its Windows driver, so libusb can't open it
+there: read those from Linux or from a board.
+
+A read that times out on a computer cancels its transfer, as libusb does, so a
+report that arrives in the same instant can be lost. A board keeps the
+transfer armed instead.
+
 ## Examples
 
 One script per use, device and host, beside the C module in

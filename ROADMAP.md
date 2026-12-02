@@ -14,8 +14,6 @@ with each kind of peripheral described honestly by its role.
 - The HID, CDC and MSC host drivers on CircuitPython's own `usb.core` (RP2040,
   i.MX): they lack only `configuration_descriptor()` and the private
   `_release_all()` there. Audio, video and net need the usbhost engine.
-- The USB host packages (DFU, HID and MTP first, CDC and MSC after) on a
-  desktop through PyUSB, so the same code drives a device from a PC.
 
 ## Stock firmware
 

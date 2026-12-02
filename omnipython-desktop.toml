@@ -7,6 +7,7 @@
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/utils/_svgio_compact.py" = "/lib/_svgio_compact.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/utils/_svgio_resvg.py" = "/lib/_svgio_resvg.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/utils/_ttfio_pillow.py" = "/lib/_ttfio_pillow.py"
+"https://raw.githubusercontent.com/PyDevices/omnipython/main/utils/_usb_pyusb.py" = "/lib/_usb_pyusb.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/appdev/__init__.py" = "/lib/appdev/__init__.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/appdev/app.py" = "/lib/appdev/app.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/appdev/devices.py" = "/lib/appdev/devices.py"

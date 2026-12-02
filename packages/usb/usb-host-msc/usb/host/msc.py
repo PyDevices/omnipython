@@ -38,11 +38,24 @@ _MAX_BLOCKS = 64    # per command: 32 KB at 512 bytes
 _PIECE = 4096
 
 
+def _host(dev):
+    """dev, with every call this package makes. A board's usb.core Device has
+    them all. On a computer usb.core is PyUSB's, and its device is wrapped by
+    the adapter that omnipython-desktop installs beside these packages."""
+    if dev is None or hasattr(dev, "configuration_descriptor"):
+        return dev
+    from _usb_pyusb import Device
+    return Device(dev)
+
+
 class Drive:
     @staticmethod
     def match(dev):
         """For usb.core.find(custom_match=...): a Bulk-Only mass storage device."""
-        return Drive._interface(dev) is not None
+        try:
+            return Drive._interface(_host(dev)) is not None
+        except usb.core.USBError:
+            return False    # on a computer, a device whose descriptors can't be read
 
     @staticmethod
     def _interface(dev):
@@ -63,6 +76,7 @@ class Drive:
         return (itf, ep_in, ep_out) if itf is not None and ep_in and ep_out else None
 
     def __init__(self, dev, lun=0, timeout=5000):
+        dev = _host(dev)
         found = self._interface(dev) if dev is not None else None
         if found is None:
             raise ValueError("not a Bulk-Only mass storage device")
