@@ -24,11 +24,10 @@ from audiodev import AudioFormat, PCMInput, PCMOutput, check_latency
 from audiodev.bytequeue import ByteQueue
 
 try:
-    from js import AudioContext, Object, navigator
+    from js import AudioContext, Object
 except ImportError:  # pragma: no cover - non-browser import for tooling
     AudioContext = None
     Object = None
-    navigator = None
 
 # PyScript's create_proxy, or Pyodide's own on a page without PyScript.
 try:
@@ -263,12 +262,77 @@ def _new_audio_context(sample_rate):
     return AudioContext.new()
 
 
-def _media_audio_constraints():
-    if Object is not None:
-        constraints = Object.new()
-        constraints.audio = True
-        return constraints
-    return {"audio": True}
+# The speaker and microphone chosen for the page, the way the MicroPython
+# page's runtime keeps them (`Module.omnipythonBridge`): route(way, deviceId)
+# takes 'out' or 'in' and a deviceId from enumerateDevices, '' for the
+# browser's default, and moves what plays or records now; routeError(way)
+# hands back the last failure once, or null. Each `WebPCMOutput` has its own
+# AudioContext, so every one open is moved; each `WebPCMInput` opens its
+# microphone here, so the chosen one is the one it records from.
+_ROUTER_JS = """
+const route = {out: '', in: ''}, errors = {out: null, in: null};
+const outs = new Set(), ins = new Set();
+const sink = (ctx) => {
+  if (!ctx.setSinkId || ctx.sinkId === route.out) return Promise.resolve();
+  return ctx.setSinkId(route.out).catch((error) => {
+    errors.out = "can't play on that speaker: " + (error && error.message || error);
+  });
+};
+const microphone = () => navigator.mediaDevices.getUserMedia(
+  {audio: route.in ? {deviceId: {exact: route.in}} : true});
+const swap = (input, stream) => {
+  const source = input.ctx.createMediaStreamSource(stream);
+  source.connect(input.processor);
+  if (input.source) { try { input.source.disconnect(); } catch (_) {} }
+  if (input.stream) for (const track of input.stream.getTracks()) track.stop();
+  input.stream = stream;
+  input.source = source;
+};
+const reopen = (input) => microphone().then((stream) => {
+  if (ins.has(input)) swap(input, stream);
+  else for (const track of stream.getTracks()) track.stop();
+}, (error) => {
+  errors.in = "can't record from that microphone: " + (error && error.message || error);
+});
+return {
+  route: (way, deviceId) => {
+    if (!(way in route)) return Promise.resolve();
+    route[way] = deviceId || '';
+    return Promise.all(Array.from(way === 'out' ? outs : ins, way === 'out' ? sink : reopen));
+  },
+  routeError: (way) => { const error = errors[way]; errors[way] = null; return error; },
+  play: (ctx) => { outs.add(ctx); return sink(ctx); },
+  stop: (ctx) => { outs.delete(ctx); },
+  record: (ctx, processor) => microphone().then((stream) => {
+    const input = {ctx, processor, stream: null, source: null};
+    swap(input, stream);
+    ins.add(input);
+    return input;
+  }),
+  unrecord: (input) => {
+    ins.delete(input);
+    if (input.source) { try { input.source.disconnect(); } catch (_) {} }
+    if (input.stream) for (const track of input.stream.getTracks()) track.stop();
+    input.source = input.stream = null;
+  },
+};
+"""
+
+_router = []
+
+
+def router():
+    """The page's routing, with ``route(way, device_id)`` and ``routeError(way)``.
+
+    It's what `audiodev.page_devices` moves the page's sound with in
+    Pyodide, as the MicroPython page's runtime does it there: choosing a
+    speaker moves every open output to it, and choosing a microphone moves an
+    open input and is the one the next one opens.
+    """
+    _require_browser()
+    if not _router:
+        _router.append(_JSFunction.new(_ROUTER_JS)())
+    return _router[0]
 
 
 def _try_resume_context(ctx, timeout_ms=80):
@@ -366,6 +430,7 @@ class WebPCMOutput(PCMOutput):
         if self._ctx is not None:
             return
         self._ctx = _new_audio_context(self.format.rate)
+        router().play(self._ctx)  # to the speaker chosen for the page
         state = _try_resume_context(self._ctx)
         if state == "suspended":
             _arm_resume_on_gesture(self._ctx)
@@ -455,6 +520,7 @@ class WebPCMOutput(PCMOutput):
                 pass
         self._sources = []
         if self._ctx is not None:
+            router().stop(self._ctx)
             try:
                 self._ctx.close()
             except Exception:
@@ -482,9 +548,8 @@ class WebPCMInput(PCMInput):
             fmt.rate * fmt.frame_size * int(queue_ms) // 1000,
         )
         self._ctx = None
-        self._stream = None
+        self._input = None  # the router's microphone: its stream and source
         self._processor = None
-        self._source = None
         self._proxy = None
         # A callback past the limit drops the oldest whole frames.
         self._pending = ByteQueue(self._queue_limit + fmt.frame_size)
@@ -503,17 +568,19 @@ class WebPCMInput(PCMInput):
         _require_browser()
         if self._ctx is not None:
             return
-        constraints = _media_audio_constraints()
-        media = navigator.mediaDevices.getUserMedia(constraints)
-        self._stream = _await_js(media)
         self._ctx = _new_audio_context(self.format.rate)
         _try_resume_context(self._ctx)
-        self._source = self._ctx.createMediaStreamSource(self._stream)
         self._processor = self._ctx.createScriptProcessor(self.samples, self.format.channels, 1)
         self._proxy = create_proxy(self._on_audio)
         self._processor.onaudioprocess = self._proxy
-        self._source.connect(self._processor)
         self._processor.connect(self._ctx.destination)
+        try:
+            # The microphone chosen for the page, and the one it moves to
+            # when another is chosen while this records.
+            self._input = _await_js(router().record(self._ctx, self._processor))
+        except BaseException:
+            self._close()
+            raise
 
     def _ready(self, buf):
         count = min(len(buf), len(self._pending))
@@ -551,19 +618,9 @@ class WebPCMInput(PCMInput):
             except Exception:
                 pass
             self._proxy = None
-        if self._source is not None:
-            try:
-                self._source.disconnect()
-            except Exception:
-                pass
-            self._source = None
-        if self._stream is not None:
-            try:
-                for track in self._stream.getTracks():
-                    track.stop()
-            except Exception:
-                pass
-            self._stream = None
+        if self._input is not None:
+            router().unrecord(self._input)  # lets the microphone go
+            self._input = None
         if self._ctx is not None:
             try:
                 self._ctx.close()

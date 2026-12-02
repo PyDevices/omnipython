@@ -244,5 +244,88 @@ class TestCapture(unittest.TestCase):
         self.assertEqual(0, mic._readinto(buf))
 
 
+_ROUTER_SCRIPT = """
+const src = require("fs").readFileSync(0, "utf8");
+const log = [];
+let failSink = false, micCount = 0;
+// node has a navigator of its own, which plain assignment doesn't replace.
+Object.defineProperty(globalThis, "navigator", {configurable: true, value: {mediaDevices: {getUserMedia: async (c) => {
+  log.push("gum " + JSON.stringify(c.audio));
+  const name = "stream" + (++micCount);
+  return {name, getTracks: () => [{stop: () => log.push("stop " + name)}]};
+}}}});
+const context = (name) => ({
+  name, sinkId: "",
+  async setSinkId(id) {
+    if (failSink) throw new Error("no such speaker");
+    this.sinkId = id; log.push(name + " sink " + id);
+  },
+  createMediaStreamSource(stream) {
+    return {connect: (to) => log.push(stream.name + " -> " + to), disconnect: () => log.push(stream.name + " off")};
+  },
+});
+(async () => {
+  const r = new Function(src)();
+  const a = context("a"), b = context("b"), m = context("m");
+  await r.play(a);
+  await r.route("out", "hp");
+  await r.play(b);
+  r.stop(a);
+  await r.route("out", "spk");
+  failSink = true;
+  await r.route("out", "gone");
+  log.push("error " + r.routeError("out"));
+  log.push("again " + r.routeError("out"));
+  await r.route("in", "mic");
+  const input = await r.record(m, "proc");
+  await r.route("in", "usb");
+  r.unrecord(input);
+  await r.route("in", "");
+  log.push("in error " + r.routeError("in"));
+  process.stdout.write(JSON.stringify(log));
+})();
+"""
+
+
+class RouterTests(unittest.TestCase):
+    """The page's routing in Pyodide, which `audiodev.page_devices` drives."""
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_choices_move_what_plays_and_records(self):
+        result = subprocess.run(
+            ["node", "-e", _ROUTER_SCRIPT],
+            input=web_audio._ROUTER_JS,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        )
+        self.assertEqual(
+            [
+                # The default needs no move; a speaker chosen moves what plays,
+                # and one opened later starts there.
+                "a sink hp",
+                "b sink hp",
+                # A closed output isn't moved again.
+                "b sink spk",
+                "error can't play on that speaker: no such speaker",
+                "again null",
+                # The microphone chosen before it opens is the one it opens,
+                # and choosing another moves it, letting the first go.
+                'gum {"deviceId":{"exact":"mic"}}',
+                "stream1 -> proc",
+                'gum {"deviceId":{"exact":"usb"}}',
+                "stream2 -> proc",
+                "stream1 off",
+                "stop stream1",
+                "stream2 off",
+                "stop stream2",
+                # Once it's closed, choosing opens nothing.
+                "in error null",
+            ],
+            json.loads(result.stdout),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -721,6 +721,11 @@ and JS decodes, scales and de-interleaves it straight into the `AudioBuffer`.
 If the page's FFI can't hand JS a typed array, the module converts in Python
 instead, with the same result.
 
+In Pyodide, the speaker and microphone chosen under `audio.out` and `audio.in`
+([`page_devices.py`](page_devices.py)) are routed here. Every open output moves
+to the chosen speaker, and an open input moves to the chosen microphone, which
+is also the one the next input opens.
+
 Browser autoplay policy is the thing to know here. A fresh `AudioContext` starts
 `suspended`, and while suspended `currentTime` never advances — a naive wait for
 playout would spin forever. The module resumes best-effort, arms a one-shot
