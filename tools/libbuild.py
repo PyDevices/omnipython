@@ -968,7 +968,7 @@ class Driver:
     description: str
     modules: tuple[str, ...]  # paths under drivers/
     requires: tuple[str, ...]
-    native: bool = False  # OmniPython firmware builds a module of this name in
+    native: bool = False  # the firmware builds a module of this name in
 
 
 def read_drivers(root: Path) -> dict[str, Driver]:

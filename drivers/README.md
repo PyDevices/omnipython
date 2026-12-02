@@ -39,9 +39,30 @@ SPI sends only from RAM; it has its own name so it can't shadow upstream's.
 | [`camera/imx219.py`](camera/imx219.py) | Sony IMX219 (Raspberry Pi Camera v2) described for `cameraif.Camera(sensor=...)`: modes, controls and tuning |
 | [`bus/rs485.py`](bus/rs485.py) | UART (+ optional DE) |
 | [`bus/canbus.py`](bus/canbus.py) | `machine.CAN` helper when firmware exposes TWAI |
+| [`bus/machine.py`](bus/machine.py) | `machine.Pin`, `I2C` and `SPI` on CircuitPython, so these drivers run there |
 | `bus/`, `touch/`, `display/`, `io_expander/`, `input/`, `joystick/` | Existing display/touch/bus helpers |
 
 Use `machine.SDCard` for SDMMC/SDIO slots; use micropython-lib's `sdcard` for SPI CS paths.
+
+## On CircuitPython
+
+The chip drivers here are written for MicroPython's `machine`. Put
+[`bus/machine.py`](bus/machine.py) and [`bus/machinei2c.py`](bus/machinei2c.py)
+in a CircuitPython board's `lib` folder and they import and run there too,
+built the same way:
+
+```python
+from machine import I2C, Pin
+from axp2101 import AXP2101
+
+pmu = AXP2101(I2C(0, scl=Pin(11), sda=Pin(10)))
+print(pmu.battery_status)
+```
+
+On a T-Watch S3 that prints the battery's state, such as `full`. You get
+`Pin`, `I2C` and `SPI`. CircuitPython has no pin interrupts, so leave a
+driver's interrupt pin out and it polls. On MicroPython the same file hands
+back the built-in `machine`.
 
 The audio backends aren't drivers here: they're in [`lib/audiodev/`](../lib/audiodev/),
 with the desktop bindings they use in [`utils/usdl2.py`](../utils/usdl2.py) (SDL2) and

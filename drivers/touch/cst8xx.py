@@ -5,7 +5,13 @@ by Brad Barnett, 2024
 Reference:  https://files.waveshare.com/upload/c/c2/CST816S_register_declaration.pdf
 """
 
-from time import sleep_ms
+try:
+    from time import sleep_ms
+except ImportError:  # CircuitPython's time has no sleep_ms
+    from time import sleep
+
+    def sleep_ms(ms):
+        sleep(ms / 1000)
 
 from machine import Pin
 from micropython import const

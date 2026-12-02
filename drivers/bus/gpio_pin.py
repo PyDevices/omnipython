@@ -127,7 +127,9 @@ else:
 
 
 def _init_module():
-    data = gpio_data[platform.lower()]
+    data = gpio_data.get(platform.lower())
+    if data is None:
+        raise ImportError("gpio_pin has no GPIO registers for %s" % platform)
     if "BSRR" in data:
         GPIO_Pin.BSRR = data["BSRR"]
     else:

@@ -4,10 +4,10 @@
 # `modules` are the files it installs (flat, into the board's lib folder);
 # `requires` names other driver packages it imports. A board package names
 # the drivers it uses with require() in its manifest.py. Bump `version`
-# when you change a driver. `native = true` marks a module OmniPython
-# firmware builds in (the display buses): its package is the pure-Python
-# version for other firmware, and a board needn't require it. See
-# CONTRIBUTING.md.
+# when you change a driver. `native = true` marks a module the firmware
+# builds in (OmniPython's display buses, MicroPython's `machine`): its
+# package is the pure-Python version for other firmware, and a board
+# needn't require it. See CONTRIBUTING.md.
 
 # Files under drivers/ that are not packages: CircuitPython-only copies,
 # work in progress, and the community folder.
@@ -71,17 +71,17 @@ description = "CH422G I2C IO expander (Waveshare ESP32-S3 RGB boards, etc.)"
 modules = ["io_expander/ch422g.py"]
 
 [chsc6x]
-version = "0.1.0"
+version = "0.1.1"
 description = "CHSC6X touch driver"
 modules = ["touch/chsc6x.py"]
 
 [cst226]
-version = "0.1.0"
+version = "0.1.1"
 description = "CST226 touch driver"
 modules = ["touch/cst226.py"]
 
 [cst8xx]
-version = "0.1.0"
+version = "0.1.1"
 description = "CST8XX touch driver"
 modules = ["touch/cst8xx.py"]
 
@@ -146,7 +146,7 @@ description = "ST7701S start-up commands for the Arduino GIGA Display Shield (MI
 modules = ["display/giga_display_shield_init.py"]
 
 [gpio_pin]
-version = "0.1.0"
+version = "0.1.1"
 description = "Pin shim the i80bus fallback drives"
 modules = ["bus/gpio_pin.py"]
 
@@ -156,7 +156,7 @@ description = "Joystick on GPIO buttons, for appdev"
 modules = ["joystick/gpiojoystick.py"]
 
 [gt911]
-version = "0.1.0"
+version = "0.1.1"
 description = "GT911 touch driver"
 modules = ["touch/gt911.py"]
 
@@ -219,6 +219,13 @@ requires = ["digitalio"]
 version = "0.1.0"
 description = "ST LIS3DH accelerometer (PyGamer / PyBadge)"
 modules = ["imu/lis3dh.py"]
+
+[machine]
+version = "0.1.0"
+description = "machine.Pin, I2C and SPI on CircuitPython's digitalio and busio, so drivers written for MicroPython import and run there"
+modules = ["bus/machine.py"]
+requires = ["digitalio", "machinei2c"]
+native = true
 
 [machinei2c]
 version = "0.1.0"

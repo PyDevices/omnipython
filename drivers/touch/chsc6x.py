@@ -6,7 +6,13 @@
 # Set IRQ speed to 100000 if not using an IRQ pin
 
 
-from time import sleep_ms
+try:
+    from time import sleep_ms
+except ImportError:  # CircuitPython's time has no sleep_ms
+    from time import sleep
+
+    def sleep_ms(ms):
+        sleep(ms / 1000)
 
 from machine import I2C, Pin
 from micropython import const
