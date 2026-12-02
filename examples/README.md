@@ -75,6 +75,6 @@ Each one says in its docstring what it needs and where it has been run.
 
 The ones that come in pairs, such as a central and a peripheral, are two
 ends of one link: run each on its own board, or put a phone or a laptop at
-the other end. castdisplay, iconkit, midiports, palettes and pdwidgets keep
+the other end. castdisplay, midiports, palettes and pdwidgets keep
 theirs in their own `examples/` folders, under `packages/`.
 The full apps are in the [apps repo](https://github.com/PyDevices/apps).

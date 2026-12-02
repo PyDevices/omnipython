@@ -10,7 +10,6 @@ displaydev.psdisplay
 displaydev.wasmdisplay
 displaydev.windisplay
 wifi
-iconkit.lvicons
 icons.lvgl
 uwin32
 midiports.usb_device

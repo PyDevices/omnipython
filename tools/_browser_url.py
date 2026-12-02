@@ -57,7 +57,6 @@ _WHEEL_REWRITE = {
     "displaydev": "omnipython",
     "lvgl": "omnipython-lvgl",
     "multimer": "omnipython",
-    "iconkit": "omnipython-iconkit",
     "palettes": "omnipython-palettes",
     "pdwidgets": "omnipython-pdwidgets",
     "omnipython-lvgl": "omnipython-lvgl",

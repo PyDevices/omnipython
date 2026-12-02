@@ -1,4 +1,4 @@
-# The type stubs under lib/, utils/ and the palettes, iconkit and pdwidgets packages: mypy reads every .pyi, and stubtest imports each
+# The type stubs under lib/, utils/ and the palettes and pdwidgets packages: mypy reads every .pyi, and stubtest imports each
 # module under CPython and fails when its stub and the code disagree about a
 # name or a signature. Runs when a stub, the code it describes or this file changes.
 name: Stubs
@@ -10,7 +10,6 @@ on:
       - 'lib/**'
       - 'utils/**'
       - 'packages/palettes/lib/**'
-      - 'packages/iconkit/lib/**'
       - 'packages/pdwidgets/lib/**'
       - 'packages/midiports/**'
       - 'packages/endpointkit/**'
@@ -23,7 +22,6 @@ on:
       - 'lib/**'
       - 'utils/**'
       - 'packages/palettes/lib/**'
-      - 'packages/iconkit/lib/**'
       - 'packages/pdwidgets/lib/**'
       - 'packages/midiports/**'
       - 'packages/endpointkit/**'
