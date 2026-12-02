@@ -1,3 +1,8 @@
+## v0.8.2.dev15 (2026-12-02)
+
+- Library lock: applibs 0.1.4.dev12, whose launcher says when a folder holds no app (#1023)
+- Library lock: applibs 0.1.4.dev11, with Bluetooth Receiver's track line and soundmodule's --play (#1022)
+
 ## v0.8.2.dev14 (2026-12-02)
 
 - Library lock: applibs 0.1.4.dev10, the newest apps release (#1020)
