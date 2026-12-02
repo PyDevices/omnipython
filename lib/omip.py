@@ -32,6 +32,11 @@ front. On CircuitPython, `omip.install("qualia_tl040hds20")` installs
 config for that board, rather than install one that needs `machine`. On
 MicroPython a `cp-` config stops the install the same way.
 
+Packages from the OmniPython index come as compiled `.mpy` files, as `mip`
+gives them: in the board's bytecode version on MicroPython, and on
+CircuitPython 10 and 11 on a channel for its major version, since
+CircuitPython's `.mpy` files are its own. `mpy=False` takes `.py` instead.
+
 A package that is the pure-Python stand-in for a module some firmware has built in, as
 pygraphics is for its C module, names that module under `stands_in_for`. `omip` skips it
 on a firmware that has the module, since the firmware's copy would win the import
@@ -84,8 +89,12 @@ RECORDS = ".omip-installed"
 
 _MP = sys.implementation.name == "micropython"
 _CP = sys.implementation.name == "circuitpython"
-# CircuitPython's .mpy files change with its major version, so Adafruit's bundle has one per major.
-_ADAFRUIT_CHANNEL = "%d.x" % sys.implementation.version[0] if _CP else None
+# CircuitPython's .mpy files change with its major version, so Adafruit's bundle
+# has a channel for each major, and so does the OmniPython index.
+_CP_CHANNEL = "%d.x" % sys.implementation.version[0] if _CP else None
+# The CircuitPython majors the OmniPython index has compiled .mpy files for. Any
+# other major takes .py from it.
+CP_MPY_MAJORS = (10, 11)
 # Where a board that carries its modules in a ROMFS image has them on `sys.path`.
 _ROMFS = ("/rom", "/rom/lib")
 _URL_PREFIXES = ("http://", "https://", "codeberg:", "github:", "gitlab:")
@@ -601,7 +610,7 @@ def _look_up(plan, spec, version, indexes):
     into the firmware and the index that lists its files didn't answer.
     """
     for index in indexes:
-        channel = _ADAFRUIT_CHANNEL if index == ADAFRUIT and _CP else plan.channel
+        channel = _CP_CHANNEL if index == ADAFRUIT and _CP else plan.channel
         try:
             body = _read_json("%s/package/%s/%s/%s.json" % (index, channel, spec, version or "latest"))
         except OSError:
@@ -1234,6 +1243,22 @@ def search(*words, index=None, prompt=True):
         gc.collect()
 
 
+def _channel(mpy):
+    """The channel of the OmniPython index this board takes: its bytecode version, or "py".
+
+    MicroPython's is the .mpy version it reads. CircuitPython reads .mpy files
+    of its own, which change with its major version, so its channel is named
+    for the major, as Adafruit's bundle names them: "10.x".
+    """
+    if not mpy:
+        return "py"
+    if _MP and hasattr(sys.implementation, "_mpy"):
+        return sys.implementation._mpy & 0xFF
+    if _CP and sys.implementation.version[0] in CP_MPY_MAJORS:
+        return _CP_CHANNEL
+    return "py"
+
+
 def install(package, index=None, target=None, version=None, mpy=True, prompt=True, force=False, url_base=None):
     """Install a package and everything it needs.
 
@@ -1258,8 +1283,9 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
             inside it otherwise: `target="/flash"` puts an app in
             `/flash/apps/<name>` and what it needs in `/flash/lib`.
         version (str): A version on an index, or a branch or tag for a URL.
-        mpy (bool): Take compiled `.mpy` files on MicroPython. Other platforms
-            always take `.py`.
+        mpy (bool): Take compiled `.mpy` files on MicroPython, and on the
+            CircuitPython majors in `CP_MPY_MAJORS`. Other platforms always
+            take `.py`.
         prompt (bool): Whether `connect` may ask for Wi-Fi details.
         force (bool): Install packages the firmware has frozen in too.
         url_base (str): Where a package JSON given by URL finds the files its
@@ -1282,8 +1308,7 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
     if not connect(prompt) and _CP and (not prompt or _never_ask):
         raise OSError("Not online: the Wi-Fi join failed and this install may not ask for another network")
 
-    channel = sys.implementation._mpy & 0xFF if _MP and mpy and hasattr(sys.implementation, "_mpy") else "py"
-    plan = _Plan(channel, target, force, url_base)
+    plan = _Plan(_channel(mpy), target, force, url_base)
     indexes = [index.rstrip("/")] if index else _indexes()
     _walk(plan, package, version, indexes)
     gc.collect()

@@ -39,6 +39,27 @@ if args == ["--version"]:
 shutil.copyfile(args[-1], args[args.index("-o") + 1])
 """
 
+# CircuitPython's: each file it writes starts with a line naming its major, so a test can tell whose a file is.
+FAKE_CP_MPY_CROSS = f"""#!{sys.executable}
+import sys
+args = sys.argv[1:]
+if args == ["--version"]:
+    print("CircuitPython {{major}}.0.0 on 2026-12-02; mpy-cross emitting mpy v6.3")
+    sys.exit(0)
+with open(args[-1], "rb") as source, open(args[args.index("-o") + 1], "wb") as out:
+    out.write(b"# CircuitPython {{major}}\\n" + source.read())
+"""
+
+
+def fake_cp_mpy_cross(folder, major):
+    path = folder / f"cp-mpy-cross-{major}"
+    path.write_text(FAKE_CP_MPY_CROSS.format(major=major), encoding="utf-8")
+    path.chmod(path.stat().st_mode | stat.S_IEXEC)
+    return path
+
+
+CP_CHANNELS = ("10.x", "11.x")
+
 
 def _split():
     return tomllib.loads((ROOT / "mip-split.toml").read_text(encoding="utf-8"))
@@ -67,9 +88,12 @@ class BuiltRepository(unittest.TestCase):
         lock_dir.mkdir()
         (lock_dir / "lib-lock.json").write_text(json.dumps(lock), encoding="utf-8")
         cls.out = cls.scratch / "out"
+        # Given out of order: the channels come out by major all the same.
+        cp_crosses = [arg for major in (11, 10) for arg in ("--cp-mpy-cross", str(fake_cp_mpy_cross(cls.scratch, major)))]
         with redirect_stdout(StringIO()) as cls.report:
             status = libbuild.main(
-                ["build", "--out", str(cls.out), "--lock", str(lock_dir), "--mpy-cross", str(mpy_cross), "--base-url", "http://example.invalid/lib"]
+                ["build", "--out", str(cls.out), "--lock", str(lock_dir), "--mpy-cross", str(mpy_cross), *cp_crosses]
+                + ["--base-url", "http://example.invalid/lib"]
             )
         assert status == 0, cls.report.getvalue()
         cls.version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
@@ -147,7 +171,7 @@ class BuiltRepository(unittest.TestCase):
                 continue
             with self.subTest(package=name):
                 version = self.version_of(name)
-                for kind in ("py", "6"):
+                for kind in ("py", "6", *CP_CHANNELS):
                     for stem in ("latest", version):
                         body = json.loads((self.untested / "package" / kind / name / f"{stem}.json").read_text())
                         self.assertLessEqual(set(body), {"v", "hashes", "version", "deps", "upstream", "circuitpython", "stands_in_for"})
@@ -163,10 +187,53 @@ class BuiltRepository(unittest.TestCase):
             for path, short in json.loads((self.out / "index" / "package" / "py" / entry["name"] / "latest.json").read_text())["hashes"]:
                 self.assertTrue((self.out / "index" / "file" / short[:2] / short).is_file(), path)
 
+    def test_each_circuitpython_major_gets_a_channel_its_own_mpy_cross_compiled(self):
+        for entry in self.everything["packages"]:
+            # A CircuitPython config isn't on MicroPython's channel.
+            kinds = ["py", *CP_CHANNELS] if entry["name"] in self.cp_configs() else ["py", "6", *CP_CHANNELS]
+            self.assertEqual(sorted(entry["versions"]), sorted(kinds), entry["name"])
+        for channel in CP_CHANNELS:
+            with self.subTest(channel=channel):
+                # The same files as MicroPython's channel: native code ships as source on both.
+                compiled = dict(self.package("omnipython", channel)["hashes"])
+                self.assertEqual(sorted(compiled), sorted(self.paths("omnipython", "6")))
+                short = compiled["appdev/__init__.mpy"]
+                stored = (self.untested / "file" / short[:2] / short).read_bytes()
+                self.assertTrue(stored.startswith(b"# CircuitPython %s\n" % channel.split(".")[0].encode()), stored[:40])
+        self.assertIn("10.x:", self.report.getvalue())
+
+    def test_a_circuitpython_config_is_source_on_every_circuitpython_channel(self):
+        for name in self.cp_configs():
+            for channel in CP_CHANNELS:
+                with self.subTest(config=name, channel=channel):
+                    self.assertEqual(self.package(name, channel), self.package(name))
+                    if name in {p["name"] for p in self.index["packages"]}:
+                        self.assertTrue((self.out / "index" / "package" / channel / name / "latest.json").is_file())
+
+    def test_an_mpy_cross_given_in_the_wrong_place_is_refused(self):
+        cp = fake_cp_mpy_cross(self.scratch, 10)
+        with self.assertRaisesRegex(libbuild.BuildError, "pass it with --cp-mpy-cross"):
+            libbuild.MpyCross(str(cp))
+        with self.assertRaisesRegex(libbuild.BuildError, "not CircuitPython's mpy-cross"):
+            libbuild.MpyCross(str(self.scratch / "mpy-cross"), circuitpython=True)
+
+    def test_two_mpy_cross_programs_for_one_major_are_refused(self):
+        cp = str(fake_cp_mpy_cross(self.scratch, 10))
+        with self.assertRaisesRegex(libbuild.BuildError, "both for 10.x"):
+            libbuild.cp_mpy_crosses([cp, cp])
+
+    def test_circuitpython_mpy_cross_can_come_from_the_environment(self):
+        paths = [str(fake_cp_mpy_cross(self.scratch, major)) for major in (11, 10)]
+        with mock.patch.dict(os.environ, {"CP_MPY_CROSS": os.pathsep.join(paths)}):
+            self.assertEqual([c.channel for c in libbuild.cp_mpy_crosses(None)], ["10.x", "11.x"])
+        with mock.patch.dict(os.environ, {"CP_MPY_CROSS": ""}):
+            self.assertEqual(libbuild.cp_mpy_crosses(None), [])
+
     def test_a_file_with_native_code_ships_as_source_in_the_mpy_kind_too(self):
-        compiled = self.paths("t-watch-s3", "6")
-        self.assertIn("board_peripherals.py", compiled)
-        self.assertIn("board_config.mpy", compiled)
+        for kind in ("6", *CP_CHANNELS):
+            compiled = self.paths("t-watch-s3", kind)
+            self.assertIn("board_peripherals.py", compiled)
+            self.assertIn("board_config.mpy", compiled)
 
     def test_a_board_package_depends_on_its_drivers_and_brings_no_copies(self):
         self.assertEqual(self.deps("esp32-s3-touch-lcd-4_3"), ["omnipython", "ch422g", "gt911", "rs485", "canbus"])
@@ -688,13 +755,13 @@ class Bundle(unittest.TestCase):
         libbuild.assemble_pinned(self.with_apps(), self.scratch / "src", self.tree, "lib", self.local)
 
         class FakeMpyCross:
-            mpy_version = "6"
+            mpy_version = channel = "6"
 
             def compile(self, source, target_path, dest, opt):
                 dest.write_bytes(b"M" + source.read_bytes())
 
         out = self.scratch / "index"
-        libbuild.compile_index(self.tree, out, FakeMpyCross(), "lib", None, 8)
+        libbuild.compile_index(self.tree, out, [FakeMpyCross()], "lib", None, 8)
         for kind in ("6", "py"):
             body = json.loads((out / "package" / kind / "app-clock" / "latest.json").read_text())
             self.assertEqual(body["target"], "apps")

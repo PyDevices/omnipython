@@ -36,9 +36,11 @@ import _mprun  # noqa: E402
 
 LIB = _TESTS.parent / "lib"
 MPY_CHANNEL = "6"
+# The CircuitPython .mpy channels the OmniPython index has, one per major.
+CP_CHANNELS = ("10.x", "11.x")
 
 
-def write_package(root, name, files, channels=("py", MPY_CHANNEL), **keys):
+def write_package(root, name, files, channels=("py", MPY_CHANNEL) + CP_CHANNELS, **keys):
     """Add a package to an index tree, on the py and bytecode channels unless told others."""
     hashes = []
     for path, text in files.items():
@@ -1317,13 +1319,38 @@ class CircuitPythonRun(Indexes):
         out = self.run_cp('import sys\nprint("MAJOR %d.x" % sys.implementation.version[0])\n')
         return out.split("MAJOR ")[1].split()[0]
 
-    def test_takes_the_py_channel_and_adafruits_libraries_in_place_of_micropythons(self):
+    def test_takes_adafruits_libraries_in_place_of_micropythons(self):
         out = self.run_cp(self.script())
         self.assertIn("RESULT True", out, out)
         self.assertIn("TLS ours.test", out)
         self.assertIn("Skipping aioble", out)
         self.assertEqual(self.landed(), ["adafruit_ticks.py", "asyncio/__init__.py", "bledev/__init__.py"])
         self.assertEqual((self.target / "bledev" / "__init__.py").read_text(), "import aioble\n")
+
+    def write_channelled(self):
+        """A package whose one file says which channel of ours it came from."""
+        for channel in ("py", MPY_CHANNEL) + CP_CHANNELS:
+            write_package(self.ours_dir, "channelled", {"channelled.py": "CHANNEL = %r\n" % channel}, channels=[channel])
+
+    def test_takes_the_mpy_channel_for_its_major_from_ours(self):
+        self.write_channelled()
+        out = self.run_cp(self.script("channelled"))
+        self.assertIn("RESULT True", out, out)
+        major = self.major()
+        self.assertIn(major, CP_CHANNELS, "the unix circuitpython is a major the index has no .mpy channel for")
+        self.assertEqual((self.target / "channelled.py").read_text(), "CHANNEL = %r\n" % major)
+
+    def test_mpy_false_takes_py(self):
+        self.write_channelled()
+        out = self.run_cp(self.script("channelled").replace("prompt=False", "prompt=False, mpy=False"))
+        self.assertIn("RESULT True", out, out)
+        self.assertEqual((self.target / "channelled.py").read_text(), "CHANNEL = 'py'\n")
+
+    def test_a_major_the_index_has_no_mpy_channel_for_takes_py(self):
+        self.write_channelled()
+        out = self.run_cp(self.script("channelled").replace("import omip\n", "import omip\nomip.CP_MPY_MAJORS = ()\n", 1))
+        self.assertIn("RESULT True", out, out)
+        self.assertEqual((self.target / "channelled.py").read_text(), "CHANNEL = 'py'\n")
 
     def test_what_only_micropython_takes_stays_off_circuitpython(self):
         out = self.run_cp(self.script("mp-only-need"))
