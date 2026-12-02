@@ -139,6 +139,13 @@ def build_indexes(scratch):
     write_package(ours, "omnipython", {"omnipython_full.py": "FULL = True\n"})
     write_package(ours, "omnipython-stock", {"omnipython_stock.py": "STOCK = True\n"})
     write_package(ours, "stock-board", {"board_config.py": "B = True\n"}, deps=[["omnipython", "latest"], ["gt911", "latest"]])
+    # A board with a config for each interpreter, one with only MicroPython's (its
+    # CircuitPython one only on the untested index), and one with only CircuitPython's.
+    write_package(ours, "twin-board", {"board_config.py": "import machine\nKIND = 'mp'\n"}, deps=[["core", "latest"]])
+    write_package(ours, "cp-twin-board", {"board_config.py": "KIND = 'cp'\n"}, deps=[["core", "latest"]])
+    write_package(ours, "mp-only-board", {"board_config.py": "import machine\n"})
+    write_package(ours / "untested", "cp-mp-only-board", {"board_config.py": "KIND = 'cp'\n"})
+    write_package(ours, "cp-solo-board", {"board_config.py": "KIND = 'cp'\n"})
     write_package(ours, "broken-dep", {"broken_dep.py": "B = True\n"}, deps=[["no-such-dep", "latest"]])
     write_package(ours, "broken-upstream", {"broken_up.py": "B = True\n"}, upstream=[["no-such-upstream", "latest"]])
     (ours / "repo" / "pkg").mkdir(parents=True)
@@ -924,6 +931,26 @@ class MicroPythonRun(Indexes):
         self.assertEqual(landed, ["app/__init__.py", "app/app.json"])
         self.assertEqual(self.landed(), ["aioble/__init__.py", "aioble/core.py", "bledev/__init__.py", "gt911.py"])
 
+    def board_install(self, package):
+        # The target ahead of .frozen, since a desktop firmware freezes a board_config of its own.
+        return self.run_mp(
+            "import sys\nsys.path.insert(0, %r)\nimport omip\n"
+            "print('RESULT', omip.install(%r, index=%r, target=%r, prompt=False))\n"
+            % (str(self.target), package, self.ours_url, str(self.target))
+        )
+
+    def test_a_boards_plain_name_brings_its_micropython_config(self):
+        out = self.board_install("twin-board")
+        self.assertIn("RESULT True", out, out)
+        self.assertEqual(self.landed(), ["board_config.py", "core.py"], out)
+        self.assertEqual((self.target / "board_config.py").read_text(), "import machine\nKIND = 'mp'\n")
+
+    def test_a_circuitpython_config_stops_before_a_file_is_written(self):
+        out = self.board_install("cp-twin-board")
+        self.assertIn("cp-twin-board is a board config for CircuitPython. On MicroPython, install twin-board", out)
+        self.assertNotIn("RESULT", out)
+        self.assertFalse(self.target.exists() and self.landed())
+
     def test_the_root_folder_stays_the_root(self):
         # An empty target would read as the default, /lib: "/" has to stay "/".
         out = self.run_mp(
@@ -1332,6 +1359,31 @@ class CircuitPythonRun(Indexes):
         out = self.run_cp(self.script("gt911"))
         self.assertIn("RESULT True", out, out)
         self.assertEqual((self.target / "gt911.py").read_text(), "TOUCH = True\n")
+
+    def test_a_boards_plain_name_brings_its_circuitpython_config(self):
+        out = self.run_cp(self.script("twin-board"))
+        self.assertIn("RESULT True", out, out)
+        self.assertIn("Installing cp-twin-board, the CircuitPython config for twin-board", out)
+        self.assertEqual((self.target / "board_config.py").read_text(), "KIND = 'cp'\n")
+        self.assertEqual(self.landed(), ["board_config.py", "core.py"])
+        self.assertEqual(sorted(records_in(self.target)), ["core", "cp-twin-board"])
+
+    def test_a_board_with_only_a_micropython_config_stops_before_a_file_is_written(self):
+        out = self.run_cp(self.script("mp-only-board"))
+        self.assertIn("mp-only-board is a board config for MicroPython, and there's no CircuitPython one, cp-mp-only-board", out)
+        self.assertIn("omip.install('cp-mp-only-board', index='https://ours.test/untested')", out)
+        self.assertNotIn("RESULT", out)
+        self.assertFalse(self.target.exists() and self.landed())
+
+    def test_a_board_with_only_a_circuitpython_config_installs_by_its_plain_name(self):
+        out = self.run_cp(self.script("solo-board"))
+        self.assertIn("RESULT True", out, out)
+        self.assertEqual(self.landed(), ["board_config.py"])
+
+    def test_a_boards_plain_name_uninstalls_its_circuitpython_config(self):
+        out = self.run_cp(self.script("twin-board") + "omip.uninstall('twin-board', target=%r)\n" % str(self.target))
+        self.assertIn("Removed cp-twin-board", out, out)
+        self.assertEqual(self.landed(), ["core.py"])
 
     def test_a_version_adafruits_bundle_lacks_says_where_it_looked(self):
         out = self.run_cp(self.script("adafruit_ticks@0.1"))

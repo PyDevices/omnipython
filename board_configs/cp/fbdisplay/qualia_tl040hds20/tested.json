@@ -1,0 +1,18 @@
+{
+  "board": "cp-qualia_tl040hds20",
+  "runs": [
+    {
+      "hardware": "Adafruit Qualia ESP32-S3 RGB666 with a TL040HDS20 4.0-inch 720x720 square display (CircuitPython)",
+      "firmware": "circuitpython 11.0.0 (Adafruit-Qualia-S3-RGB666 with ESP32S3), 11.0.0-beta.0 on 2026-12-02",
+      "date": "2026-12-02",
+      "smoke": "passed",
+      "checks": [
+        "board_config imports",
+        "display draws",
+        "touch reads"
+      ],
+      "skipped": [],
+      "tool": "tools/mark_tested.py"
+    }
+  ]
+}

@@ -26,6 +26,12 @@ What a package needs from Adafruit's bundle on CircuitPython goes under
 should get, such as a driver built on `machine`, goes under `micropython`, in
 the form `deps` takes, and only omip on MicroPython reads that.
 
+A board config for CircuitPython is named for the MicroPython one with `cp-` in
+front. On CircuitPython, `omip.install("qualia_tl040hds20")` installs
+`cp-qualia_tl040hds20`, and stops with an error when there's no CircuitPython
+config for that board, rather than install one that needs `machine`. On
+MicroPython a `cp-` config stops the install the same way.
+
 A package that is the pure-Python stand-in for a module some firmware has built in, as
 pygraphics is for its C module, names that module under `stands_in_for`. `omip` skips it
 on a firmware that has the module, since the firmware's copy would win the import
@@ -67,6 +73,8 @@ INDEX = "https://lib.omnipython.org"
 # folder of .mpy files for each CircuitPython major version.
 ADAFRUIT = "https://lib.omnipython.org/adafruit"
 UPSTREAM = "https://micropython.org/pi/v2"
+# A CircuitPython board config is named for its MicroPython one with this in front.
+_CP_PREFIX = "cp-"
 # Seconds a connection may stay silent before a download gives up.
 TIMEOUT = 30
 # Tries for each request: a Wi-Fi link that stalls once usually answers the next time.
@@ -586,6 +594,86 @@ def _skip_for_stock(plan, spec):
     return True
 
 
+def _look_up(plan, spec, version, indexes):
+    """spec's package JSON and the index it's on, the first of indexes that has it.
+
+    Returns (None, None) when none has it, and (False, None) when it's frozen
+    into the firmware and the index that lists its files didn't answer.
+    """
+    for index in indexes:
+        channel = _ADAFRUIT_CHANNEL if index == ADAFRUIT and _CP else plan.channel
+        try:
+            body = _read_json("%s/package/%s/%s/%s.json" % (index, channel, spec, version or "latest"))
+        except OSError:
+            # A module the firmware has frozen in stays skipped when the host with
+            # its list of files can't be reached. Reached, the list says whether
+            # the firmware has all of it.
+            if index != UPSTREAM or plan.force or not _frozen_wins(plan) or _in_firmware(spec) != "frozen":
+                raise
+            print("Skipping %s: it's frozen into this firmware, and %s didn't answer." % (spec, index))
+            print(_how_to_replace())
+            return False, None
+        if body is not None:
+            return body, index
+    return None, None
+
+
+def _is_board_config(body):
+    """Whether a package JSON is a board config's: every one installs `board_config.py`."""
+    for path, _ in body.get("hashes", ()):
+        if path == "board_config.py":
+            return True
+    for path, _ in body.get("urls", ()):
+        if path == "board_config.py":
+            return True
+    return False
+
+
+def _board_config_for_here(plan, spec, version, indexes, body):
+    """The (name, JSON, index) of the CircuitPython board config to install for spec, or None.
+
+    A CircuitPython config is named for its MicroPython one with `cp-` in front.
+    On CircuitPython a board's plain name brings its `cp-` config, and when the
+    plain name is only a MicroPython config, with no CircuitPython one to take
+    its place, the install stops rather than put on a config that imports
+    `machine`. On MicroPython a `cp-` config stops the install the same way.
+    body is spec's JSON, or None when no index has spec.
+    """
+    if _MP and spec.startswith(_CP_PREFIX) and body is not None and _is_board_config(body):
+        raise OSError(
+            "%s is a board config for CircuitPython. On MicroPython, install %s" % (spec, spec[len(_CP_PREFIX) :])
+        )
+    if not _CP or spec.startswith(_CP_PREFIX) or (body is not None and not _is_board_config(body)):
+        return None
+    twin = _CP_PREFIX + spec
+    found, where = _look_up(plan, twin, version, indexes)
+    if found:
+        if body is not None:
+            print("Installing %s, the CircuitPython config for %s" % (twin, spec))
+        return twin, found, where
+    if body is None:
+        return None
+    named = "%s@%s" % (twin, version) if version else twin
+    message = "%s is a board config for MicroPython, and there's no CircuitPython one, %s, on %s" % (
+        spec,
+        named,
+        ", ".join(indexes),
+    )
+    if INDEX in indexes:
+        # Board configs nobody has run on a board yet, looked in only to say so.
+        untested_index = INDEX + "/untested"
+        try:
+            untested = _read_json("%s/package/%s/%s/%s.json" % (untested_index, plan.channel, twin, version or "latest"))
+        except OSError:
+            untested = None
+        if untested:
+            message += ". It's on the index of configs not yet tested on a board: omip.install(%r, index=%r)" % (
+                named,
+                untested_index,
+            )
+    raise OSError(message)
+
+
 def _walk(plan, spec, version, indexes, owner=None):
     """Read spec's JSON and everything it needs into plan. Returns the index it was found on.
 
@@ -616,25 +704,18 @@ def _walk(plan, spec, version, indexes, owner=None):
             raise OSError("Package not found: %s" % url)
         base = plan.url_base or url.rpartition("/")[0]
     else:
-        for index in indexes:
-            channel = _ADAFRUIT_CHANNEL if index == ADAFRUIT and _CP else plan.channel
-            try:
-                body = _read_json("%s/package/%s/%s/%s.json" % (index, channel, spec, version or "latest"))
-            except OSError:
-                # A module the firmware has frozen in stays skipped when the host with
-                # its list of files can't be reached. Reached, the list says whether
-                # the firmware has all of it.
-                if index != UPSTREAM or plan.force or not _frozen_wins(plan) or _in_firmware(spec) != "frozen":
-                    raise
-                print("Skipping %s: it's frozen into this firmware, and %s didn't answer." % (spec, index))
-                print(_how_to_replace())
-                return None
-            if body is not None:
-                entry[1] = index
-                break
-        else:
+        body, where = _look_up(plan, spec, version, indexes)
+        if body is False:
+            return None
+        found = _board_config_for_here(plan, spec, version, indexes, body)
+        if found:
+            spec, body, where = found
+            entry[0] = spec
+            plan.seen.append(spec)
+        elif body is None:
             raise OSError("Package not found: %s (looked on %s)" % (spec, ", ".join(indexes)))
-        indexes = [entry[1]]
+        entry[1] = where
+        indexes = [where]
     entry[4] = body.get("version") or entry[4]
     hashes = body.get("hashes", ())
     urls = body.get("urls", ())
@@ -876,13 +957,20 @@ def uninstall(package, target=None):
     """
     target = (target or _default_target()).rstrip("/") or "/"
     name = _record_name(package)
-    for libs in (target, _libs_for_app(target)):
-        path = _record_path(libs, name)
-        found = _read_record(path)
+    # On CircuitPython a board's plain name installed its cp- config, so it uninstalls that too.
+    asked = name
+    names = [name, _CP_PREFIX + name] if _CP and not name.startswith(_CP_PREFIX) else [name]
+    found = None
+    for name in names:
+        for libs in (target, _libs_for_app(target)):
+            path = _record_path(libs, name)
+            found = _read_record(path)
+            if found is not None:
+                break
         if found is not None:
             break
     else:
-        raise OSError("No record of %s in %s: omip didn't install it there" % (name, target))
+        raise OSError("No record of %s in %s: omip didn't install it there" % (asked, target))
     folders = []
     for file in found[1]:
         _remove(file)
