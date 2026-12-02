@@ -20,10 +20,6 @@ with each kind of peripheral described honestly by its role.
 - `omnipython-stock` on the package index as well as from GitHub, so a board
   installs it compiled (`.mpy`): about half the flash the source takes.
 
-## CircuitPython
-
-- `midiports` on CircuitPython, with `usb_midi` and `busio.UART` backends.
-
 ## On a computer
 
 - Chip drivers on a PC, first through a u2if RP2040 bridge: open-source

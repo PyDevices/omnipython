@@ -9,5 +9,5 @@ from . import WholeMessages
 
 BAUDRATE: int
 
-def ports(id: Any, *, tx: Any = None, rx: Any = None, baudrate: int = 31250, **kwargs: Any) -> tuple[WholeMessages, Any]:
-    """``(midi_in, midi_out)`` over UART ``id``; the second is the UART itself."""
+def ports(id: Any = None, *, tx: Any = None, rx: Any = None, baudrate: int = 31250, **kwargs: Any) -> tuple[WholeMessages, Any]:
+    """``(midi_in, midi_out)`` over UART ``id`` (MicroPython) or pins alone (CircuitPython); the second is the UART itself."""

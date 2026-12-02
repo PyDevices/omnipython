@@ -338,6 +338,9 @@ class FakeUART:
         self.rx.extend(buf[:n])
         return n
 
+    def deinit(self):
+        self.deinited = True
+
 
 class _Module:
     """A stand-in for a module in sys.modules (MicroPython can't make one)."""
@@ -398,8 +401,86 @@ def c_uart():
         expect(u.kwargs.get("tx") == 17 and u.kwargs.get("rx") == 18, "pins passed on")
         got = round_trip(midi_in, midi_out)
         expect(got == 200, "%d of 200 notes over the UART loop" % got)
+        midi_in.close()
+        expect(getattr(u, "deinited", False), "closing the input deinits the UART, which has no close()")
     finally:
         del sys.modules["machine"]
+
+
+def raises(exc, fn, *args, **kwargs):
+    """The message ``fn`` raised ``exc`` with, or None when it didn't."""
+    try:
+        fn(*args, **kwargs)
+    except exc as e:
+        return str(e) or exc.__name__
+    return None
+
+
+# -- UART on CircuitPython, over a fake busio.UART --------------------------------------------
+
+
+class FakeBusioUART(FakeUART):
+    """busio.UART: pins first, no id, wired TX to RX."""
+
+    def __init__(self, tx, rx, **kwargs):
+        FakeUART.__init__(self, None, **kwargs)
+        self.tx = tx
+        self.rx_pin = rx
+
+
+def _install_busio():
+    busio = _Module()
+    busio.UART = FakeBusioUART
+    # A machine with no UART, as CircuitPython has none.
+    sys.modules["machine"] = _Module()
+    sys.modules["busio"] = busio
+    _forget("midiports.uart")
+    from midiports import uart
+
+    return uart
+
+
+def _remove_busio():
+    _forget("machine", "busio", "midiports.uart")
+
+
+def c_uart_busio():
+    uart = _install_busio()
+    try:
+        midi_in, midi_out = uart.ports(tx="TX", rx="RX")
+        u = FakeUART.made[-1]
+        expect(midi_out is u and midi_in.port is u, "both ports are the busio.UART")
+        expect((u.tx, u.rx_pin) == ("TX", "RX"), "pins passed first: %r" % ((u.tx, u.rx_pin),))
+        want = {"baudrate": 31250, "bits": 8, "parity": None, "stop": 1, "timeout": 0}
+        expect(u.kwargs == want, "31250 8N1, zero timeout: %r" % (u.kwargs,))
+        uart.ports(tx="TX", rx=None, receiver_buffer_size=256)
+        expect(FakeUART.made[-1].kwargs.get("receiver_buffer_size") == 256, "other arguments passed on")
+        got = round_trip(midi_in, midi_out)
+        expect(got == 200, "%d of 200 notes over the busio loop" % got)
+        midi_in.close()
+        expect(getattr(u, "deinited", False), "closing the input deinits the UART, which has no close()")
+        why = raises(ValueError, uart.ports, 1, tx="TX", rx="RX")
+        expect(why is not None and "no id" in why, "an id refused, saying why: %r" % (why,))
+        why = raises(ValueError, uart.ports)
+        expect(why is not None and "pin" in why, "no pins refused, saying why: %r" % (why,))
+    finally:
+        _remove_busio()
+
+
+def c_uart_neither():
+    sys.modules["machine"] = _Module()
+    _forget("midiports.uart")
+    saved = sys.modules.pop("busio", None)
+    try:
+        from midiports import uart
+
+        why = raises(ImportError, uart.ports, tx="TX", rx="RX")
+        expect(why is not None and "machine.UART" in why and "busio.UART" in why,
+               "no UART at all says what's needed: %r" % (why,))
+    finally:
+        _remove_busio()
+        if saved is not None:
+            sys.modules["busio"] = saved
 
 
 # -- USB device, over a fake usb.device.midi --------------------------------------------------
@@ -595,6 +676,110 @@ def c_usb_device_ports_names_the_board():
         else:
             sys.modules["boarddev"] = saved
         _remove_fake_usb()
+
+
+# -- USB device on CircuitPython, over a fake usb_midi ----------------------------------------
+
+
+class FakePortIn:
+    """usb_midi.PortIn: readinto gives 0 when nothing waits, and has no close."""
+
+    def __init__(self):
+        self.rx = bytearray()
+
+    def readinto(self, buf, nbytes=None):
+        n = min(midiports._count(buf, nbytes), len(self.rx))
+        for i in range(n):
+            buf[i] = self.rx[i]
+        self.rx = self.rx[n:]
+        return n
+
+
+class FakePortOut:
+    """usb_midi.PortOut, wired to a PortIn as a host echoing everything would be."""
+
+    def __init__(self, echo):
+        self.echo = echo
+
+    def write(self, buf, nbytes=None):
+        n = midiports._count(buf, nbytes)
+        self.echo.rx.extend(buf[:n])
+        return n
+
+
+def _forget(*names):
+    """Drop modules so the next import makes them again, from the package too."""
+    for name in names:
+        sys.modules.pop(name, None)
+        if name.startswith("midiports."):
+            midiports.__dict__.pop(name.split(".", 1)[1], None)
+
+
+def _install_usb_midi(enabled=True):
+    mod = _Module()
+    mod.PortIn = FakePortIn
+    mod.PortOut = FakePortOut
+    pin = FakePortIn()
+    # CircuitPython lists the input first; the ports are found by type.
+    mod.ports = (FakePortOut(pin), pin) if enabled else ()
+    _forget("usb.device.midi", "usb.device", "usb", "midiports.usb_device")
+    sys.modules["usb_midi"] = mod
+    from midiports import usb_device
+
+    return usb_device, mod
+
+
+def _remove_usb_midi():
+    _forget("usb_midi", "midiports.usb_device")
+
+
+def c_usb_device_on_circuitpython():
+    usb_device, mod = _install_usb_midi()
+    try:
+        midi_in, midi_out = usb_device.ports()
+        expect(midi_in.port._port is mod.ports[1] and midi_out._port is mod.ports[0],
+               "the ports are usb_midi's, found by type")
+        expect(midi_in.any() == 0 and midi_in.read() is None, "an empty poll reads None")
+        got = round_trip(midi_in, midi_out)
+        expect(got == 200, "%d of 200 notes through usb_midi" % got)
+        midi_out.write(bytes([0x90, 60, 100, 0xF8, 0x80, 60, 0]), 7)
+        msgs = receive_all(adafruit_midi.MIDI(midi_in=midi_in))
+        expect(len(msgs) == 3 and midi_in.take_timestamp() is not None, "stamped: %r" % (msgs,))
+        midi_in.close()
+        midi_out.close()
+        why = raises(ValueError, usb_device.ports, name="Drum pads")
+        expect(why is not None and "set_names" in why, "a name refused, pointing at boot.py: %r" % (why,))
+        why = raises(NotImplementedError, usb_device.MIDIPortsInterface)
+        expect(why is not None and "boot.py" in why, "no interface of our own: %r" % (why,))
+    finally:
+        _remove_usb_midi()
+
+
+def c_usb_device_midi_turned_off():
+    usb_device, _mod = _install_usb_midi(enabled=False)
+    try:
+        why = raises(OSError, usb_device.ports)
+        expect(why is not None and "usb_midi.disable" in why, "MIDI off says so: %r" % (why,))
+    finally:
+        _remove_usb_midi()
+
+
+def c_usb_device_neither():
+    _forget("usb.device.midi", "usb.device", "usb", "usb_midi", "midiports.usb_device")
+    try:
+        import usb.device.midi  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        # This interpreter has usb-device-midi built in: there's no "neither" here.
+        _forget("usb.device.midi", "usb.device", "usb")
+        return
+    try:
+        why = raises(ImportError, __import__, "midiports.usb_device")
+        expect(why is not None and "usb-device-midi" in why and "usb_midi" in why,
+               "no USB MIDI at all says what's needed: %r" % (why,))
+    finally:
+        _forget("midiports.usb_device")
 
 
 # -- a hosted MIDI device, over a fake usb.core -----------------------------------------------
@@ -1925,6 +2110,8 @@ CHECKS = (
     ("an empty poll allocates nothing (MicroPython)", c_empty_poll_allocates_nothing),
     ("message_length covers every status class", c_message_length),
     ("uart: 31250 8N1 non-blocking, 200 of 200 over a loop", c_uart),
+    ("uart on CircuitPython: busio.UART by pins, 31250 8N1 non-blocking, 200 of 200", c_uart_busio),
+    ("uart: no UART module at all says what's needed", c_uart_neither),
     ("usb_device: bytes become USB-MIDI events", c_usb_device_packs_events),
     ("usb_device: USB-MIDI events become bytes", c_usb_device_unpacks_events),
     ("usb_device: a received transfer reaches the ring without the schedule queue",
@@ -1933,6 +2120,9 @@ CHECKS = (
     ("usb_device: a host not reading drops and counts, never stalls", c_usb_device_full_host_drops_and_counts),
     ("usb_device: 200 of 200 through events and back", c_usb_device_round_trip),
     ("usb_device: ports() lists the board under its name", c_usb_device_ports_names_the_board),
+    ("usb_device on CircuitPython: usb_midi's ports, 200 of 200, whole and stamped", c_usb_device_on_circuitpython),
+    ("usb_device on CircuitPython: MIDI turned off in boot.py says so", c_usb_device_midi_turned_off),
+    ("usb_device: no USB MIDI module at all says what's needed", c_usb_device_neither),
     ("usb_host: 200 of 200 over a fake usb.core, packets to whole messages", c_usb_host),
     ("usb_host all_ports: two devices merged whole, out to both, arrivals and departures", c_usb_host_all),
     ("usb_host all_ports: a SysEx that stops, or whose device leaves, is ended", c_usb_host_all_stalled_sysex),

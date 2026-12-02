@@ -17,4 +17,7 @@ class MIDIPortsInterface:
     def on_midi_event(self, cin: int, midi0: int, midi1: int, midi2: int) -> None: ...
 
 def ports(ring: int = 256, stamps: int | None = None, name: str | None = None) -> tuple[PortIn, PortOut]:
-    """Start the USB device with one MIDI interface; ``(midi_in, midi_out)``."""
+    """Start the USB device with one MIDI interface; ``(midi_in, midi_out)``.
+
+    On CircuitPython, the ``usb_midi`` ports ``boot.py`` left on.
+    """

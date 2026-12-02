@@ -1,7 +1,7 @@
 # midiports
 
 MIDI ports for Adafruit's [`adafruit_midi`](https://docs.circuitpython.org/projects/midi/en/latest/),
-on MicroPython and desktop Python. Your MIDI code is CircuitPython's: the
+on MicroPython, CircuitPython and desktop Python. Your MIDI code is CircuitPython's: the
 same `MIDI` object, the same `NoteOn` and `ControlChange` messages. This
 package supplies the two ports `MIDI` reads and writes, for each way MIDI
 can reach you:
@@ -31,7 +31,7 @@ To use another transport, change the line that opens the ports:
 | USB, the board as a device | `usb_device.ports()` |
 | USB, a keyboard or synth plugged into the board | `usb_host.ports()` |
 | USB, every MIDI device plugged into the board, merged | `usb_host.all_ports()` |
-| A UART (5-pin DIN, TRS, board to board) | `uart.ports(1, tx=17, rx=18)` |
+| A UART (5-pin DIN, TRS, board to board) | `uart.ports(1, tx=17, rx=18)`; on CircuitPython, `uart.ports(tx=board.TX, rx=board.RX)` |
 | Bluetooth LE, the board as an instrument a controller, phone or computer connects to | `ble.ports("Synth")` |
 | Bluetooth LE, the board connecting to a controller that waits, such as a foot controller | `ble.connect_ports("FootCtrl")` |
 | Windows' MIDI ports (a keyboard, loopMIDI, a DAW) | `windows.ports("loopMIDI")` |
@@ -43,6 +43,14 @@ To use another transport, change the line that opens the ports:
 | Web MIDI, in a Web Worker, relayed by the page | `webmidi.relay_ports(port)` |
 
 Import each from `midiports`.
+
+On CircuitPython, `usb_device.ports()` hands you CircuitPython's own
+`usb_midi` ports, with the rest of the contract added (`any()`, arrival
+times, whole messages). CircuitPython sets up USB in `boot.py`, so the
+board's MIDI name comes from `usb_midi.set_names()` there, and `ports()`
+says so if you pass a name, or if `boot.py` turned MIDI off. The UART
+there is a `busio.UART`, which takes pins and no id. The other ports need
+modules CircuitPython doesn't have, and say which when you import them.
 
 Over Bluetooth LE, `ble.ports` advertises the standard BLE-MIDI service under
 the name you give, and advertises again when a link drops. Most foot
@@ -110,6 +118,10 @@ omip.install("midiports")
 That installs `midiports` alone, because `adafruit_midi` isn't in any mip
 index. If your board doesn't have it, use the `github:` install above, which
 fetches both.
+
+On CircuitPython, copy this package's `midiports/__init__.py`,
+`usb_device.py` and `uart.py` into a `lib/midiports/` folder on the
+`CIRCUITPY` drive, and get `adafruit_midi` with `circup install adafruit_midi`.
 
 On desktop Python, the Windows port needs `uwin32` from `omnipython-desktop`.
 `midiports` isn't on PyPI yet, so put this folder on your path. Adafruit
@@ -212,7 +224,7 @@ How close a time is depends on the transport:
 |---|---|---|
 | `usb_device` | in the USB event callback | one USB frame (1 ms at full speed), plus the wait for the scheduled callback |
 | Web MIDI | by the browser | the browser's event time |
-| `uart`, `linux`, `windows`, `usb_host` | by the read that finds the bytes | how often you poll |
+| `uart`, `linux`, `windows`, `usb_host`, and `usb_device` on CircuitPython | by the read that finds the bytes | how often you poll |
 
 The [package docstring](midiports/__init__.py) has the rules: one time per
 message in order, how running status, SysEx and a message split across reads
