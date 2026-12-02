@@ -138,7 +138,7 @@ jobs:
         run: |
           case "${{ matrix.target }}" in
             mp-unix)    pkgs="libsdl2-dev libffi-dev pkg-config" ;;
-            mp-windows) pkgs="gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 libtool libltdl-dev autoconf automake" ;;
+            mp-windows) pkgs="gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 libtool libltdl-dev autoconf automake" ;;
             mp-wasm)    pkgs="" ;;
             cp-unix)    pkgs="libsdl2-dev libffi-dev pkg-config" ;;
             cp-windows) pkgs="gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 libtool libltdl-dev autoconf automake" ;;
