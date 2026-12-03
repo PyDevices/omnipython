@@ -327,6 +327,40 @@ class CPythonInstall(Indexes):
         self.assertTrue(self.install("async-user"))
         self.assertEqual(self.landed(), ["async_user.py", "asyncio/__init__.py", "asyncio/core.py"])
 
+    def add_sized(self):
+        write_package(self.ours_dir, "small", {"small.py": "S = 1\n"})
+        write_package(self.ours_dir, "big", {"big/a.py": "A = 1\n", "big/kit.sf2": "KIT\n"})
+        write_package(self.ours_dir, "after", {"after.py": "F = 1\n"})
+        write_package(self.ours_dir, "suite", {"suite.py": "X = 1\n"}, deps=[["small", "latest"], ["big", "latest"], ["after", "latest"]])
+        real = open
+
+        def full_for_the_kit(path, *args, **kwargs):
+            if "kit.sf2" in str(path):
+                raise OSError(28, "No space left on device")
+            return real(path, *args, **kwargs)
+
+        self.omip.open = full_for_the_kit
+
+    def test_a_package_that_doesnt_fit_is_skipped_and_the_rest_land(self):
+        self.add_sized()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertFalse(self.install("suite"))
+        self.assertEqual(self.landed(), ["after.py", "small.py", "suite.py"])
+        self.assertIn("Skipping big: the drive is full", out.getvalue())
+        self.assertIn("Not installed, for want of space: big.", out.getvalue())
+        self.assertNotIn("Trying again", out.getvalue())
+        self.assertEqual(sorted(records_in(self.target)), ["after", "small", "suite"])
+
+    def test_a_file_that_doesnt_fit_leaves_the_one_it_was_replacing(self):
+        self.add_sized()
+        (self.target / "big").mkdir(parents=True)
+        (self.target / "big" / "kit.sf2").write_text("OLD KIT\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(self.install("big"))
+        self.assertEqual(self.landed(), ["big/kit.sf2"])
+        self.assertEqual((self.target / "big" / "kit.sf2").read_text(), "OLD KIT\n")
+
     def search(self, *words, **kwargs):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

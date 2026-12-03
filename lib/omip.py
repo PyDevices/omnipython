@@ -81,6 +81,8 @@ UPSTREAM = "https://micropython.org/pi/v2"
 # A CircuitPython board config is named for its MicroPython one with this in front.
 _CP_PREFIX = "cp-"
 _BOARD_CONFIG_FILES = ("board_config.py", "board_config.mpy")
+# The errno a write gets when the drive is full.
+_ENOSPC = 28
 # Seconds a connection may stay silent before a download gives up.
 TIMEOUT = 30
 # Tries for each request: a Wi-Fi link that stalls once usually answers the next time.
@@ -856,7 +858,7 @@ def _fetch(path, source, short, target):
                 break
             except OSError as exc:
                 tries -= 1
-                if tries <= 0:
+                if tries <= 0 or _full(exc):
                     raise
                 print("Trying again (%s)" % exc)
         if status != 200:
@@ -866,6 +868,19 @@ def _fetch(path, source, short, target):
         # KeyboardInterrupt too: a Ctrl-C mid-download leaves nothing behind.
         _remove(part)
         raise
+
+
+def _full(exc):
+    """Whether an OSError says the drive is full."""
+    return bool(exc.args) and exc.args[0] == _ENOSPC
+
+
+def _exists(path):
+    try:
+        os.stat(path)
+        return True
+    except OSError:
+        return False
 
 
 def _default_target():
@@ -919,11 +934,14 @@ def _read_record(path):
     return version, files
 
 
-def _write_records(plan):
-    """Write each package's record, and remove what an earlier version had that this one doesn't."""
+def _write_records(plan, skipped=()):
+    """Write each package's record, and remove what an earlier version had that this one doesn't.
+
+    A package in skipped didn't fit, so it keeps whatever record it had.
+    """
     packages = []
     for _, _, _, _, entry in plan.files:
-        if entry not in packages:
+        if not any(entry is p for p in packages) and not any(entry is p for p in skipped):
             packages.append(entry)
     for entry in packages:
         files = [_in(plan.folder(owner), path) for path, _, _, owner, e in plan.files if e is entry]
@@ -1297,7 +1315,9 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
             page passes its own address when its package files sit beside it.
 
     Returns:
-        bool: `True` once every file has landed.
+        bool: `True` once every file has landed. `False` when a package didn't
+        fit on the drive: it's skipped, with a message, the packages after it
+        still land, and the last line lists what was left out.
 
     Raises:
         OSError: The package or something it needs isn't there, the target can't
@@ -1323,19 +1343,46 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
             _check_writable(root[3])
 
     # Every file is fetched here rather than by mip.install, which has no
-    # timeout and leaves an empty file behind when it fails.
-    for path, source, short, owner, _ in plan.files:
-        _fetch(path, source, short, plan.folder(owner))
+    # timeout and leaves an empty file behind when it fails. A package that
+    # doesn't fit is skipped, and the files it added go, so the space goes to
+    # the packages after it.
+    skipped = []
+    added = []
+    for path, source, short, owner, entry in plan.files:
+        if any(entry is p for p in skipped):
+            continue
+        dest = _in(plan.folder(owner), path)
+        new = not _exists(dest)
+        try:
+            _fetch(path, source, short, plan.folder(owner))
+        except OSError as exc:
+            if not _full(exc):
+                raise
+            skipped.append(entry)
+            for other, e in added:
+                if e is entry:
+                    _remove(other)
+            print("Skipping %s: the drive is full" % _record_name(entry[0]))
+            gc.collect()
+            continue
+        if new:
+            added.append((dest, entry))
 
     missing = []
-    for path, _, _, owner, _ in plan.files:
-        try:
-            os.stat(_in(plan.folder(owner), path))
-        except OSError:
+    for path, _, _, owner, entry in plan.files:
+        if any(entry is p for p in skipped):
+            continue
+        if not _exists(_in(plan.folder(owner), path)):
             missing.append(path)
     if missing:
         raise OSError("%s is partly installed. Missing: %s" % (package, ", ".join(missing)))
-    _write_records(plan)
+    _write_records(plan, skipped)
+    if skipped:
+        print(
+            "Not installed, for want of space: %s. Free some space, or install less, and run it again"
+            % ", ".join(_record_name(entry[0]) for entry in skipped)
+        )
+        return False
     if plan.files:
         print("Installed %s in %s" % (package, plan.folder(plan.roots[0])))
     else:
