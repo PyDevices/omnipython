@@ -8,11 +8,12 @@ from typing import BinaryIO
 RGB565: int
 GS8: int
 RGB888: int
+MONO_HLSB: int
 
 _Buffer = bytes | bytearray | memoryview
 
 class PngEncoder:
-    """Encode RGB565, 8-bit grey or RGB888 pixels as PNG."""
+    """Encode RGB565, 8-bit grey, RGB888 or one-bit MONO_HLSB pixels as PNG."""
 
     level: int
     def __init__(self, level: int = 1) -> None: ...

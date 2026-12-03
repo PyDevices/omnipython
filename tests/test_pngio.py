@@ -37,6 +37,24 @@ class RoundTrip(unittest.TestCase):
         d.decode(back)
         self.assertEqual(back, buf)
 
+    def test_mono_hlsb_is_a_one_bit_png(self):
+        import pngio
+
+        # 10 pixels wide in a 16-pixel stride: 2 bytes a row, junk past pixel 10
+        w, h, stride = 10, 3, 16
+        mono = bytearray([0b10100000, 0b01111111, 0b11111111, 0b11000000, 0b00000000, 0b00111111])
+        png = pngio.PngEncoder().encode(mono, w, h, format=pngio.MONO_HLSB, stride=stride)
+        self.assertEqual((png[24], png[25]), (1, 0))    # bit depth 1, greyscale
+        d = pngio.PngDecoder()
+        self.assertEqual(d.open(png), (w, h))
+        back = bytearray(w * h * 2)
+        d.decode(back)
+        for y in range(h):
+            for x in range(w):
+                on = (mono[y * 2 + (x >> 3)] >> (7 - (x & 7))) & 1
+                pixel = back[2 * (y * w + x)] | back[2 * (y * w + x) + 1] << 8
+                self.assertEqual(pixel, 0xFFFF if on else 0, (x, y))
+
     def test_decode_needs_open(self):
         import pngio
 
