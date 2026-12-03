@@ -67,6 +67,16 @@ builds freeze it, and on stock MicroPython you install it from
 micropython-lib's index first (below). List every `.py` in the folder with
 `module()`.
 
+If the config uses something new in OmniPython's own libraries, such as an
+argument `displaydev` only lately takes, say which OmniPython it needs:
+`require("omnipython", version=">=0.8.3")`. Firmware freezes those libraries,
+and a frozen copy runs ahead of one in `/lib`, so on an older firmware the
+config would fail at boot and leave the screen dark. With the version given,
+`omip` refuses the install on that board and says which firmware it needs.
+Board configs publish when they merge, over the last release, so
+`libbuild.py check` fails while no release has that version: merge it once one
+does.
+
 Then write its GitHub installer, the `package.json` beside it, with
 `python tools/libbuild.py installers`. Don't edit that file by hand.
 
@@ -156,6 +166,7 @@ These hold the design together. Some are checked by a test or by `libbuild.py ch
 - A board config never creates an `appdev.App` or any traffic controller.
 - Don't copy a micropython-lib driver into `drivers/`; `require()` upstream's package. Use `machine.SDCard` for SDMMC and SDIO, upstream's `sdcard` for SPI chip-select paths (`sdcard_nrf` on the nRF52).
 - Don't `module()` anything under `lib/` in a manifest: `require("omnipython")` installs all of it.
+- A board config runs on the firmware that's out, or its manifest names the OmniPython it needs with `require("omnipython", version=">=X")` (checked by `libbuild.py check` against the last release).
 
 **Package names and what ships**
 

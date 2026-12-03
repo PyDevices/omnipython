@@ -578,6 +578,60 @@ class ShapeCheck(unittest.TestCase):
             problems = libbuild.check_shape(root, self.UPSTREAM)
         self.assertTrue(any("'ssd1306' is micropython-lib's too" in p for p in problems), problems)
 
+    def needing(self, root, version):
+        manifest = root / "board_configs/fbdisplay/t-rgb_480/manifest.py"
+        manifest.write_text(manifest.read_text().replace('require("omnipython")', 'require("omnipython", version=%r)' % version))
+
+    def test_a_board_needing_an_omnipython_no_release_has_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.copy_with_boards(tmp)
+            self.needing(root, ">=99.0")
+            problems = libbuild.check_shape(root, self.UPSTREAM)
+        published = (ROOT / "VERSION").read_text().strip()
+        self.assertTrue(any("needs omnipython 99.0, and the index publishes it over omnipython %s" % published in p for p in problems), problems)
+
+    def test_a_board_needing_the_released_omnipython_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.copy_with_boards(tmp)
+            self.needing(root, ">=" + (ROOT / "VERSION").read_text().strip())
+            self.assertEqual(libbuild.check_shape(root, self.UPSTREAM), [])
+
+    def test_an_exact_version_on_one_of_ours_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.copy_with_boards(tmp)
+            self.needing(root, "0.8.3")
+            problems = libbuild.check_shape(root, self.UPSTREAM)
+        self.assertTrue(any('give the oldest version that will do, as version=">=1.2.3"' in p for p in problems), problems)
+
+    def test_the_installer_and_the_index_carry_the_minimum(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.copy_with_boards(tmp)
+            self.needing(root, ">=0.8.3.dev4")
+            rendered = libbuild.render_installers(root)
+            body = json.loads(rendered[root / "board_configs/fbdisplay/t-rgb_480/package.json"])
+            self.assertIn(["omnipython", ">=0.8.3.dev4"], body["deps"])
+
+            tree = libbuild.Tree(Path(tmp) / "library")
+            tree.path.mkdir()
+            for name, text in (("omnipython", 'metadata(version="0.8.3.dev4")\n'),
+                               ("board", 'metadata(version="1.0")\nrequire("omnipython", version=">=0.8.3.dev4")\nmodule("board_config.py")\n')):
+                (tree.path / name).mkdir()
+                (tree.path / name / "manifest.py").write_text(text)
+                tree.packages[name] = name + "/"
+            (tree.path / "board" / "board_config.py").write_text("B = 1\n")
+
+            class FakeMpyCross:
+                mpy_version = channel = "6"
+
+                def compile(self, source, target_path, dest, opt):
+                    dest.write_bytes(b"M" + source.read_bytes())
+
+            out = Path(tmp) / "index"
+            libbuild.compile_index(tree, out, [FakeMpyCross()], "lib", None, 8)
+            for kind in ("6", "py"):
+                body = json.loads((out / "package" / kind / "board" / "latest.json").read_text())
+                self.assertEqual(body["deps"], [["omnipython", ">=0.8.3.dev4"]])
+
     def test_a_driver_file_in_no_package_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = self.copy_with_boards(tmp)

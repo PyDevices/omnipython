@@ -448,6 +448,46 @@ def stamp_version(manifest: str, package: str, version: str) -> str:
     return stamped
 
 
+def minimum_of(name: str, version) -> str:
+    """The oldest version a ``require(name, version=">=X")`` will take: X.
+
+    A version names the oldest copy of one of our packages that will do, the
+    firmware's frozen one included, so a board config that passes displaydev an
+    argument an older copy lacks can say so. omip refuses a board whose copy is
+    older, before anything lands. An exact version isn't one: the index keeps
+    only the newest of each package.
+    """
+    text = str(version)
+    if not text.startswith(">="):
+        raise BuildError(f'require({name!r}, version={text!r}): give the oldest version that will do, as version=">=1.2.3"')
+    minimum = text[2:].strip()
+    try:
+        version_key(minimum)
+    except ValueError:
+        raise BuildError(f"require({name!r}, version={text!r}): {minimum!r} isn't a version") from None
+    return minimum
+
+
+def version_key(text: str):
+    """A key that sorts versions as omip does on a board: ``lib/omip.py``'s `_version_key`."""
+    return _omip()._version_key(text)
+
+
+_OMIP = None
+
+
+def _omip():
+    """lib/omip.py, loaded once, so the build and the board compare versions one way."""
+    global _OMIP
+    if _OMIP is None:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("_libbuild_omip", Path(__file__).resolve().parent.parent / "lib" / "omip.py")
+        _OMIP = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_OMIP)
+    return _OMIP
+
+
 def point_requires_at_library(manifest: str, local: frozenset[str], library: str) -> str:
     """Name the library on every require() of a package that lives in it.
 
@@ -1450,6 +1490,8 @@ class Manifest:
         self.upstream = upstream
         self.files: list[ManifestFile] = []
         self.deps: list[str] = []
+        # {dep: the oldest version of it that will do}, from require(name, version=">=X").
+        self.minimums: dict[str, str] = {}
         self.left_out: list[str] = []
         self._visited: set[Path] = set()
         self._metadata: list[dict] = [{}]
@@ -1470,6 +1512,8 @@ class Manifest:
             # that uses it. Its files are not folded in here.
             if name not in self.deps:
                 self.deps.append(name)
+            if version is not None:
+                self.minimums[name] = minimum_of(name, version)
             return
         if library is not None:
             raise BuildError(f"require({name!r}, library={library!r}): no such package in the library")
@@ -1818,7 +1862,7 @@ def compile_index(
                     # Only omip reads this key: mip fetches each URL every time.
                     body["url_hashes"] = tree.url_hashes[name]
                 if deps:
-                    body["deps"] = [[dep, "latest"] for dep in deps]
+                    body["deps"] = [[dep, ">=" + manifest.minimums[dep] if dep in manifest.minimums else "latest"] for dep in deps]
                 if needed:
                     body["upstream"] = [[dep, "latest"] for dep in needed]
                 if adafruit:
@@ -2043,13 +2087,22 @@ CIRCUITPYTHON_CORE_SHIMS = frozenset({"digitalio"})
 ADAFRUIT_UNPREFIXED = frozenset({"neopixel"})
 
 
-def _board_requires(manifest_path: Path) -> tuple[list[str], list[str]]:
-    """A board manifest's requires and modules, read without a library tree."""
+def _board_requires(manifest_path: Path, minimums: dict[str, str] | None = None) -> tuple[list[str], list[str]]:
+    """A board manifest's requires and modules, read without a library tree.
+
+    Each ``require(name, version=">=X")`` puts X in minimums, when given.
+    """
     requires: list[str] = []
     modules: list[str] = []
+
+    def require(name, version=None, **kwargs):
+        requires.append(name)
+        if version is not None and minimums is not None:
+            minimums[name] = minimum_of(name, version)
+
     namespace = {
         "metadata": lambda **kwargs: None,
-        "require": lambda name, **kwargs: requires.append(name),
+        "require": require,
         "module": lambda path, **kwargs: modules.append(path),
         "package": lambda *args, **kwargs: (_ for _ in ()).throw(BuildError(f"{manifest_path}: a board manifest lists module()s")),
         "include": lambda *args, **kwargs: (_ for _ in ()).throw(BuildError(f"{manifest_path}: include() isn't for board manifests")),
@@ -2075,14 +2128,16 @@ def render_installers(root: Path) -> dict[Path, str]:
 
         def add_board(board: str, top: bool) -> None:
             path = boards[board]
-            requires, modules = _board_requires(path / "manifest.py")
+            minimums: dict[str, str] = {}
+            requires, modules = _board_requires(path / "manifest.py", minimums)
             folder_url = path.relative_to(root).as_posix()
             for module in modules:
                 add_url(module, f"github:{GITHUB_REPO}/{folder_url}/{module}")
             for required in requires:
                 if required in INSTALLER_DEPS:
-                    if top and [required, "latest"] not in deps:
-                        deps.append([required, "latest"])
+                    wanted = ">=" + minimums[required] if required in minimums else "latest"
+                    if top and [required, wanted] not in deps:
+                        deps.append([required, wanted])
                 elif required in boards:
                     add_board(required, False)
                 elif required in drivers:
@@ -2387,6 +2442,12 @@ def _imports(path: Path) -> set[str]:
     return names
 
 
+def _published_version(tree: Tree, name: str) -> str:
+    """The version of package name that the tree publishes, from its manifest's metadata()."""
+    found = re.search(r'version\s*=\s*["\']([^"\']+)["\']', (tree.path / name / "manifest.py").read_text(encoding="utf-8"))
+    return found.group(1) if found else ""
+
+
 def check_shape(root: Path, upstream: frozenset[str] | None, library: str = DEFAULT_LIBRARY_NAME) -> list[str]:
     """Every board and driver package, checked the way CI checks a contribution.
 
@@ -2472,6 +2533,13 @@ def check_shape(root: Path, upstream: frozenset[str] | None, library: str = DEFA
                         problems.append(
                             f"{where}{item.target_path}: imports micropython-lib's {imported!r} but the package doesn't require it"
                         )
+            for dep, minimum in sorted(manifest.minimums.items()):
+                published = _published_version(tree, dep)
+                if published and version_key(minimum) > version_key(published):
+                    problems.append(
+                        f"{where}: needs {dep} {minimum}, and the index publishes it over {dep} {published}, where no "
+                        f"board could install it; merge it once a release of {dep} {minimum} or newer is out"
+                    )
             for path in sorted(boards.get(name, Path("/nonexistent")).glob("*.py")):
                 if path.name != "manifest.py" and path.name not in {Path(i.target_path).name for i in manifest.files}:
                     problems.append(f"{where}{path.name}: in the folder but not in its manifest.py, so it would never install")

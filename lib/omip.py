@@ -378,6 +378,12 @@ class _Plan:
         self.roots = []
         # (target path, index or URL, short hash or None, root, the package it's for)
         self.files = []
+        # (package, its version, the package it needs, the oldest version that will do)
+        self.needs = []
+        # {package: (version, index)} for each package the walk read from an index.
+        self.versions = {}
+        # The packages the firmware has frozen in, whole or in part, where that copy runs.
+        self.frozen = []
 
     def folder(self, root):
         """The folder root's files land in."""
@@ -737,6 +743,110 @@ def _board_config_for_here(plan, spec, version, indexes, body):
     raise OSError(message)
 
 
+# Where a pre-release sorts among the releases of one version: 0.8.3.dev4 < 0.8.3a1 < 0.8.3b1 < 0.8.3rc1 < 0.8.3.
+_PRE = (("rc", 3), ("a", 1), ("b", 2))
+
+
+def _version_key(text):
+    """A key that sorts versions as Python packaging does, for the forms a release takes.
+
+    Those are 0.8.3, 0.8.3.dev4, 0.8.3rc1 (or a1, b1) and 0.8.3.post1.
+
+    Raises:
+        ValueError: text isn't a version in one of those forms.
+    """
+    release = []
+    pre = None
+    post = -1
+    dev = None
+    for part in text.split("."):
+        if part.startswith("dev") and part[3:].isdigit() and release:
+            dev = int(part[3:])
+            continue
+        if part.startswith("post") and part[4:].isdigit() and release:
+            post = int(part[4:])
+            continue
+        digits = 0
+        while digits < len(part) and part[digits].isdigit():
+            digits += 1
+        if not digits or pre is not None or post >= 0 or dev is not None:
+            raise ValueError("Not a version: %r" % text)
+        release.append(int(part[:digits]))
+        tail = part[digits:]
+        if tail:
+            for tag, rank in _PRE:
+                if tail.startswith(tag) and tail[len(tag) :].isdigit():
+                    pre = (rank, int(tail[len(tag) :]))
+                    break
+            else:
+                raise ValueError("Not a version: %r" % text)
+    while len(release) > 1 and release[-1] == 0:
+        release.pop()
+    if pre is None:
+        # A dev release with no pre-release comes before them all.
+        pre = (0, 0) if dev is not None and post < 0 else (4, 0)
+    return tuple(release), pre, post, (1 << 30) if dev is None else dev
+
+
+def _newer_than(have, need):
+    """Whether version have is need or newer; False when have isn't a version omip can read."""
+    try:
+        return _version_key(have) >= _version_key(need)
+    except ValueError:
+        return False
+
+
+def _check_needs(plan):
+    """Stop the install, before anything lands, when a package needs a newer copy of another than would run.
+
+    A package's deps can name the oldest version that will do, as
+    ``["omnipython", ">=0.8.3"]``: a board config that passes `displaydev` an
+    argument an older copy doesn't take says so. The copy that runs is the
+    firmware's when it froze the package in and that copy comes first on
+    `sys.path`, omnipython-stock's when that stands in for it, and otherwise the
+    one from the index.
+
+    Raises:
+        OSError: What needs what, which version would run, and what to do.
+    """
+    if not plan.needs:
+        return
+    firmware = {} if _ahead_of_frozen(plan.libs) else _firmware_packages()
+    for who, who_version, spec, need in plan.needs:
+        try:
+            _version_key(need)
+        except ValueError:
+            raise OSError("%s %s needs %s %s, which isn't a version omip can read" % (who, who_version, spec, need))
+        wanted = "%s %s needs %s %s or newer. " % (who, who_version, spec, need)
+        flash = "Flash a firmware with %s %s or newer" % (spec, need)
+        stock = _STOCK.get(spec)
+        record = _read_record(_record_path(plan.libs, stock)) if stock and not plan.force else None
+        if spec in firmware:
+            if _newer_than(firmware[spec], need):
+                continue
+            raise OSError(
+                wanted
+                + "This firmware has %s %s frozen in, which runs ahead of a copy in %s. %s" % (spec, firmware[spec], plan.libs, flash)
+            )
+        if spec in plan.frozen:
+            raise OSError(
+                wanted
+                + "This firmware has %s frozen in and doesn't say which version, and that copy runs ahead of one in %s. %s"
+                % (spec, plan.libs, flash)
+            )
+        if record is not None:
+            if _newer_than(record[0], need):
+                continue
+            raise OSError(
+                wanted
+                + "%s %s in %s stands in for it. Install %s again for a newer one" % (stock, record[0] or "of no known version", plan.libs, stock)
+            )
+        have, where = plan.versions.get(spec, ("", None))
+        if _newer_than(have, need):
+            continue
+        raise OSError(wanted + "The newest %s on %s is %s" % (spec, where, have or "of no known version"))
+
+
 def _walk(plan, spec, version, indexes, owner=None):
     """Read spec's JSON and everything it needs into plan. Returns the index it was found on.
 
@@ -780,6 +890,7 @@ def _walk(plan, spec, version, indexes, owner=None):
         entry[1] = where
         indexes = [where]
     entry[4] = body.get("version") or entry[4]
+    plan.versions[spec] = (entry[4], entry[1])
     hashes = body.get("hashes", ())
     urls = body.get("urls", ())
     folder = body.get("target")
@@ -797,6 +908,8 @@ def _walk(plan, spec, version, indexes, owner=None):
         if "native" in body:
             hashes, urls = _pick_native(spec, body["native"], hashes, urls, entry is not plan.roots[0])
         drop, whole = _frozen_part(plan, spec, [path for path, _ in hashes] + [path for path, _ in urls])
+        if drop or whole:
+            plan.frozen.append(spec)
         if whole:
             hashes = urls = ()
         elif drop:
@@ -812,6 +925,11 @@ def _walk(plan, spec, version, indexes, owner=None):
         plan.files.append((path, _rewrite_url(url, _ref(plan, url, own, version)), known.get(path), owner, entry))
     first = True
     for dep, dep_version in body.get("deps", ()):
+        if dep_version and dep_version.startswith(">="):
+            # The oldest version that will do, not one to fetch: the newest is
+            # looked up, and _check_needs holds the copy that runs to it.
+            plan.needs.append((entry[0], entry[4], dep, dep_version[2:]))
+            dep_version = None
         found = _walk(plan, dep, dep_version, indexes, None if folder else owner)
         # mip looks up all of a package.json's named deps on the one index it is given.
         if base and first and found and not _is_url(dep):
@@ -1419,6 +1537,7 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
     plan = _Plan(_channel(mpy), target, force, url_base)
     indexes = [index.rstrip("/")] if index else _indexes()
     _walk(plan, package, version, indexes)
+    _check_needs(plan)
     gc.collect()
     if plan.libs != target:
         _check_writable(plan.libs)
