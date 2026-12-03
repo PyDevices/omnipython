@@ -993,6 +993,10 @@ class NativeRelease(unittest.TestCase):
             self.assertEqual(body["hashes"], [])
             self.assertEqual([path for path, _ in body["native"]["6.3"]["xtensawin"]], ["pngcodec.mpy"])
 
+    def test_a_tag_named_for_its_package_gives_the_plain_version(self):
+        self.assertEqual(libbuild.Pinned("pngcodec", "Org/builds", "pngcodec-v2.1.0", "PNG", None, native="modules/pngcodec").version, "2.1.0")
+        self.assertEqual(libbuild.Pinned("gfx", "Org/gfx", "v0.2.2", "x", None).version, "0.2.2")
+
     def test_the_lock_takes_a_native_folder_for_a_plain_package_only(self):
         lock = self.scratch / "lock"
         lock.mkdir()
@@ -1029,7 +1033,7 @@ class Lockfile(unittest.TestCase):
         for pinned in lock.pinned.values():
             with self.subTest(package=pinned.name):
                 self.assertRegex(pinned.repository, r"^[\w.-]+/[\w.-]+$")
-                self.assertRegex(pinned.ref, r"^v\d+\.\d+\.\d+")
+                self.assertRegex(pinned.ref, rf"^({pinned.name}-)?v\d+\.\d+\.\d+")
 
     def test_no_pinned_package_shadows_one_built_here(self):
         lock = libbuild.read_lock(ROOT)

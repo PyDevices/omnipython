@@ -158,7 +158,9 @@ class Pinned:
 
     @property
     def version(self) -> str:
-        return self.ref[1:] if self.ref.startswith("v") else self.ref
+        # A repository that releases several packages tags each ``<name>-vX.Y.Z``.
+        ref = self.ref.removeprefix(f"{self.name}-")
+        return ref[1:] if ref.startswith("v") else ref
 
 
 @dataclass(frozen=True)
