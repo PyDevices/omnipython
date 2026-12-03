@@ -473,8 +473,11 @@ class Decoder:
             self._plan[report.report_id] = [kb, cc, [], [], bt, ms]
         # Number axes and hats across the whole device, by usage then position.
         axes.sort(key=lambda a: a[:4])
+        #: The usage of each axis, by its number: ``0x010030`` for X.
+        self.axis_usages = []
         for index, (_, rid, _, n, f) in enumerate(axes):
             self._plan[rid][2].append((f, n, index))
+            self.axis_usages.append(f.usage(n))
         hats.sort(key=lambda h: h[:3])
         for index, (rid, _, n, f) in enumerate(hats):
             self._plan[rid][3].append((f, n, index))

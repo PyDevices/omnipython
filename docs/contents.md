@@ -27,6 +27,7 @@ guides/audio
 guides/usb
 guides/bluetooth-le
 guides/bluetooth-le-services
+guides/bluetooth-input
 guides/board-name
 guides/wifi
 guides/mdns

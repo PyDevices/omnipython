@@ -24,6 +24,7 @@ boards, a desktop, a browser and an Android phone.
 - [USB, both ways round](guides/usb.md)
 - [bledev: Bluetooth Low Energy](guides/bluetooth-le.md)
 - [Bluetooth LE: REPL, files, pairing, MIDI and HID](guides/bluetooth-le-services.md)
+- [Bluetooth keyboards, mice and gamepads](guides/bluetooth-input.md)
 - [The board's name](guides/board-name.md)
 - [wifi_manager](guides/wifi.md)
 - [mdns](guides/mdns.md)

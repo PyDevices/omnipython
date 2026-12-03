@@ -64,6 +64,7 @@
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/boarddev.py" = "/lib/boarddev.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/boardserial.py" = "/lib/boardserial.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/btdevice.py" = "/lib/btdevice.py"
+"https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/bthid.py" = "/lib/bthid.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/btnet.py" = "/lib/btnet.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/display_driver.py" = "/lib/display_driver.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/__init__.py" = "/lib/displaydev/__init__.py"

@@ -2,7 +2,8 @@
   "urls": [
     ["endpointkit/__init__.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/__init__.py"],
     ["endpointkit/device.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/device.py"],
-    ["endpointkit/fake.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/fake.py"]
+    ["endpointkit/fake.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/fake.py"],
+    ["endpointkit/hid.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/hid.py"]
   ],
   "deps": [],
   "version": "0.0.1"

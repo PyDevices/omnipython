@@ -205,9 +205,13 @@ class Endpoint:
         error (str or None): why the provider last failed to start or stop it.
         asks (str or None): what `Registry.pair` needs typed to pair or
             join it, `PASSWORD` or `PIN`; None when pairing asks nothing.
+        device (str or None): the thing it is part of, when that thing is
+            listed under more than one kind (a keyboard with a touchpad is
+            under ``keys`` and ``pointer``). Endpoints of one device share
+            its resources without stopping each other.
     """
 
-    def __init__(self, provider, local_id, label, state=AVAILABLE, caps=None, resources=None, asks=None):
+    def __init__(self, provider, local_id, label, state=AVAILABLE, caps=None, resources=None, asks=None, device=None):
         self.provider = provider
         self.local_id = local_id
         self.id = "%s:%s" % (provider.name, local_id)
@@ -218,6 +222,7 @@ class Endpoint:
         self.resources = tuple(resources) if resources is not None else tuple(provider.resources)
         self.error = None
         self.asks = asks
+        self.device = device
 
     def __repr__(self):
         return "<Endpoint %s %r %s>" % (self.id, self.label, self.state)
@@ -253,9 +258,9 @@ class Provider:
         if ":" in self.name:
             raise ValueError("a provider's name can't hold ':': %r" % self.name)
 
-    def endpoint(self, local_id, label, state=AVAILABLE, caps=None, resources=None, asks=None):
+    def endpoint(self, local_id, label, state=AVAILABLE, caps=None, resources=None, asks=None, device=None):
         """An `Endpoint` of this provider, for `scan` and `poll` to return."""
-        return Endpoint(self, local_id, label, state, caps, resources, asks)
+        return Endpoint(self, local_id, label, state, caps, resources, asks, device)
 
     def scan(self):
         """The endpoints known now, as a list. It must return quickly; start
@@ -456,10 +461,13 @@ class Registry:
         """
         ids = self._ids(kind, ids)
         taking = []
+        devices = []
         for i in ids:
             ep = self.find(i)
             if ep is not None:
                 taking.extend(r for r in ep.resources if r not in taking)
+                if ep.device is not None:
+                    devices.append(ep.device)
         stops = []
         shared = []
         replacing = self.selection(kind)
@@ -468,24 +476,26 @@ class Registry:
                 if other == kind and (i in ids or i in replacing):
                     continue
                 ep = self.find(i)
-                if ep is None:
+                if ep is None or (ep.device is not None and ep.device in devices):
                     continue
                 hit = [r for r in ep.resources if r in taking]
                 if hit:
                     stops.append(ep)
                     shared.extend(r for r in hit if r not in shared)
-        # Two endpoints of one choice that need the same resource can't both run.
+        # Two endpoints of one choice that need the same resource can't both
+        # run, unless they're parts of one device.
         seen = []
         for i in ids:
             ep = self.find(i)
             if ep is None:
                 continue
             for r in ep.resources:
-                if r in seen and ep not in stops:
-                    stops.append(ep)
-                    if r not in shared:
-                        shared.append(r)
-                seen.append(r)
+                if any(r == sr and (sd is None or sd != ep.device) for sr, sd in seen):
+                    if ep not in stops:
+                        stops.append(ep)
+                        if r not in shared:
+                            shared.append(r)
+                seen.append((r, ep.device))
         return stops, shared
 
     def select(self, kind, ids, confirm=False):
@@ -662,6 +672,7 @@ class Registry:
             prev.caps = ep.caps
             prev.resources = ep.resources
             prev.asks = ep.asks
+            prev.device = ep.device
             new.append(prev)
         if not list_changed:
             list_changed = [e.id for e in new] != [e.id for e in old]

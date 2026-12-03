@@ -113,6 +113,40 @@ class TestLateConnect(unittest.TestCase):
         self.assertRaises(OSError, char.write, b"\x07", False)
         self.assertRaises(OSError, char.write, b"\x07", True)
 
+    def test_a_connect_after_one_that_timed_out_connects_again(self):
+        # aioble's Device.connect() hands back the connection it keeps, and a
+        # call that timed out leaves one that never connected.
+        import asyncio
+
+        class Aconn:
+            def __init__(self, device):
+                self._conn_handle = None
+                device._connection = self
+
+        class Adevice:
+            def __init__(self):
+                self._connection = None
+                self.calls = 0
+
+            async def connect(self, **options):
+                if self._connection:
+                    return self._connection
+                self.calls += 1
+                aconn = Aconn(self)
+                if self.calls == 1:
+                    raise asyncio.TimeoutError()
+                aconn._conn_handle = 3
+                return aconn
+
+        adevice = Adevice()
+        device = types.SimpleNamespace(native=adevice)
+        ble = types.SimpleNamespace(_wrap=lambda aconn, role, device: aconn)
+        connect = self.mpble.MPBLE._connect
+        with self.assertRaises(Exception):
+            asyncio.run(connect(ble, device, 100))
+        aconn = asyncio.run(connect(ble, device, 100))
+        self.assertEqual((adevice.calls, aconn._conn_handle), (2, 3))
+
 
 if __name__ == "__main__":
     unittest.main()

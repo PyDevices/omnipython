@@ -62,6 +62,7 @@ restart.
 
 import endpointkit
 import usb.core
+from endpointkit.hid import report_kinds
 
 #: Kinds this module adds to endpointkit's: how many of each can be chosen, what
 #: a person calls them and their icon.
@@ -92,10 +93,6 @@ _VIDEO = 0x0E
 _VIDEO_STREAMING = 2
 _WIRELESS = 0xE0   # RNDIS: class E0, subclass 1, protocol 3
 _MISC = 0xEF       # RNDIS on some phones: class EF, subclass 4, protocol 1
-
-# HID Generic Desktop usages that name what a device is.
-_HID_KINDS = {1: "pointer", 2: "pointer", 4: "gamepad", 5: "gamepad", 6: "keys", 7: "keys", 8: "gamepad"}
-
 
 def _walk(blob):
     """The descriptors in a configuration blob, as (type, offset, length)."""
@@ -145,44 +142,9 @@ def interfaces(blob):
     return [found[n] for n in order]
 
 
-def hid_kinds(report):
-    """The kinds a HID report descriptor's application collections name.
-
-    A combined receiver can name several: ``["keys", "pointer"]``. Usages
-    other than Generic Desktop's keyboard, mouse, pointer, joystick and
-    gamepad (media keys, a vendor's own) name none.
-    """
-    kinds = []
-    page = 0
-    usage = None
-    i = 0
-    n = len(report)
-    while i < n:
-        prefix = report[i]
-        if prefix == 0xFE:  # a long item: its data length is the next byte
-            i += 3 + (report[i + 1] if i + 1 < n else 0)
-            continue
-        size = (0, 1, 2, 4)[prefix & 3]
-        value = 0
-        for k in range(size):
-            if i + 1 + k < n:
-                value |= report[i + 1 + k] << (8 * k)
-        tag = prefix & 0xFC
-        if tag == 0x04:      # Usage Page
-            page = value
-        elif tag == 0x08:    # Usage
-            if usage is None:
-                usage = (value >> 16, value & 0xFFFF) if size == 4 else (page, value)
-        elif tag == 0xA0:    # Collection
-            if value == 1 and usage is not None and usage[0] == 1:
-                kind = _HID_KINDS.get(usage[1])
-                if kind and kind not in kinds:
-                    kinds.append(kind)
-            usage = None
-        elif tag == 0x80 or tag == 0x90 or tag == 0xB0:  # Input, Output, Feature
-            usage = None
-        i += 1 + size
-    return kinds
+#: The kinds a HID report descriptor's application collections name, the
+#: way every transport's keyboards, mice and gamepads are sorted.
+hid_kinds = report_kinds
 
 
 def _hid_report(dev, itf):

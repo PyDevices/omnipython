@@ -156,6 +156,28 @@ def t_conflicts():
     del two
 
 
+class _Part(endpointkit.Provider):
+    # One kind of a device that serves several, like a keyboard with a touchpad.
+    def __init__(self, kind, devices):
+        endpointkit.Provider.__init__(self, kind, "hid-" + kind, ("radio.hid",))
+        self.devices = devices
+
+    def scan(self):
+        return [self.endpoint(d, d, device=d) for d in self.devices]
+
+
+def t_one_device_under_two_kinds():
+    r = Registry()
+    r.register(_Part("keys", ["combo", "pad"]))
+    r.register(_Part("pointer", ["combo"]))
+    r.select("keys", "hid-keys:combo")
+    check(r.conflicts("pointer", "hid-pointer:combo") == ([], []), "parts of one device share its resources")
+    r.select("pointer", "hid-pointer:combo")
+    check(r.selection("keys") == ["hid-keys:combo"], "choosing its other part stops nothing")
+    stops, shared = r.conflicts("keys", "hid-keys:pad")
+    check(ids(stops) == ["hid-pointer:combo"] and shared == ["radio.hid"], "another device still conflicts")
+
+
 def t_pins():
     r = Registry()
     p = r.register(FakeProvider("cast.target", "roku", [("tv", "TV"), ("den", "Den")]))

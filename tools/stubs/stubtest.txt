@@ -45,6 +45,7 @@ bledev.webble
 boarddev
 boardserial
 btdevice
+bthid
 btnet
 display_driver
 displaydev
@@ -60,6 +61,7 @@ displaydev.workerdisplay
 endpointkit
 endpointkit.device
 endpointkit.fake
+endpointkit.hid
 espnowpeers
 ethnet
 events

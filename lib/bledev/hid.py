@@ -423,8 +423,9 @@ class Host:
         conn = self.connection
         caps = conn._ble.capabilities()
         if not caps.get("long_read", True):
-            # One ATT read carries mtu - 1 bytes of the Report Map.
-            await conn.exchange_mtu(247)
+            # One ATT read carries mtu - 1 bytes of the Report Map. An ESP32
+            # running Classic beside LE takes just over a second to agree.
+            await conn.exchange_mtu(247, timeout_ms)
         service = await conn.service(self.service_uuid, timeout_ms)
         if service is None:
             raise BLEError("{} has no HID service".format(conn.device))

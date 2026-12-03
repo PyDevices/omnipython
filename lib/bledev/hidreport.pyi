@@ -128,6 +128,7 @@ class Decoder:
     instance_id: int
     bounds: tuple[int, int] | None
     num_axes: int
+    axis_usages: list[int]
     num_hats: int
     num_buttons: int
     def __init__(self, report_map: ReportMap, instance_id: int = 0, bounds: tuple[int, int] | None = None) -> None: ...

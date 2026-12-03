@@ -11,4 +11,4 @@ metadata(
     license="MIT",
 )
 
-package("endpointkit", files=("__init__.py", "device.py", "fake.py"))
+package("endpointkit", files=("__init__.py", "device.py", "fake.py", "hid.py"))
