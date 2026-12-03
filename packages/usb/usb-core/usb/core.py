@@ -29,6 +29,11 @@
 # One speed per power-up on the ESP32-P4 WIFI6 DEV-KIT: its onboard hub can't
 # be power-cycled from software, and a host restarted at a different speed
 # leaves it dead until the board loses power. start() refuses that change.
+#
+# On an ESP32-S2 or S3 the host and the USB device are one port
+# (shares_port()): while the host runs, the board isn't a USB device to a
+# computer and its USB serial port is gone. start() there refuses while the
+# board offers a computer something over USB (usb.device.endpoints).
 import errno
 import sys
 import time
@@ -67,6 +72,7 @@ _EPIPE = getattr(errno, "EPIPE", 32)
 _ENODEV = getattr(errno, "ENODEV", 19)
 _ENOENT = getattr(errno, "ENOENT", 2)
 _EOPNOTSUPP = getattr(errno, "EOPNOTSUPP", 95)
+_EBUSY = getattr(errno, "EBUSY", 16)
 
 
 class USBError(OSError):
@@ -86,6 +92,36 @@ class NoBackendError(ValueError):
 # (sys.implementation._machine). A hub like that has to see the same speed
 # from every start, or it stays dead until the board loses power.
 _FIXED_SPEED_BOARDS = ("ESP32-P4-WIFI6-DEV-KIT",)
+
+
+#: Chips whose USB host and USB device are the one port of their OTG
+#: controller, as ``sys.implementation._machine`` names them without dashes.
+SHARED_PORT_CHIPS = ("ESP32S2", "ESP32S3")
+
+
+def shares_port():
+    """True on a board whose USB host and USB device are one port: an
+    ESP32-S2 or S3. While the host runs there, the board is no USB device to
+    a computer, and its USB serial port is gone with it."""
+    machine = getattr(sys.implementation, "_machine", "").replace("-", "").upper()
+    for chip in SHARED_PORT_CHIPS:
+        at = machine.find(chip)
+        while at >= 0:
+            end = at + len(chip)
+            # "ESP32S3" is the start of "ESP32S31", whose host has a port of its own.
+            if end == len(machine) or not machine[end].isdigit():
+                return True
+            at = machine.find(chip, end)
+    return False
+
+
+def _device_roles():
+    """What this board offers a computer over its USB port now, as names, from
+    `usb.device.endpoints` when a program has imported it."""
+    endpoints = sys.modules.get("usb.device.endpoints")
+    if endpoints is None:
+        return []
+    return endpoints.port.names()
 
 
 def _fixed_speed():
@@ -151,7 +187,14 @@ def start(full_speed=None, classes=None, force=False):
     is left as it was. Stopping and starting at the same speed is fine, and
     so is a different ``classes``. Choose the speed once per power-up. The memory is the interpreter's: a soft reset
     forgets it, and the hub doesn't. ``force=True`` skips the check, for a
-    board whose host jumper sends the port straight to a socket, past the hub."""
+    board whose host jumper sends the port straight to a socket, past the hub.
+
+    On a board where the host and the USB device share the port
+    (`shares_port`), starting the host takes the port from the computer and
+    from the board's USB serial port. There ``start()`` raises ``USBError``
+    while the board offers the computer something over USB through
+    `usb.device.endpoints` ("Computer over USB" chosen in Connections),
+    before it touches the port."""
     global _started, _full_speed, _classes, _ran_full_speed
     if full_speed is None:
         if _started is not None:
@@ -161,6 +204,16 @@ def start(full_speed=None, classes=None, force=False):
     want = tuple(classes) if classes else _ALL
     if _started is not None and full_speed == _full_speed and (classes is None or want == _classes):
         return False
+    if _started is None and shares_port():
+        roles = _device_roles()
+        if roles:
+            # A host started now would take the port from the computer, and
+            # the device couldn't come back on it until the board resets.
+            raise USBError(
+                _EBUSY,
+                "this board's one USB port is a USB device to the computer now (%s): "
+                "let go of Computer over USB in Connections to use the USB host" % ", ".join(roles),
+            )
     if _ran_full_speed is not None and full_speed != _ran_full_speed and not force and _fixed_speed():
         was, now = ("full", "high") if _ran_full_speed else ("high", "full")
         raise USBError(

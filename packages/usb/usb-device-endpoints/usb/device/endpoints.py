@@ -48,9 +48,16 @@ Another USB function can join the port with `Port.add` and leave with
 replacing them::
 
     endpoints.port.add("midi", midi_interface)
+
+On an ESP32-S2 or S3 the board's USB host is the same port. While a program
+runs the host there (``usb.core``, for a keyboard or a MIDI device plugged
+into the board), choosing a role here is refused with the reason: a device
+started then wouldn't reach the computer until the board resets. The other
+way round, ``usb.core.start()`` refuses while a role here is on.
 """
 
 import os
+import sys
 
 import endpointkit
 from endpointkit import device as devside
@@ -68,6 +75,26 @@ _HID_ORDER = ("KEYBOARD", "MOUSE", "CONSUMER_CONTROL", "GAMEPAD")
 
 #: Where the board mounts its SD card; a card mounted there isn't offered as a drive.
 SD = "/sd"
+
+#: What a person calls each function on the port, by its key.
+NAMES = {"hid": "keyboard, mouse or gamepad", "msc": "drive", "ncm": "network adapter", "midi": "MIDI"}
+
+#: Why a role can't start while the USB host has the port.
+HOST_BUSY = ("the USB host is running on this board's one USB port: close the app that uses it "
+             "(for a keyboard or a MIDI device plugged into the board), then choose this again")
+
+
+def _host_has_port():
+    """True while the USB host runs on the port the USB device needs (an
+    ESP32-S2's or S3's one port), as ``usb.core`` says when a program has
+    imported it: nothing else starts the host."""
+    core = sys.modules.get("usb.core")
+    if core is None or not core.running():
+        return False
+    shares = getattr(core, "shares_port", None)
+    # A usb.core from before shares_port() can't say which port its host
+    # takes, so the device is started as it was before.
+    return shares is not None and shares()
 
 
 def _product():
@@ -98,7 +125,11 @@ class Port:
         Raises:
             ValueError: the port has too few endpoints left for it (the
                 message says how many); the others keep running.
+            OSError: the USB host has this board's one USB port (`HOST_BUSY`);
+                nothing changes.
         """
+        if _host_has_port():
+            raise OSError(HOST_BUSY)
         before = (dict(self.functions), list(self.order))
         if key not in self.order:
             self.order.append(key)
@@ -117,6 +148,10 @@ class Port:
         del self.functions[key]
         self.order.remove(key)
         self.restart()
+
+    def names(self):
+        """What the port offers the computer now, as a person calls each (`NAMES`)."""
+        return [NAMES.get(k, k) for k in self.order]
 
     def interfaces(self):
         """The interfaces on the port, in the order they were added."""
