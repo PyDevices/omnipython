@@ -136,6 +136,7 @@ def _touch_points():
 touch_rotation_table = (0, 0, 0, 0)
 
 touch_read = _touch_points
+touch_fingers = 5  # fingers the panel reports at once, each with its id
 
 from board_peripherals import PERIPHERALS, load_peripherals
 

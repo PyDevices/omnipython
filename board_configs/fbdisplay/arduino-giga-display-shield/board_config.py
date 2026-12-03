@@ -80,6 +80,7 @@ touch = GT911(
     reverse_axis=False,
 )
 touch_read = touch.read_points
+touch_fingers = 5  # fingers the panel reports at once, each with its id
 
 touch_rotation_table = (0, 0, 0, 0)
 

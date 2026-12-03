@@ -80,9 +80,10 @@ def _touch_points():
     touches = touch.touches
     if not touches:
         return ()
-    return tuple((t[0], t[1]) for t in touches)
+    return tuple(touches)
 
 
 touch_rotation_table = (0, 0, 0, 0)
 
 touch_read = _touch_points
+touch_fingers = 5  # fingers the panel reports at once, each with its id

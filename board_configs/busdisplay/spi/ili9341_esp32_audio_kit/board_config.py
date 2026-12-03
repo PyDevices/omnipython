@@ -63,6 +63,7 @@ touch = FT6x36(i2c)
 touch_rotation_table = (0, 5, 6, 3)
 
 touch_read = touch.read_points
+touch_fingers = 2  # fingers the panel reports at once, each with its id
 
 from board_peripherals import PERIPHERALS, load_peripherals  # noqa: F401  (re-exported for apps)
 

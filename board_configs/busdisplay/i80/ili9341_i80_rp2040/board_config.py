@@ -42,4 +42,5 @@ i2c = I2C(0, sda=Pin(16), scl=Pin(17), freq=100_000)
 touch = FT6x36(i2c)
 touch_rotation_table = None
 
-touch_read = touch.get_positions
+touch_read = touch.read_points
+touch_fingers = 2  # fingers the panel reports at once, each with its id

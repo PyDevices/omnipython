@@ -9,9 +9,13 @@ Source: [`drivers/touch/`](https://github.com/PyDevices/omnipython/tree/main/dri
 Target wiring (see [Board peripherals — touch duck-type](board-contract.md#touch-duck-type)):
 
 - `touch` — driver object with `read_points()` → `()` when up, else a sequence of
-  `(x, y[, id[, …]])`
+  `(x, y[, size, id])`
 - `touch_read = touch.read_points` (neutral application-facing adapter)
 - optional `touch_rotation_table` — maps display rotation to touch orientation
+- optional `touch_fingers` — how many fingers the panel reports at once, for
+  a chip that gives each finger an id (GT911: 5, FT6x36: 2). Apps then get
+  `FINGERDOWN`, `FINGERMOTION` and `FINGERUP` for each finger, so keys and
+  pads can play together
 
 Apps pass these exports to their chosen coordinator. `appdev.App` exposes
 `app.touch_dev`; LVGL creates its own pointer adapter.

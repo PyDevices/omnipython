@@ -65,6 +65,7 @@ touch_i2c = board.TOUCH_I2C()
 touch = FT6x36(board_peripherals._I2CMem(touch_i2c))
 touch_rotation_table = None
 touch_read = touch.read_points
+touch_fingers = 2  # fingers the panel reports at once, each with its id
 
 # The crown is the AXP2101's power key. (BOOT is the boot_button role.)
 PowerKey = board_peripherals._driver("axp2101").PowerKey
