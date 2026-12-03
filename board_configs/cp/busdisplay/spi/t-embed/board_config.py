@@ -2,9 +2,16 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""LilyGo T-Embed ST7789 170x320 — CircuitPython"""
+"""LilyGo T-Embed ST7789 170x320 — CircuitPython
+
+For CircuitPython's lilygo_tembed_esp32s3 board definition. Its board.c starts
+the panel as board.DISPLAY; this config releases that display and drives the
+same panel with the same orientation as the MicroPython config in
+busdisplay/spi/t-embed, so drawing code sees one screen on both interpreters.
+"""
 
 import board
+import busio
 import digitalio
 import rotaryio
 from displayio import release_displays
@@ -14,27 +21,36 @@ from st7789 import ST7789
 
 release_displays()
 
+# GPIO46 powers the display, the backlight, the SD card and the amplifier;
+# kept as a module name so the pin stays driven.
+power_on = digitalio.DigitalInOut(board.IO46)
+power_on.switch_to_output(value=True)
+
+# A module name keeps the SPI object alive: FourWire alone doesn't, and the
+# panel stops answering once the collector frees it.
+spi = busio.SPI(board.TFT_SCK, MOSI=board.TFT_MOSI)
 display_bus = FourWire(
-    board.SPI(),
-    command=board.D13,
-    chip_select=board.D10,
-    baudrate=60_000_000,
+    spi,
+    command=board.TFT_DC,
+    chip_select=board.TFT_CS,
+    reset=board.TFT_RST,
+    baudrate=40_000_000,
 )
 
 display_drv = ST7789(
     display_bus,
     width=170,
     height=320,
-    colstart=0,
+    colstart=35,  # the 170 columns sit in the middle of the controller's 240
     rowstart=0,
-    rotation=0,
-    mirrored=True,  # an RGB panel: this table's rotation 0 is MADCTL 0, as it always was
+    rotation=180,  # portrait with the encoder at the bottom, as on MicroPython
+    mirrored=True,
     color_depth=16,
-    bgr=False,
+    bgr=True,
     reverse_bytes_in_word=True,
-    invert=False,
+    invert=True,
     brightness=1.0,
-    backlight_pin=board.D15,
+    backlight_pin=board.TFT_LITE,
     backlight_on_high=True,
 )
 

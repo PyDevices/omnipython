@@ -13,7 +13,12 @@
       "github:PyDevices/omnipython/drivers/display/sh1107.py"
     ]
   ],
-  "deps": [],
+  "deps": [
+    [
+      "omnipython",
+      "latest"
+    ]
+  ],
   "circuitpython": [],
   "description": "SH1107 128x64 OLED (such as Adafruit's 128x64 OLED FeatherWing) — CircuitPython",
   "generated": "from the folder's imports by tools/libbuild.py installers"

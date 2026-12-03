@@ -35,7 +35,7 @@
       "latest"
     ]
   ],
-  "version": "0.1",
+  "version": "0.2",
   "description": "Waveshare ESP32-P4-WIFI6-DEV-KIT with a 7\" Raspberry Pi DSI display (800x480) - MicroPython",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }

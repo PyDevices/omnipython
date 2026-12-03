@@ -37,6 +37,9 @@ class FBDisplay(DisplayDriver):
         display: Optional ``framebufferio.FramebufferDisplay`` that owns ``bitmap``
             as its root group. ``show()`` calls ``display.refresh()`` so dirty
             regions are composited in C into the DotClock PSRAM framebuffer.
+        backlight: Optional callable that sets the backlight from a level of
+            0.0 (off) to 1.0 (full). With it, `brightness` works; without it,
+            `brightness` reads -1, as the panel's backlight is the board's own.
 
     Attributes:
         color_depth (int): The color depth of the display
@@ -100,9 +103,12 @@ class FBDisplay(DisplayDriver):
         *,
         bitmap=None,
         display=None,
+        backlight=None,
         quiet=False,
     ):
         self._raw_buffer = buffer
+        self._backlight = backlight
+        self._brightness = 1.0
         mv = memoryview(buffer)
         self._width = width if width else buffer.width
         self._height = height if height else buffer.height
@@ -189,6 +195,19 @@ class FBDisplay(DisplayDriver):
                 out = (mv, None, len(mv) * (2 if self._buffer_u16 else 1), stride)
             self._fbs_plain = out
         return out
+
+    @property
+    def brightness(self):
+        """The backlight level, 0.0 to 1.0, or -1 when no ``backlight`` was given."""
+        if self._backlight is None:
+            return -1
+        return self._brightness
+
+    @brightness.setter
+    def brightness(self, value):
+        if self._backlight is not None and 0 <= float(value) <= 1:
+            self._brightness = value
+            self._backlight(value)
 
     def _fb_stride(self):
         stride = getattr(self._raw_buffer, "row_stride", None)

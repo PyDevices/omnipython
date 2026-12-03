@@ -9,7 +9,12 @@
       "github:PyDevices/omnipython/drivers/display/ili9341.py"
     ]
   ],
-  "deps": [],
+  "deps": [
+    [
+      "omnipython",
+      "latest"
+    ]
+  ],
   "circuitpython": [
     [
       "adafruit_focaltouch",

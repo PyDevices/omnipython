@@ -31,6 +31,11 @@ version = "0.1.0"
 description = "AW88298 smart amp init (CoreS3)"
 modules = ["codec/aw88298.py"]
 
+[aw9364]
+version = "0.1.0"
+description = "AW9364 pulse-count LED driver: 16 backlight levels on one pin (T-Display-S3, T-RGB)"
+modules = ["led/aw9364.py"]
+
 [axp2101]
 version = "0.1.0"
 description = "X-Powers AXP2101 PMU: rails, battery and charger, power key (T-Watch S3)"

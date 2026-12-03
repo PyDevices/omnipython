@@ -1,0 +1,18 @@
+{
+  "board": "cp-ili9341_pico_uno",
+  "runs": [
+    {
+      "hardware": "Waveshare RP2040-Plus (4 MB), Adafruit 2.8in capacitive touch shield (ILI9341, FT6206) on a Pico-to-Uno adapter",
+      "firmware": "circuitpython 11.0.0 (Waveshare RP2040-Plus (4MB) with rp2040), 11.0.0-beta.0 on 2026-11-24",
+      "date": "2026-12-03",
+      "smoke": "passed",
+      "checks": [
+        "board_config imports",
+        "display draws",
+        "touch reads"
+      ],
+      "skipped": [],
+      "tool": "tools/mark_tested.py"
+    }
+  ]
+}
