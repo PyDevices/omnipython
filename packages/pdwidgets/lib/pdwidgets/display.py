@@ -27,6 +27,10 @@ from ._util import (
 from .task import Task
 from .widget import Widget
 
+# Most bytes `refresh` gathers into one blit when the area is narrower than
+# the display; a wider area goes out in bands of this size.
+_BAND_BYTES = 16384
+
 
 def _mark_updates_enabled():
     import sys
@@ -100,6 +104,7 @@ class Display(Widget):
         self.framebuf = FrameBuffer(self._buffer, display_drv.width, display_drv.height, format)
         self._framebuf_real = self.framebuf
         self._clip_stack = []
+        self._band = memoryview(bytearray(0))
         self._dirty_areas = []
         self._tasks = []
         self._tick_busy = False
@@ -305,10 +310,34 @@ class Display(Widget):
         area = area.clip(self.area)
         _log("Refreshing", area)
         x, y, w, h = area
-        for row in range(y, y + h):
-            buffer_begin = (row * self.width + x) * 2
-            buffer_end = buffer_begin + w * 2
-            self.display_drv.blit_rect(self._buffer[buffer_begin:buffer_end], x, row, w, 1)
+        if w <= 0 or h <= 0:
+            return
+        blit = self.display_drv.blit_rect
+        stride = self.width * 2
+        row_bytes = w * 2
+        if w == self.width:
+            # Whole rows are one run in the framebuffer: one blit.
+            blit(self._buffer[y * stride : (y + h) * stride], x, y, w, h)
+        else:
+            # Gather the rows into a band buffer and blit a band at a time.
+            # Each blit sets the panel's window first, which costs about as
+            # much as sending a few hundred pixels, so one per row is slow.
+            band = self._band
+            rows = len(band) // row_bytes
+            if rows < h and len(band) < _BAND_BYTES:
+                band = memoryview(bytearray(min(_BAND_BYTES, row_bytes * h)))
+                self._band = band
+                rows = len(band) // row_bytes
+            src = self._buffer
+            top = y
+            while top < y + h:
+                n = min(rows, y + h - top)
+                start = top * stride + x * 2
+                for i in range(n):
+                    band[i * row_bytes : (i + 1) * row_bytes] = src[start : start + row_bytes]
+                    start += stride
+                blit(band[: n * row_bytes], x, top, w, n)
+                top += n
         if _mark_updates_enabled():
             c = getrandbits(16)
             self.display_drv.fill_rect(x, y, w, 2, c)
@@ -422,6 +451,13 @@ class Display(Widget):
             current_level = []
             while stack:
                 widget = stack.pop()
+                if not widget._visible:
+                    # Hidden: nothing to draw now, and showing it invalidates
+                    # it again. Left marked, every tick would walk to it.
+                    if widget.invalidated and widget._parent is not None:
+                        widget.invalidated = False
+                        widget._parent.remove_dirty_widget(widget)
+                    continue
                 if widget.invalidated and widget.visible and not _behind(widget, modal):
                     widget.render()
                     self._dirty_areas.append(widget.area)
