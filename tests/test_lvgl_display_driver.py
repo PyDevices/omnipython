@@ -949,5 +949,135 @@ class KeyTakersTest(unittest.TestCase):
         self.assertEqual(self.ns["_key_takers"], [])
 
 
+
+class _Obj:
+    """The slice of an LVGL object the wheel's scroll looks at."""
+
+    def __init__(self, over=0, children=(), label=False, hidden=False):
+        self.over = over
+        self.children = list(children)
+        self.label = label
+        self.hidden = hidden
+        self.scrolled = []
+
+    def has_flag(self, flag):
+        return {"hidden": self.hidden, "scrollable": True}[flag]
+
+    def get_scroll_dir(self):
+        return 12
+
+    def check_type(self, cls):
+        return self.label
+
+    def get_scroll_top(self):
+        return 0
+
+    def get_scroll_bottom(self):
+        return self.over
+
+    def get_child_count(self):
+        return len(self.children)
+
+    def get_child(self, i):
+        return self.children[i]
+
+    def scroll_by_bounded(self, dx, dy, anim):
+        self.scrolled.append(dy)
+
+
+class _Group:
+    def __init__(self, count):
+        self.count = count
+
+    def get_obj_count(self):
+        return self.count
+
+
+class _Indev:
+    def __init__(self, count):
+        self.group = _Group(count)
+
+    def get_group(self):
+        return self.group
+
+
+class EncoderTest(unittest.TestCase):
+    """A board's knob and a computer's wheel reach LVGL as one encoder."""
+
+    def setUp(self):
+        import events
+
+        self.events = events
+        self.page = _Obj(over=500)
+        self.screen = _Obj(children=[_Obj(over=0, label=True), self.page])
+        lv = types.SimpleNamespace(
+            INDEV_STATE=types.SimpleNamespace(PRESSED="pressed", RELEASED="released"),
+            obj=types.SimpleNamespace(FLAG=types.SimpleNamespace(HIDDEN="hidden", SCROLLABLE="scrollable")),
+            DIR=types.SimpleNamespace(VER=12), label_class=None,
+            screen_active=lambda: self.screen)
+        ns = {"events": events, "lv": lv, "_wheel_adjust_accum": 0.0, "_wheel_adjust_axis": "v",
+              "_wheel_adjust_sign": 1, "_wheel_navigate_sign": 1, "_wheel_navigates": False,
+              "_WHEEL_EPSILON": 1e-3, "WHEEL_SCROLL_PX": 40, "_encoder_pressed": {}}
+        for name in ("_wheel_axes", "_wheel_split", "_encoder_cb", "_host_encoder_cb", "_nothing_to_focus",
+                     "_scroll_target", "_scroll_screen"):
+            exec(compile(_function_source(name), str(DISPLAY_DRIVER), "exec"), ns)
+        self.ns = ns
+
+    def read(self, event, indev, host=False):
+        data = types.SimpleNamespace(enc_diff=0, state=None)
+        (self.ns["_host_encoder_cb"] if host else self.ns["_encoder_cb"])(event, indev, data)
+        return data
+
+    def turn(self, steps):
+        e = self.events
+        return e.Wheel(e.MOUSEWHEEL, False, 0, steps, 0, steps, False, None)
+
+    def test_a_knob_press_is_the_encoder_button_whatever_its_number(self):
+        e = self.events
+        knob = _Indev(3)
+        self.assertEqual(self.read(e.Button(e.MOUSEBUTTONDOWN, (0, 0), 2, False, None), knob).state, "pressed")
+        self.assertEqual(self.read(None, knob).state, "pressed", "held between reads")
+        self.assertEqual(self.read(e.Button(e.MOUSEBUTTONUP, (0, 0), 2, False, None), knob).state, "released")
+        self.assertEqual(self.read(None, knob).state, "released")
+
+    def test_a_turn_moves_focus_when_there_is_something_to_focus(self):
+        data = self.read(self.turn(1), _Indev(3))
+        self.assertEqual(data.enc_diff, 1)
+        self.assertEqual(self.page.scrolled, [])
+
+    def test_with_nothing_to_focus_a_knob_scrolls_on_down_the_page(self):
+        data = self.read(self.turn(2), _Indev(0))
+        self.assertEqual(data.enc_diff, 0)
+        self.assertEqual(self.page.scrolled, [-80])
+
+    def test_with_nothing_to_focus_a_wheel_scrolls_as_wheels_do(self):
+        e = self.events
+        down = e.Wheel(e.MOUSEWHEEL, False, 0, -1, 0.0, -1.0, False, None)
+        self.read(down, _Indev(0), host=True)
+        self.assertEqual(self.page.scrolled, [-40], "a notch toward you shows what's below")
+
+    def test_with_nothing_to_scroll_a_turn_is_left_alone(self):
+        self.page.over = 0
+        data = self.read(self.turn(1), _Indev(0))
+        self.assertEqual(data.enc_diff, 1)
+
+    def test_the_wheel_click_goes_to_the_encoder(self):
+        import appdev
+
+        e = self.events
+        ns = {"events": e, "lv": types.SimpleNamespace(), "_wheel_navigate_cb": lambda ev: None,
+              "HOST": appdev.HOST, "POINTER": appdev.POINTER, "ENCODER": appdev.ENCODER,
+              "KEYPAD": appdev.KEYPAD, "JOYSTICK": appdev.JOYSTICK}
+        cls = _exec_class("VirtualDevices", ns)
+        vd = cls.__new__(cls)
+        vd._window_id = None
+        vd._vd_pointer = cls.VirtualDevice(vd, "pointer")
+        vd._vd_encoder = cls.VirtualDevice(vd, "encoder")
+        middle = e.Button(e.MOUSEBUTTONDOWN, (5, 5), 2, False, None)
+        left = e.Button(e.MOUSEBUTTONDOWN, (5, 5), 1, False, None)
+        vd._route(middle)
+        vd._route(left)
+        self.assertEqual(vd._vd_encoder._fifo, [middle])
+
 if __name__ == "__main__":
     unittest.main()
