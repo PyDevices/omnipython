@@ -7,7 +7,7 @@
 import time
 
 from gt911 import GT911
-from machine import I2C, PWM, Pin
+from machine import I2C, Pin
 
 from displaydev.fbdisplay import FBDisplay
 
@@ -56,16 +56,8 @@ lcd_reset.value(0)
 time.sleep_ms(100)
 lcd_reset.value(1)
 time.sleep_ms(200)
-# GPIO26 feeds the backlight converter's feedback pin through an RC filter, so
-# the duty is inverted: 0 is full brightness, and the panel is dark from about
-# half duty up. Levels spread over that lower half. Dark until the panel is up.
-lcd_backlight = PWM(Pin(LCD_BACKLIGHT), freq=20_000, duty_u16=0xFFFF)
-_DARK_DUTY = 0x8000
-
-
-def _set_backlight(level):
-    lcd_backlight.duty_u16(int((1 - level) * _DARK_DUTY) if level > 0 else 0xFFFF)
-
+# Active-low backlight; enable after Display init.
+lcd_backlight = Pin(LCD_BACKLIGHT, Pin.OUT, value=1)
 
 display_bus = Bus(minimum_frequency=1_000_000_000, num_lanes=2, ldo_chan=3, ldo_voltage_mv=2500)
 
@@ -83,7 +75,7 @@ fb = Display(
     vsync_front_porch=30,
     vsync_back_porch=12,
 )
-_set_backlight(1.0)
+lcd_backlight.value(0)
 i2c = I2C(1, scl=Pin(I2C_SCL), sda=Pin(I2C_SDA), freq=400_000)
 
 touch = GT911(
@@ -104,7 +96,7 @@ touch = GT911(
 
 touch_rotation_table = (0, 0, 0, 0)
 
-display_drv = FBDisplay(fb, backlight=_set_backlight)
+display_drv = FBDisplay(fb)
 
 touch_read = touch.read_points
 touch_fingers = 5  # fingers the panel reports at once, each with its id
