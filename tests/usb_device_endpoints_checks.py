@@ -317,6 +317,56 @@ def t_other_function():
     check(started[-1] == ["hid"] and port.order == ["hid"], "and the port runs what it ran before: %r" % started[-1])
 
 
+class FakeCore:
+    """``usb.core`` as a program that started the host left it."""
+
+    on = True
+    shared = True
+
+    @staticmethod
+    def running():
+        return FakeCore.on
+
+    @staticmethod
+    def shares_port():
+        return FakeCore.shared
+
+
+def t_host_has_port():
+    # On an ESP32-S2 or S3 a running USB host has the one port: a role chosen
+    # then is refused, saying why, and the port isn't started.
+    reg = endpointkit.Registry()
+    made = endpoints["register"](reg)
+    port = endpoints["port"]
+    before = len(FakeUsbd.starts)
+    sys.modules["usb.core"] = FakeCore
+    try:
+        reg.select("keys.out", "usb-device-keys-out:0")
+        err = reg.find("usb-device-keys-out:0").error
+        check(err == endpoints["HOST_BUSY"], "a role is refused while the host has the port: %r" % err)
+        check(len(FakeUsbd.starts) == before and port.order == [], "and the port isn't started")
+        reg.select("keys.out", [])
+        try:
+            port.add("midi", Itf("midi"))
+            raised = None
+        except OSError as exc:
+            raised = str(exc)
+        check(raised == endpoints["HOST_BUSY"], "another function is refused the same way: %r" % raised)
+        FakeCore.shared = False
+        reg.select("keys.out", "usb-device-keys-out:0")
+        check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL"], "a host with a port of its own leaves the device alone")
+        check(port.names() == ["keyboard, mouse or gamepad"], "the port names what it offers: %r" % port.names())
+        reg.select("keys.out", [])
+        FakeCore.shared, FakeCore.on = True, False
+        reg.select("keys.out", "usb-device-keys-out:0")
+        check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL"], "once the host stops, the role starts")
+        reg.select("keys.out", [])
+    finally:
+        del sys.modules["usb.core"]
+        FakeCore.shared, FakeCore.on = True, True
+    endpoints["unregister"](reg, made)
+
+
 if __name__ == "__main__":
     for name in sorted(k for k in globals() if k.startswith("t_")):
         globals()[name]()

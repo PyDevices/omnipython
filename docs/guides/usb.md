@@ -147,6 +147,12 @@ endpointkit.select("storage.out", "usb-device-storage-out:0")  # the SD card, as
 The drive is refused while the board has the card mounted, and none of these
 choices comes back after a restart.
 
+On an ESP32-S2 or S3 the USB host is the same port, so the board is either a
+USB device or a USB host, never both. While a program runs the host there,
+choosing a role is refused and says why. While a role is on,
+`usb.core.start()` and `find()` raise `USBError` instead of taking the port.
+`usb.core.shares_port()` says whether a board works this way.
+
 A microphone is the same stream the other way round. Write 16-bit stereo
 frames into `mic.mic`, a ring, at the sample rate, and the computer records
 them. A headset is both in one device, and `ring` and `mic` are the two
