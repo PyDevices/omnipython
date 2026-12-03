@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""A computer's or a browser page's MIDI ports as endpointkit endpoints, chosen once for every program.
+"""A computer's, a browser page's or a board's MIDI ports as endpointkit endpoints, chosen once for every program.
 
 Register the providers, choose ports in a picker or a script, and read every
 chosen input as one port and write every chosen output at once::
@@ -25,6 +25,11 @@ than opening it again.
 
 Ports plugged in later are found by `endpointkit.poll`, which rescans every
 ``rescan_ms``.
+
+On a board, the endpoints are the board's own MIDI links (`midiports.onboard`):
+the board as a USB-MIDI device to a computer, BLE-MIDI that a computer or a
+phone connects to, and a MIDI socket on a UART where the board's config names
+one.
 
 A browser offers no ports until the person allows MIDI for the page. Until
 then each direction lists one endpoint, "Allow MIDI", that needs pairing:
@@ -102,7 +107,12 @@ class HostMidi(endpointkit.Provider):
             `midiports.webmidi` does. Its ``ASK`` names the endpoint
             that asks (``"Allow MIDI"`` when it has none), and a true
             ``KEEP_ASKING`` keeps that endpoint beside the ports, as
-            `midiports.webble`'s, which adds a device each time.
+            `midiports.webble`'s, which adds a device each time. A true
+            ``LOCAL_IDS`` makes each port's ``id`` its endpoint's local id
+            in place of its name, ``CAPS`` gives the endpoints their
+            capabilities, a false ``REMEMBER`` keeps a choice from being
+            saved, and ``service()``, where there is one, runs on every
+            `poll` (`midiports.onboard`'s links have all four).
         rescan_ms (int): how often `poll` lists the ports again.
     """
 
@@ -115,6 +125,8 @@ class HostMidi(endpointkit.Provider):
             self, "midi.in" if direction == IN else "midi.out", "%s-midi-%s" % (where, direction)
         )
         self.direction = direction
+        #: Whether a store keeps this provider's choices across a restart.
+        self.remember = getattr(self.backend, "REMEMBER", True)
         self.rescan_ms = rescan_ms
         self.open = {}  # local id -> open port
         self._infos = {}  # local id -> PortInfo
@@ -149,21 +161,28 @@ class HostMidi(endpointkit.Provider):
             return [allow]
         infos = {}
         found = [allow] if allow is not None else []
+        by_id = getattr(self.backend, "LOCAL_IDS", False)
+        caps = getattr(self.backend, "CAPS", None)
         for info in self.backend.available():
             if info.direction != self.direction:
                 continue
-            local = info.name
+            local = str(info.id) if by_id else info.name
             n = 2
             while local in infos:  # two of the same device
                 local = "%s #%d" % (info.name, n)
                 n += 1
             infos[local] = info
-            found.append(self.endpoint(local, local, endpointkit.CONNECTED if local in self.open else endpointkit.AVAILABLE))
+            state = endpointkit.CONNECTED if local in self.open else endpointkit.AVAILABLE
+            label = info.name if by_id else local
+            found.append(self.endpoint(local, label, state, caps=dict(caps) if caps else None))
         self._infos = infos
         self._seen = [ep.id for ep in found] + ([allow.state, allow.caps["why"]] if allow is not None else [])
         return found
 
     def poll(self):
+        service = getattr(self.backend, "service", None)
+        if service is not None:
+            service()
         changes = getattr(self.backend, "changes", None)
         moved = changes is not None and changes() != self._changes
         if not moved and _ticks_diff(_ticks_ms(), self._last) < self.rescan_ms:
@@ -287,13 +306,31 @@ def register(registry=None, backend=None):
     In a browser, with no *backend* given, the other tabs' inputs and outputs
     are registered too (`midiports.tabs`), and Bluetooth MIDI devices the
     person chooses (`midiports.webble`); `merged_in` and `fan_out` cover
-    them. Registering again returns the providers already registered.
+    them. On a board it's each of the board's MIDI links
+    (`midiports.onboard`), and ``(inputs, outputs)`` are the first link's.
+    Registering again returns the providers already registered.
+
+    Raises:
+        OSError: there's no MIDI here: a system without MIDI ports, or a
+            board with no link `midiports.onboard` can open.
     """
     if not _providers:
         registry = registry or endpointkit.registry
         _also[IN], _also[OUT] = [], []
+        links = []
+        if backend is None and _backend() is None:
+            from . import onboard
+
+            if sys.platform not in onboard.HOSTS:
+                links = onboard.links()
+                if not links:
+                    raise OSError("no MIDI on this board: no USB device, Bluetooth LE or midi_uart role")
+                backend = links.pop(0)
         _providers[IN] = registry.register(HostMidi(IN, backend))
         _providers[OUT] = registry.register(HostMidi(OUT, backend))
+        for link in links:
+            _also[IN].append(registry.register(HostMidi(IN, link)))
+            _also[OUT].append(registry.register(HostMidi(OUT, link)))
         if backend is None and sys.platform in ("webassembly", "emscripten"):
             from . import tabs
 
