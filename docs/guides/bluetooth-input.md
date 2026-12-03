@@ -49,7 +49,8 @@ have the rest.
 
 | Where | What it hosts |
 |---|---|
-| ESP32 and ESP32-S31 firmware with btclassic | Bluetooth Classic devices, one at a time, under `bt-keys`, `bt-pointer` and `bt-gamepad`, and Bluetooth LE ones |
+| ESP32 firmware with btclassic | Bluetooth Classic devices, one at a time, under `bt-keys`, `bt-pointer` and `bt-gamepad`, and Bluetooth LE ones |
+| ESP32-S31 firmware with btclassic | Bluetooth Classic devices, one at a time. Bluetooth LE ones are listed but don't connect yet ([omnipython-builds#825](https://github.com/PyDevices/omnipython-builds/issues/825)) |
 | Other boards with Bluetooth LE, on MicroPython | Bluetooth LE devices, several at once, under `ble-keys`, `ble-pointer` and `ble-gamepad` |
 | A computer or a browser | Nothing: the operating system pairs them and keeps their reports to itself. They arrive as the computer's own keyboard, mouse and gamepads, which `displaydev.endpoints` lists |
 
