@@ -122,20 +122,21 @@ class FT6x36:
         return positions
 
     def read_points(self):
-        """Return contacts as ``((x, y, weight, id), ...)`` or ``()`` when up.
+        """Return contacts as ``((x, y, 0, id), ...)`` or ``()`` when up.
 
         One read for the count and, while a finger touches, one for every
-        point. The id is the chip's own, so a finger keeps it while another
-        lifts.
+        point, which stops at the last point's coordinates: the bus is often
+        at 100 kHz, where each byte costs about 0.1 ms. The id is the chip's
+        own, so a finger keeps it while another lifts.
         """
         self._i2c.readfrom_mem_into(self._address, _TD_STATUS_REG, self._status)
         n = self._status[0] & 0x0F  # 0xFF, nothing ready, reads as 15
         if n == 0 or n > self.max_points:
             return ()
-        b = self._points[: 6 * n]
+        b = self._points[: 6 * n - 2]
         self._i2c.readfrom_mem_into(self._address, _P1_XH_REG, b)
         return tuple(
-            ((b[i] & 0x0F) << 8 | b[i + 1], (b[i + 2] & 0x0F) << 8 | b[i + 3], b[i + 4], b[i + 2] >> 4)
+            ((b[i] & 0x0F) << 8 | b[i + 1], (b[i + 2] & 0x0F) << 8 | b[i + 3], 0, b[i + 2] >> 4)
             for i in range(0, 6 * n, 6)
         )
 

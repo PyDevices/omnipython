@@ -61,7 +61,7 @@ class FT6x36Points(unittest.TestCase):
     def test_two_fingers_with_their_ids(self):
         bus = _Regs({0x02: b"\x02", 0x03: _ft_point(2, 300, 1, 200, 9) + _ft_point(2, 40, 0, 50, 7)})
         touch = self.ft.FT6x36(bus)
-        self.assertEqual(touch.read_points(), ((300, 200, 9, 1), (40, 50, 7, 0)))
+        self.assertEqual(touch.read_points(), ((300, 200, 0, 1), (40, 50, 0, 0)))
         self.assertEqual(bus.reads, 2)
 
     def test_nothing_touching_is_one_read(self):
