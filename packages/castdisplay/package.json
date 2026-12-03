@@ -10,6 +10,7 @@
     ["castdisplay/mirror.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/mirror.py"],
     ["castdisplay/pycast.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/pycast.py"],
     ["castdisplay/roku_cast.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/roku_cast.py"],
+    ["castdisplay/rtsp_display.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/rtsp_display.py"],
     ["castdisplay/uibcinput.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/uibcinput.py"]
   ],
   "deps": [],

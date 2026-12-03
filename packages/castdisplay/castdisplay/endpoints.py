@@ -2,11 +2,13 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Rokus on the network, and a browser mirror of this board's screen, as
-endpointkit ``cast.target`` endpoints.
+"""Rokus on the network, what an ESP32-P4 casts to, and a browser mirror of
+this board's screen, as endpointkit ``cast.target`` endpoints.
 
 `Mirror` (`register_mirror`) is the browser: choosing it starts the mirror,
-behind the board's WebREPL password. The rest of this page is the Rokus.
+behind the board's WebREPL password. `Receivers` (`register_receivers`) is
+what a P4's castif sends to: Miracast receivers, and the board's own HLS and
+RTSP streams. The rest of this page is the Rokus.
 
 Register the provider and keep calling `endpointkit.poll`; each Roku that
 answers appears with its own name::
@@ -190,6 +192,120 @@ def register(registry=None):
     if not _provider:
         _provider.append((registry or endpointkit.registry).register(Rokus()))
     return _provider[0]
+
+
+# -- what castif sends to ------------------------------------------------------
+
+#: The streams an ESP32-P4 serves itself, for a player to open: the endpoint's
+#: id and label, the castif class that serves it, and its port.
+STREAMS = (
+    ("hls", "HLS from this board (VLC, a browser)", "Hls", 8090),
+    ("rtsp", "RTSP from this board (VLC, ffplay)", "Rtsp", 8554),
+)
+
+
+class Receivers(endpointkit.Provider):
+    """What an ESP32-P4's castif sends to, as ``cast.target`` endpoints.
+
+    Two kinds of target. A Miracast receiver (a Roku's Screen mirroring, a
+    Windows PC's Wireless Display app) gets the stream sent to it, through
+    castif's ``Cast``. A stream from this board (castif's ``Hls`` and
+    ``Rtsp``) is served for a player to open. Each one castif has is listed.
+
+    It looks for nothing itself: a search costs a board time on every
+    screen. It lists the receivers a casting program remembers in *keep*,
+    and those the program finds while it runs and hands to `add`. ``caps``
+    hold ``host``, ``model`` and ``type``, as a Roku's do: ``type`` is
+    ``"roku"`` or ``"windows"`` for a receiver, ``"hls"`` or ``"rtsp"``
+    for a stream, whose ``host`` is None and which has a ``port`` too.
+    Choosing a target starts nothing: the program that casts reads the
+    choice.
+
+    Args:
+        keep (str): a JSON file of remembered receivers,
+            ``{"receivers": [{"name", "host", "kind"}, ...]}``, read at each
+            scan. A missing file lists none.
+        castif (module): castif, or a stand-in for a test; the firmware's
+            when None.
+
+    Raises:
+        ImportError: there's no castif here (only an ESP32-P4 has it).
+    """
+
+    kind = "cast.target"
+    name = "castif"
+
+    def __init__(self, keep=None, castif=None):
+        endpointkit.Provider.__init__(self)
+        if castif is None:
+            import castif
+        self._castif = castif
+        self.keep = keep
+        self._found = []  # receivers handed to add, in the order they came
+        self._dirty = False
+
+    def _remembered(self):
+        if not self.keep:
+            return []
+        try:
+            import json
+
+            with open(self.keep) as f:
+                return [r for r in json.load(f).get("receivers", []) if r.get("host")]
+        except (OSError, ValueError, AttributeError):
+            return []
+
+    def add(self, receivers):
+        """List *receivers* too: dicts with ``name``, ``host`` and ``kind``.
+
+        One already listed keeps its place, and takes the new name when the
+        old one was only its address ("Computer at 192.0.2.7").
+        """
+        have = {r["host"]: r for r in self._found}
+        for r in receivers:
+            host = r.get("host")
+            if not host:
+                continue
+            old = have.get(host)
+            if old is None:
+                new = {"name": r.get("name") or host, "host": host, "kind": r.get("kind") or "windows"}
+                self._found.append(new)
+                have[host] = new
+                self._dirty = True
+            elif old["name"].endswith(" at " + host) and not r.get("name", "").endswith(" at " + host):
+                old["name"] = r["name"]
+                self._dirty = True
+
+    def scan(self):
+        self._dirty = False
+        out = []
+        if hasattr(self._castif, "Cast"):
+            seen = {}
+            for r in self._found + self._remembered():
+                if r["host"] in seen:
+                    continue
+                seen[r["host"]] = True
+                out.append(self.endpoint(r["host"], r["name"], caps={"host": r["host"], "model": "", "type": r.get("kind") or "windows"}))
+        for local, label, cls, port in STREAMS:
+            if hasattr(self._castif, cls):
+                out.append(self.endpoint(local, label, caps={"host": None, "model": "", "type": local, "port": port}))
+        return out
+
+    def poll(self):
+        return self.scan() if self._dirty else None
+
+
+_receivers = []
+
+
+def register_receivers(registry=None, keep=None):
+    """Register what castif sends to; registering again returns the one already registered.
+
+    Raises ``ImportError`` where there's no castif (anything but an ESP32-P4).
+    """
+    if not _receivers:
+        _receivers.append((registry or endpointkit.registry).register(Receivers(keep=keep)))
+    return _receivers[0]
 
 
 # -- the browser mirror -------------------------------------------------------
