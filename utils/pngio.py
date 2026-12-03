@@ -26,16 +26,22 @@ except ImportError as e:  # pragma: no cover - the message is the point
 RGB565 = 0
 GS8 = 1
 RGB888 = 2
+MONO_HLSB = 3
 
 _IN_BPP = {RGB565: 2, GS8: 1, RGB888: 3}
 
 
-def _rows(buffer, width, height, stride, bpp):
+def _row_bytes(pixels, format):
+    """Bytes in a row ``pixels`` long: a bit a pixel for MONO_HLSB, rounded up."""
+    return (pixels + 7) // 8 if format == MONO_HLSB else pixels * _IN_BPP[format]
+
+
+def _rows(buffer, width, height, stride, format):
     """The image's bytes, tight, from a buffer whose rows are stride pixels apart."""
     data = memoryview(buffer).cast("B")
-    if stride == width:
-        return bytes(data[: width * height * bpp])
-    row, step = width * bpp, stride * bpp
+    row, step = _row_bytes(width, format), _row_bytes(stride, format)
+    if step == row:
+        return bytes(data[: row * height])
     return b"".join(bytes(data[y * step : y * step + row]) for y in range(height))
 
 
@@ -48,19 +54,18 @@ class PngEncoder:
         self.level = level
 
     def encode(self, buffer, width, height, *, format=RGB565, stride=None, swap=False):
-        if format not in _IN_BPP:
-            raise ValueError("format must be RGB565, GS8 or RGB888")
+        if format not in _IN_BPP and format != MONO_HLSB:
+            raise ValueError("format must be RGB565, GS8, RGB888 or MONO_HLSB")
         if not (1 <= width <= 32767 and 1 <= height <= 32767):
             raise ValueError("width and height must be 1..32767")
         stride = width if stride is None else stride
         if stride < width:
             raise ValueError("stride must be at least width")
-        bpp = _IN_BPP[format]
-        need = (stride * (height - 1) + width) * bpp
+        need = _row_bytes(stride, format) * (height - 1) + _row_bytes(width, format)
         have = memoryview(buffer).nbytes
         if have < need:
             raise ValueError("buffer has %d bytes; %dx%d needs %d" % (have, width, height, need))
-        data = _rows(buffer, width, height, stride, bpp)
+        data = _rows(buffer, width, height, stride, format)
         if format == RGB565:
             if swap:
                 b = bytearray(data)
@@ -70,6 +75,9 @@ class PngEncoder:
             im = Image.frombuffer("RGB", (width, height), data, "raw", "BGR;16", 0, 1)
         elif format == GS8:
             im = Image.frombuffer("L", (width, height), data, "raw", "L", 0, 1)
+        elif format == MONO_HLSB:
+            # Pillow's "1" raw rows are MONO_HLSB's: a bit a pixel, top bit first
+            im = Image.frombuffer("1", (width, height), data, "raw", "1", 0, 1)
         else:
             im = Image.frombuffer("RGB", (width, height), data, "raw", "RGB", 0, 1)
         out = io.BytesIO()
