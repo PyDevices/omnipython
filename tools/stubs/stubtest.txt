@@ -43,6 +43,7 @@ bledev.runningspeed
 bledev.security
 bledev.webble
 boarddev
+boardserial
 btdevice
 btnet
 display_driver
