@@ -1,3 +1,8 @@
+## v0.8.3.dev3 (2026-12-03)
+
+- omip: a file fetched by URL is copied once when its sha256 is known (#1064)
+- CircuitPython board configs: the roles their MicroPython twins have (#1063)
+
 ## v0.8.3.dev2 (2026-12-03)
 
 - omip: a full FAT drive's refused folder or record counts as full too (#1060)
