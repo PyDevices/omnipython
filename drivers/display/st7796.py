@@ -45,11 +45,11 @@ class ST7796(BusDisplay):
         param_buf = bytearray(14)
         param_mv = memoryview(param_buf)
 
-        self.send(_SWRESET)
+        self.send(_SWRESET, b"")
 
         sleep_ms(120)
 
-        self.send(_SLPOUT)
+        self.send(_SLPOUT, b"")
 
         sleep_ms(120)
 
@@ -143,7 +143,7 @@ class ST7796(BusDisplay):
 
         sleep_ms(120)
 
-        self.send(_DISPON)
+        self.send(_DISPON, b"")
 
         sleep_ms(120)
 

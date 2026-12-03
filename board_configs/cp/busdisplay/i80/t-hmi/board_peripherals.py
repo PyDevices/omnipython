@@ -4,21 +4,16 @@
 
 """board_peripherals for the LilyGO T-HMI, on CircuitPython.
 
-These roles are listed so an app that asks ``board_config`` for them gets a
-clear answer, but neither is proved on CircuitPython yet: ``i2c`` and
-``sdcard``. Each raises ``NotImplementedError``. CircuitPython has no board
-definition for the T-HMI, and the GPnn pin names ``board_config`` uses are in
-no CircuitPython firmware, so nothing here has run on the board. The
-MicroPython config for the same board has the wiring they follow.
+Pins are named through ``microcontroller.pin``, as in ``board_config``: the
+T-HMI runs a generic ESP32-S3 build.
 """
 
 import sys
 
 import boarddev
+from microcontroller import pin
 
 PERIPHERALS = frozenset({"i2c", "sdcard"})
-
-_WHY = "is not yet proved on CircuitPython: there is no CircuitPython firmware for the T-HMI"
 
 
 def load_peripherals(ns):
@@ -28,10 +23,14 @@ def load_peripherals(ns):
 def i2c():
     """The expansion I2C on free GPIOs (SDA 17, SCL 18; no onboard STEMMA),
     as ``busio.I2C``."""
-    raise NotImplementedError("i2c " + _WHY)
+    import busio
+
+    return busio.I2C(pin.GPIO18, pin.GPIO17, frequency=400_000)
 
 
 def sdcard():
     """The microSD slot, 1-bit SDMMC (CLK 12, CMD 11, DAT0 13), as
     ``sdioio.SDCard``."""
-    raise NotImplementedError("sdcard " + _WHY)
+    import sdioio
+
+    return sdioio.SDCard(clock=pin.GPIO12, command=pin.GPIO11, data=[pin.GPIO13], frequency=25_000_000)

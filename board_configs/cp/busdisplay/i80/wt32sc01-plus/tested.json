@@ -1,0 +1,20 @@
+{
+  "board": "cp-wt32sc01-plus",
+  "runs": [
+    {
+      "hardware": "WT32-SC01 Plus (CircuitPython, generic ESP32-S3 N8R2 build)",
+      "firmware": "circuitpython 11.0.0 (ESP32-S3-DevKitC-1-N8R2 with ESP32S3), 11.0.0-beta.0 on 2026-11-24",
+      "date": "2026-12-02",
+      "smoke": "passed",
+      "checks": [
+        "board_config imports",
+        "display draws",
+        "touch reads"
+      ],
+      "skipped": [
+        "sdcard"
+      ],
+      "tool": "tools/mark_tested.py"
+    }
+  ]
+}
