@@ -42,9 +42,10 @@ the devices paired before, which it keeps in a file when `register` is given
 one.
 
 A board holds one Bluetooth Classic HID device at a time, so every Classic
-endpoint takes the resource ``"bt.hid"``, and choosing a second one asks to
-stop the first. BLE endpoints take none: a board connects to several BLE
-devices at once.
+endpoint takes the resource ``"bt.hid"``, and choosing a second device asks
+to stop the first. A keyboard with a touchpad is one device listed under two
+kinds, so it can be chosen under both. BLE endpoints take no resource: a
+board connects to several BLE devices at once.
 
 On a computer the operating system pairs Bluetooth keyboards, mice and
 gamepads itself and keeps their reports from programs: they arrive as the

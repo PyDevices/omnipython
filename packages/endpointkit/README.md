@@ -64,6 +64,10 @@ lists the board's own sound output under `audio.out` and makes its
 `usb.host.endpoints` lists, or Bluetooth headphones or a speaker that
 `audiodev.bt_audio.register()` finds on firmware with btclassic. Until a
 chosen one is connected, the board's own output plays.
+On a board with Bluetooth, `import bthid; bthid.register()` lists Bluetooth
+keyboards, mice and gamepads under `keys`, `pointer` and `gamepad`, to pair
+from a picker and read with `bthid.read` and `bthid.pad`
+([Bluetooth keyboards, mice and gamepads](../../docs/guides/bluetooth-input.md)).
 Boards that each run `import espnowpeers; espnowpeers.register()` find one
 another over ESP-NOW under a new kind, `espnow.peer`, and
 `espnowpeers.send` and `espnowpeers.recv` talk to the ones chosen
