@@ -5,10 +5,10 @@
 # The esp32-p4-wifi6-dev-kit_kedei-5in-dsi board package: what mip.install("esp32-p4-wifi6-dev-kit_kedei-5in-dsi") brings.
 metadata(
     description="Waveshare ESP32-P4-WIFI6-DEV-KIT with a KeDei 5\" DSI display (800x480) - MicroPython",
-    version="0.5",
+    version="0.6",
 )
 
-require("omnipython")
+require("omnipython", version=">=0.8.3.dev4")  # displaydev with backlight=
 require("esp32-p4-wifi6-dev-kit")
 require("ft6x36")
 require("es8311")

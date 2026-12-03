@@ -63,14 +63,20 @@ fb = Display(
 
 i2c.writeto_mem(PANEL_CTRL, _POWERON, b"\x01")
 time.sleep_ms(300)
-i2c.writeto_mem(PANEL_CTRL, _PWM, b"\xff")  # backlight, 0-255
+
+
+def _set_backlight(level):
+    i2c.writeto_mem(PANEL_CTRL, _PWM, bytes((int(level * 255),)))
+
+
+_set_backlight(1.0)
 
 touch = FT6x36(i2c, address=0x38)
 # The touch panel reads 180 degrees from the display: the default table
 # shifted by two rotations.
 touch_rotation_table = (0b110, 0b011, 0b000, 0b101)
 
-display_drv = FBDisplay(fb)
+display_drv = FBDisplay(fb, backlight=_set_backlight)
 
 touch_read = touch.read_points
 touch_fingers = 2  # fingers the panel reports at once, each with its id

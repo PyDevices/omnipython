@@ -5,10 +5,10 @@
 # The esp32-s31-touch-lcd-4_3c board package: what mip.install("esp32-s31-touch-lcd-4_3c") brings.
 metadata(
     description="Waveshare ESP32-S31-Touch-LCD-4.3C — 800x480 RGB565 + GT911, ES8389 audio",
-    version="0.3",
+    version="0.4",
 )
 
-require("omnipython")
+require("omnipython", version=">=0.8.3.dev4")  # displaydev with backlight=
 require("gt911")
 require("es8389")
 require("qmi8658")

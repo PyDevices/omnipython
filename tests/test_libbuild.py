@@ -13,6 +13,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import sys
@@ -580,7 +581,9 @@ class ShapeCheck(unittest.TestCase):
 
     def needing(self, root, version):
         manifest = root / "board_configs/fbdisplay/t-rgb_480/manifest.py"
-        manifest.write_text(manifest.read_text().replace('require("omnipython")', 'require("omnipython", version=%r)' % version))
+        # Whatever version the config asks for today, the test's takes its place.
+        text = re.sub(r'require\("omnipython"[^)]*\)', 'require("omnipython", version=%r)' % version, manifest.read_text(), count=1)
+        manifest.write_text(text)
 
     def test_a_board_needing_an_omnipython_no_release_has_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
