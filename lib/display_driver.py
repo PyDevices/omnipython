@@ -72,7 +72,9 @@ if app is None:
     app = appdev.App(board_config)
 
 display_drv = app.primary
-if display_drv is None:
+# A window closed while the board config opened it has taken the display
+# with it: main() then has nothing to wire.
+if display_drv is None and not app.quit_requested:
     raise RuntimeError("display_driver requires an appdev.App with a display")
 
 # The most the loop waits before asking LVGL again, whatever it returned: a
@@ -837,7 +839,18 @@ def main():
 
     Called automatically on ``import display_driver`` using the active
     `appdev.App`, or the legacy ``board_config`` fallback.
+
+    A window closed before it runs (the app has quit) leaves nothing to wire.
+    One closed while it runs is read from a timer, and the quit waits until
+    the wiring is done, so the shutdown it installs takes it all down again.
     """
+    if app.quit_requested:
+        return
+    with multimer.hold():
+        _wire()
+
+
+def _wire():
     global _driver_ref, _drivers, _refresh_claim, _polling_claim
     gc.collect()
     if not lv.is_initialized():

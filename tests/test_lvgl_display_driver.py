@@ -447,6 +447,52 @@ class TestQuitInsidePass(unittest.TestCase):
         self.assertEqual(1, state["deinit"])
 
 
+class TestQuitWhileWiring(unittest.TestCase):
+    """``main()`` wires LVGL at import. A window closed meanwhile is read
+    from a timer: the quit waits until the wiring and the shutdown it
+    installs are in place, and a quit read before it leaves nothing to wire."""
+
+    def _main(self, quit_requested=False):
+        import multimer
+
+        app = types.SimpleNamespace(quit_requested=quit_requested)
+        ns = {"app": app, "multimer": multimer}
+        exec(compile(_class_source("main", ast.FunctionDef), str(DISPLAY_DRIVER), "exec"), ns)
+        return app, ns
+
+    def test_a_quit_read_while_wiring_waits_for_it(self):
+        import multimer
+
+        app, ns = self._main()
+        seen = {"wired": None}
+        state = {"wired": False}
+        timer = multimer.Timer(-1)
+
+        def quit_now(_t):
+            seen["wired"] = state["wired"]
+            app.quit_requested = True
+
+        def wire():
+            timer.init(mode=multimer.Timer.ONE_SHOT, period=1, callback=quit_now)
+            multimer.sleep_ms(10)  # delivers what's due, except under a hold
+            state["wired"] = True
+
+        ns["_wire"] = wire
+        try:
+            ns["main"]()
+        finally:
+            timer.deinit()
+        self.assertTrue(app.quit_requested, "the quit never came")
+        self.assertTrue(seen["wired"], "the quit ran in the middle of the wiring")
+
+    def test_nothing_is_wired_after_a_quit(self):
+        app, ns = self._main(quit_requested=True)
+        wired = []
+        ns["_wire"] = lambda: wired.append(1)
+        ns["main"]()
+        self.assertEqual([], wired)
+
+
 # -- direct panels ------------------------------------------------------------
 
 
