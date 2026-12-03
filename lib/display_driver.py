@@ -574,6 +574,9 @@ class VirtualDevices:
             # hover (the pointer callback keeps its position).
             if not (getattr(event, "touch", False) and self._vd_pointer._fingers):
                 self._vd_pointer.add_event(event)
+            # The wheel is the encoder, and its click is the encoder's button.
+            if event.type != events.MOUSEMOTION and event.button == 2 and not getattr(event, "touch", False):
+                self._vd_encoder.add_event(event)
         elif event.type == events.MOUSEWHEEL:
             self._vd_encoder.add_event(event)
             _wheel_navigate_cb(event)
@@ -1334,20 +1337,84 @@ def _wheel_split(event):
     return adjust * _wheel_adjust_sign, other * _wheel_navigate_sign
 
 
-def _encoder_cb(event, indev=None, data=None):
+#: How far one wheel notch or encoder click scrolls a screen that has
+#: nothing to focus, in pixels.
+WHEEL_SCROLL_PX = 40
+
+# Whether each encoder's button is down, by its LVGL input: LVGL asks for the
+# state on every read, and the button reports only when it changes.
+_encoder_pressed = {}
+
+
+def _encoder_cb(event, indev=None, data=None, host=False):
+    """An encoder's turns and its button, for LVGL.
+
+    The button is whichever one the encoder reports: a board's knob press,
+    or a mouse's wheel click (*host*). Where the encoder's group has nothing
+    to focus, a turn scrolls the screen instead, so a page of text still
+    moves under a wheel or a knob.
+    """
     global _wheel_adjust_accum
-    if event is None or data is None:
+    if data is None:
         return
-    if event.type == events.MOUSEWHEEL:
-        adjust, _ = _wheel_split(event)
-        _wheel_adjust_accum += adjust
-        steps = int(_wheel_adjust_accum)
-        _wheel_adjust_accum -= steps
-        data.enc_diff = steps
-    elif event.type == events.MOUSEBUTTONDOWN and event.button == 3:
-        data.state = lv.INDEV_STATE.PRESSED
-    elif event.type == events.MOUSEBUTTONUP and event.button == 3:
-        data.state = lv.INDEV_STATE.RELEASED
+    key = id(indev)
+    if event is not None:
+        if event.type == events.MOUSEWHEEL:
+            adjust, _ = _wheel_split(event)
+            _wheel_adjust_accum += adjust
+            steps = int(_wheel_adjust_accum)
+            _wheel_adjust_accum -= steps
+            if steps and _nothing_to_focus(indev):
+                # A computer's wheel scrolls the way it does everywhere: down
+                # toward you shows what's below. A knob turned on (clockwise)
+                # goes on down the page, as it goes on to the next control.
+                dy = int(_wheel_axes(event)[1] * WHEEL_SCROLL_PX) if host else -steps * WHEEL_SCROLL_PX
+                if _scroll_screen(dy):
+                    steps = 0
+            data.enc_diff = steps
+        elif event.type == events.MOUSEBUTTONDOWN:
+            _encoder_pressed[key] = True
+        elif event.type == events.MOUSEBUTTONUP:
+            _encoder_pressed[key] = False
+    data.state = lv.INDEV_STATE.PRESSED if _encoder_pressed.get(key) else lv.INDEV_STATE.RELEASED
+
+
+def _host_encoder_cb(event, indev=None, data=None):
+    """`_encoder_cb` for the wheel of a computer's mouse."""
+    _encoder_cb(event, indev, data, True)
+
+
+def _nothing_to_focus(indev):
+    group = indev.get_group() if indev is not None else None
+    return group is None or not group.get_obj_count()
+
+
+def _scroll_target(obj, depth=0):
+    """The first object in *obj*'s tree that scrolls up and down, or None."""
+    if obj.has_flag(lv.obj.FLAG.HIDDEN):
+        return None
+    if (
+        obj.has_flag(lv.obj.FLAG.SCROLLABLE)
+        and obj.get_scroll_dir() & lv.DIR.VER
+        and not obj.check_type(lv.label_class)
+        and obj.get_scroll_top() + obj.get_scroll_bottom() > 0
+    ):
+        return obj
+    if depth < 8:
+        for i in range(obj.get_child_count()):
+            found = _scroll_target(obj.get_child(i), depth + 1)
+            if found is not None:
+                return found
+    return None
+
+
+def _scroll_screen(dy):
+    """Scroll the screen's first scrolling object by *dy* pixels; False when none scrolls."""
+    target = _scroll_target(lv.screen_active())
+    if target is None:
+        return False
+    target.scroll_by_bounded(0, dy, True)
+    return True
 
 
 def _wheel_navigate_cb(event):
@@ -1574,7 +1641,7 @@ def create_devices(devs, lv_display, virtual_devices=None, window_id=None):
                 indev.set_type(lv.INDEV_TYPE.POINTER)
                 _configure_gesture_recognizers(indev)
             elif device.type == ENCODER:
-                event_cb = _encoder_cb
+                event_cb = _host_encoder_cb if isinstance(device, VirtualDevices.VirtualDevice) else _encoder_cb
                 device.subscribe(event_cb)
                 indev.set_type(lv.INDEV_TYPE.ENCODER)
             elif device.type == KEYPAD:

@@ -113,6 +113,7 @@ def attach_devices(devs: Iterable[Any], lv_display: Any = None) -> list[Any]:
 
 SWIPE_PX: int
 TWO_FINGER_SWIPE_PX: int
+WHEEL_SCROLL_PX: int
 
 def set_wheel_mapping(adjust_axis: str | None = None, adjust_sign: int | None = None, navigate: bool | None = None, navigate_sign: int | None = None) -> None:
     """Configure how the two wheel/swipe axes map onto LVGL."""
