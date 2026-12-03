@@ -43,7 +43,10 @@ def gyroscope():
 
 
 def battery():
-    """VBAT divider on GP29 (Waveshare demo)."""
+    """VSYS through a 200k/100k divider on GP29, so the reading is scaled by 3.
+
+    VSYS is the battery voltage less the power-path drop, or about 5 V on USB.
+    """
     from battery_adc import BatteryADC
 
-    return BatteryADC(_VBAT_PIN, scale=2.0)
+    return BatteryADC(_VBAT_PIN, scale=3.0)

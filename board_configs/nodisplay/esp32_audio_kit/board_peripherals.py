@@ -352,10 +352,14 @@ def sdcard():
 
 
 def led():
-    """The green LED D4 on IO22, a ``machine.Pin``."""
-    from machine import Pin
+    """The green LED D4 on IO22, a ``machine.Signal``: ``on()`` lights it.
 
-    return Pin(_LED, Pin.OUT, value=0)
+    The LED's anode goes to 3.3 V through R14, so IO22 lights it by pulling
+    low. The Signal hides that, and the pin starts high so the LED starts off.
+    """
+    from machine import Pin, Signal
+
+    return Signal(Pin(_LED, Pin.OUT, value=1), invert=True)
 
 
 def keypad():
