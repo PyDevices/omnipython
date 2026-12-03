@@ -347,8 +347,11 @@ app = appdev.App(board_config)
 LVGL instead creates an independent coordinator in `display_driver`.
 
 On Windows, Linux and Android the window opens maximised, and the panel is
-its client area divided by the scale (2), rounded down: on a 1920 × 1080
-client that's 960 × 540. On Android the area is the screen less its status and
+its client area divided by the scale, rounded down. Unless you set one, the
+scale is the largest whole number that keeps the panel at least 800 × 480,
+and 1 at the least: a 1920 × 1080 client is 960 × 540 at scale 2, and a
+1600 × 900 laptop gets scale 1, since scale 2 would leave the panel
+800 × 414. On Android the area is the screen less its status and
 navigation bars. Everywhere else, and when you give a size, the panel is
 800 × 480 at scale 2, shrunk to fit the screen; in a browser page it's
 320 × 480, and a Jupyter cell keeps its fixed size too. A page that wants to
@@ -357,7 +360,7 @@ fill its frame sets the width and height to the frame's. Set these before
 
 | Variable | What it does |
 |---|---|
-| `OMNIPYTHON_SCALE` | Pixels on the screen per panel pixel. Maximised, it divides the window. |
+| `OMNIPYTHON_SCALE` | Pixels on the screen per panel pixel. Maximised, it divides the window, and unset it's picked to keep the panel at least 800 × 480; a fixed window's is 2. |
 | `OMNIPYTHON_WIDTH`, `OMNIPYTHON_HEIGHT` | A fixed panel size, which opens a fixed window instead of a maximised one. |
 | `OMNIPYTHON_MAXIMIZED` | `0` for a fixed window, `1` to maximise even with a size given. |
 | `OMNIPYTHON_ROTATION` | Which way up the panel is, in degrees. |

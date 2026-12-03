@@ -11,7 +11,12 @@ import time
 import pygame as pg
 
 from displaydev import _DESKTOP_WINDOW_CHROME_H, color_rgb
-from displaydev._desktop import DesktopDisplay, FrameRecorderMixin, desktop_work_area
+from displaydev._desktop import (
+    DesktopDisplay,
+    FrameRecorderMixin,
+    desktop_work_area,
+    maximized_auto_scale,
+)
 import events
 import keys
 
@@ -228,7 +233,9 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
         rotation (int, optional): Rotation in degrees. Defaults to 0.
         color_depth (int, optional): Bits per pixel. Defaults to 16.
         title (str, optional): Window title. Defaults to ``"displaydev"``.
-        scale (float, optional): Window scale factor. Defaults to 1.0.
+        scale (float or None, optional): Window scale factor. Defaults to
+            1.0. None, maximised only, picks the largest whole scale that
+            keeps the panel at least 800x480, and 1 at the least.
         window_flags (int, optional): pygame display flags. Defaults to ``pg.SHOWN``.
         quiet (bool): Suppress init chatter when True.
         maximized (bool): Open the window maximised, the panel its client
@@ -259,6 +266,11 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
         maximized=False,
     ):
         self._maximized = bool(maximized)
+        # Only a pygame that can scale picks its own scale.
+        self._auto_scale = scale is None and hasattr(pg.transform, "scale_by")
+        no_scale = scale is None
+        if no_scale:
+            scale = 1.0
         self._width = width
         self._height = height
         self._rotation = rotation
@@ -278,6 +290,8 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
         self._frame_recorder = None
         if self._maximized and scale <= 0:
             raise ValueError("PGDisplay: scale must be above 0, not %r" % (scale,))
+        if no_scale and not self._maximized:
+            raise ValueError("PGDisplay: scale=None picks a scale only when maximized")
 
         self._bytes_per_pixel = color_depth // 8
 
@@ -301,6 +315,10 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
             except Exception:
                 desktop_w, desktop_h = 0, 0
         self._work_area = (ux, uy, desktop_w, desktop_h)
+        if self._auto_scale and desktop_w > 0 and desktop_h > 0:
+            # Restored, the window is the panel at the scale the work area
+            # would pick; maximised, its real client area picks again.
+            self._scale = float(maximized_auto_scale(desktop_w, desktop_h))
         requested = self._scale
         self._scale = self._fit_scale(desktop_w, desktop_h, quiet)
         # Maximised, the scale divides the client area, so it never shrinks;
@@ -405,6 +423,8 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
                 held = 0
             last = size
             time.sleep(0.02)
+        if self._auto_scale:
+            self._scale = self.touch_scale = float(maximized_auto_scale(size[0], size[1]))
         w = max(1, int(size[0] / self._scale))
         h = max(1, int(size[1] / self._scale))
         if (self._rotation // 90) & 1:

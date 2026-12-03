@@ -14,7 +14,7 @@ import time
 import usdl2
 
 from displaydev import _DESKTOP_WINDOW_CHROME_H, _windowicon, color_rgb
-from displaydev._desktop import DesktopDisplay, FrameRecorderMixin
+from displaydev._desktop import DesktopDisplay, FrameRecorderMixin, maximized_auto_scale
 import events
 import keys
 
@@ -466,7 +466,9 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         rotation (int, optional): Rotation in degrees. Defaults to 0.
         color_depth (int, optional): Bits per pixel (16/24/32). Defaults to 16.
         title (str, optional): Window title. Defaults to ``"SDL2 Display"``.
-        scale (float, optional): Window scale factor. Defaults to 1.0.
+        scale (float or None, optional): Window scale factor. Defaults to
+            1.0. None, maximised only, picks the largest whole scale that
+            keeps the panel at least 800x480, and 1 at the least.
         window_flags (int, optional): ``SDL_WINDOW_*`` flags.
         render_flags (int, optional): ``SDL_RENDERER_*`` flags.
         x (int, optional): Window X (default centered).
@@ -506,6 +508,9 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         maximized=False,
     ):
         self._maximized = bool(maximized)
+        self._auto_scale = scale is None
+        if self._auto_scale and not self._maximized:
+            raise ValueError("SDLDisplay: scale=None picks a scale only when maximized")
         requested_scale = scale
         self._width = width
         self._height = height
@@ -520,7 +525,7 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         self._show_pending = False
         self._requires_byteswap = False
         self._frame_recorder = None
-        if self._maximized and scale <= 0:
+        if self._maximized and not self._auto_scale and scale <= 0:
             raise ValueError("SDLDisplay: scale must be above 0, not %r" % (scale,))
 
         # Determine the pixel format
@@ -537,6 +542,12 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         _sdl_init_display()
         usable = _desktop_usable()
         _ux, _uy, desktop_w, desktop_h = usable
+        if self._auto_scale:
+            # Restored, the window is the panel at the scale the work area
+            # would pick; maximised, its real drawable area picks again.
+            self._scale = requested_scale = float(
+                maximized_auto_scale(desktop_w, desktop_h) if desktop_w > 0 and desktop_h > 0 else 1
+            )
         self._scale = self._fit_scale(desktop_w, desktop_h, quiet)
         _init_joysticks()
         win_w = int(self.width * self._scale)
@@ -616,6 +627,8 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
     def _fill_window(self, created, timeout_s=1.5):
         """Make the panel the maximised window's drawable area over the scale.
 
+        With no scale given, the drawable area picks it (`maximized_auto_scale`).
+
         A desktop may maximise a window a little after it appears (X11 and
         Wayland do), so this waits until the size has moved off *created* and
         held still for a moment, or *timeout_s* has passed, and then takes
@@ -636,6 +649,8 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
                 held = 0
             last = size
             time.sleep(0.02)
+        if self._auto_scale:
+            self._scale = float(maximized_auto_scale(size[0], size[1]))
         w, h = _maximized_panel(size[0], size[1], self._scale)
         if (self._rotation // 90) & 1:
             w, h = h, w

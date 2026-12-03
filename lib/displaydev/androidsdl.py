@@ -17,6 +17,7 @@ import time
 import usdl2
 
 from displaydev import color_rgb
+from displaydev._desktop import maximized_auto_scale
 from displaydev.sdldisplay import SDLDisplay, retcheck
 import keys
 
@@ -254,6 +255,8 @@ class AndroidSDLDisplay(SDLDisplay):
         quiet=False,
         maximized=False,
     ):
+        if scale is None and not maximized:
+            raise ValueError("AndroidSDLDisplay: scale=None picks a scale only when maximized")
         lw, lh = _logical_size(width, height, rotation)
         landscape = lw > lh
         _set_orientation_hint(landscape)
@@ -279,7 +282,9 @@ class AndroidSDLDisplay(SDLDisplay):
         )
 
         # Requested scale kept for API/recorder; Android window sizing ignores it.
-        self._scale = 1.0 if scale <= 0 else float(scale)
+        # None, maximised, lets the visible area pick it (_fill_visible).
+        self._auto_scale = scale is None
+        self._scale = 1.0 if scale is None or scale <= 0 else float(scale)
         self._orient_settle_until = 0.0
         self._await_drawable(landscape)
         if maximized:
@@ -290,6 +295,8 @@ class AndroidSDLDisplay(SDLDisplay):
 
         The area is the drawable SDL settled on, the screen less the status
         and navigation bars, so the panel fills it with no bars at the sides.
+        With no scale given, the area picks the largest whole one that keeps
+        the panel at least 800x480 (480x800 upright).
         """
         size = _sdl_output_size(self._window, self._renderer)
         if not _aspect_ok(size, landscape):
@@ -297,6 +304,8 @@ class AndroidSDLDisplay(SDLDisplay):
                 "AndroidSDLDisplay: the drawable is %r, not the %s area to fill"
                 % (size, "landscape" if landscape else "portrait")
             )
+        if self._auto_scale:
+            self._scale = float(maximized_auto_scale(size[0], size[1]))
         w = max(1, int(size[0] / self._scale))
         h = max(1, int(size[1] / self._scale))
         if self._rotation % 180:

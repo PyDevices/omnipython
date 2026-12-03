@@ -25,7 +25,8 @@ Activity surface after GL buffers exist and yields a black screen after splash).
 Display wiring uses the MCU-shaped `board_config` from `omnipython-desktop`
 (`AutoDisplay` plus neutral input readers). LVGL owns its app in
 `display_driver`; non-LVGL apps may instantiate optional `appdev`. The panel
-fills the screen less its system bars, divided by `OMNIPYTHON_SCALE`; set
+fills the screen less its system bars, divided by `OMNIPYTHON_SCALE`, or
+by the largest whole scale that keeps it at least 800x480 when that's unset; set
 `OMNIPYTHON_WIDTH` and `OMNIPYTHON_HEIGHT` for a fixed panel instead.
 
 Two APKs are in play:

@@ -37,6 +37,8 @@ except Exception as exc:  # pygame-ce missing on this host
 else:
     _PG_SKIP = ""
 
+from displaydev._desktop import maximized_auto_scale
+
 _MAXIMISED = (1920, 1009)
 
 
@@ -51,9 +53,34 @@ def _sizes(created, then=_MAXIMISED, polls=3):
     return size
 
 
+class AutoScale(unittest.TestCase):
+    """With no scale, the largest whole one that keeps the panel at least 800x480."""
+
+    def test_a_1600_by_900_laptop_picks_1(self):
+        # Maximised on Windows the client is 1600x829; 2x would be 800x414.
+        self.assertEqual(maximized_auto_scale(1600, 829), 1)
+
+    def test_bigger_screens_pick_more(self):
+        self.assertEqual(maximized_auto_scale(1920, 1009), 2)
+        self.assertEqual(maximized_auto_scale(2560, 1369), 2)
+        self.assertEqual(maximized_auto_scale(3840, 2080), 4)
+
+    def test_both_sides_must_hold(self):
+        # Wide but short: 2400 // 800 is 3, 959 // 480 is 1.
+        self.assertEqual(maximized_auto_scale(2400, 959), 1)
+        self.assertEqual(maximized_auto_scale(1599, 1200), 1)
+
+    def test_upright_holds_480_by_800(self):
+        self.assertEqual(maximized_auto_scale(1009, 1920), 2)
+
+    def test_the_floor_is_1(self):
+        self.assertEqual(maximized_auto_scale(640, 400), 1)
+        self.assertEqual(maximized_auto_scale(1, 1), 1)
+
+
 @unittest.skipIf(sdldisplay is None, _SDL_SKIP)
 class SDLMaximized(unittest.TestCase):
-    def _open(self, **kwargs):
+    def _open(self, then=_MAXIMISED, **kwargs):
         created = []
         real_create = sdldisplay.usdl2.SDL_CreateWindow
 
@@ -63,7 +90,7 @@ class SDLMaximized(unittest.TestCase):
 
         def output_size(display):
             if self._play is None:
-                self._play = _sizes(created[-1][:2])
+                self._play = _sizes(created[-1][:2], then)
             return self._play()
 
         self._play = None
@@ -107,17 +134,35 @@ class SDLMaximized(unittest.TestCase):
         with self.assertRaises(ValueError):
             sdldisplay.SDLDisplay(800, 480, quiet=True, maximized=True, scale=0)
 
+    def test_no_scale_picks_from_the_maximised_window(self):
+        d = self._open(scale=None)
+        self.assertEqual(d._scale, 2.0)
+        self.assertEqual((d.width, d.height), (960, 504))
+
+    def test_no_scale_on_a_1600_by_900_laptop_is_1(self):
+        d = self._open(then=(1600, 829), scale=None)
+        self.assertEqual(d._scale, 1.0)
+        self.assertEqual((d.width, d.height), (1600, 829))
+
+    def test_a_scale_given_wins(self):
+        d = self._open(then=(1600, 829), scale=2)
+        self.assertEqual((d.width, d.height), (800, 414))
+
+    def test_no_scale_needs_maximized(self):
+        with self.assertRaises(ValueError):
+            sdldisplay.SDLDisplay(800, 480, quiet=True, scale=None)
+
 
 @unittest.skipIf(pgdisplay is None, _PG_SKIP)
 class PGMaximized(unittest.TestCase):
-    def _fake_window(self):
+    def _fake_window(self, then=_MAXIMISED):
         test = self
 
         class Window:
             def __init__(self, title, size, resizable=False, maximized=False):
                 test.asked = {"size": tuple(size), "resizable": resizable, "maximized": maximized}
                 self.id = 7
-                self._size = _sizes(tuple(size))
+                self._size = _sizes(tuple(size), then)
 
             @property
             def size(self):
@@ -128,8 +173,8 @@ class PGMaximized(unittest.TestCase):
 
         return Window
 
-    def _open(self, **kwargs):
-        with mock.patch.object(pgdisplay, "_pg_window_cls", return_value=self._fake_window()):
+    def _open(self, then=_MAXIMISED, **kwargs):
+        with mock.patch.object(pgdisplay, "_pg_window_cls", return_value=self._fake_window(then)):
             display = pgdisplay.PGDisplay(800, 480, quiet=True, maximized=True, **kwargs)
         return display
 
@@ -144,6 +189,20 @@ class PGMaximized(unittest.TestCase):
         d = self._open(scale=2, rotation=90)
         self.assertEqual((d.width, d.height), (960, 504))
         self.assertEqual((d._width, d._height), (504, 960))
+
+    def test_no_scale_picks_from_the_maximised_window(self):
+        d = self._open(scale=None)
+        self.assertEqual((d._scale, d.touch_scale), (2.0, 2.0))
+        self.assertEqual((d.width, d.height), (960, 504))
+
+    def test_no_scale_on_a_1600_by_900_laptop_is_1(self):
+        d = self._open(then=(1600, 829), scale=None)
+        self.assertEqual((d._scale, d.touch_scale), (1.0, 1.0))
+        self.assertEqual((d.width, d.height), (1600, 829))
+
+    def test_no_scale_needs_maximized(self):
+        with self.assertRaises(ValueError):
+            pgdisplay.PGDisplay(800, 480, quiet=True, scale=None)
 
 
 if __name__ == "__main__":
