@@ -286,7 +286,7 @@ class AndroidSDLDisplay(SDLDisplay):
             self._fill_visible(landscape)
 
     def _fill_visible(self, landscape):
-        """Make the panel the area the app can draw, at this display's scale.
+        """Make the panel the area the app can draw over this display's scale, rounded down.
 
         The area is the drawable SDL settled on, the screen less the status
         and navigation bars, so the panel fills it with no bars at the sides.
@@ -297,8 +297,8 @@ class AndroidSDLDisplay(SDLDisplay):
                 "AndroidSDLDisplay: the drawable is %r, not the %s area to fill"
                 % (size, "landscape" if landscape else "portrait")
             )
-        w = max(1, round(size[0] / self._scale))
-        h = max(1, round(size[1] / self._scale))
+        w = max(1, int(size[0] / self._scale))
+        h = max(1, int(size[1] / self._scale))
         if self._rotation % 180:
             self._width, self._height = h, w
         else:

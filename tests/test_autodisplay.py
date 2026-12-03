@@ -96,6 +96,7 @@ class TestAutoDisplay(unittest.TestCase):
             title="t",
             scale=2.0,
             quiet=True,
+            maximized=False,
         )
 
     def test_desktop_falls_back_to_sdl(self):
@@ -123,7 +124,7 @@ class TestAutoDisplay(unittest.TestCase):
         self.assertEqual(kwargs["height"], 120)
         self.assertEqual(kwargs["title"], "sdl")
 
-    def _sdl_kwargs(self, env):
+    def _sdl_kwargs(self, env, maximized=False):
         """The SDLDisplay arguments AutoDisplay picks on Linux with ``env`` set
         and the other of WAYLAND_DISPLAY and DISPLAY unset."""
         sdl_mod = types.ModuleType("displaydev.sdldisplay")
@@ -139,7 +140,9 @@ class TestAutoDisplay(unittest.TestCase):
                 sys.modules,
                 {"displaydev.pgdisplay": None, "displaydev.sdldisplay": sdl_mod, "usdl2": usdl2},
             ), mock.patch.dict(os.environ, env):
-                AutoDisplay(width=800, height=480, title="sdl", scale=2.0, quiet=True)
+                AutoDisplay(
+                    width=800, height=480, title="sdl", scale=2.0, quiet=True, maximized=maximized
+                )
         finally:
             for name, value in saved.items():
                 if value is not None:
@@ -156,6 +159,17 @@ class TestAutoDisplay(unittest.TestCase):
             kwargs = self._sdl_kwargs(env)
             self.assertNotIn("window_flags", kwargs, env)
             self.assertEqual(kwargs["scale"], 2.0, env)
+
+    def test_a_desktop_window_is_maximised_when_asked(self):
+        for maximized in (False, True):
+            kwargs = self._sdl_kwargs({"DISPLAY": ":0"}, maximized=maximized)
+            self.assertIs(kwargs["maximized"], maximized)
+            self.assertEqual(kwargs["scale"], 2.0)
+
+    def test_no_desktop_already_fills_the_screen(self):
+        kwargs = self._sdl_kwargs({}, maximized=True)
+        self.assertNotIn("maximized", kwargs)
+        self.assertEqual(kwargs["window_flags"], 0x1001 | 0x2000)
 
     def test_win32_prefers_windisplay(self):
         display = mock.Mock(name="WinDisplay")

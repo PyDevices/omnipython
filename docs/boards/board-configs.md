@@ -346,14 +346,25 @@ app = appdev.App(board_config)
 
 LVGL instead creates an independent coordinator in `display_driver`.
 
-The desktop panel is 800 × 480 at scale 2, shrunk to fit the screen; in a
-browser it's 320 × 480. Panel size overrides (before `import board_config`):
-`OMNIPYTHON_WIDTH`, `OMNIPYTHON_HEIGHT`, `OMNIPYTHON_ROTATION`, `OMNIPYTHON_SCALE`, and
-`OMNIPYTHON_MAXIMIZED=1` to open maximised with the panel the window's whole
-client area at scale 1 (WinDisplay, on Windows; see
-[Displays](../guides/displays.md#windisplay)). On Android the panel fills the
-screen less its status and navigation bars, at `OMNIPYTHON_SCALE`, unless you
-set a width or height or `OMNIPYTHON_MAXIMIZED=0`. Apps should read geometry from
+On Windows, Linux and Android the window opens maximised, and the panel is
+its client area divided by the scale (2), rounded down: on a 1920 × 1080
+client that's 960 × 540. On Android the area is the screen less its status and
+navigation bars. Everywhere else, and when you give a size, the panel is
+800 × 480 at scale 2, shrunk to fit the screen; in a browser page it's
+320 × 480, and a Jupyter cell keeps its fixed size too. A page that wants to
+fill its frame sets the width and height to the frame's. Set these before
+`import board_config`:
+
+| Variable | What it does |
+|---|---|
+| `OMNIPYTHON_SCALE` | Pixels on the screen per panel pixel. Maximised, it divides the window. |
+| `OMNIPYTHON_WIDTH`, `OMNIPYTHON_HEIGHT` | A fixed panel size, which opens a fixed window instead of a maximised one. |
+| `OMNIPYTHON_MAXIMIZED` | `0` for a fixed window, `1` to maximise even with a size given. |
+| `OMNIPYTHON_ROTATION` | Which way up the panel is, in degrees. |
+
+A headless run (`SDL_VIDEODRIVER=dummy` or `offscreen`) keeps the fixed size,
+and SDL on Linux with no desktop fills the screen as it always has. More in
+[Displays](../guides/displays.md#windisplay). Apps should read geometry from
 `display_drv`, not module-level names on `board_config`.
 
 Set the env vars **before** `import board_config` (or any import that loads

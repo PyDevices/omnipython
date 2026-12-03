@@ -232,20 +232,34 @@ def _maximized_client(work_w, work_h, frame_w, frame_h):
     return max(2, w - w % 2), max(2, h - h % 2)
 
 
-def maximized_size():
+def _maximized_panel(client_w, client_h, scale):
+    """The panel a *client_w* x *client_h* client holds at *scale*.
+
+    Each side is the client's divided by *scale*, rounded down, then down to
+    even, as WinDisplay needs. What's left over is a strip of at most a few
+    pixels at the right and bottom of the window.
+    """
+    w = int(client_w / scale)
+    h = int(client_h / scale)
+    return max(2, w - w % 2), max(2, h - h % 2)
+
+
+def maximized_size(scale=1.0):
     """Return ``(width, height)`` a ``WinDisplay(maximized=True)`` would open at.
 
     The client area of a window maximised on the primary monitor's work area
-    (taskbar excluded), in real pixels. Lets an app size itself before it
-    opens the display; once it is open, ``display.width`` / ``display.height``
-    say the same and win if Windows laid the window out differently.
+    (taskbar excluded), in real pixels, divided by *scale* and rounded down
+    to even. Lets an app size itself before it opens the display; once it is
+    open, ``display.width`` / ``display.height`` say the same and win if
+    Windows laid the window out differently.
     """
     _declare_dpi_awareness()
     _ux, _uy, work_w, work_h = desktop_work_area()
     if work_w <= 0 or work_h <= 0:
         raise OSError("WinDisplay: could not read the desktop work area")
     frame_w, frame_h = win.AdjustWindowRectEx(0, 0, _WS_MAXIMIZED)
-    return _maximized_client(work_w, work_h, frame_w, frame_h)
+    client_w, client_h = _maximized_client(work_w, work_h, frame_w, frame_h)
+    return _maximized_panel(client_w, client_h, scale)
 
 
 # The OmniPython interpreter's mark, so the window's title bar and taskbar
@@ -300,7 +314,9 @@ def _ensure_class():
     cls.hInstance = win.GetModuleHandleW()
     cls.hIcon = _app_icon(cls.hInstance)
     cls.hCursor = win.LoadCursorW(None, win.IDC_ARROW)
-    cls.hbrBackground = win.COLOR_WINDOW + 1
+    # Black, so the few pixels a maximised panel leaves at the right and
+    # bottom read as a border rather than a white stripe.
+    cls.hbrBackground = win.GetStockObject(win.BLACK_BRUSH)
     cls.lpszClassName = _CLASS_NAME
     win.RegisterClassExW(cls)
     _class_registered = True
@@ -380,13 +396,15 @@ class WinDisplay(DesktopDisplay):
     ):
         self._maximized = bool(maximized)
         if self._maximized:
-            # The window's client area sets the size, at scale 1: *width*,
-            # *height*, *scale*, *x* and *y* are ignored. Rotation still says
+            # The window's client area divided by *scale* sets the size:
+            # *width*, *height*, *x* and *y* are ignored. Rotation still says
             # which way up the panel is, so an odd one swaps the two.
-            client_w, client_h = maximized_size()
+            if scale <= 0:
+                raise ValueError("WinDisplay: scale must be above 0, not %r" % (scale,))
+            panel_w, panel_h = maximized_size(scale)
             if (rotation // 90) & 1:
-                client_w, client_h = client_h, client_w
-            width, height, scale = client_w, client_h, 1.0
+                panel_w, panel_h = panel_h, panel_w
+            width, height = panel_w, panel_h
         if color_depth != 16:
             raise ValueError("WinDisplay only supports color_depth=16")
         if width % 2 or height % 2:
@@ -566,15 +584,15 @@ class WinDisplay(DesktopDisplay):
         self.vscsad(False)
 
     def _init_maximized(self):
-        """Open maximised into the work area, the panel exactly its client.
+        """Open maximised into the work area, the panel its client over the scale.
 
-        The window is created hidden at the predicted client size, then shown
+        The window is created hidden at the predicted size, then shown
         maximised. If Windows lays it out at another size (a second monitor,
         a theme with other borders), the client area it really got wins and
-        the framebuffer follows, before anything is drawn.
+        the framebuffer follows, before anything is drawn. Restored, the
+        window is the panel at the scale.
         """
-        self._scale = 1.0
-        self._can_band = True
+        scale = self._scale
         if self._hwnd is not None:
             # Already open: the window keeps its size. A rotation that swaps
             # width and height leaves the panel mismatched to it, so a
@@ -582,7 +600,9 @@ class WinDisplay(DesktopDisplay):
             self._finish_init()
             return
         ux, uy, _uw, _uh = self._work_area
-        outer_w, outer_h = win.AdjustWindowRectEx(self.width, self.height, _WS_MAXIMIZED)
+        outer_w, outer_h = win.AdjustWindowRectEx(
+            int(self.width * scale), int(self.height * scale), _WS_MAXIMIZED
+        )
         self._hwnd = win.CreateWindowExW(
             0, _CLASS_NAME, self._title, _WS_MAXIMIZED, ux, uy, outer_w, outer_h
         )
@@ -590,9 +610,8 @@ class WinDisplay(DesktopDisplay):
         _hwnd_map[self._window_id] = self
         win.ShowWindow(self._hwnd, win.SW_MAXIMIZE)
         _l, _t, right, bottom = win.GetClientRect(self._hwnd)
-        got_w = right - right % 2
-        got_h = bottom - bottom % 2
-        if got_w > 0 and got_h > 0 and (got_w, got_h) != (self.width, self.height):
+        got_w, got_h = _maximized_panel(right, bottom, scale)
+        if right > 0 and bottom > 0 and (got_w, got_h) != (self.width, self.height):
             if (self._rotation // 90) & 1:
                 self._width, self._height = got_h, got_w
             else:

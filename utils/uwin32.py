@@ -40,6 +40,7 @@ CS_VREDRAW = 0x0001
 CW_USEDEFAULT = -2147483648
 IDC_ARROW = 32512
 COLOR_WINDOW = 5
+BLACK_BRUSH = 4
 SW_SHOW = 5
 SW_MAXIMIZE = 3
 SW_HIDE = 0
@@ -314,6 +315,7 @@ if _use_ffi:
     _raw_SetWindowLongPtrW = user32.func(_L, "SetWindowLongPtrW", "Pi" + _L)
 
     _raw_GetPixel = gdi32.func("I", "GetPixel", "Pii")
+    _raw_GetStockObject = gdi32.func("P", "GetStockObject", "i")
     _raw_StretchDIBits = gdi32.func("i", "StretchDIBits", "PiiiiiiiiPpiI")
     _raw_SetDIBitsToDevice = gdi32.func("i", "SetDIBitsToDevice", "PiiIIiiiiPpi")
 
@@ -1249,6 +1251,8 @@ else:
     user32.SetWindowLongPtrW.argtypes = [HWND, INT, ctypes.c_ssize_t]
     user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
 
+    gdi32.GetStockObject.argtypes = [INT]
+    gdi32.GetStockObject.restype = ctypes.c_void_p
     gdi32.GetPixel.argtypes = [HDC, INT, INT]
     gdi32.GetPixel.restype = DWORD
     gdi32.StretchDIBits.argtypes = [
@@ -1650,6 +1654,13 @@ def SetWindowPos(hwnd, x, y, width, height, flags=SWP_NOZORDER | SWP_NOACTIVATE)
     if _use_ffi:
         return bool(_raw_SetWindowPos(hwnd, None, int(x), int(y), int(width), int(height), int(flags)))
     return bool(user32.SetWindowPos(hwnd, None, x, y, width, height, flags))
+
+
+def GetStockObject(index):
+    """A stock GDI object, such as ``BLACK_BRUSH``; Windows owns it, so never free it."""
+    if _use_ffi:
+        return _raw_GetStockObject(int(index))
+    return gdi32.GetStockObject(int(index))
 
 
 def GetDC(hwnd):
