@@ -9,7 +9,12 @@
       "github:PyDevices/omnipython/drivers/display/st7789.py"
     ]
   ],
-  "deps": [],
+  "deps": [
+    [
+      "omnipython",
+      "latest"
+    ]
+  ],
   "circuitpython": [],
   "description": "BPI Centi-S3 170x320 ST7789 I80 — CircuitPython",
   "generated": "from the folder's imports by tools/libbuild.py installers"
