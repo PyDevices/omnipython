@@ -50,6 +50,7 @@ class TestDirtyZOrder(unittest.TestCase):
 
         root = Display.__new__(Display)
         root._dirty_areas = []
+        root._modals = []
         root.dirty_widgets = set()
         root.dirty_descendants = set()
 
