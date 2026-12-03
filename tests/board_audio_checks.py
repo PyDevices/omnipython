@@ -120,9 +120,118 @@ class Source:
         self.link_down()
 
 
+class Sink:
+    """btclassic.AudioSink: a phone connects later and plays."""
+
+    made = []
+
+    def __init__(self, bt, buffer_ms=None, reconnect=True):
+        bt.active(True)
+        Sink.made.append(self)
+        self.buffer_ms = buffer_ms
+        self.connected = False
+        self.peer = None
+        self.peer_name = ""
+        self.sample_rate = 0
+        self.closed = False
+        self.reads = 0
+
+    def link_up(self, addr, name, rate=44100):
+        self.connected = True
+        self.peer = addr
+        self.peer_name = name
+        self.sample_rate = rate
+
+    def link_down(self):
+        self.connected = False
+        self.peer = None
+
+    def readinto(self, buf):
+        self.reads += 1
+        for i in range(len(buf)):
+            buf[i] = 0x11
+        return len(buf) // 4
+
+    def stats(self):
+        return {"buffered": 0, "overruns": 0}
+
+    def deinit(self):
+        self.closed = True
+        self.link_down()
+
+
+class Unit:
+    """btclassic.HandsFree and AudioGateway: one hands-free role at a time."""
+
+    running = None
+
+    def __init__(self, bt, buffer_ms=400, channels=1):
+        if Unit.running is not None and Unit.running.__class__ is not self.__class__:
+            raise OSError("the board runs one hands-free role at a time")
+        bt.active(True)
+        Unit.running = self
+        self.channel_count = channels
+        self.connected = False
+        self.peer = None
+        self.audio = False
+        self.sample_rate = 0
+        self.asked = []
+        self.audio_asked = 0
+        self.sent = b""
+        self.room = 1 << 20
+        self.closed = False
+
+    def connect(self, addr=None):
+        self.asked.append(addr)
+
+    def link_up(self, addr):
+        self.connected = True
+        self.peer = addr
+
+    def audio_up(self, rate=16000):
+        self.audio = True
+        self.sample_rate = rate
+
+    def audio_down(self):
+        self.audio = False
+        self.sample_rate = 0
+
+    def connect_audio(self):
+        self.audio_asked += 1
+
+    def readinto(self, buf):
+        for i in range(len(buf)):
+            buf[i] = 0x22
+        return len(buf) // 2
+
+    def write(self, buf):
+        if not self.audio:
+            return 0
+        take = bytes(buf[:self.room])
+        self.sent += take
+        return len(take)
+
+    def deinit(self):
+        self.closed = True
+        self.connected = self.audio = False
+        if Unit.running is self:
+            Unit.running = None
+
+
+class HandsFree(Unit):
+    call_audio = True
+
+
+class Gateway(Unit):
+    pass
+
+
 class Btclassic:
     Bluetooth = Radio
     AudioSource = Source
+    AudioSink = Sink
+    HandsFree = HandsFree
+    AudioGateway = Gateway
 
 
 sys.modules["btclassic"] = Btclassic
@@ -165,6 +274,34 @@ elif PLANT == "no_drop_before_stream":
     bt_audio.SourceOutput._write = lambda self, buf: self.source.write(buf)
 elif PLANT == "mic_ignores_choice":
     endpoints.RoutedPCMIn.__call__ = lambda self, *a, **k: self.board.factory(*a, **k)
+elif PLANT == "sink_needs_no_a2dp":
+    _sink_init = bt_audio.BluetoothIn.__init__
+
+    def _no_a2dp(self, *a, **k):
+        _sink_init(self, *a, **k)
+        self.resources = ()
+    bt_audio.BluetoothIn.__init__ = _no_a2dp
+elif PLANT == "reads_run_ahead":
+    bt_audio._Clock.wait = lambda self, nbytes: None
+elif PLANT == "calls_at_once":
+    _start = bt_audio._Role.start
+
+    def _start_and_call(self, kind, local_id):
+        unit = _start(self, kind, local_id)
+        if not self.called:
+            self.called = True
+            unit.connect()
+        return unit
+    bt_audio._Role.start = _start_and_call
+elif PLANT == "call_without_audio":
+    bt_audio._Role.live = lambda self: self.unit if self.unit is not None and self.unit.connected else None
+elif PLANT == "headset_never_asks_audio":
+    _hs_poll = bt_audio._HeadsetProvider.poll
+
+    def _no_ask(self):
+        self._asked = True
+        return _hs_poll(self)
+    bt_audio._HeadsetProvider.poll = _no_ask
 elif PLANT == "capability_lost":
     _init = endpoints.RoutedAudioOut.__init__
 
@@ -411,22 +548,241 @@ def t_bluetooth(bp, reg):
     reg.unregister(bt)
 
 
+def _ids(reg, kind, name):
+    return [e.id for e in reg.endpoints(kind) if e.provider.name == name]
+
+
+def t_sink():
+    mic = MicBoard()
+    reg = endpointkit.Registry()
+    endpoints.route(mic, reg)
+    Radio.made = 0
+    del Sink.made[:]
+    finder = bt_audio._Finder(Btclassic)
+    out = bt_audio.BluetoothOut(Btclassic, finder=finder)
+    sink = bt_audio.BluetoothIn(Btclassic, finder)
+    reg.register(out)
+    reg.register(sink)
+    check(Radio.made == 0 and not Sink.made, "registering the sink touches no radio")
+    sid = "bt-in:sink"
+    ep = reg.find(sid)
+    check(ep is not None and ep.state == endpointkit.AVAILABLE and ep.resources == ("bt.a2dp",),
+          "the board as a speaker is listed under audio.in, taking A2DP: %r" % (ep,))
+
+    reg.select("audio.in", sid)
+    check(len(Sink.made) == 1 and sink.sink is Sink.made[0] and sink.sink.buffer_ms == bt_audio.SINK_BUFFER_MS,
+          "choosing it starts the sink")
+    check(reg.find(sid).state == endpointkit.AVAILABLE, "it isn't connected until a phone is")
+    mono = AudioFormat(16000, 1, 16)
+    check(mic.pcm_in(mono) == ("mics", mono), "until then pcm_in records the board's microphones")
+
+    heard = []
+    reg.subscribe("audio.in", lambda event, kind: heard.append(event))
+    sink.sink.link_up(PHONE, "Galaxy S21")
+    reg.poll()
+    ep = reg.find(sid)
+    check(ep.state == endpointkit.CONNECTED and ep.label == "Bluetooth: Galaxy S21" and endpointkit.STATE in heard,
+          "a phone connecting is a state change, and the label names it: %r" % (ep,))
+    got = mic.pcm_in()
+    check(isinstance(got, bt_audio.SinkInput) and got.format == AudioFormat(44100, 2, 16),
+          "pcm_in now records what the phone plays, 16-bit stereo at its rate: %r" % (got,))
+    buf = bytearray(64)
+    n = got.readinto(buf) if isinstance(got, bt_audio.SinkInput) else 0
+    check(n == 64 and buf[0] == 0x11 and sink.sink.reads == 1, "read through the sink, the whole buffer each time")
+    tenth = bytearray(4410 * 4)
+    began = bt_audio._ticks_ms()
+    for _ in range(3):
+        got.readinto(tenth)
+    took = bt_audio._ticks_diff(bt_audio._ticks_ms(), began)
+    check(150 <= took < 600, "reads keep time as a microphone's: three tenths of a second took %d ms" % took)
+    try:
+        mic.pcm_in(mono)
+        raised = None
+    except ValueError as exc:
+        raised = str(exc)
+    check(raised and "stereo" in raised, "a format the sink can't give says so (%r)" % raised)
+
+    reg.refresh("audio.out")
+    out.bt.answers = [(SPEAKER, "Desk speaker", 0x240414, -50)]
+    out.bt.looking = False
+    reg.poll()
+    try:
+        reg.select("audio.out", "bt-out:aabbcc001122")
+        raised = None
+    except endpointkit.Conflict as exc:
+        raised = exc
+    check(raised is not None and "bt.a2dp" in raised.resources, "choosing a speaker asks to stop the sink")
+    reg.select("audio.out", "bt-out:aabbcc001122", confirm=True)
+    check(Sink.made[0].closed and sink.sink is None and reg.chosen("audio.in") == [],
+          "and going ahead stops it")
+    reg.select("audio.out", None)
+
+
+def t_calls():
+    mic = MicBoard()
+    reg = endpointkit.Registry()
+    endpoints.route(mic, reg)
+    Unit.running = None
+    finder = bt_audio._Finder(Btclassic)
+    sink = bt_audio.BluetoothIn(Btclassic, finder)
+    role = bt_audio._Role(Btclassic, finder, "HandsFree")
+    call_in, call_out = bt_audio.CallIn(role, sink), bt_audio.CallOut(role, sink)
+    for p in (sink, call_in, call_out):
+        reg.register(p)
+    check(Unit.running is None and _ids(reg, "audio.in", "bt-call-in") == ["bt-call-in:phone"]
+          and _ids(reg, "audio.out", "bt-call-out") == ["bt-call-out:phone"],
+          "a phone's calls are listed both ways, with no radio touched")
+
+    reg.select("audio.in", "bt-in:sink")
+    sink.sink.link_up(PHONE, "Galaxy S21")
+    reg.poll()
+    reg.select("audio.out", "bt-call-out:phone")
+    unit = role.unit
+    check(isinstance(unit, HandsFree) and unit.asked == [], "choosing calls starts the unit, which doesn't call yet: it isn't listening")
+    bt_audio._sleep_ms(bt_audio.FOLLOW_MS + 20)
+    reg.poll()
+    reg.poll()
+    check(unit.asked == [None], "once it has started, it calls the sink's phone, once: %r" % (unit.asked,))
+    reg.select("audio.in", "bt-call-in:phone")
+    check(role.unit is unit and len(role.users) == 2, "both directions share one unit")
+    check(sink.sink is None, "the call taking audio.in lets the sink go, as any other input would")
+
+    unit.link_up(PHONE)
+    reg.poll()
+    ep = reg.find("bt-call-in:phone")
+    check(ep.state == endpointkit.AVAILABLE and ep.label == "Calls on Galaxy S21",
+          "linked with no call's audio: listed by the phone's name, not connected: %r" % (ep,))
+    mono = AudioFormat(16000, 1, 16)
+    check(mic.pcm_in(mono) == ("mics", mono) and _opened(mic) == ("codec", FMT),
+          "so audio_out and pcm_in stay on the board's own")
+
+    unit.audio_up(16000)
+    reg.poll()
+    check(reg.find("bt-call-in:phone").state == endpointkit.CONNECTED
+          and reg.find("bt-call-out:phone").state == endpointkit.CONNECTED, "a call's audio up connects both")
+    got = mic.pcm_in()
+    check(isinstance(got, bt_audio.CallInput) and got.format == mono, "pcm_in records the caller, 16 kHz mono: %r" % (got,))
+    buf = bytearray(32)
+    check(got.readinto(buf) == 32 and buf[0] == 0x22, "read through the unit")
+    try:
+        mic.pcm_in(AudioFormat(44100, 2, 16))
+        raised = None
+    except ValueError as exc:
+        raised = str(exc)
+    check(raised and "16000" in raised, "another format says what a call takes (%r)" % raised)
+    played = mic.audio_out(mono)
+    check(isinstance(played, AudioOut) and isinstance(played.transport, bt_audio.CallOutput),
+          "audio_out plays to the caller: %r" % (played,))
+    pcm = played.transport
+    pcm.write(bytes(64))
+    unit.room = 0
+    pcm.write(bytes(32))
+    check(len(unit.sent) == 64 and pcm.dropped == 32, "what the call can't take is dropped and counted")
+
+    unit.audio_down()
+    reg.poll()
+    check(reg.find("bt-call-out:phone").state == endpointkit.AVAILABLE and _opened(mic) == ("codec", FMT),
+          "the call's audio ending puts audio_out back on the codec")
+
+    reg.select("audio.in", None)
+    check(not unit.closed, "letting one direction go keeps the unit for the other")
+    reg.select("audio.out", None)
+    check(unit.closed and role.unit is None, "letting both go stops it")
+
+    HandsFree.call_audio = False
+    reg.select("audio.in", "bt-call-in:phone")
+    check(reg.find("bt-call-in:phone").error and "can't carry" in reg.find("bt-call-in:phone").error and role.unit is None,
+          "a controller that can't carry calls' audio says so on the endpoint: %r" % reg.find("bt-call-in:phone").error)
+    HandsFree.call_audio = True
+    reg.select("audio.in", None)
+
+
+def t_headsets():
+    mic = MicBoard()
+    reg = endpointkit.Registry()
+    endpoints.route(mic, reg)
+    Unit.running = None
+    finder = bt_audio._Finder(Btclassic)
+    out = bt_audio.BluetoothOut(Btclassic, finder=finder)
+    role = bt_audio._Role(Btclassic, finder, "AudioGateway")
+    hs_in, hs_out = bt_audio.HeadsetIn(role), bt_audio.HeadsetOut(role)
+    for p in (out, hs_in, hs_out):
+        reg.register(p)
+    check(not _ids(reg, "audio.in", "bt-headset-in") and finder.bt is None, "no headsets before a scan, and no radio")
+
+    reg.refresh("audio.out")
+    check(finder.bt.inquiries == [bt_audio.INQUIRY_MS], "one scan for the speakers and the headsets: %r" % finder.bt.inquiries)
+    finder.bt.answers = [(SPEAKER, "Desk speaker", 0x240414, -50), (PHONE, "Phone", 0x5A020C, -60)]
+    finder.bt.looking = False
+    reg.poll()
+    hid = "bt-headset-in:aabbcc001122"
+    check(_ids(reg, "audio.in", "bt-headset-in") == [hid] and _ids(reg, "audio.out", "bt-headset-out") == ["bt-headset-out:aabbcc001122"],
+          "the audio devices it found are listed as headsets both ways, phones left out")
+    check(reg.find(hid).label == "Desk speaker, as a headset", "named as the scan found them: %r" % reg.find(hid).label)
+
+    reg.select("audio.in", hid)
+    unit = role.unit
+    check(isinstance(unit, Gateway) and unit.asked == [SPEAKER], "choosing one starts the gateway and calls the headset")
+    unit.link_up(SPEAKER)
+    reg.poll()
+    check(unit.audio_asked == 1, "once linked, the board opens the headset's audio")
+    reg.poll()
+    check(unit.audio_asked == 1, "and asks once")
+    unit.audio_up(16000)
+    reg.poll()
+    check(reg.find(hid).state == endpointkit.CONNECTED, "the headset's audio up connects it")
+    got = mic.pcm_in()
+    check(isinstance(got, bt_audio.CallInput) and got.format == AudioFormat(16000, 1, 16),
+          "pcm_in records the headset's microphone: %r" % (got,))
+
+    reg.select("audio.out", "bt-headset-out:aabbcc001122")
+    check(role.unit is unit and unit.asked == [SPEAKER], "its earpiece, chosen too, shares the gateway and its link")
+    played = mic.audio_out(AudioFormat(16000, 1, 16))
+    check(isinstance(played, AudioOut) and isinstance(played.transport, bt_audio.CallOutput),
+          "audio_out plays to the earpiece: %r" % (played,))
+    phone_role = bt_audio._Role(Btclassic, finder, "HandsFree")
+    calls = bt_audio.CallIn(phone_role)
+    reg.register(calls)
+    reg.select("audio.in", "bt-call-in:phone")
+    err = reg.find("bt-call-in:phone").error
+    check(err and "one hands-free role" in err and not unit.closed,
+          "a phone's calls while the earpiece runs: the reason is on the endpoint, the headset plays on (%r)" % err)
+    reg.select("audio.in", None)
+    reg.select("audio.out", None)
+    check(unit.closed and role.unit is None, "letting the headset go stops the gateway")
+
+
 def t_register():
     reg = endpointkit.Registry()
     bt_audio._registered[:] = []
-    first = bt_audio.register(reg)
-    check(isinstance(first, bt_audio.BluetoothOut) and bt_audio.register(reg) is first, "register makes one provider, once")
-    reg.unregister(first)
+    made = bt_audio.register(reg)
+    names = [p.name for p in made]
+    check(names == ["bt-out", "bt-in", "bt-call-in", "bt-call-out", "bt-headset-in", "bt-headset-out"]
+          and [p.name for p in bt_audio.register(reg)] == names,
+          "register makes a provider for each role, once: %r" % names)
+    check(len(set(id(p.finder if hasattr(p, "finder") else p.role.finder) for p in made)) == 1,
+          "and they share one radio and one scan")
+    for p in made:
+        reg.unregister(p)
     bt_audio._registered[:] = []
-    saved = Btclassic.AudioSource
-    del Btclassic.AudioSource
+    saved = [(n, getattr(Btclassic, n)) for n in ("AudioSource", "HandsFree", "AudioGateway")]
+    for n, _ in saved:
+        delattr(Btclassic, n)
+    made = bt_audio.register(endpointkit.Registry())
+    check([p.name for p in made] == ["bt-in"], "a btclassic with only a sink registers only the sink: %r" % [p.name for p in made])
+    bt_audio._registered[:] = []
+    sink = Btclassic.AudioSink
+    del Btclassic.AudioSink
     try:
         bt_audio.register(endpointkit.Registry())
         raised = None
     except OSError as exc:
         raised = str(exc)
-    Btclassic.AudioSource = saved
-    check(raised and "AudioSource" in raised, "btclassic without an A2DP source: register says so (%r)" % raised)
+    Btclassic.AudioSink = sink
+    for n, v in saved:
+        setattr(Btclassic, n, v)
+    bt_audio._registered[:] = []
+    check(raised and "no Bluetooth audio" in raised, "btclassic with no audio role: register says so (%r)" % raised)
 
 
 def t_route_in():
@@ -467,6 +823,9 @@ def t_route_in():
 bp, reg = t_route()
 t_route_in()
 t_bluetooth(bp, reg)
+t_sink()
+t_calls()
+t_headsets()
 t_register()
 
 if FAILS:
