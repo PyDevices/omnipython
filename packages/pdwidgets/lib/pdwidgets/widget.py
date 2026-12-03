@@ -195,13 +195,15 @@ class Widget:
         Args:
             parent (Widget): New parent, or ``None`` to detach.
         """
-        if parent != self._parent:
-            if self._parent:
-                self._parent.remove_child(self)
+        old = self._parent
+        if parent != old:
+            if old:
+                old.remove_child(self)
             self._parent = parent
             if self._parent:
                 self._parent.add_child(self)
-                if self.align_to is None:
+                # A widget placed against its old parent follows it to the new one.
+                if self.align_to is None or self.align_to is old:
                     self.set_position(align_to=parent)
 
     @property
@@ -359,7 +361,12 @@ class Widget:
         """Adds a child widget to the current widget."""
         _log("Adding", child, "to", self)
         self.children.append(child)
-        child.invalidate()
+        if child.invalidated:
+            # Still waiting to draw from before it moved here (an invisible
+            # page, say): invalidate() would do nothing, so mark it dirty here.
+            self.add_dirty_widget(child)
+        else:
+            child.invalidate()
 
     def changed(self):
         """Called when the value of the widget changes.  May be overridden in subclasses.
@@ -512,14 +519,16 @@ class Widget:
                 self.parent.remove_dirty_widget(self)
 
     def remove_dirty_widget(self, child):
-        """Clear a child from the dirty set."""
+        """Clear a child from the dirty set once it and its subtree are drawn."""
         self.dirty_widgets.discard(child)
-        if not self.dirty_widgets and not self.dirty_descendants and self.parent:
-            self.parent.remove_dirty_descendant(self)
+        if not child.dirty_descendants:
+            self.remove_dirty_descendant(child)
 
     def remove_dirty_descendant(self, branch):
-        """Clear a descendant branch from the dirty set."""
+        """Clear a drawn branch, and this widget from its parent when nothing under it is left."""
         self.dirty_descendants.discard(branch)
+        if not self.dirty_descendants and not self.invalidated and self.parent:
+            self.parent.remove_dirty_descendant(self)
 
     def set_value(self, value) -> None:
         """
