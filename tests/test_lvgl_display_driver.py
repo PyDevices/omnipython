@@ -1018,8 +1018,8 @@ class EncoderTest(unittest.TestCase):
         ns = {"events": events, "lv": lv, "_wheel_adjust_accum": 0.0, "_wheel_adjust_axis": "v",
               "_wheel_adjust_sign": 1, "_wheel_navigate_sign": 1, "_wheel_navigates": False,
               "_WHEEL_EPSILON": 1e-3, "WHEEL_SCROLL_PX": 40, "_encoder_pressed": {}}
-        for name in ("_wheel_axes", "_wheel_split", "_encoder_cb", "_host_encoder_cb", "_nothing_to_focus",
-                     "_scroll_target", "_scroll_screen"):
+        for name in ("_wheel_axes", "_wheel_split", "_encoder_cb", "_host_encoder_cb", "_encoder_reader",
+                     "_nothing_to_focus", "_scroll_target", "_scroll_screen"):
             exec(compile(_function_source(name), str(DISPLAY_DRIVER), "exec"), ns)
         self.ns = ns
 
@@ -1039,6 +1039,24 @@ class EncoderTest(unittest.TestCase):
         self.assertEqual(self.read(None, knob).state, "pressed", "held between reads")
         self.assertEqual(self.read(e.Button(e.MOUSEBUTTONUP, (0, 0), 2, False, None), knob).state, "released")
         self.assertEqual(self.read(None, knob).state, "released")
+
+    def test_a_held_knob_stays_held_though_each_read_has_a_new_input(self):
+        # The LVGL binding wraps the same input afresh for every read.
+        e = self.events
+        knob = object()
+        for host in (False, True):
+            cb = self.ns["_encoder_reader"](knob, host)
+
+            def read(event):
+                data = types.SimpleNamespace(enc_diff=0, state=None)
+                cb(event, _Indev(3), data)
+                return data.state
+
+            self.assertEqual(read(e.Button(e.MOUSEBUTTONDOWN, (0, 0), 2, False, None)), "pressed")
+            self.assertEqual(read(None), "pressed", "held between reads")
+            self.assertEqual(read(None), "pressed", "and on")
+            self.assertEqual(read(e.Button(e.MOUSEBUTTONUP, (0, 0), 2, False, None)), "released")
+            self.assertEqual(read(None), "released")
 
     def test_a_turn_moves_focus_when_there_is_something_to_focus(self):
         data = self.read(self.turn(1), _Indev(3))
