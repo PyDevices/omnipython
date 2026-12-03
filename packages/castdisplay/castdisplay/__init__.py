@@ -11,6 +11,8 @@ Each display is an ``FBDisplay``, so a board config can make one its
   the PC's mouse and keyboard coming back as touches and keys.
 - ``castdisplay.hls_display.HlsDisplay``: live HLS for VLC or any HLS player,
   about ten seconds behind.
+- ``castdisplay.rtsp_display.RtspDisplay``: live RTSP for VLC, ffplay or a
+  recorder, about a second behind (ESP32-P4 only).
 - ``castdisplay.mirror``: ``mirror_hls`` and ``mirror_cast`` send what a board's
   own panel shows, beside the panel.
 

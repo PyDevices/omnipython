@@ -2288,6 +2288,10 @@ def render_cp_installers(root: Path, drivers: dict[str, Driver]) -> dict[Path, s
     }
     library = {p.stem for p in (root / "lib").iterdir() if p.suffix == ".py" or p.is_dir()} if (root / "lib").is_dir() else set()
     out: dict[Path, str] = {}
+
+    def needs_library(path: Path) -> bool:
+        return bool(_cp_imports(path) & library)
+
     for folder in sorted({p.parent for p in base.rglob("board_*.py")}):
         files = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix == ".py" and _publishable(p))
         own = {p.stem for p in files}
@@ -2297,6 +2301,10 @@ def render_cp_installers(root: Path, drivers: dict[str, Driver]) -> dict[Path, s
         deps: list[list[str]] = []
         adafruit: list[list[str]] = []
 
+        def need_omnipython() -> None:
+            if not deps:
+                deps.append(["omnipython", "latest"])
+
         def add_driver(driver: str) -> None:
             if driver in CIRCUITPYTHON_CORE_SHIMS:
                 return
@@ -2305,6 +2313,10 @@ def render_cp_installers(root: Path, drivers: dict[str, Driver]) -> dict[Path, s
                 if name not in seen_files:
                     seen_files.add(name)
                     urls.append([name, f"github:{GITHUB_REPO}/{DRIVERS_DIR}/{module}"])
+                    # A display driver builds on displaydev: the config needs
+                    # OmniPython even when it imports nothing from lib/ itself.
+                    if needs_library(drivers_root / module):
+                        need_omnipython()
             for required in drivers[driver].requires:
                 add_driver(required)
 
@@ -2314,12 +2326,14 @@ def render_cp_installers(root: Path, drivers: dict[str, Driver]) -> dict[Path, s
                 if file not in seen_files:
                     seen_files.add(file)
                     urls.append([file, f"github:{GITHUB_REPO}/{DRIVERS_DIR}/{cp_copies[name]}"])
+                    if needs_library(drivers_root / cp_copies[name]):
+                        need_omnipython()
             elif name in by_module:
                 add_driver(by_module[name])
             elif name.startswith("adafruit_") or name in ADAFRUIT_UNPREFIXED:
                 adafruit.append([name, "latest"])
-            elif name in library and not deps:
-                deps.append(["omnipython", "latest"])
+            elif name in library:
+                need_omnipython()
         main = folder / "board_config.py"
         body = {
             "urls": urls,

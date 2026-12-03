@@ -13,7 +13,12 @@
       "github:PyDevices/omnipython/drivers/display/ssd1306_bus.py"
     ]
   ],
-  "deps": [],
+  "deps": [
+    [
+      "omnipython",
+      "latest"
+    ]
+  ],
   "circuitpython": [],
   "description": "Adafruit FeatherWing OLED 128x32 SSD1306 — CircuitPython",
   "generated": "from the folder's imports by tools/libbuild.py installers"
