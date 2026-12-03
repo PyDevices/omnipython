@@ -3,15 +3,19 @@
   "runs": [
     {
       "hardware": "Waveshare ESP32-S3-Touch-LCD-4.3 (CircuitPython)",
-      "firmware": "circuitpython 11.0.0 (Waveshare ESP32-S3-Touch-LCD-4.3 with ESP32S3), 11.0.0-alpha.3 on 2026-11-26",
-      "date": "2026-11-29",
+      "firmware": "circuitpython 11.0.0 (Waveshare ESP32-S3-Touch-LCD-4.3 with ESP32S3), 11.0.0-beta.0 on 2026-12-02",
+      "date": "2026-12-02",
       "smoke": "passed",
       "checks": [
         "board_config imports",
         "display draws",
-        "touch reads"
+        "touch reads",
+        "rs485 answers"
       ],
-      "skipped": [],
+      "skipped": [
+        "can",
+        "sdcard"
+      ],
       "tool": "tools/mark_tested.py"
     }
   ]

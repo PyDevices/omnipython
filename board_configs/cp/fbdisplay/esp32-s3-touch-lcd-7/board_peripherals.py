@@ -4,40 +4,153 @@
 
 """board_peripherals for the Waveshare ESP32-S3-Touch-LCD-7, on CircuitPython.
 
-These roles are listed so an app that asks ``board_config`` for them gets a
-clear answer, but none is proved on CircuitPython yet: ``can``, ``rs485``
-and ``sdcard``. Each raises ``NotImplementedError``. The MicroPython config
-for the same board has the wiring they follow.
+The same board as the MicroPython config in fbdisplay/esp32-s3-touch-lcd-7, whose
+board_peripherals.py has the wiring. The microSD slot's chip select is EXIO4
+on the board's CH422G expander, on the board I2C. The expander is written
+with the state the firmware set at boot (backlight on, panel and touch out of
+reset, SD card deselected, USB selected), so taking it over changes nothing
+on the screen.
 """
 
 import sys
 
+import board
 import boarddev
 
 PERIPHERALS = frozenset({"can", "rs485", "sdcard"})
+
+_EXIO_SD_CS = 4
+_EXIO_USB_SEL = 5  # high gives the second USB-C connector to CAN
+_BOOT_STATE = 0xFF & ~(1 << _EXIO_USB_SEL)
+
+_expander = None
 
 
 def load_peripherals(ns):
     boarddev.bind_lazy(ns, sys.modules[__name__])
 
 
-def can():
-    """The TJA1051 transceiver on GPIO20 (TX) and GPIO19 (RX), as
-    ``canio.CAN``, after the CH422G's EXIO5 is driven high to select CAN.
-    That hands the second USB-C connector to the transceiver, so the board's
-    native USB goes away for as long as CAN is selected."""
-    raise NotImplementedError("can is not yet proved on CircuitPython on this board")
+class _I2C:
+    """machine.I2C's writeto and readfrom over a busio.I2C, for the
+    CH422G driver written for MicroPython."""
+
+    def __init__(self, bus):
+        self._bus = bus
+
+    def _lock(self):
+        while not self._bus.try_lock():
+            pass
+
+    def writeto(self, addr, buf):
+        self._lock()
+        try:
+            self._bus.writeto(addr, buf)
+        finally:
+            self._bus.unlock()
+
+    def readfrom(self, addr, n):
+        buf = bytearray(n)
+        self._lock()
+        try:
+            self._bus.readfrom_into(addr, buf)
+        finally:
+            self._bus.unlock()
+        return buf
 
 
-def rs485():
-    """The SP3485 auto-direction transceiver on GPIO16 (TX) and GPIO15 (RX),
-    as ``busio.UART`` at 115200 baud. It keys itself from TX, so it hears
+def expander():
+    """The CH422G, once. Not a role: ``sdcard`` uses it."""
+    global _expander
+    if _expander is None:
+        from ch422g import CH422G
+
+        _expander = CH422G(_I2C(board.I2C()), initial=_BOOT_STATE)
+    return _expander
+
+
+class _ExpanderPin:
+    """A chip select on the expander, with the ``digitalio.DigitalInOut``
+    calls ``adafruit_bus_device`` makes."""
+
+    def __init__(self, pin):
+        self._pin = pin
+        self._value = True
+
+    def switch_to_output(self, value=False, **kwargs):
+        self.value = value
+
+    @property
+    def value(self):
+        return self._value
+
+    @value.setter
+    def value(self, v):
+        self._value = bool(v)
+        expander().digital_write(self._pin, self._value)
+
+
+def can(baudrate=500_000, **kwargs):
+    """Unproven: raises. The TJA1051 transceiver sits on GPIO19 and GPIO20,
+    which are the S3's USB pins, and CircuitPython's USB holds them, so
+    ``canio.CAN`` raises "CAN_RX in use". The MicroPython config drives CAN."""
+    raise NotImplementedError("can: GPIO19/20 belong to CircuitPython's USB on this board")
+
+
+def rs485(baudrate=115200, **kwargs):
+    """The SP3485 transceiver (TX GPIO16, RX GPIO15) as ``busio.UART``. It
+    switches direction from TX by itself, so there is no DE pin, and it hears
     nothing while it sends."""
-    raise NotImplementedError("rs485 is not yet proved on CircuitPython on this board")
+    import busio
+
+    return busio.UART(board.RS485_TX, board.RS485_RX, baudrate=baudrate, **kwargs)
+
+
+class _SPIDevice:
+    """``adafruit_bus_device.spi_device.SPIDevice`` for a chip select on the
+    expander. CircuitPython's own SPIDevice is built in and takes only a
+    ``digitalio.DigitalInOut``, so ``sdcard`` hands ``adafruit_sdcard`` this
+    one while it builds the card."""
+
+    def __init__(self, spi, chip_select, *, baudrate=100000, polarity=0, phase=0, extra_clocks=0):
+        self.spi = spi
+        self.baudrate = baudrate
+        self.polarity = polarity
+        self.phase = phase
+        self.extra_clocks = extra_clocks
+        self.chip_select = chip_select
+        chip_select.value = True
+
+    def __enter__(self):
+        while not self.spi.try_lock():
+            pass
+        self.spi.configure(baudrate=self.baudrate, polarity=self.polarity, phase=self.phase)
+        self.chip_select.value = False
+        return self.spi
+
+    def __exit__(self, *exc):
+        self.chip_select.value = True
+        for _ in range((self.extra_clocks + 7) // 8):
+            self.spi.write(b"\xff")
+        self.spi.unlock()
+        return False
+
+
+class _SPIDeviceModule:
+    SPIDevice = _SPIDevice
 
 
 def sdcard():
-    """The microSD slot over SPI (SCK 12, MOSI 11, MISO 13), as
-    ``sdcardio.SDCard``. Its chip select is the CH422G's EXIO4, not a GPIO,
-    so it needs a chip select the expander drives."""
-    raise NotImplementedError("sdcard is not yet proved on CircuitPython on this board")
+    """The microSD slot over SPI (SCK 12, MOSI 11, MISO 13) as
+    ``adafruit_sdcard.SDCard``, with its chip select on EXIO4. Mount it with
+    ``storage.mount(storage.VfsFat(card), "/sd")``. ``sdcardio`` can't be
+    used here: it takes the chip select as a GPIO."""
+    import adafruit_sdcard
+    import busio
+
+    spi = busio.SPI(board.SD_SCK, MOSI=board.SD_MOSI, MISO=board.SD_MISO)
+    builtin = adafruit_sdcard.spi_device
+    adafruit_sdcard.spi_device = _SPIDeviceModule
+    try:
+        return adafruit_sdcard.SDCard(spi, _ExpanderPin(_EXIO_SD_CS))
+    finally:
+        adafruit_sdcard.spi_device = builtin

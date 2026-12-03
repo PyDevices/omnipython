@@ -1,0 +1,22 @@
+{
+  "board": "cp-esp32-s3-touch-lcd-7",
+  "runs": [
+    {
+      "hardware": "Waveshare ESP32-S3-Touch-LCD-7 (CircuitPython)",
+      "firmware": "circuitpython 11.0.0 (Waveshare ESP32-S3-Touch-LCD-7 with ESP32S3), 11.0.0-beta.0 on 2026-12-02",
+      "date": "2026-12-02",
+      "smoke": "passed",
+      "checks": [
+        "board_config imports",
+        "display draws",
+        "touch reads",
+        "rs485 answers",
+        "sdcard answers"
+      ],
+      "skipped": [
+        "can"
+      ],
+      "tool": "tools/mark_tested.py"
+    }
+  ]
+}

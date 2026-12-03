@@ -7,6 +7,10 @@
     [
       "board_peripherals.py",
       "github:PyDevices/omnipython/board_configs/cp/fbdisplay/esp32-s3-touch-lcd-7/board_peripherals.py"
+    ],
+    [
+      "ch422g.py",
+      "github:PyDevices/omnipython/drivers/io_expander/ch422g.py"
     ]
   ],
   "deps": [
@@ -15,7 +19,12 @@
       "latest"
     ]
   ],
-  "circuitpython": [],
+  "circuitpython": [
+    [
+      "adafruit_sdcard",
+      "latest"
+    ]
+  ],
   "description": "Waveshare ESP32-S3-Touch-LCD-7 -- 800x480 RGB565 (ST7262) + GT911, CircuitPython",
   "generated": "from the folder's imports by tools/libbuild.py installers"
 }
