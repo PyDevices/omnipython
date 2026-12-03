@@ -115,7 +115,3 @@ touch_rotation_table = (0, 0, 0, 0)
 from board_peripherals import PERIPHERALS, load_peripherals
 
 load_peripherals(globals())
-
-from board_peripherals import PERIPHERALS, load_peripherals
-
-load_peripherals(globals())

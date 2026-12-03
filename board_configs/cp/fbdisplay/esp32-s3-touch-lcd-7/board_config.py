@@ -96,7 +96,3 @@ touch_read = touch.read
 from board_peripherals import PERIPHERALS, load_peripherals
 
 load_peripherals(globals())
-
-from board_peripherals import PERIPHERALS, load_peripherals
-
-load_peripherals(globals())
