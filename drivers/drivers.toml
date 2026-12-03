@@ -196,6 +196,11 @@ version = "0.1.0"
 description = "ILI9488 display driver"
 modules = ["display/ili9488.py"]
 
+[ili9488_restouch]
+version = "0.1.0"
+description = "ILI9488 display driver for Waveshare's Pico-ResTouch-LCD-3.5"
+modules = ["display/ili9488_restouch.py"]
+
 [imx219]
 version = "0.1.0"
 description = "Sony IMX219 (Raspberry Pi Camera v2) described for `cameraif.Camera(sensor=...)`: modes, controls and tuning"
