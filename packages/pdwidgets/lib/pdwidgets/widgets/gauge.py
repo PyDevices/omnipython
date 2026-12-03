@@ -27,12 +27,14 @@ class Gauge(Widget):
         sweep=270,
         track_color=None,
         label=None,
+        text_color=None,
     ):
         """
         Arc / dial gauge for a normalized ``value`` in ``[0, 1]``.
 
         Draws a background track arc and a value arc. Optional center ``label``
-        (string) is drawn with the romfont when set.
+        (string) is drawn with the romfont when set, in ``text_color`` (the
+        theme's ``on_surface`` by default; set it on a dark ``bg``).
         """
         size = w or h or ICON_SIZE.XLARGE * 2
         w = w or size
@@ -43,6 +45,7 @@ class Gauge(Widget):
         self.sweep = sweep
         self.track_color = track_color if track_color is not None else parent.color_theme.outline
         self.label = label
+        self.text_color = text_color if text_color is not None else parent.color_theme.on_surface
         super().__init__(parent, x, y, w, h, align, align_to, fg, bg, visible, value, padding)
 
     def draw(self, _=None):
@@ -75,5 +78,5 @@ class Gauge(Widget):
         th = TEXT_SIZE.MEDIUM
         tw = len(text) * 8
         self.display.framebuf.text(
-            text, cx - tw // 2, cy - th // 2, self.color_theme.on_surface, height=th
+            text, cx - tw // 2, cy - th // 2, self.text_color, height=th
         )

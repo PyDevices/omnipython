@@ -409,6 +409,9 @@ class Display(Widget):
         """Redraw all invalidated widgets, breadth-first, without recursion."""
         # Non-recursive redraw; enqueue with reversed() so stack.pop() paints
         # earlier children first (painter's algorithm).
+        modal = self._modal
+        if modal is not None and not modal.visible:
+            modal = None
         stack = list(reversed(self._dirty_children_z_order(self)))
         if not stack and self.dirty_descendants:
             # Fallback when dirt is not under ``children`` (should be rare).
@@ -419,14 +422,16 @@ class Display(Widget):
             current_level = []
             while stack:
                 widget = stack.pop()
-                if widget.invalidated and widget.visible:
+                if widget.invalidated and widget.visible and not _behind(widget, modal):
                     widget.render()
                     self._dirty_areas.append(widget.area)
                 current_level.append(widget)
 
             # Next level: dirty children in z-order (not set iteration order).
+            # A hidden widget's children wait in its dirty sets until it shows.
             for widget in current_level:
-                stack.extend(reversed(self._dirty_children_z_order(widget)))
+                if widget.visible:
+                    stack.extend(reversed(self._dirty_children_z_order(widget)))
 
     def __getattr__(self, name):
         """Forward unknown attributes to the underlying ``display_drv``.
@@ -455,6 +460,29 @@ class Display(Widget):
         if name in _display_drv_set_attrs:
             return setattr(self.display_drv, name, value)
         super().__setattr__(name, value)
+
+
+def _behind(widget, modal):
+    """Whether ``widget`` lies under the open ``modal`` and must wait to draw.
+
+    Breadth-first painting would draw a deep widget (a button that was just
+    pressed to open a dialog) over the modal. A widget outside the modal's
+    branch that overlaps it stays dirty instead, and draws when the modal
+    closes and its parent repaints.
+    """
+    if modal is None or widget is modal:
+        return False
+    node = widget.parent
+    while node is not None:
+        if node is modal:
+            return False
+        node = node.parent
+    node = modal.parent
+    while node is not None:
+        if node is widget:
+            return False
+        node = node.parent
+    return widget.area.intersects(modal.area)
 
 
 def tick(_=None):

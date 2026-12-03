@@ -21,6 +21,10 @@ class Link:
     def __init__(self, connection: Connection) -> None: ...
     @property
     def closed(self) -> bool: ...
+    def any(self) -> int:
+        """How many bytes have arrived and wait to be read."""
+    def read_nowait(self, n: int = -1) -> bytes | None:
+        """Up to `n` bytes that have arrived, without waiting: None when none have."""
     async def read(self, n: int = -1) -> bytes:
         """Up to `n` bytes (all that's buffered when `n` < 0), waiting for at least one."""
     async def readexactly(self, n: int) -> bytes:

@@ -50,6 +50,7 @@ Omit the name entirely when the hardware is absent. Canonical symbols:
 | Expansion I2C | `i2c` | Dedicated STEMMA/Qwiic/Grove only (not internal-only) |
 | Power | `battery` | Properties, not methods: `voltage` in volts, and `percent` (0 to 100) and `charging` where the chip knows them; a fuel gauge reads `None` with no battery (`battery_adc.BatteryADC`, `bq27220.BQ27220`, `axp2101.AXP2101`) |
 | Field / PHY | `can`, `rs485`, `ethernet` | Dedicated board hardware |
+| UART | `uart`, or named for what it's wired to: `gps_uart` | A UART brought out to a labelled header or connector, set up as a `machine.UART` (`busio.UART` on CircuitPython) at its usual speed. `boardserial` lists these and `rs485` under `serial`; omit when the pins aren't labelled for one |
 | Wi‑Fi | `wlan` | Station/AP handle; leave high-level `wifi` for utils / CP |
 | Bluetooth LE | `ble` | Omit when absent |
 | Bluetooth Classic | `bt` | BR/EDR; omit when absent |

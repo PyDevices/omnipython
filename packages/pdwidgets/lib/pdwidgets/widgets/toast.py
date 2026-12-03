@@ -78,6 +78,9 @@ class Toast(Widget):
         """Show the toast with ``message`` (keeps current text if omitted)."""
         if message is not None:
             self.message.set_value(message)
+            # The label took its width from its first text; fit it to this
+            # one so it stays centred in the pill.
+            self.message.set_position(w=self.message.text_width())
             self._value = message
         if duration_ms is not None:
             self.duration_ms = duration_ms
