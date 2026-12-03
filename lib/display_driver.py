@@ -837,7 +837,18 @@ def main():
 
     Called automatically on ``import display_driver`` using the active
     `appdev.App`, or the legacy ``board_config`` fallback.
+
+    A window closed before it runs (the app has quit) leaves nothing to wire.
+    One closed while it runs is read from a timer, and the quit waits until
+    the wiring is done, so the shutdown it installs takes it all down again.
     """
+    if app.quit_requested:
+        return
+    with multimer.hold():
+        _wire()
+
+
+def _wire():
     global _driver_ref, _drivers, _refresh_claim, _polling_claim
     gc.collect()
     if not lv.is_initialized():
