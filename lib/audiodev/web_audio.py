@@ -278,8 +278,12 @@ const sink = (ctx) => {
     errors.out = "can't play on that speaker: " + (error && error.message || error);
   });
 };
+// The signal as the microphone gives it, as on the MicroPython page and a
+// board: a browser's voice-call processing takes the page's own sound back
+// out, gates quiet passages and rides the level.
+const raw = {echoCancellation: false, noiseSuppression: false, autoGainControl: false};
 const microphone = () => navigator.mediaDevices.getUserMedia(
-  {audio: route.in ? {deviceId: {exact: route.in}} : true});
+  {audio: route.in ? {deviceId: {exact: route.in}, ...raw} : raw});
 const swap = (input, stream) => {
   const source = input.ctx.createMediaStreamSource(stream);
   source.connect(input.processor);
