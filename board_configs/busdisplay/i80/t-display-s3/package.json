@@ -13,6 +13,10 @@
       "github:PyDevices/omnipython/drivers/display/st7789.py"
     ],
     [
+      "aw9364.py",
+      "github:PyDevices/omnipython/drivers/led/aw9364.py"
+    ],
+    [
       "battery_adc.py",
       "github:PyDevices/omnipython/drivers/power/battery_adc.py"
     ]
@@ -23,7 +27,7 @@
       "latest"
     ]
   ],
-  "version": "0.2",
+  "version": "0.3",
   "description": "T-Display-S3 170x320 ST7789 display",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }
