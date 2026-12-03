@@ -41,6 +41,10 @@
       "github:PyDevices/omnipython/packages/midiports/midiports/endpoints.py"
     ],
     [
+      "midiports/onboard.py",
+      "github:PyDevices/omnipython/packages/midiports/midiports/onboard.py"
+    ],
+    [
       "midiports/tabs.py",
       "github:PyDevices/omnipython/packages/midiports/midiports/tabs.py"
     ],

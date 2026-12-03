@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""A computer's or a browser page's MIDI ports as endpointkit endpoints, chosen once for every program."""
+"""A computer's, a browser page's or a board's MIDI ports as endpointkit endpoints, chosen once for every program."""
 
 from types import ModuleType
 
@@ -19,6 +19,7 @@ class HostMidi(endpointkit.Provider):
 
     backend: ModuleType
     direction: str
+    remember: bool
     rescan_ms: int
     open: dict[str, PortIn | PortOut]
     def __init__(self, direction: str, backend: ModuleType | None = None, rescan_ms: int = ...) -> None: ...

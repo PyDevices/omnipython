@@ -173,6 +173,137 @@ def t_midi():
     check(r.selection("midi.in") == ["fakemidi-midi-in:Keys"], "and stays chosen")
 
 
+class FakeLinkPorts:
+    """What a board link's opener hands back: an input with a note waiting, an output that keeps what it's sent."""
+
+    def __init__(self):
+        self.midi_in = FakePortIn([b"\x90\x3c\x40"])
+        self.midi_out = FakePortOut()
+        self.pumped = 0
+        any_was = self.midi_in.any
+
+        def counted():
+            self.pumped += 1
+            return any_was()
+
+        self.midi_in.any = counted
+
+
+class _Peripherals:
+    pass
+
+
+class FakeBoard:
+    """Stands in for a board's USB device, Bluetooth LE and board_peripherals, for `midiports.onboard`."""
+
+    def __init__(self, usb=True, ble=True, uart=True):
+        from midiports import onboard
+
+        self.onboard = onboard
+        self.opened = {}
+        self.closed = []
+        self.saved = {n: getattr(onboard, n) for n in ("HOSTS", "_usb_possible", "_usb_open", "_usb_close", "_ble_possible", "_ble_open")}
+        self.saved_bp = sys.modules.get("board_peripherals")
+        onboard.HOSTS = ()
+        onboard._usb_possible = lambda: usb
+        onboard._usb_open = lambda: self._open("usb")
+        onboard._usb_close = lambda link: self.closed.append("usb")
+        onboard._ble_possible = lambda: ble
+        onboard._ble_open = lambda: self._open("ble")
+        bp = _Peripherals()  # MicroPython has no types.ModuleType; import takes what sys.modules holds
+        bp.PERIPHERALS = frozenset(("midi_uart",) if uart else ())
+        bp.midi_uart = lambda: self._open("uart")
+        sys.modules["board_peripherals"] = bp
+
+    def _open(self, name):
+        ports = FakeLinkPorts()
+        self.opened[name] = ports
+        return ports.midi_in, ports.midi_out
+
+    def restore(self):
+        for n, v in self.saved.items():
+            setattr(self.onboard, n, v)
+        if self.saved_bp is None:
+            sys.modules.pop("board_peripherals", None)
+        else:
+            sys.modules["board_peripherals"] = self.saved_bp
+
+
+def _board_register(r):
+    from midiports import endpoints
+
+    endpoints._providers.clear()
+    saved = endpoints._backend
+    endpoints._backend = lambda: None
+    try:
+        return endpoints.register(r)
+    finally:
+        endpoints._backend = saved
+
+
+def t_board_midi():
+    from midiports import endpoints
+
+    board = FakeBoard()
+    try:
+        r = Registry()
+        _board_register(r)
+        want_in = ["usb-device-midi-in:0", "ble-device-midi-in:0", "uart-midi-in:0"]
+        want_out = ["usb-device-midi-out:0", "ble-device-midi-out:0", "uart-midi-out:0"]
+        check(ids(r.endpoints("midi.in")) == want_in, "a board lists USB, Bluetooth and its MIDI socket as inputs: %r" % ids(r.endpoints("midi.in")))
+        check(ids(r.endpoints("midi.out")) == want_out, "and as outputs: %r" % ids(r.endpoints("midi.out")))
+        labels = [ep.label for ep in r.endpoints("midi.in")]
+        check(labels == ["Computer over USB", "Paired device over Bluetooth", "MIDI socket"], "each by the other end's name: %r" % labels)
+        roles = [ep.caps.get("role") for ep in r.endpoints("midi.out")]
+        check(roles == ["device", "device", None], "USB and Bluetooth are the board's device side: %r" % roles)
+        check(board.opened == {}, "listing opens nothing")
+        kept = [p.name for p in r.providers("midi.in") if p.remember]
+        check(kept == ["uart-midi-in"], "only the MIDI socket's choice is kept across a restart: %r" % kept)
+
+        r.select("midi.in", ["usb-device-midi-in:0"])
+        r.select("midi.out", ["usb-device-midi-out:0"])
+        check(list(board.opened) == ["usb"], "choosing USB both ways opens it once: %r" % list(board.opened))
+        check(endpoints.merged_in().read() == b"\x90\x3c\x40", "what the computer plays reaches merged_in")
+        endpoints.fan_out().write(b"\x80\x3c\x00")
+        check(board.opened["usb"].midi_out.sent == [b"\x80\x3c\x00"], "fan_out reaches the computer")
+        r.select("midi.in", [])
+        check(board.closed == [], "letting the input go leaves the link up for the output")
+        r.select("midi.out", [])
+        check(board.closed == ["usb"], "letting both go closes it")
+
+        r.select("midi.in", ["ble-device-midi-in:0"])
+        ble = board.opened["ble"]
+        before = ble.pumped
+        r.poll()
+        check(ble.pumped > before, "polling keeps a Bluetooth link answering while nothing reads it")
+        r.select("midi.in", ["uart-midi-in:0"])
+        check("uart" in board.opened, "the MIDI socket opens through the board's midi_uart role")
+        check(ble.midi_in.closed, "and Bluetooth, let go, closes its input")
+    finally:
+        board.restore()
+        endpoints._providers.clear()
+
+    board = FakeBoard(uart=False)
+    try:
+        r = Registry()
+        _board_register(r)
+        check(ids(r.endpoints("midi.in")) == ["usb-device-midi-in:0", "ble-device-midi-in:0"], "no midi_uart role, no MIDI socket: %r" % ids(r.endpoints("midi.in")))
+    finally:
+        board.restore()
+        endpoints._providers.clear()
+
+    board = FakeBoard(usb=False, ble=False, uart=False)
+    try:
+        try:
+            _board_register(Registry())
+            check(False, "a board with no MIDI link says so")
+        except OSError:
+            pass
+    finally:
+        board.restore()
+        endpoints._providers.clear()
+
+
 # -- audio -----------------------------------------------------------------------
 
 
