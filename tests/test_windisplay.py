@@ -128,6 +128,8 @@ def _fake_uwin32():
     m.RegisterClassExW = RegisterClassExW
     m.GetModuleHandleW = lambda *a: 0x400000
     m.LoadCursorW = lambda *a: 0
+    m.BLACK_BRUSH = 4
+    m.GetStockObject = lambda index: 0xB0 + index
     # The executable's icon groups, by name or id, as LoadIconW finds them.
     m.icon_groups = {"APP": 0x1234}
     m.LoadIconW = lambda instance, name: m.icon_groups.get(name, 0)
@@ -345,10 +347,58 @@ class TestMaximized(_WinDisplayTest):
         import displaydev.windisplay as wd
 
         self.assertEqual(wd.maximized_size(), (1920, 1056))
-        d = self.open(width=320, height=480, scale=2.0)
+        d = self.open(width=320, height=480, scale=1.0)
         self.assertEqual((d.width, d.height), (1920, 1056))
         self.assertEqual(d._scale, 1.0)
         self.assertEqual(len(d._buffer), 1920 * 1056 * 2)
+
+    def test_the_scale_divides_the_client(self):
+        # Client 1920x1057: 3x is 640x352.33, rounded down to 640x352.
+        import displaydev.windisplay as wd
+
+        self.assertEqual(wd.maximized_size(3), (640, 352))
+        d = self.open(width=320, height=480, scale=3)
+        self.assertEqual((d.width, d.height), (640, 352))
+        self.assertEqual(d._scale, 3)
+        self.assertTrue(d._can_band)
+        self.assertEqual(len(d._buffer), 640 * 352 * 2)
+
+    def test_the_scale_rounds_down_to_even(self):
+        # Client 1920x1057 at 2x is 960x528.5: 960x528. At 7x, 274.3x151: 274x150.
+        d = self.open(scale=2)
+        self.assertEqual((d.width, d.height), (960, 528))
+        self.assertEqual(self.wd_panel(1920, 1057, 7), (274, 150))
+
+    def wd_panel(self, w, h, scale):
+        import displaydev.windisplay as wd
+
+        return wd._maximized_panel(w, h, scale)
+
+    def test_the_scale_is_never_fitted_down(self):
+        # 800x480 at 3x won't fit a 1920x1080 screen unmaximised, but
+        # maximised the scale only divides the client.
+        d = self.open(width=800, height=480, scale=3)
+        self.assertEqual(d._scale, 3)
+
+    def test_a_scale_of_zero_is_refused(self):
+        with self.assertRaises(ValueError):
+            self.open(scale=0)
+
+    def test_restored_the_window_is_the_panel_at_the_scale(self):
+        self.open(scale=3)
+        outer_w, outer_h = self.win.created[-1][6], self.win.created[-1][7]
+        self.assertEqual((outer_w - 16, outer_h - 39), (1920, 1056))
+
+    def test_the_client_windows_gave_is_divided_too(self):
+        self.win.client = (2560, 1369)
+        d = self.open(scale=2)
+        self.assertEqual((d.width, d.height), (1280, 684))
+
+    def test_a_scaled_frame_fills_the_panel_at_the_scale(self):
+        d = self.open(scale=3)
+        d.show()
+        p = self.win.presents[-1]
+        self.assertEqual((p["dest_w"], p["dest_h"], p["src_w"], p["src_h"]), (1920, 1056, 640, 352))
 
     def test_opens_hidden_then_maximised_with_a_maximise_box(self):
         self.open()
@@ -359,17 +409,17 @@ class TestMaximized(_WinDisplayTest):
 
     def test_the_client_windows_really_gave_wins(self):
         self.win.client = (1800, 1001)
-        d = self.open()
+        d = self.open(scale=1)
         self.assertEqual((d.width, d.height), (1800, 1000))
         self.assertEqual(len(d._buffer), 1800 * 1000 * 2)
 
     def test_rotation_keeps_the_panel_the_window(self):
-        d = self.open(rotation=90)
+        d = self.open(rotation=90, scale=1)
         self.assertEqual((d.width, d.height), (1920, 1056))
         self.assertEqual((d._width, d._height), (1056, 1920))
 
     def test_a_full_frame_is_presented_unscaled(self):
-        d = self.open()
+        d = self.open(scale=1)
         d.show()
         p = self.win.presents[-1]
         self.assertEqual((p["dest_w"], p["dest_h"], p["src_w"], p["src_h"]), (1920, 1056, 1920, 1056))

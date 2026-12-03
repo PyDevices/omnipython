@@ -157,6 +157,11 @@ class FillVisible(unittest.TestCase):
         self.assertEqual((d._width, d._height), (1107, 540))
         d._rebind_logical_texture.assert_called_once_with(1107, 540)
 
+    def test_panel_rounds_down(self):
+        # 2216x1079 at 3x is 738.7x359.7.
+        d = self._fill((2216, 1079), 3.0)
+        self.assertEqual((d._width, d._height), (738, 359))
+
     def test_rotated_panel_stores_unrotated_size(self):
         d = self._fill((2214, 1080), 2.0, rotation=90)
         self.assertEqual((d._width, d._height), (540, 1107))

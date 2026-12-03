@@ -119,31 +119,50 @@ class DesktopBoardConfigContractTests(unittest.TestCase):
         self.assertEqual(self._size("linux", env), (1024, 600))
         self.assertEqual(self._size("emscripten", env), (1024, 600))
 
-    def test_not_maximised_by_default(self):
-        env = {k: v for k, v in os.environ.items() if k != "OMNIPYTHON_MAXIMIZED"}
-        with mock.patch.dict(os.environ, env, clear=True):
-            self.assertFalse(self._load_with_env({})["maximized"])
-
-    def _maximized(self, platform, env):
+    def _maximized(self, platform, env, notebook=False):
         clean = {
             k: v
             for k, v in os.environ.items()
-            if k not in ("OMNIPYTHON_WIDTH", "OMNIPYTHON_HEIGHT", "OMNIPYTHON_MAXIMIZED")
+            if k not in ("OMNIPYTHON_WIDTH", "OMNIPYTHON_HEIGHT", "OMNIPYTHON_MAXIMIZED", "SDL_VIDEODRIVER")
         }
-        with mock.patch.dict(os.environ, clean, clear=True), mock.patch.object(sys, "platform", platform):
+        import builtins
+
+        patches = {"get_ipython": lambda: None} if notebook else {}
+        with mock.patch.dict(os.environ, clean, clear=True), mock.patch.object(
+            sys, "platform", platform
+        ), mock.patch.dict(builtins.__dict__, patches):
             kwargs = self._load_with_env(env)
         _purge_board_modules()
         return kwargs["maximized"]
 
-    def test_android_fills_the_screen_by_default(self):
-        self.assertTrue(self._maximized("android", {}))
+    def test_windows_linux_and_android_open_maximised_by_default(self):
+        for platform in ("win32", "linux", "android"):
+            self.assertTrue(self._maximized(platform, {}), platform)
 
-    def test_android_with_a_size_keeps_it(self):
-        self.assertFalse(self._maximized("android", {"OMNIPYTHON_WIDTH": "1280", "OMNIPYTHON_HEIGHT": "720"}))
-        self.assertFalse(self._maximized("android", {"OMNIPYTHON_MAXIMIZED": "0"}))
+    def test_a_size_or_maximized_0_keeps_a_fixed_window(self):
+        for platform in ("win32", "linux", "android"):
+            for env in (
+                {"OMNIPYTHON_WIDTH": "1280", "OMNIPYTHON_HEIGHT": "720"},
+                {"OMNIPYTHON_WIDTH": "1280"},
+                {"OMNIPYTHON_HEIGHT": "720"},
+                {"OMNIPYTHON_MAXIMIZED": "0"},
+            ):
+                self.assertFalse(self._maximized(platform, env), (platform, env))
 
-    def test_desktop_does_not_fill_by_default(self):
-        self.assertFalse(self._maximized("linux", {}))
+    def test_maximized_1_wins_over_a_size(self):
+        env = {"OMNIPYTHON_WIDTH": "1280", "OMNIPYTHON_HEIGHT": "720", "OMNIPYTHON_MAXIMIZED": "1"}
+        self.assertTrue(self._maximized("linux", env))
+
+    def test_browser_notebook_and_macos_keep_a_fixed_size(self):
+        # MicroPython's webassembly port says "webassembly", Pyodide "emscripten".
+        for platform in ("webassembly", "emscripten", "darwin"):
+            self.assertFalse(self._maximized(platform, {}), platform)
+        self.assertFalse(self._maximized("linux", {}, notebook=True))
+        self.assertFalse(self._maximized("win32", {}, notebook=True))
+
+    def test_a_headless_sdl_run_keeps_a_fixed_size(self):
+        for driver in ("dummy", "offscreen"):
+            self.assertFalse(self._maximized("linux", {"SDL_VIDEODRIVER": driver}), driver)
 
 
 class DesktopBoardConfigHeadlessSmoke(unittest.TestCase):

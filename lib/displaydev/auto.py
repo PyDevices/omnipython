@@ -158,6 +158,7 @@ def _make_pygame(width, height, rotation, scale, title, canvas_id, quiet, maximi
         title=title,
         scale=scale,
         quiet=quiet,
+        maximized=maximized,
     )
 
 
@@ -181,8 +182,11 @@ def _make_sdl(width, height, rotation, scale, title, canvas_id, quiet, maximized
         # screen to whatever mode fits it (a 720p TV went to 1152x864).
         # Fullscreen-desktop keeps the screen's own mode and scales the panel
         # to fill it, so the scale that sizes a desktop window doesn't apply.
+        # The panel already fills the screen, so maximised changes nothing.
         kwargs["window_flags"] = usdl2.SDL_WINDOW_FULLSCREEN_DESKTOP | usdl2.SDL_WINDOW_ALLOW_HIGHDPI
         scale = 1.0
+    else:
+        kwargs["maximized"] = maximized
     return SDLDisplay(
         width=width,
         height=height,
@@ -222,11 +226,12 @@ def AutoDisplay(
             (PS/JN ignore rotation/scale/title as their APIs dictate).
         canvas_id: PyScript canvas DOM id for the primary ``PSDisplay``.
         quiet: Suppress driver init chatter when True.
-        maximized: Make the panel the whole area the window can draw. On
-            Windows the panel is the maximised window's client area at scale
-            1 (width, height and scale are then ignored). On Android it is the
-            screen less the system bars, divided by scale, turned the way
-            width and height say. The other backends open at width x height.
+        maximized: Open the window maximised, the panel its client area
+            divided by scale and rounded down, turned the way width and
+            height say (their size is then ignored). On Android the area is
+            the screen less the system bars. The browser and notebook
+            backends, and SDL on Linux with no desktop, which already fills
+            the screen, open at width x height.
         **kwargs: Passed on to the backend that wins, so a registered backend
             can take its own options (``port=...``). A backend that isn't built
             in also gets ``rotation`` as a keyword when it isn't 0. ``scale``,

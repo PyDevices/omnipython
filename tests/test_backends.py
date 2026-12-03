@@ -330,7 +330,7 @@ class TestAutoDisplayRegistry(RegistryCase):
     def test_box_backends_are_still_called_positionally(self):
         ad.AutoDisplay(10, 20, rotation=90, scale=2.0, title="t", quiet=True)
         sys.modules["displaydev.pgdisplay"].PGDisplay.assert_called_once_with(
-            width=10, height=20, rotation=90, title="t", scale=2.0, quiet=True
+            width=10, height=20, rotation=90, title="t", scale=2.0, quiet=True, maximized=False
         )
 
     def test_extras_error_names_the_required_backend_that_was_skipped(self):

@@ -6,7 +6,7 @@
 
 import sys
 
-from boarddev import env_bool, env_float, env_int
+from boarddev import env_bool, env_float, env_get, env_int
 from displaydev.auto import AutoDisplay
 
 # A browser page keeps the phone-shaped panel that fits beside its controls;
@@ -16,14 +16,29 @@ _width = env_int("OMNIPYTHON_WIDTH", 320 if _BROWSER else 800)
 _height = env_int("OMNIPYTHON_HEIGHT", 480)
 _rotation = env_int("OMNIPYTHON_ROTATION", 0)
 _scale = env_float("OMNIPYTHON_SCALE", 2.0)
-# Open maximised, the panel the window's whole client area: on Windows at
-# scale 1 (WIDTH, HEIGHT and SCALE are then ignored), on Android the screen
-# less its system bars, at SCALE, turned the way WIDTH and HEIGHT say. An
-# Android phone fills its screen unless you give it a size.
-_ANDROID_FILL = sys.platform == "android" and not (
-    env_int("OMNIPYTHON_WIDTH", 0) or env_int("OMNIPYTHON_HEIGHT", 0)
+
+
+def _in_notebook():
+    try:
+        get_ipython()  # noqa: F821
+    except NameError:
+        return False
+    return True
+
+
+# Maximised, the panel is the window's client area divided by SCALE, rounded
+# down, turned the way WIDTH and HEIGHT say; on Android, the screen less its
+# system bars. It is the default on Windows, Linux and Android. A width or
+# height you give asks for a fixed window instead. A browser page or a
+# notebook cell has a fixed frame, and a headless SDL run has no window to
+# maximise, so those keep the size unless you set OMNIPYTHON_MAXIMIZED=1.
+_FILLS = (
+    sys.platform in ("win32", "linux", "android")
+    and not _in_notebook()
+    and (env_get("SDL_VIDEODRIVER") or "").lower() not in ("dummy", "offscreen")
+    and not (env_int("OMNIPYTHON_WIDTH", 0) or env_int("OMNIPYTHON_HEIGHT", 0))
 )
-_maximized = env_bool("OMNIPYTHON_MAXIMIZED", _ANDROID_FILL)
+_maximized = env_bool("OMNIPYTHON_MAXIMIZED", _FILLS)
 
 display_drv = AutoDisplay(
     width=_width,

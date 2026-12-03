@@ -9,6 +9,7 @@ displaydev.sdldisplay — SDL2 desktop display driver.
 import os
 import struct
 import sys
+import time
 
 import usdl2
 
@@ -145,6 +146,8 @@ def _hat_xy(value):
 
 _SDL_WINDOWEVENT = getattr(usdl2, "SDL_WINDOWEVENT", 0x200)
 _SDL_WINDOWEVENT_CLOSE = getattr(usdl2, "SDL_WINDOWEVENT_CLOSE", 0xE)
+_SDL_WINDOWEVENT_EXPOSED = getattr(usdl2, "SDL_WINDOWEVENT_EXPOSED", 0x3)
+_SDL_WINDOWEVENT_SIZE_CHANGED = getattr(usdl2, "SDL_WINDOWEVENT_SIZE_CHANGED", 0x6)
 
 
 def _display_for_window_id(window_id):
@@ -170,6 +173,16 @@ def _panel_size(window_id=None):
 def _handle_window_event(e):
     """Handle SDL_WINDOWEVENT; may return an events event or ``None``."""
     wev = e.window.event
+    if wev in (_SDL_WINDOWEVENT_EXPOSED, _SDL_WINDOWEVENT_SIZE_CHANGED):
+        # A restored or uncovered window shows whatever the desktop kept until
+        # the next present, and an app that draws nothing new sends none: the
+        # panel is presented again now, scaled to the window's new size.
+        # Android presents on its own schedule after a surface change.
+        if sys.platform != "android":
+            display = _display_for_window_id(int(e.window.windowID))
+            if display is not None:
+                display._flush_pending_show()
+        return None
     if wev != _SDL_WINDOWEVENT_CLOSE:
         return None
     # The dummy video driver has no real window a user could close, yet it
@@ -177,7 +190,10 @@ def _handle_window_event(e):
     # observed quitting apps ~0.1s in under SDL_VIDEODRIVER=dummy (and,
     # inverted, hanging forever on older lvgl wheels). Headless runs decide
     # their own lifetime; ignore synthetic close events there.
-    if os.environ.get("SDL_VIDEODRIVER", "").lower() in ("dummy", "offscreen"):
+    # boarddev's reader, as the Windows micropython.exe's os has no environ.
+    from boarddev import env_get
+
+    if (env_get("SDL_VIDEODRIVER") or "").lower() in ("dummy", "offscreen"):
         return None
     wid = int(e.window.windowID)
     display = _display_for_window_id(wid)
@@ -400,6 +416,11 @@ def _window_position(win_w, win_h, x, y, usable=None):
     return x, y
 
 
+def _maximized_panel(out_w, out_h, scale):
+    """The panel a maximised *out_w* x *out_h* window holds at *scale*, rounded down."""
+    return max(1, int(out_w / scale)), max(1, int(out_h / scale))
+
+
 def _default_icon():
     """The interpreter's mark as ``(pixels, width, height)``, or None.
 
@@ -454,6 +475,11 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         icon (tuple or None): The window's icon as ``(pixels, width, height)``,
             as `set_icon` takes it. Defaults to the OmniPython interpreter's
             mark; None leaves the icon the desktop gives the window.
+        maximized (bool): Open the window maximised, the panel its drawable
+            area divided by ``scale`` and rounded down, turned the way
+            ``width`` and ``height`` say (their size is then ignored). The
+            panel keeps that size if the window is restored or resized; SDL
+            scales it to fit.
 
     Attributes:
         needs_refresh (bool): True — ``appdev.App`` drives periodic ``show()``.
@@ -477,7 +503,10 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         *,
         quiet=False,
         icon=True,
+        maximized=False,
     ):
+        self._maximized = bool(maximized)
+        requested_scale = scale
         self._width = width
         self._height = height
         self._rotation = rotation
@@ -491,6 +520,8 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         self._show_pending = False
         self._requires_byteswap = False
         self._frame_recorder = None
+        if self._maximized and scale <= 0:
+            raise ValueError("SDLDisplay: scale must be above 0, not %r" % (scale,))
 
         # Determine the pixel format
         if color_depth == 32:
@@ -511,13 +542,17 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         win_w = int(self.width * self._scale)
         win_h = int(self.height * self._scale)
         x, y = _window_position(win_w, win_h, x, y, usable=usable)
+        flags = self._window_flags
+        if self._maximized:
+            # Restored, the window is the size it would have had unmaximised.
+            flags |= usdl2.SDL_WINDOW_RESIZABLE | usdl2.SDL_WINDOW_MAXIMIZED
         self._window = usdl2.SDL_CreateWindow(
             self._title.encode(),
             x,
             y,
             win_w,
             win_h,
-            self._window_flags,
+            flags,
         )
         if not self._window:
             raise RuntimeError(f"{usdl2.SDL_GetError()}")
@@ -537,6 +572,9 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
             self._renderer = usdl2.SDL_CreateRenderer(self._window, -1, render_flags)
         if not self._renderer:
             raise RuntimeError(f"{usdl2.SDL_GetError()}")
+        if self._maximized:
+            self._scale = float(requested_scale)
+            self._fill_window((win_w, win_h))
 
         self._buffer = usdl2.SDL_CreateTexture(
             self._renderer,
@@ -575,6 +613,39 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         usdl2.SDL_SetWindowIcon(self._window, surface)
         usdl2.SDL_FreeSurface(surface)
 
+    def _fill_window(self, created, timeout_s=1.5):
+        """Make the panel the maximised window's drawable area over the scale.
+
+        A desktop may maximise a window a little after it appears (X11 and
+        Wayland do), so this waits until the size has moved off *created* and
+        held still for a moment, or *timeout_s* has passed, and then takes
+        whatever size the window has.
+        """
+        size = self._output_size()
+        deadline = time.time() + timeout_s
+        held = 0
+        last = size
+        while time.time() < deadline:
+            usdl2.SDL_PumpEvents()
+            size = self._output_size()
+            if size != created and size == last:
+                held += 1
+                if held >= 5:
+                    break
+            else:
+                held = 0
+            last = size
+            time.sleep(0.02)
+        w, h = _maximized_panel(size[0], size[1], self._scale)
+        if (self._rotation // 90) & 1:
+            w, h = h, w
+        self._width, self._height = w, h
+
+    def _output_size(self):
+        """The window's drawable area in pixels."""
+        w, h = usdl2.SDL_GetRendererOutputSize(self._renderer)
+        return int(w), int(h)
+
     ############### Required API Methods ################
 
     def _lock_window_size(self) -> None:
@@ -587,7 +658,7 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         On Android the Activity already owns a single SurfaceView-backed window;
         ``SetWindowSize`` / min==max locks fight that surface and can break presents.
         """
-        if sys.platform == "android":
+        if sys.platform == "android" or self._maximized:
             return
         w = int(self.width * self._scale)
         h = int(self.height * self._scale)

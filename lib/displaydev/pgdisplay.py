@@ -6,6 +6,8 @@
 displaydev.pgdisplay
 """
 
+import time
+
 import pygame as pg
 
 from displaydev import _DESKTOP_WINDOW_CHROME_H, color_rgb
@@ -153,8 +155,16 @@ def _convert(e):  # noqa: PLR0911 — one return per pygame event type
     return events.Unknown(t)
 
 
+_REPAINT_EVENTS = (getattr(pg, "WINDOWSIZECHANGED", -1), getattr(pg, "WINDOWEXPOSED", -1))
+
+
 def _process_pg_event(e):
     if e.type == pg.NOEVENT:
+        return None
+    if e.type in _REPAINT_EVENTS:
+        display = _display_for_window(getattr(e, "window", None))
+        if display is not None:
+            display._repaint()
         return None
     if e.type == getattr(pg, "WINDOWCLOSE", -1) or e.type in events.filter:
         return _convert(e)
@@ -221,6 +231,10 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
         scale (float, optional): Window scale factor. Defaults to 1.0.
         window_flags (int, optional): pygame display flags. Defaults to ``pg.SHOWN``.
         quiet (bool): Suppress init chatter when True.
+        maximized (bool): Open the window maximised, the panel its client
+            area divided by ``scale`` and rounded down, turned the way
+            ``width`` and ``height`` say (their size is then ignored). The
+            panel keeps that size if the window is restored or resized.
 
     Attributes:
         color_depth (int): Bits per pixel.
@@ -242,7 +256,9 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
         window_flags=pg.SHOWN,
         *,
         quiet=False,
+        maximized=False,
     ):
+        self._maximized = bool(maximized)
         self._width = width
         self._height = height
         self._rotation = rotation
@@ -260,6 +276,8 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
         self._show_pending = False
         self._requires_byteswap = False
         self._frame_recorder = None
+        if self._maximized and scale <= 0:
+            raise ValueError("PGDisplay: scale must be above 0, not %r" % (scale,))
 
         self._bytes_per_pixel = color_depth // 8
 
@@ -283,7 +301,13 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
             except Exception:
                 desktop_w, desktop_h = 0, 0
         self._work_area = (ux, uy, desktop_w, desktop_h)
+        requested = self._scale
         self._scale = self._fit_scale(desktop_w, desktop_h, quiet)
+        # Maximised, the scale divides the client area, so it never shrinks;
+        # the fitted one only sizes the window it restores to.
+        self._restore_scale = self._scale
+        if self._maximized:
+            self._scale = requested
         self.touch_scale = self._scale
         _init_joysticks()
 
@@ -332,6 +356,12 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
         win_w = int(self.width * self._scale)
         win_h = int(self.height * self._scale)
         Window = _pg_window_cls()
+        if self._maximized:
+            if self._pg_window is None:
+                self._open_maximized(Window)
+            self._window = self._pg_window.get_surface()
+            self._reset_vscroll()
+            return
         if self._pg_window is None:
             self._pg_window = Window(title=self._title, size=(win_w, win_h))
             self._window_id = int(self._pg_window.id)
@@ -347,6 +377,42 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
 
         # Full-height scroll region, no repaint during init.
         self._reset_vscroll()
+
+    def _open_maximized(self, Window, timeout_s=1.5):
+        """Open the window maximised and make the panel its client over the scale.
+
+        A desktop may maximise a window a little after it appears, so this
+        waits until the size has moved off the one asked for and held still,
+        or *timeout_s* has passed, and then takes whatever size it has.
+        """
+        restore = self._restore_scale
+        created = (int(self.width * restore), int(self.height * restore))
+        window = Window(title=self._title, size=created, resizable=True, maximized=True)
+        self._pg_window = window
+        self._window_id = int(window.id)
+        size = tuple(window.size)
+        deadline = time.time() + timeout_s
+        held = 0
+        last = size
+        while time.time() < deadline:
+            pg.event.pump()
+            size = tuple(window.size)
+            if size != created and size == last:
+                held += 1
+                if held >= 5:
+                    break
+            else:
+                held = 0
+            last = size
+            time.sleep(0.02)
+        w = max(1, int(size[0] / self._scale))
+        h = max(1, int(size[1] / self._scale))
+        if (self._rotation // 90) & 1:
+            self._width, self._height = h, w
+        else:
+            self._width, self._height = w, h
+        self._buffer = pg.Surface(size=(w, h), depth=self.color_depth)
+        self._buffer.fill((0, 0, 0))
 
     def blit_rect(self, buffer: memoryview, x: int, y: int, w: int, h: int):
         """
@@ -462,6 +528,20 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
             if bfa > 0:
                 bfaRect = pg.Rect(0, tfa + vsa, width, bfa)
                 self._window.blit(buffer, bfaRect, bfaRect)
+
+    def _repaint(self) -> None:
+        """Draw the panel again after the window was resized or uncovered.
+
+        A resized window has a new surface, and an app that draws nothing new
+        would leave what the desktop kept until its next frame. The panel
+        keeps its size: in a smaller window, its right and bottom are cut off.
+        """
+        if not self._video_active():
+            return
+        self._window = self._pg_window.get_surface()
+        self._window.fill((0, 0, 0))
+        self._render_dirty = True
+        self.show()
 
     def show(self, _timer=None) -> None:
         """
