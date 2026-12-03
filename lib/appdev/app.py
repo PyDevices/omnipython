@@ -157,7 +157,10 @@ class App:
         )
         if effective_touch_read is not None:
             self.touch_dev = self.add_touch(
-                effective_touch_read, display=primary, rotation_table=effective_touch_table
+                effective_touch_read,
+                display=primary,
+                rotation_table=effective_touch_table,
+                fingers=getattr(board_config, "touch_fingers", 1),
             )
         else:
             self.touch_dev = None
@@ -283,12 +286,12 @@ class App:
         if was_primary or not self._displays:
             self.request_quit()
 
-    def add_touch(self, read, *, display=None, rotation_table=None):
+    def add_touch(self, read, *, display=None, rotation_table=None, fingers=1):
         if display is None:
             display = self.primary
         if display is None:
             raise ValueError("Touch requires a display")
-        touch = Touch(read=read, display=display, rotation_table=rotation_table)
+        touch = Touch(read=read, display=display, rotation_table=rotation_table, fingers=fingers)
         self.register(touch)
         if display is self.primary:
             self.touch_dev = touch

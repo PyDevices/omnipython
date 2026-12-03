@@ -103,7 +103,8 @@ display_drv = FBDisplay(fb)
 touch = FT6x36(i2c, address=0x48)
 touch_rotation_table = (0, 0, 0, 0)
 
-touch_read = touch.get_positions
+touch_read = touch.read_points
+touch_fingers = 2  # fingers the panel reports at once, each with its id
 
 def _keypad_read():
     # Qualia expander buttons: active-low inputs on io_expander pins 5/6.

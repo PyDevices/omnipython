@@ -12,6 +12,7 @@ application decides which coordinator, if any, to instantiate.
 | `host_read` | hosted input only | Callable that returns host events |
 | `touch_read` | touch boards only | Callable that returns contact points |
 | `touch_rotation_table` | optional | Four rotation masks for touch coordinates |
+| `touch_fingers` | optional | How many fingers the panel reports at once; above 1, each finger sends its own events |
 | `keypad_read` | optional | Keypad reader |
 | `encoder_read` / `encoder_button_read` | optional | Encoder readers |
 | `joystick_driver` / `joystick_emulate_digital` | optional | Joystick input and optional digital emulation mapping |
@@ -147,9 +148,11 @@ Display-only MCU applications can omit `appdev` entirely and call
 ## Touch read contract
 
 `touch_read` is called once per poll. It returns either a falsy value for no
-contacts or a sequence of `(x, y[, id[, …]])` contacts. The app maps the
+contacts or a sequence of `(x, y[, size, id])` contacts. The app maps the
 primary contact to mouse-style events and exposes all rotated contacts as
-`app.touch_dev.points`.
+`app.touch_dev.points`. When the board config sets `touch_fingers` above 1,
+every contact also sends `FINGERDOWN`, `FINGERMOTION` and `FINGERUP` with the
+chip's id for it, the way a computer's touch screen does.
 
 | Return value | Meaning |
 |---|---|

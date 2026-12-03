@@ -77,7 +77,7 @@ def _touch_points():
     touches = touch.touches
     if not touches:
         return ()
-    return tuple((t["x"], t["y"]) for t in touches)
+    return tuple((t["x"], t["y"], 0, t["id"]) for t in touches)
 
 
 touch_rotation_table = (0, 0, 0, 0)
@@ -111,4 +111,5 @@ class _Keypad:
 keypad = _Keypad()
 
 touch_read = _touch_points
+touch_fingers = 2  # fingers the panel reports at once, each with its id
 keypad_read = keypad.read

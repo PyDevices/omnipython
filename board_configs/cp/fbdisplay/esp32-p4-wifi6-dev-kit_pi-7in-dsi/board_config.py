@@ -92,3 +92,4 @@ touch = FT6x36(_regs, address=0x38)
 touch_rotation_table = (0b110, 0b011, 0b000, 0b101)
 
 touch_read = touch.read_points
+touch_fingers = 2  # fingers the panel reports at once, each with its id

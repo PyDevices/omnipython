@@ -243,6 +243,76 @@ class TestDeviceAdapters(unittest.TestCase):
         self.assertEqual(len(ev_up), 1)
         self.assertEqual(ev_up[0].type, events.MOUSEBUTTONUP)
 
+    def test_touch_fingers(self):
+        # A five-finger panel: each finger by the chip's id, rotated like the
+        # first point, and the mouse events marked as a finger's.
+        disp = _FakeDisplay(width=100, height=200, rotation=0)
+        samples = [
+            ((10, 20, 30, 4),),
+            ((10, 20, 30, 4), (40, 50, 30, 7)),
+            ((12, 20, 30, 4), (40, 50, 30, 7)),
+            ((40, 50, 30, 7),),
+            (),
+        ]
+        touch = Touch(read=lambda: samples.pop(0) if samples else (), display=disp, fingers=5)
+
+        def kinds(evs):
+            return [(e.type, e.pos, getattr(e, "finger_id", None)) for e in evs]
+
+        evs = touch.poll()
+        self.assertEqual(kinds(evs), [(events.FINGERDOWN, (10, 20), 4), (events.MOUSEBUTTONDOWN, (10, 20), None)])
+        self.assertTrue(evs[1].touch)
+        evs = touch.poll()
+        self.assertEqual(kinds(evs)[0], (events.FINGERDOWN, (40, 50), 7))
+        self.assertEqual(evs[-1].type, events.MOUSEMOTION)
+        self.assertEqual(evs[-1].pos, (10, 20))
+        evs = touch.poll()
+        self.assertEqual(kinds(evs)[0], (events.FINGERMOTION, (12, 20), 4))
+        self.assertEqual(len([e for e in evs if e.type == events.FINGERMOTION]), 1)
+        evs = touch.poll()
+        self.assertEqual(kinds(evs)[0], (events.FINGERUP, (12, 20), 4))
+        self.assertEqual(len(touch.points), 1)
+        evs = touch.poll()
+        self.assertEqual(kinds(evs), [(events.FINGERUP, (40, 50), 7), (events.MOUSEBUTTONUP, (40, 50), None)])
+        self.assertEqual(touch.poll(), [])
+
+    def test_touch_fingers_rotated(self):
+        disp = _FakeDisplay(width=100, height=200, rotation=90)
+        touch = Touch(read=lambda: ((10, 20, 0, 1), (30, 40, 0, 2)), display=disp, fingers=2)
+        fingers = [e for e in touch.poll() if e.type == events.FINGERDOWN]
+        self.assertEqual([e.pos for e in fingers], [touch.points[0][:2], touch.points[1][:2]])
+        self.assertNotEqual(fingers[0].pos, (10, 20))
+
+    def test_touch_one_finger_panel_sends_no_fingers(self):
+        disp = _FakeDisplay(width=100, height=200)
+        touch = Touch(read=lambda: ((10, 20, 30, 4), (40, 50, 30, 7)), display=disp)
+        evs = touch.poll()
+        self.assertEqual([e.type for e in evs], [events.MOUSEBUTTONDOWN])
+        self.assertFalse(evs[0].touch)
+
+    def test_touch_inject_points(self):
+        disp = _FakeDisplay(width=100, height=200)
+        touch = Touch(read=lambda: (), display=disp, fingers=5)
+        touch.inject_points(((10, 20, 0, 1), (30, 40, 0, 2), (50, 60, 0, 3)))
+        touch.inject_points(())
+        evs = touch.poll()
+        self.assertEqual([e.finger_id for e in evs if e.type == events.FINGERDOWN], [1, 2, 3])
+        evs = touch.poll()
+        self.assertEqual(sorted(e.finger_id for e in evs if e.type == events.FINGERUP), [1, 2, 3])
+        self.assertEqual(evs[-1].type, events.MOUSEBUTTONUP)
+
+    def test_touch_fingers_from_board_config(self):
+        class Board:
+            display_drv = _FakeDisplay()
+            touch_read = staticmethod(lambda: ())
+            touch_fingers = 5
+
+        app = App(Board)
+        try:
+            self.assertEqual(app.touch_dev.fingers, 5)
+        finally:
+            app._perform_teardown()
+
     def test_keypad_adapter(self):
         state = [set([keys.K_SPACE])]
         keypad = Keypad(read=lambda: state.pop(0) if state else set())

@@ -73,11 +73,13 @@ class Touch(Device):
     """Touchscreen adapter mapped to MOUSEMOTION and MOUSEBUTTONDOWN/UP events."""
 
     points: tuple[tuple[int, ...], ...]
+    fingers: int
     def __init__(
         self,
         read: Callable[[], _TouchSample],
         display: _TouchDisplay | None = None,
         rotation_table: Sequence[int] | None = None,
+        fingers: int = 1,
     ) -> None: ...
     @property
     def rotation(self) -> int: ...
@@ -87,6 +89,8 @@ class Touch(Device):
         """Drop pending synthetic samples."""
     def inject_point(self, xy: tuple[int, int] | None) -> None:
         """Queue one sample: (x, y) display coords, or `None` for release."""
+    def inject_points(self, points: Sequence[Sequence[int]]) -> None:
+        """Queue one sample of several contacts, in display coords."""
     def inject_tap(self, x: float, y: float, hold_frames: int = 1) -> None:
         """Queue a press and release at display coordinates."""
     def poll(self, *args: Any) -> list[_Event]: ...

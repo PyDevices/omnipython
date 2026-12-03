@@ -72,14 +72,19 @@ class FT6x36:
         i2c (I2C): The board I2C object
         address (int): The I2C address
         rst (Pin): The reset Pin object
+        max_points (int): How many fingers the chip reports: 2 for an
+            FT6x36, up to 5 for an FT5x06
     """
 
-    def __init__(self, i2c, address: int = _FT6x36_ADDR, rst=None) -> None:
+    def __init__(self, i2c, address: int = _FT6x36_ADDR, rst=None, max_points: int = 2) -> None:
         self._i2c = i2c
         self._address = address
         self._rst = rst
         self._read_buffer = bytearray(4)
         self._write_buffer = bytearray(1)
+        self._status = bytearray(1)
+        self.max_points = max_points
+        self._points = memoryview(bytearray(6 * max_points))
 
     def get_gesture(self) -> int:
         """
@@ -117,8 +122,23 @@ class FT6x36:
         return positions
 
     def read_points(self):
-        """Return contacts as ``((x, y), ...)`` or ``()`` when up."""
-        return tuple(self.get_positions())
+        """Return contacts as ``((x, y, 0, id), ...)`` or ``()`` when up.
+
+        One read for the count and, while a finger touches, one for every
+        point, which stops at the last point's coordinates: the bus is often
+        at 100 kHz, where each byte costs about 0.1 ms. The id is the chip's
+        own, so a finger keeps it while another lifts.
+        """
+        self._i2c.readfrom_mem_into(self._address, _TD_STATUS_REG, self._status)
+        n = self._status[0] & 0x0F  # 0xFF, nothing ready, reads as 15
+        if n == 0 or n > self.max_points:
+            return ()
+        b = self._points[: 6 * n - 2]
+        self._i2c.readfrom_mem_into(self._address, _P1_XH_REG, b)
+        return tuple(
+            ((b[i] & 0x0F) << 8 | b[i + 1], (b[i + 2] & 0x0F) << 8 | b[i + 3], 0, b[i + 2] >> 4)
+            for i in range(0, 6 * n, 6)
+        )
 
     @property
     def theshold(self) -> int:

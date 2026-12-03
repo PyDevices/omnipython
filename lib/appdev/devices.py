@@ -77,11 +77,26 @@ class Device:
 
 
 class Touch(Device):
-    """Touchscreen adapter mapped to MOUSEMOTION and MOUSEBUTTONDOWN/UP events."""
+    """Touchscreen adapter mapped to MOUSEMOTION and MOUSEBUTTONDOWN/UP events.
+
+    The first contact drives the mouse events. A panel that reports several
+    fingers (*fingers* above 1) also sends FINGERDOWN, FINGERMOTION and
+    FINGERUP for every contact, each with the id the chip gives it, and its
+    mouse events are marked ``touch`` so a listener following the fingers can
+    leave them out.
+
+    Args:
+        read: the board's ``touch_read``, returning ``()`` when up, else a
+            sequence of ``(x, y[, size, id])`` contacts in panel coordinates.
+        display: the display the panel covers.
+        rotation_table: four rotation masks for the panel's coordinates.
+        fingers: how many fingers the panel reports at once (the board
+            config's ``touch_fingers``); 1 sends the mouse events alone.
+    """
 
     type = POINTER
 
-    def __init__(self, read, display=None, rotation_table=None):
+    def __init__(self, read, display=None, rotation_table=None, fingers=1):
         super().__init__()
         if not callable(read):
             raise TypeError("read must be callable")
@@ -97,6 +112,9 @@ class Touch(Device):
         display.touch_device = self
         self._inject_q = []
         self.points = ()
+        self.fingers = int(fingers or 1)
+        self._touch = self.fingers > 1
+        self._down = {}  # finger id -> (x, y), while it touches
 
     @property
     def rotation(self):
@@ -114,6 +132,14 @@ class Touch(Device):
     def inject_point(self, xy):
         """Queue one sample: (x, y) display coords, or None for release."""
         self._inject_q.append(xy)
+
+    def inject_points(self, points):
+        """Queue one sample of several contacts, in display coords.
+
+        Args:
+            points: ``((x, y[, size, id]), ...)``, or ``()`` to lift them all.
+        """
+        self._inject_q.append(tuple(tuple(p) for p in points) or None)
 
     def inject_tap(self, x, y, hold_frames=1):
         """Queue a press and release at display coordinates."""
@@ -146,47 +172,71 @@ class Touch(Device):
                 self._state,
                 (x - last_x, y - last_y),
                 (1, 0, 0),
-                False,
+                self._touch,
                 None,
             )
-        return events.Button(events.MOUSEBUTTONDOWN, self._state, 1, False, None)
+        return events.Button(events.MOUSEBUTTONDOWN, self._state, 1, self._touch, None)
 
     def _emit_up(self):
         if self._state is not None:
             last_pos = self._state
             self._state = None
-            return events.Button(events.MOUSEBUTTONUP, last_pos, 1, False, None)
+            return events.Button(events.MOUSEBUTTONUP, last_pos, 1, self._touch, None)
         return None
+
+    def _finger_events(self, points):
+        """FINGER* events for what changed since the last sample.
+
+        A contact's id is its fourth field, as the chip numbers it, or its
+        place in the sample when the driver gives none.
+        """
+        was = self._down
+        now = {}
+        ids = []
+        for i, p in enumerate(points):
+            fid = p[3] if len(p) > 3 else i
+            now[fid] = (int(p[0]), int(p[1]))
+            ids.append(fid)
+        evs = []
+        for fid in was:
+            if fid not in now:
+                evs.append(events.Finger(events.FINGERUP, was[fid], fid, None))
+        for fid in ids:
+            pos = now[fid]
+            old = was.get(fid)
+            if old is None:
+                evs.append(events.Finger(events.FINGERDOWN, pos, fid, None))
+            elif old != pos:
+                evs.append(events.Finger(events.FINGERMOTION, pos, fid, None))
+        self._down = now
+        return evs
 
     def poll(self, *args):
         if self._inject_q:
             sample = self._inject_q.pop(0)
-            if sample is not None:
-                x, y = int(sample[0]), int(sample[1])
-                self.points = ((x, y),)
-                ev = self._emit_primary(x, y)
-                evs = [ev] if ev else []
-                self._notify_callbacks(evs, *args)
-                return evs
-            self.points = ()
-            ev = self._emit_up()
-            evs = [ev] if ev else []
-            self._notify_callbacks(evs, *args)
-            return evs
-
-        try:
-            raw = self._read()
-        except OSError:
-            return []
-        mapped = tuple(self._map_point(p) for p in _normalize_points(raw))
+            if sample is None:
+                mapped = ()
+            elif isinstance(sample[0], int):
+                mapped = ((int(sample[0]), int(sample[1])),)
+            else:
+                mapped = sample
+        else:
+            try:
+                raw = self._read()
+            except OSError:
+                return []
+            mapped = tuple(self._map_point(p) for p in _normalize_points(raw))
         self.points = mapped
+        if self._touch and (mapped or self._down):
+            evs = self._finger_events(mapped)
+        else:
+            evs = []
         if mapped:
             ev = self._emit_primary(int(mapped[0][0]), int(mapped[0][1]))
-            evs = [ev] if ev else []
-            self._notify_callbacks(evs, *args)
-            return evs
-        ev = self._emit_up()
-        evs = [ev] if ev else []
+        else:
+            ev = self._emit_up()
+        if ev:
+            evs.append(ev)
         self._notify_callbacks(evs, *args)
         return evs
 

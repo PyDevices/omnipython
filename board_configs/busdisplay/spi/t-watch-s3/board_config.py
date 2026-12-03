@@ -89,6 +89,7 @@ touch = FT6x36(touch_i2c)
 # rotation=180, so that rotation needs no mapping; the others follow from it.
 touch_rotation_table = (0b110, 0b011, 0b000, 0b101)
 touch_read = touch.read_points
+touch_fingers = 2  # fingers the panel reports at once, each with its id
 
 _panel_sleep = display_drv.sleep_mode
 _woke_at = time.ticks_ms()

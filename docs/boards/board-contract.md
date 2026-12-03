@@ -276,15 +276,20 @@ Rename consistently even before lazy devices exist:
 the neutral callable used by an application coordinator.
 
 1. **`touch.read_points()`** → `()` when up, else a sequence of
-   `(x, y[, id[, …]])`. Never a bare `(x, y)` from this method (ambiguous with
+   `(x, y[, size, id])`. Never a bare `(x, y)` from this method (ambiguous with
    a single 2-tuple point). Single-touch chips return `()` or a one-element
-   sequence.
-2. **Adapters:** `appdev.Touch` rotates all points, emits primary-finger
-   `MOUSE*`, exposes `touch_dev.points`. LVGL `display_driver` feeds gesture
+   sequence. A chip that reports several fingers puts the id it gives each
+   finger fourth, so a finger keeps its id while another lifts.
+2. **`touch_fingers`:** how many fingers the panel reports at once. Leave it
+   out for a panel that reports one.
+3. **Adapters:** `appdev.Touch` rotates all points, emits primary-finger
+   `MOUSE*`, exposes `touch_dev.points`. Where `touch_fingers` is above 1 it
+   also emits `FINGERDOWN`, `FINGERMOTION` and `FINGERUP` for every finger,
+   and marks its `MOUSE*` events `touch`. LVGL `display_driver` feeds gesture
    recognizers when those APIs exist. Non-LVGL apps keep using primary `MOUSE*`.
-3. **Board wrappers:** do not collapse multi-touch to `points[0]` in
+4. **Board wrappers:** do not collapse multi-touch to `points[0]` in
    `board_config`. Keep only sequence-preserving maps (e.g. diagonal rescale).
-4. Wire with `touch_read=touch.read_points` (or a sequence-preserving wrapper).
+5. Wire with `touch_read=touch.read_points` (or a sequence-preserving wrapper).
 
 See [App and board config — touch read contract](../guides/write-an-application.md#touch-read-contract)
 and [Touch drivers](touch-drivers.md).

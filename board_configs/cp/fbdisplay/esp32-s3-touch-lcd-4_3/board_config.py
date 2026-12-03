@@ -87,8 +87,10 @@ class _GT911:
                 view = memoryview(self._buf)[: 8 * n]
                 i2c.writeto_then_readfrom(self.address, self._POINTS, view)
                 b = self._buf
+                # x, y, size and the chip's id for the finger
                 points = tuple(
-                    (b[i + 1] | b[i + 2] << 8, b[i + 3] | b[i + 4] << 8) for i in range(0, 8 * n, 8)
+                    (b[i + 1] | b[i + 2] << 8, b[i + 3] | b[i + 4] << 8, b[i + 5] | b[i + 6] << 8, b[i])
+                    for i in range(0, 8 * n, 8)
                 )
             i2c.writeto(self.address, self._STATUS + b"\x00")
             return points
@@ -102,15 +104,16 @@ _W, _H = width, height
 
 
 def touch_read():
-    """The touch points as (x, y) in display coordinates.
+    """The touch points as (x, y, size, id) in display coordinates.
 
     A plain axis swap isn't enough on a non-square panel, so each point is
     rescaled after it: x = y * width / height, y = x * height / width.
     """
-    return tuple((y * _W // _H, x * _H // _W) for x, y in touch.read())
+    return tuple((y * _W // _H, x * _H // _W, size, fid) for x, y, size, fid in touch.read())
 
 
 touch_rotation_table = (0, 0, 0, 0)
+touch_fingers = 5  # fingers the panel reports at once, each with its id
 
 from board_peripherals import PERIPHERALS, load_peripherals
 

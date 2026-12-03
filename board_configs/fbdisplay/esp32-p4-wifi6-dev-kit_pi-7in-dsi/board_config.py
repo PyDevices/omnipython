@@ -74,6 +74,7 @@ touch_rotation_table = (0b110, 0b011, 0b000, 0b101)
 display_drv = FBDisplay(fb)
 
 touch_read = touch.read_points
+touch_fingers = 2  # fingers the panel reports at once, each with its id
 
 from board_peripherals import PERIPHERALS, load_peripherals
 

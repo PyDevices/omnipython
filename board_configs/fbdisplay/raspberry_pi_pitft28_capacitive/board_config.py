@@ -101,7 +101,7 @@ class EvdevTouch:
         self._slots = {}
 
     def read_points(self):
-        """Return contacts as ``((x, y, id), ...)``, or ``()`` when nothing touches."""
+        """Return contacts as ``((x, y, 0, id), ...)``, or ``()`` when nothing touches."""
         for etype, code, value in _events(self._fd):
             if etype != _EV_ABS:
                 continue
@@ -111,9 +111,9 @@ class EvdevTouch:
                 if value < 0:
                     self._slots.pop(self._slot, None)
                 else:
-                    self._slots[self._slot] = [0, 0, value]
+                    self._slots[self._slot] = [0, 0, 0, value]
             elif code in (self._ABS_MT_POSITION_X, self._ABS_MT_POSITION_Y):
-                point = self._slots.setdefault(self._slot, [0, 0, self._slot])
+                point = self._slots.setdefault(self._slot, [0, 0, 0, self._slot])
                 point[0 if code == self._ABS_MT_POSITION_X else 1] = value
         return tuple(tuple(p) for _, p in sorted(self._slots.items()))
 
@@ -146,6 +146,7 @@ display_drv = FBDisplay(LinuxFramebuffer())
 touch = EvdevTouch()
 touch_rotation_table = None
 touch_read = touch.read_points
+touch_fingers = 2  # fingers the panel reports at once, each with its id
 
 keypad = EvdevButtons()
 keypad_read = keypad.read

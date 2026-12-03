@@ -96,12 +96,13 @@ touch = gt911.GT911(i2c, i2c_address=0x5D, rst_pin=touch_rst)
 
 def _touch_points():
     # The controller's x runs right to left across this panel.
-    return tuple((719 - t[0], t[1]) for t in touch.read_points())
+    return tuple((719 - t[0], t[1], t[2], t[3]) for t in touch.read_points())
 
 
 touch_rotation_table = (0, 0, 0, 0)
 
 touch_read = _touch_points
+touch_fingers = 5  # fingers the panel reports at once, each with its id
 
 from board_peripherals import PERIPHERALS, load_peripherals
 
