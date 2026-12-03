@@ -136,6 +136,7 @@ def _event_loop_class(lv_module, clock, nesting=None):
             # on MicroPython / CircuitPython, None on CPython.
             "_LV_NESTING": nesting,
             "_lv_deinit_pending": False,
+            "_lv_pass_depth": 0,
         },
     )
 
@@ -395,6 +396,54 @@ class TestQuitInsidePass(unittest.TestCase):
         # The fallback timer finds it done.
         for cb in deferred:
             cb(None)
+        self.assertEqual(1, state["deinit"])
+
+    def test_deinit_waits_for_the_pass_without_the_counter_cpython_shape(self):
+        # CPython's binding exports no nesting count. A window close or a
+        # SIGTERM (SDL turns it into a quit) read from LVGL's input timer
+        # freed LVGL under the pass and segfaulted on the way out of it.
+        clock = _Clock()
+        lv, _calls = _mock_lv(clock, 1, wanted=10)
+        state = {"initialized": True, "deinit": 0, "during": None}
+        lv.is_initialized = lambda: state["initialized"]
+
+        def deinit():
+            state["deinit"] += 1
+            state["initialized"] = False
+
+        lv.deinit = deinit
+        Loop = _event_loop_class(lv, clock, nesting=None)
+        ns = Loop.__init__.__globals__
+        deferred = []
+        ns["multimer"].after = lambda ms, cb: deferred.append(cb)
+        exec(compile(_class_source("_deinit_lvgl", ast.FunctionDef), str(DISPLAY_DRIVER), "exec"), ns)
+        loop = Loop(period_ms=10)
+        loop._pause = 0
+
+        def timer_handler():
+            ns["_deinit_lvgl"]()  # the program quits from an input read
+            state["during"] = state["deinit"]
+            return 10
+
+        lv.timer_handler = timer_handler
+        loop.task_handler()
+        self.assertEqual(0, state["during"])
+        self.assertEqual(1, state["deinit"])
+        self.assertEqual(0, ns["_lv_pass_depth"])
+        for cb in deferred:
+            cb(None)
+        self.assertEqual(1, state["deinit"])
+
+    def test_deinit_outside_a_pass_runs_at_once_cpython_shape(self):
+        clock = _Clock()
+        lv, _calls = _mock_lv(clock, 1, wanted=10)
+        state = {"deinit": 0}
+        lv.is_initialized = lambda: True
+        lv.deinit = lambda: state.__setitem__("deinit", state["deinit"] + 1)
+        Loop = _event_loop_class(lv, clock, nesting=None)
+        ns = Loop.__init__.__globals__
+        exec(compile(_class_source("_deinit_lvgl", ast.FunctionDef), str(DISPLAY_DRIVER), "exec"), ns)
+        ns["_deinit_lvgl"]()
         self.assertEqual(1, state["deinit"])
 
 
