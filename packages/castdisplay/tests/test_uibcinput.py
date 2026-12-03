@@ -11,7 +11,12 @@ import unittest
 
 HERE = os.path.dirname(__file__)
 sys.path.insert(0, os.path.join(HERE, ".."))
-sys.modules.setdefault("keys", types.ModuleType("keys"))   # the table in uibcinput stands in
+try:
+    import keys  # noqa: F401
+except ImportError:
+    # Alone, without OmniPython's lib/, the table in uibcinput stands in.
+    # Never in front of a real keys: the tests run after this one need it.
+    sys.modules["keys"] = types.ModuleType("keys")
 
 from castdisplay import uibcinput  # noqa: E402
 

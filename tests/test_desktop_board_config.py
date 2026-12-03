@@ -25,14 +25,11 @@ for path in (str(DESKTOP),):
 
 
 def _purge_board_modules():
+    # boarddev stays: other test modules hold it and set its overrides, and a
+    # fresh copy here would leave their overrides unread by everything else.
     for name in list(sys.modules):
         if (
-            name
-            in (
-                "board_config",
-                "board_peripherals",
-                "boarddev",
-            )
+            name in ("board_config", "board_peripherals")
             or name.startswith("board_config.")
             or name.startswith("board_peripherals.")
         ):
