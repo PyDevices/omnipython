@@ -182,6 +182,17 @@ class BusDisplay(DisplayDriver):
             display_bus.send if not hasattr(display_bus, "send_color") else display_bus.send_color
         )
 
+        # CircuitPython's paralleldisplaybus.ParallelBus on Espressif chips refuses
+        # a send of more than 512 bytes ("Invalid argument"), so pixels go to it
+        # in pieces of at most that, each with its own window.
+        self._max_send = (
+            512
+            if sys.implementation.name == "circuitpython"
+            and sys.platform == "Espressif"
+            and type(display_bus).__name__ == "ParallelBus"
+            else 0
+        )
+
         self.rotation_table = _DEFAULT_ROTATION_TABLE if not mirrored else _MIRRORED_ROTATION_TABLE
 
         self._param_buf = bytearray(4)
@@ -305,8 +316,7 @@ class BusDisplay(DisplayDriver):
         y1 = y + self.rowstart
         y2 = y1 + h - 1
 
-        self._set_window(x1, y1, x2, y2)
-        self.send_color(self._write_ram_command, buf)
+        self._send_window(x1, y1, x2, y2, buf)
         return (x, y, w, h)
 
     def _fill_strip(self, length_px, color_bytes):
@@ -370,19 +380,51 @@ class BusDisplay(DisplayDriver):
         # One Memory Write per strip. Do not use Memory Write Continue (0x3C):
         # SPI buses release CS between sends, and many ST7789 panels ignore 0x3C, which
         # scatters later chunks (dots / misplaced bars). Each strip gets its own window.
-        # The driver's write_ram_command, as blit_rect sends: the SSD1351 takes 0x5C.
-        ramwr = self._write_ram_command
         if h > w:
             buf = self._fill_strip(h, color_bytes)
             for i in range(w):
-                self._set_window(x1 + i, y1, x1 + i, y2)
-                self.send_color(ramwr, buf)
+                self._send_window(x1 + i, y1, x1 + i, y2, buf)
         else:
             buf = self._fill_strip(w, color_bytes)
             for i in range(h):
-                self._set_window(x1, y1 + i, x2, y1 + i)
-                self.send_color(ramwr, buf)
+                self._send_window(x1, y1 + i, x2, y1 + i, buf)
         return (x, y, w, h)
+
+    def _send_window(self, x1, y1, x2, y2, buf):
+        """Set the window x1..x2, y1..y2 and write ``buf``'s pixels into it.
+
+        On a bus with a send limit (``_max_send``) a longer buffer goes as
+        whole rows, or pieces of a row, each with its own window.
+        """
+        ramwr = self._write_ram_command
+        limit = self._max_send
+        if not limit or len(buf) <= limit:
+            self._set_window(x1, y1, x2, y2)
+            self.send_color(ramwr, buf)
+            return
+        mv = memoryview(buf)
+        bpp = (self.color_depth + 7) // 8
+        row_bytes = (x2 - x1 + 1) * bpp
+        off = 0
+        if row_bytes <= limit:
+            rows = limit // row_bytes
+            y = y1
+            while y <= y2:
+                n = min(rows, y2 - y + 1)
+                self._set_window(x1, y, x2, y + n - 1)
+                self.send_color(ramwr, mv[off : off + n * row_bytes])
+                y += n
+                off += n * row_bytes
+            return
+        px = limit // bpp
+        for y in range(y1, y2 + 1):
+            x = x1
+            while x <= x2:
+                n = min(px, x2 - x + 1)
+                self._set_window(x, y, x + n - 1, y)
+                self.send_color(ramwr, mv[off : off + n * bpp])
+                x += n
+                off += n * bpp
 
     def pixel(self, x: int, y: int, c: int):
         """

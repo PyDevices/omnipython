@@ -11,6 +11,10 @@
     [
       "st7789.py",
       "github:PyDevices/omnipython/drivers/display/st7789.py"
+    ],
+    [
+      "xpt2046.py",
+      "github:PyDevices/omnipython/drivers/touch/circuitpython/xpt2046.py"
     ]
   ],
   "deps": [
@@ -19,12 +23,7 @@
       "latest"
     ]
   ],
-  "circuitpython": [
-    [
-      "adafruit_touchscreen",
-      "latest"
-    ]
-  ],
+  "circuitpython": [],
   "description": "LilyGO T-HMI 240x320 ST7789 I80 + XPT2046 — CircuitPython",
   "generated": "from the folder's imports by tools/libbuild.py installers"
 }

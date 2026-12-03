@@ -4,17 +4,14 @@
 
 """board_peripherals for the WT32-SC01 Plus, on CircuitPython.
 
-``sdcard`` is listed so an app that asks ``board_config`` for it gets a clear
-answer, but it is not proved on CircuitPython yet and raises
-``NotImplementedError``. CircuitPython has no board definition for the
-WT32-SC01 Plus, and the GPnn pin names ``board_config`` uses are in no
-CircuitPython firmware, so nothing here has run on the board. The
-MicroPython config for the same board has the wiring it follows.
+Pins are named through ``microcontroller.pin``, as in ``board_config``: the
+WT32-SC01 Plus runs a generic ESP32-S3 build.
 """
 
 import sys
 
 import boarddev
+from microcontroller import pin
 
 PERIPHERALS = frozenset({"sdcard"})
 
@@ -26,6 +23,8 @@ def load_peripherals(ns):
 def sdcard():
     """The microSD slot over SPI (CS 41, MOSI 40, CLK 39, MISO 38), as
     ``sdcardio.SDCard``."""
-    raise NotImplementedError(
-        "sdcard is not yet proved on CircuitPython: there is no CircuitPython firmware for the WT32-SC01 Plus"
-    )
+    import busio
+    import sdcardio
+
+    spi = busio.SPI(pin.GPIO39, MOSI=pin.GPIO40, MISO=pin.GPIO38)
+    return sdcardio.SDCard(spi, pin.GPIO41, baudrate=1_000_000)
