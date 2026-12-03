@@ -286,7 +286,8 @@ def t_hotplug():
     check(labels("midi.out", reg) == ["Arturia KeyStep 37", "UM-ONE"], "midi.out: %r" % labels("midi.out", reg))
     check(labels("storage", reg) == ["SAMSUNG_Android", "Ultra 1", "Ultra 2"], "two of one drive are numbered: %r" % labels("storage", reg))
     check(labels("serial", reg) == ["Board in FS mode"], "serial: %r" % labels("serial", reg))
-    check(labels("net", reg) == ["SAMSUNG_Android", "USB 10/100/1000 LAN"], "net: %r" % labels("net", reg))
+    check(labels("net", reg) == ["SAMSUNG_Android (USB tethering)", "USB 10/100/1000 LAN (USB Ethernet)"],
+          "net names a phone's tethering and an Ethernet adapter: %r" % labels("net", reg))
     check(labels("camera", reg) == ["HD Pro Webcam C920e"], "camera: %r" % labels("camera", reg))
     check(labels("audio.out", reg) == ["USB Audio CODEC", "USB device 303a:4002"], "audio.out: %r" % labels("audio.out", reg))
     check(labels("audio.in", reg) == ["USB Audio CODEC"], "audio.in: %r" % labels("audio.in", reg))
@@ -468,6 +469,91 @@ def t_audio_in():
         endpoints.unregister(reg, made)
 
 
+def t_net():
+    # A phone's tethering chosen under net comes up through usb.host.net's
+    # Tether and carries the board's traffic once the phone gives an address.
+    reg = endpointkit.Registry()
+    made = endpoints.register(reg)
+    net = [p for p in made if p.kind == "net"][0]
+    check(isinstance(net, endpoints.UsbNet), "net's provider brings links up")
+    for dev_id, dev in list(fake.devices.items()):
+        if dev is RNDIS:
+            fake.pull(dev_id)
+    phone_id = fake.plug(RNDIS)
+    ncm = FakeDevice(0x0BDA, 0x8156, config(itf(0, 2, 0x0D, 0, 1), ep(0x83, 3, 16), itf(1, 10, 0, 1, 0),
+                                            itf(1, 10, 0, 1, 2, alt=1), ep(0x81), ep(0x02)), ("cdc",), "NCM Dongle")
+    ncm_id = fake.plug(ncm)
+    reg.poll()
+    phone = [e for e in reg.endpoints("net") if e.caps["vid"] == 0x04E8][0]
+    check(phone.caps["link"] == "tether" and phone.state == endpointkit.AVAILABLE, "the phone is a tether, not up yet")
+    try:
+        reg.select("net", phone.id)
+    except Exception as exc:  # noqa: BLE001
+        check(False, "choosing the phone without usb-host-net raised: %r" % exc)
+    err = reg.find(phone.id).error
+    check(err and "usb-host-net" in err, "without usb-host-net, choosing says what's missing (%r)" % err)
+
+    class Tether:
+        made = []
+
+        def __init__(self, dev):
+            self.dev = dev
+            self.up = False
+            self.default = False
+            self.address = None
+            Tether.made.append(self)
+
+        def active(self, on=None):
+            if on is not None:
+                self.up = on
+            return self.up
+
+        def set_default(self):
+            self.default = True
+
+        def isconnected(self):
+            return self.up and self.address is not None
+
+        def ifconfig(self):
+            return (self.address or "0.0.0.0", "255.255.255.0", "192.168.42.129", "192.168.42.129")
+
+    class Net:
+        pass
+
+    Net.Tether = Tether
+    import usb.host
+
+    sys.modules["usb.host.net"] = Net
+    usb.host.net = Net
+    try:
+        reg.select("net", [])
+        reg.select("net", phone.id)
+        link = Tether.made[-1] if Tether.made else None
+        check(link is not None and link.dev is endpoints.device(phone), "choosing the phone makes a Tether on it")
+        check(link is not None and link.up and link.default, "brings it up and sends traffic over it")
+        check(reg.find(phone.id).state == endpointkit.AVAILABLE, "it isn't connected before the phone gives an address")
+        reg.poll()
+        link.address = "192.168.42.17"
+        check(reg.poll(), "the address arriving is a change")
+        ep_ = reg.find(phone.id)
+        check(ep_.state == endpointkit.CONNECTED and ep_.caps["address"] == "192.168.42.17", "connected, with its address")
+        check("192.168.42.17" in ep_.label, "and its label shows it: %r" % ep_.label)
+        check(not reg.poll(), "nothing new on the next poll")
+        dongle = [e for e in reg.endpoints("net") if e.caps["vid"] == 0x0BDA and e.caps["pid"] == 0x8156][0]
+        check(dongle.caps["link"] == "ncm", "a CDC-NCM adapter is listed as one")
+        reg.select("net", dongle.id)
+        err = reg.find(dongle.id).error
+        check(err and "CDC-NCM" in err, "choosing it says it isn't supported (%r)" % err)
+        fake.pull(phone_id)
+        reg.poll()
+        check(not link.up and not net.links, "pulling the phone out takes its link down")
+    finally:
+        del sys.modules["usb.host.net"]
+        del usb.host.net
+        fake.pull(ncm_id)
+        endpoints.unregister(reg, made)
+
+
 def _cleanup():
     for d in ("/usb/host/endpoints.py", "/usb/core.py", "/usb/util.py"):
         try:
@@ -488,6 +574,7 @@ try:
     t_flaky()
     t_audio_out()
     t_audio_in()
+    t_net()
     t_no_host()
 finally:
     _cleanup()

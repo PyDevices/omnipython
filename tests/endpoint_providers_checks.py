@@ -1238,6 +1238,117 @@ def t_thread():
         threadnet._registry[:] = []
 
 
+# -- Bluetooth tethering and the board as a Bluetooth HID device --------------------
+
+
+class FakeBt:
+    def __init__(self, paired):
+        self._paired = paired
+
+    def paired(self):
+        return list(self._paired)
+
+
+class FakeTether:
+    made = []
+
+    def __init__(self, bt):
+        self.bt = bt
+        self.peer = None
+        self.address = None
+        self.log = []
+        FakeTether.made.append(self)
+
+    def connect(self, addr=None, timeout=30000):
+        self.peer = addr
+        self.log.append(("connect", addr, timeout))
+
+    def disconnect(self):
+        self.peer = None
+        self.address = None
+        self.log.append(("disconnect",))
+
+    def isconnected(self):
+        return self.peer is not None and self.address is not None
+
+    def ifconfig(self):
+        return (self.address, "255.255.255.0", "192.168.44.1", "192.168.44.1")
+
+    def deinit(self):
+        self.log.append(("deinit",))
+
+
+def t_bt_tether():
+    import btnet
+
+    phone = bytes([0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6])
+    r = Registry()
+    p = r.register(btnet.BtNet(FakeBt([phone]), tether=FakeTether))
+    eps = r.endpoints("net")
+    check(ids(eps) == ["bt-tether:a1b2c3d4e5f6"], "a paired phone is listed under net: %r" % ids(eps))
+    check(eps[0].label == "Bluetooth tethering (A1:B2:C3:D4:E5:F6)", "named for what it is: %r" % eps[0].label)
+    check(not p.remember, "joining a phone's tethering isn't kept across a restart")
+    r.select("net", eps[0].id)
+    t = FakeTether.made[-1] if FakeTether.made else None
+    check(t is not None and t.log == [("connect", phone, 0)], "choosing it joins the phone's tethering without waiting")
+    check(r.find(eps[0].id).state == endpointkit.AVAILABLE, "not connected before the phone gives an address")
+    t.address = "192.168.44.2"
+    check(r.poll(), "the address arriving is a change")
+    ep = r.find(eps[0].id)
+    check(ep.state == endpointkit.CONNECTED and ep.caps["address"] == "192.168.44.2", "connected, with its address")
+    r.select("net", [])
+    check(t.log[-1] == ("disconnect",), "letting go leaves the tethering, so the route goes back")
+    r.unregister(p)
+    check(t.log[-1] == ("deinit",), "unregistering takes the interface down")
+
+
+class FakeHid:
+    KEYBOARD = b"kb"
+    MOUSE = b"mouse"
+    GAMEPAD = b"pad"
+    made = []
+
+    def __init__(self, bt, descriptor):
+        self.descriptor = descriptor
+        self.connected = False
+        self.calls = []
+        FakeHid.made.append(self)
+
+    def connect(self, addr=None):
+        self.calls.append("connect")
+        raise OSError("no host yet")
+
+    def deinit(self):
+        self.calls.append("deinit")
+
+
+def t_bt_device():
+    import btdevice
+
+    btdevice._providers.clear()
+    r = Registry()
+    made = btdevice.register(r, bt=FakeBt([]), hid=FakeHid)
+    check([p.name for p in made] == ["bt-device-keys-out", "bt-device-pointer-out", "bt-device-gamepad-out"],
+          "device-side names: %r" % [p.name for p in made])
+    ep = r.endpoints("keys.out")[0]
+    check(ep.label == "Paired device over Bluetooth" and ep.caps["role"] == "device", "the endpoint is the other end")
+    r.select("keys.out", ep.id)
+    kb = FakeHid.made[-1]
+    check(kb.descriptor == b"kb" and kb.calls == ["connect"], "choosing it starts a keyboard and calls the last host")
+    check(btdevice.device("keys.out") is kb, "device() hands it back to type with")
+    kb.connected = True
+    check(r.poll() and r.find(ep.id).state == endpointkit.CONNECTED, "connected once a host is")
+    try:
+        r.select("pointer.out", "bt-device-pointer-out:0")
+        conflict = None
+    except endpointkit.Conflict as exc:
+        conflict = exc
+    check(conflict is not None and conflict.resources == ["bt.hid"], "one Bluetooth HID role at a time: asked first")
+    r.select("pointer.out", "bt-device-pointer-out:0", confirm=True)
+    check(kb.calls[-1] == "deinit" and FakeHid.made[-1].descriptor == b"mouse", "confirmed, the keyboard stops for the mouse")
+    btdevice._providers.clear()
+
+
 # -- the real host ---------------------------------------------------------------
 
 
