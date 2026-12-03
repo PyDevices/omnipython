@@ -330,7 +330,7 @@ and Android.
 - [`Camera sensors`](https://github.com/PyDevices/omnipython/tree/main/drivers/camera): Set up IMX219 and other CSI sensors.\
   Get it: `mip` for some chips, otherwise from source. Runs on: MP.
 - [`Audio codecs`](https://github.com/PyDevices/omnipython/tree/main/drivers/codec): Set up ES7210, ES8311, ES8388 and AW88298 audio chips.\
-  Get it: `mip` for some chips, otherwise from source. Runs on: MP.
+  Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
 - [`Environment sensors`](https://github.com/PyDevices/omnipython/tree/main/drivers/env): Read temperature, humidity and pressure from AHTx0, BMP280 and DPS310.\
   Get it: from source. Runs on: MP.
 - [`Haptics`](https://github.com/PyDevices/omnipython/tree/main/drivers/haptic): Buzz a DRV2605 motor driver.\
@@ -338,9 +338,9 @@ and Android.
 - [`IMUs`](https://github.com/PyDevices/omnipython/tree/main/drivers/imu): Read motion from BMA423, LIS3DH, QMA6100P and QMI8658.\
   Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
 - [`Buttons and keypads`](https://github.com/PyDevices/omnipython/tree/main/drivers/input): Wire physical buttons, keypads and encoders into `appdev`.\
-  Get it: `mip` for some chips, otherwise from source. Runs on: MP.
+  Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
 - [`I/O expanders`](https://github.com/PyDevices/omnipython/tree/main/drivers/io_expander): Add pins with CH422G, PCA9554, PI4IOE5V and XL9535.\
-  Get it: `mip` for some chips, otherwise from source. Runs on: MP.
+  Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
 - [`Infrared`](https://github.com/PyDevices/omnipython/tree/main/drivers/ir): Send and receive NEC remote-control codes.\
   Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
 - [`Joysticks`](https://github.com/PyDevices/omnipython/tree/main/drivers/joystick): Read a GPIO joystick.\
