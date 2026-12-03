@@ -1,3 +1,9 @@
+## v0.8.3.dev1 (2026-12-02)
+
+- omip: know a board config by board_config.mpy too, as the compiled channels list it (#1051)
+- audiodev: choose the speaker and microphone on a Pyodide page (#1050)
+- Bring up a board: mcuctl takes -d after the command (#1049)
+
 ## v0.8.3.dev0 (2026-12-02)
 
 - omip: CircuitPython 10 and 11 take .mpy files compiled for their major (#1046)
