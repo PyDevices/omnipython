@@ -1,3 +1,18 @@
+## v0.8.3.dev5 (2026-12-03)
+
+Known: on an ESP32-S31, Bluetooth LE keyboards, mice and gamepads don't connect yet; Classic ones do (PyDevices/omnipython-builds#825).
+
+- bthid: Bluetooth keyboards, mice and gamepads as endpointkit endpoints (#1087)
+- pdwidgets: redraws reach the panel in one blit, not one per row (#1099)
+- usb.core, usb.device.endpoints: an ESP32-S2 or S3's one USB port has one owner (#1095)
+- omip: a board config can say which OmniPython it needs, and omip refuses an older one (#1096)
+- pdwidgets: place widgets along a long align_to chain without recursion (#1098)
+- displaydev: byteswap compiles a viper loop on MicroPython, 26x faster (#1093)
+- pdwidgets: tabs, raised cards and dialogs draw what they hold (#1094)
+- endpointkit: Bluetooth audio and a board's serial ports as endpoints (#1092)
+- Board configs: six panels light on the 0.8.2 firmware again (#1090)
+- Stack page: pngio installs with mip pngio (#1091)
+
 ## v0.8.3.dev4 (2026-12-03)
 
 - Index: pngio's native module, and pygraphics brings it (#1083)
