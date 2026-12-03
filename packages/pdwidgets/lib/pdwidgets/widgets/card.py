@@ -110,9 +110,9 @@ class Card(Widget):
         """Face style: ``\"flat\"`` or ``\"raised\"``."""
         return self._style
 
-    def _draw_face(self):
+    def _draw_face(self, shadow=True):
         pa = self.padded_area
-        if self.shadow:
+        if shadow and self.shadow:
             self.display.framebuf.round_rect(
                 pa.x + self.shadow,
                 pa.y + self.shadow,
@@ -151,12 +151,19 @@ class Card(Widget):
         color so sibling widgets are not erased; a full (``area is None``) draw
         repaints the shadow and rounded surface.
 
-        Raised cards always repaint the full gradient face (partial solid fills
-        would punch holes in the lighting).
+        Raised cards repaint their gradient face clipped to that region, so the
+        lighting stays continuous and the siblings stay drawn.
         """
         if area is not None:
             if self._style == "raised":
-                self._draw_face()
+                # Repaint the gradient face under the child only: a full face
+                # would erase the siblings, which are not redrawn. The shadow
+                # is left out, as a filled round_rect isn't clipped.
+                self.display.clip_push(area)
+                try:
+                    self._draw_face(shadow=False)
+                finally:
+                    self.display.clip_pop()
                 return
             self.display.framebuf.fill_rect(*area, self.bg)
             return

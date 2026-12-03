@@ -36,6 +36,14 @@ kinds are:
 
 Finding a device is cheap: each `endpointkit.poll` reads the host's plug and
 unplug counters once, and looks at the devices again only when they move.
+A phone sharing its connection is listed under ``net`` as "<phone> (USB
+tethering)", and a USB Ethernet adapter as "<adapter> (USB Ethernet)".
+Choosing either brings the link up through ``usb.host.net`` and sends the
+board's traffic over it once the phone or the network has given it an
+address; choosing a Wi-Fi network or Ethernet moves traffic back, and the
+link stays up. A CDC-NCM adapter is listed, and choosing it says it isn't
+supported yet.
+
 A speaker chosen under ``audio.out`` is where a board's ``audio_out`` plays
 once ``audiodev.endpoints.route`` has routed it: `UsbAudioOut.open_out`
 opens it. A microphone chosen under ``audio.in`` is where its routed
@@ -191,6 +199,19 @@ def kinds_of(dev, blob):
                 or (cls == _MISC and sub == 4 and itf["protocol"] == 1):
             add("net", number)
     return out
+
+
+def net_link(blob, number):
+    """What a ``net`` interface is: ``"tether"`` (a phone's RNDIS),
+    ``"ethernet"`` (CDC-ECM) or ``"ncm"`` (CDC-NCM)."""
+    for found in interfaces(blob):
+        if found["number"] == number:
+            if found["cls"] == _CDC and found["subclass"] == _CDC_ECM:
+                return "ethernet"
+            if found["cls"] == _CDC and found["subclass"] == _CDC_NCM:
+                return "ncm"
+            return "tether"
+    return "tether"
 
 
 def _key(dev, serial):
@@ -358,6 +379,103 @@ class UsbAudioIn(UsbProvider):
         return audio.pcm_in(format, dev=dev, **kwargs)
 
 
+#: What each kind of ``net`` link is called after the device's own name.
+NET_LABELS = {"tether": "USB tethering", "ethernet": "USB Ethernet", "ncm": "USB Ethernet"}
+
+
+class UsbNet(UsbProvider):
+    """Phones sharing their connection and USB Ethernet adapters, under ``net``.
+
+    Choosing one brings the link up with ``usb.host.net.Tether`` and makes it
+    carry the board's traffic. Letting go leaves it up: whatever is chosen
+    next makes itself the default, as Ethernet and Wi-Fi do. An endpoint is
+    connected once the link has an address, which its label then shows.
+    """
+
+    def __init__(self, host, leader=False):
+        UsbProvider.__init__(self, "net", host, leader)
+        self.links = {}   # local id -> the Tether brought up for it
+        self._kinds = {}  # local id -> its link, read once per listing
+        self._seen = None
+
+    def poll(self):
+        found = UsbProvider.poll(self)
+        if found is not None or not self.links:
+            return found
+        before = self._seen
+        found = self._endpoints()
+        return found if self._seen != before else None
+
+    def _endpoints(self):
+        if self._generation != self.host.generation:
+            self._kinds = {}
+        self._generation = self.host.generation
+        self.devices = {}
+        found = []
+        seen = []
+        for local, label, caps, dev, number in self.host.found.get(self.kind, ()):
+            self.devices[local] = (dev, number)
+            link = self._kinds.get(local)
+            if link is None:
+                try:
+                    link = net_link(dev.configuration_descriptor(), number)
+                except (OSError, usb.core.USBError):
+                    link = "tether"
+                self._kinds[local] = link
+            caps = dict(caps)
+            caps["link"] = link
+            caps["role"] = "uplink"
+            address = self._address(local)
+            caps["address"] = address
+            seen.append((local, address))
+            label = "%s (%s)" % (label, NET_LABELS[link])
+            if address:
+                label = "%s %s" % (label, address)
+            state = endpointkit.CONNECTED if address else endpointkit.AVAILABLE
+            found.append(self.endpoint(local, label, state, caps))
+        for local in list(self.links):
+            if local not in self.devices:
+                # Pulled out: its interface goes down with it.
+                tether = self.links.pop(local)
+                try:
+                    tether.active(False)
+                except OSError:
+                    pass
+        self._seen = seen
+        return found
+
+    def _address(self, local):
+        tether = self.links.get(local)
+        if tether is None or local not in self.devices:
+            return None
+        try:
+            if not tether.isconnected():
+                return None
+            return tether.ifconfig()[0]
+        except OSError:
+            return None
+
+    def apply(self, endpoint, chosen):
+        if not chosen:
+            return
+        if endpoint.caps.get("link") == "ncm":
+            raise OSError("%s is a CDC-NCM adapter, which the board can't use yet" % endpoint.label)
+        tether = self.links.get(endpoint.local_id)
+        if tether is None:
+            try:
+                from usb.host.net import Tether
+            except ImportError as exc:
+                raise ImportError("a USB network link needs usb-host-net: %s" % exc)
+            dev = device(endpoint)
+            if dev is None:
+                raise OSError(19, "%s was pulled out" % endpoint.label)
+            tether = Tether(dev)
+            tether.active(True)
+            self.links[endpoint.local_id] = tether
+        tether.set_default()
+        self._seen = None   # the next poll shows its state
+
+
 _registered = []
 
 
@@ -386,8 +504,8 @@ def register(registry=None, start=True, full_speed=False):
         endpointkit.add_kind(name, count, title, icon)
     reg = registry if registry is not None else endpointkit
     host = Host()
-    audio = {"audio.out": UsbAudioOut, "audio.in": UsbAudioIn}
-    made = [audio[kind](host, leader=(kind == KINDS[0])) if kind in audio
+    own = {"audio.out": UsbAudioOut, "audio.in": UsbAudioIn, "net": UsbNet}
+    made = [own[kind](host, leader=(kind == KINDS[0])) if kind in own
             else UsbProvider(kind, host, leader=(kind == KINDS[0])) for kind in KINDS]
     for provider in made:
         reg.register(provider)

@@ -12,6 +12,7 @@ class Gauge(Widget):
     sweep: int
     track_color: int
     label: str | None
+    text_color: int
     def __init__(
         self,
         parent: Widget,
@@ -30,6 +31,7 @@ class Gauge(Widget):
         sweep: int = 270,
         track_color: int | None = None,
         label: str | None = None,
+        text_color: int | None = None,
     ) -> None: ...
     def draw(self, _: object = None) -> None:
         """Draw track + value arcs and optional center text."""

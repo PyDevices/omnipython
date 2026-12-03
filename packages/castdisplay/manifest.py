@@ -8,12 +8,12 @@
 # firmware's castif module (ESP32-P4, with h264enc and tsmux); pycast is
 # CPython's stand-in and is never imported on a board.
 metadata(
-    description="Show what an app draws on a TV, a PC or a video player across the room: Miracast and HLS.",
+    description="Show what an app draws on a TV, a PC or a video player across the room: Miracast, HLS and RTSP.",
     version="0.1.0",
     license="MIT",
 )
 
 package(
     "castdisplay",
-    files=("__init__.py", "camcast.py", "cast_display.py", "castfast.py", "endpoints.py", "hls_display.py", "micecast.py", "mirror.py", "pycast.py", "roku_cast.py", "uibcinput.py"),
+    files=("__init__.py", "camcast.py", "cast_display.py", "castfast.py", "endpoints.py", "hls_display.py", "micecast.py", "mirror.py", "pycast.py", "roku_cast.py", "rtsp_display.py", "uibcinput.py"),
 )

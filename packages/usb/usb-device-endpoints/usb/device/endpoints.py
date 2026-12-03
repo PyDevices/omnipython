@@ -1,0 +1,463 @@
+# SPDX-FileCopyrightText: 2026 Brad Barnett
+#
+# SPDX-License-Identifier: MIT
+"""Make the board a keyboard, a mouse, a drive or a network adapter to a computer, from a picker.
+
+Register once, and what this board can be over its USB port is listed as
+endpointkit endpoints. Each is the computer at the other end, "Computer over
+USB", under the kind of what the board offers::
+
+    import endpointkit
+    from usb.device import endpoints
+
+    endpoints.register()
+    endpointkit.select("keys.out", "usb-device-keys-out:0")   # the board types into the computer
+    import usb_hid
+    from adafruit_hid.keyboard import Keyboard
+    Keyboard(usb_hid.devices).send(4)                           # "a"
+
+========================  ==================================================
+``keys.out``                 a keyboard with media keys (``usb_hid``)
+``pointer.out``              a mouse (``usb_hid``)
+``gamepad.out``              a gamepad (``usb_hid``)
+``storage.out``              a drive: the board's SD card (``usb.device.msc``)
+``net.out``                  a network adapter (``usb.device.net``)
+========================  ==================================================
+
+A kind is listed only where its package is installed and the board has what
+it needs: a drive needs an SD card in the board config, and a network
+adapter needs firmware with ``network.USBD_NCM``.
+
+Every role chosen runs at once, beside the board's serial port, as one USB
+device: choosing or letting go of one starts the port again with the rest,
+so the computer sees the board leave and come back, and a terminal on the
+serial port reconnects. An endpoint is connected once the computer has set
+the function up. Letting go of the last role leaves the serial port alone.
+
+The keyboard, mouse and gamepad share one HID interface, as on
+CircuitPython, so ``usb_hid.devices`` holds the ones chosen and adafruit_hid
+drives them. The drive is the SD card itself: choosing it is refused while
+the board has the card mounted, and the card's endpoint takes the resource
+``"sd.0"``, as a board's own use of the card does, so a picker asks first.
+
+None of these choices is kept across a restart: a board that came back as a
+keyboard or a drive by itself would surprise the computer it's plugged into.
+
+Another USB function can join the port with `Port.add` and leave with
+`Port.remove`, under a key of its own, so it runs beside these rather than
+replacing them::
+
+    endpoints.port.add("midi", midi_interface)
+
+On an ESP32-S2 or S3 the board's USB host is the same port. While a program
+runs the host there (``usb.core``, for a keyboard or a MIDI device plugged
+into the board), choosing a role here is refused with the reason: a device
+started then wouldn't reach the computer until the board resets. The other
+way round, ``usb.core.start()`` refuses while a role here is on.
+"""
+
+import os
+import sys
+
+import endpointkit
+from endpointkit import device as devside
+import usb.device
+
+#: The HID devices each kind serves, by the names ``usb_hid.Device`` gives them.
+HID_KINDS = {
+    "keys.out": ("KEYBOARD", "CONSUMER_CONTROL"),
+    "pointer.out": ("MOUSE",),
+    "gamepad.out": ("GAMEPAD",),
+}
+
+# The order the HID devices sit in their one interface, whichever are chosen.
+_HID_ORDER = ("KEYBOARD", "MOUSE", "CONSUMER_CONTROL", "GAMEPAD")
+
+#: Where the board mounts its SD card; a card mounted there isn't offered as a drive.
+SD = "/sd"
+
+#: What a person calls each function on the port, by its key.
+NAMES = {"hid": "keyboard, mouse or gamepad", "msc": "drive", "ncm": "network adapter", "midi": "MIDI"}
+
+#: Why a role can't start while the USB host has the port.
+HOST_BUSY = ("the USB host is running on this board's one USB port: close the app that uses it "
+             "(for a keyboard or a MIDI device plugged into the board), then choose this again")
+
+
+def _host_has_port():
+    """True while the USB host runs on the port the USB device needs (an
+    ESP32-S2's or S3's one port), as ``usb.core`` says when a program has
+    imported it: nothing else starts the host."""
+    core = sys.modules.get("usb.core")
+    if core is None or not core.running():
+        return False
+    shares = getattr(core, "shares_port", None)
+    # A usb.core from before shares_port() can't say which port its host
+    # takes, so the device is started as it was before.
+    return shares is not None and shares()
+
+
+def _product():
+    """The name the computer lists the board under: the board's own name."""
+    try:
+        import boarddev
+    except ImportError:
+        return None
+    return boarddev.name()
+
+
+class Port:
+    """The board's USB device port, shared by every function chosen on it.
+
+    Args:
+        start (callable): starts the port with the interfaces it's given;
+            ``usb.device.get().init`` with the serial port kept when None.
+    """
+
+    def __init__(self, start=None):
+        self._start = start
+        self.functions = {}   # key -> interface
+        self.order = []
+
+    def add(self, key, interface):
+        """Run *interface* on the port under *key*, beside the others.
+
+        Raises:
+            ValueError: the port has too few endpoints left for it (the
+                message says how many); the others keep running.
+            OSError: the USB host has this board's one USB port (`HOST_BUSY`);
+                nothing changes.
+        """
+        if _host_has_port():
+            raise OSError(HOST_BUSY)
+        before = (dict(self.functions), list(self.order))
+        if key not in self.order:
+            self.order.append(key)
+        self.functions[key] = interface
+        try:
+            self.restart()
+        except Exception:
+            self.functions, self.order = before
+            self.restart()
+            raise
+
+    def remove(self, key):
+        """Take *key*'s interface off the port; the others keep running."""
+        if key not in self.functions:
+            return
+        del self.functions[key]
+        self.order.remove(key)
+        self.restart()
+
+    def names(self):
+        """What the port offers the computer now, as a person calls each (`NAMES`)."""
+        return [NAMES.get(k, k) for k in self.order]
+
+    def interfaces(self):
+        """The interfaces on the port, in the order they were added."""
+        return [self.functions[k] for k in self.order]
+
+    def restart(self):
+        """Start the port again with every interface added."""
+        itfs = self.interfaces()
+        if self._start is not None:
+            self._start(*itfs)
+            return
+        usb.device.get().init(*itfs, builtin_driver=True, product_str=_product())
+
+
+#: The port every provider here shares.
+port = Port()
+
+
+class DeviceProvider(endpointkit.Provider):
+    """One thing the board can be over USB, as one endpoint: the computer.
+
+    Subclasses write `turn_on` and `turn_off`, and `interface` for what
+    tells when the computer has set the function up.
+    """
+
+    remember = False
+
+    def __init__(self, kind, port):
+        devside.add(kind)
+        endpointkit.Provider.__init__(self, kind, devside.provider_name("usb", kind))
+        self.port = port
+        self.on = False
+        self._seen = None
+
+    def interface(self):
+        """The interface whose ``is_open`` says the computer uses it, or None."""
+        return None
+
+    def open(self):
+        """True once the computer has set the function up."""
+        itf = self.interface()
+        if not self.on or itf is None:
+            return False
+        try:
+            return bool(itf.is_open())
+        except (AttributeError, OSError):
+            return False
+
+    def scan(self):
+        self._seen = self.open()
+        state = endpointkit.CONNECTED if self._seen else endpointkit.AVAILABLE
+        return [self.endpoint("0", devside.USB_LABEL, state, {"role": devside.ROLE})]
+
+    def poll(self):
+        if self.open() == self._seen:
+            return None
+        return self.scan()
+
+    def apply(self, endpoint, chosen):
+        if chosen and not self.on:
+            self.turn_on()
+            self.on = True
+        elif not chosen and self.on:
+            self.on = False
+            self.turn_off()
+        self._seen = None  # the next poll shows the state
+
+    def turn_on(self):
+        """Put the function on the port."""
+        raise NotImplementedError
+
+    def turn_off(self):
+        """Take the function off the port."""
+
+
+class Hid:
+    """The one HID interface the keyboard, mouse and gamepad share."""
+
+    def __init__(self, port, usb_hid):
+        self.port = port
+        self.usb_hid = usb_hid
+        self.kinds = []
+        self.itf = None
+
+    def set(self, kind, on):
+        if on and kind not in self.kinds:
+            self.kinds.append(kind)
+        elif not on and kind in self.kinds:
+            self.kinds.remove(kind)
+        names = []
+        for k in self.kinds:
+            names.extend(HID_KINDS[k])
+        if not names:
+            self.itf = None
+            self.port.remove("hid")
+            return
+        devs = [getattr(self.usb_hid.Device, n) for n in _HID_ORDER if n in names]
+        itf = self.usb_hid.interface(devs)
+        try:
+            self.port.add("hid", itf)
+        except Exception:
+            # The port runs what it ran before, so the kinds go back too.
+            if on:
+                self.kinds.remove(kind)
+            raise
+        self.itf = itf
+
+
+class HidOut(DeviceProvider):
+    """The board as a keyboard, a mouse or a gamepad to the computer."""
+
+    def __init__(self, kind, port, hid):
+        DeviceProvider.__init__(self, kind, port)
+        self.hid = hid
+
+    def interface(self):
+        return self.hid.itf
+
+    def turn_on(self):
+        self.hid.set(self.kind, True)
+
+    def turn_off(self):
+        self.hid.set(self.kind, False)
+
+
+class StorageOut(DeviceProvider):
+    """The board's SD card as a drive on the computer.
+
+    Args:
+        card (callable): makes the card's block device;
+            ``board_peripherals.sdcard`` when None.
+    """
+
+    resources = ("sd.0",)
+
+    def __init__(self, port, card=None):
+        DeviceProvider.__init__(self, "storage.out", port)
+        self.card = card
+        self.bdev = None
+        self.itf = None
+
+    def interface(self):
+        return self.itf
+
+    def turn_on(self):
+        from usb.device.msc import MSCInterface
+
+        if self.mounted():
+            raise OSError("the SD card is mounted at %s on the board: unmount it first" % SD)
+        make = self.card
+        if make is None:
+            import board_peripherals
+
+            make = board_peripherals.sdcard
+        self.bdev = make()
+        self.itf = MSCInterface(self.bdev, product="SD card")
+        try:
+            self.port.add("msc", self.itf)
+        except Exception:
+            self._release()
+            raise
+
+    def mounted(self):
+        """True when the board has the card mounted at `SD`."""
+        try:
+            os.stat(SD)
+        except OSError:
+            return False
+        return True
+
+    def turn_off(self):
+        try:
+            self.port.remove("msc")
+        finally:
+            self._release()
+
+    def _release(self):
+        bdev, self.bdev, self.itf = self.bdev, None, None
+        deinit = getattr(bdev, "deinit", None)
+        if deinit is not None:
+            deinit()
+
+
+class NetOut(DeviceProvider):
+    """A network link from the computer to the board (CDC-NCM).
+
+    The computer gets an address from the board, and the endpoint's caps
+    give the board's own (``address``) once the link is up.
+    """
+
+    def __init__(self, port):
+        DeviceProvider.__init__(self, "net.out", port)
+        self.itf = None
+
+    def interface(self):
+        return self.itf
+
+    def open(self):
+        # The firmware moves this function's frames, so the interface's own
+        # is_open never turns True: the link being up says the computer has it.
+        if not self.on or self.itf is None:
+            return False
+        try:
+            return bool(self.itf.nic.isconnected())
+        except (AttributeError, OSError):
+            return False
+
+    def scan(self):
+        found = DeviceProvider.scan(self)
+        if self._seen and self.itf is not None:
+            try:
+                found[0].caps["address"] = self.itf.nic.ipconfig("addr4")[0]
+            except (AttributeError, OSError, ValueError):
+                pass
+        return found
+
+    def turn_on(self):
+        from usb.device.net import NCMInterface
+
+        self.itf = NCMInterface()
+        self.port.add("ncm", self.itf)
+
+    def turn_off(self):
+        self.itf = None
+        self.port.remove("ncm")
+
+
+def _can_be_device():
+    try:
+        import machine
+    except ImportError:
+        return False
+    return hasattr(machine, "USBDevice")
+
+
+def _has_card():
+    try:
+        import board_peripherals
+    except ImportError:
+        return False
+    return hasattr(board_peripherals, "sdcard")
+
+
+def _has_ncm():
+    try:
+        import network
+    except ImportError:
+        return False
+    return hasattr(network, "USBD_NCM")
+
+
+_registered = []
+
+
+def register(registry=None, card=None):
+    """Register a provider for each thing this board can be over USB.
+
+    Args:
+        registry (endpointkit.Registry): where to register; endpointkit's own
+            when None.
+        card (callable): makes the SD card's block device, for a board config
+            without ``sdcard``; the drive is listed only with one or the other.
+
+    Returns:
+        list: the providers registered; empty when no package for a USB
+        function is installed.
+
+    Raises:
+        OSError: this firmware can't be a USB device.
+    """
+    if not _can_be_device():
+        raise OSError("this firmware can't be a USB device")
+    reg = registry if registry is not None else endpointkit
+    made = []
+    try:
+        import usb_hid
+    except ImportError:
+        usb_hid = None
+    if usb_hid is not None and getattr(usb_hid, "HIDInterface", None) is not None:
+        hid = Hid(port, usb_hid)
+        made.extend(HidOut(kind, port, hid) for kind in ("keys.out", "pointer.out", "gamepad.out"))
+    try:
+        import usb.device.msc  # noqa: F401
+        msc = True
+    except ImportError:
+        msc = False
+    if msc and (card is not None or _has_card()):
+        made.append(StorageOut(port, card))
+    try:
+        import usb.device.net  # noqa: F401
+        ncm = True
+    except ImportError:
+        ncm = False
+    if ncm and _has_ncm():
+        made.append(NetOut(port))
+    for provider in made:
+        reg.register(provider)
+    if registry is None:
+        _registered.extend(made)
+    return made
+
+
+def unregister(registry=None, providers=None):
+    """Remove the providers `register` made; roles still on are left running."""
+    reg = registry if registry is not None else endpointkit
+    for provider in providers if providers is not None else list(_registered):
+        reg.unregister(provider)
+        if provider in _registered:
+            _registered.remove(provider)

@@ -139,10 +139,10 @@ pypi-extras = { ble = ["bleak>=1.0"] }
 [midiports]
 top-level = true
 pypi-desktop = true
-# A computer's MIDI ports (Windows, Linux), its loopback check, the
-# endpointkit providers for them, and a browser page's Web MIDI, Web
-# Bluetooth MIDI and tab-to-tab ports.
-host-only = ["endpoints", "linux", "loopback", "tabs", "webble", "webmidi", "windows"]
+# A computer's MIDI ports (Windows, Linux), its loopback check, and a
+# browser page's Web MIDI, Web Bluetooth MIDI and tab-to-tab ports. The
+# endpointkit providers (endpoints) go to boards too, for a board's own links.
+host-only = ["linux", "loopback", "tabs", "webble", "webmidi", "windows"]
 
 [endpointkit]
 top-level = true
@@ -196,6 +196,9 @@ top-level = true
 top-level = true
 
 [usb-device-audio]
+top-level = true
+
+[usb-device-endpoints]
 top-level = true
 
 [usb-device-msc]

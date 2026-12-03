@@ -135,6 +135,25 @@ class Link:
 
     # -- reading
 
+    def any(self):
+        """How many bytes have arrived and wait to be read."""
+        return len(self._buf)
+
+    def read_nowait(self, n=-1):
+        """Up to ``n`` bytes that have arrived (all of them when ``n`` < 0),
+        without waiting: None when none have. For a program with no event
+        loop of its own, which runs the loop's ready tasks between reads."""
+        if not self._buf:
+            self._check_error()
+            return None
+        if n < 0 or n >= len(self._buf):
+            data = bytes(self._buf)
+            self._buf = bytearray()
+        else:
+            data = bytes(memoryview(self._buf)[:n])
+            self._buf = self._buf[n:]
+        return data
+
     async def read(self, n=-1):
         """Up to ``n`` bytes (all that's buffered when ``n`` < 0), waiting for at least one."""
         while not self._buf:

@@ -50,11 +50,34 @@ def write_package(root, name, files, channels=("py", MPY_CHANNEL) + CP_CHANNELS,
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(data)
         hashes.append([path, short])
-    body = dict(v=1, version="1.0", hashes=hashes, **keys)
+    body = dict(v=1, version="1.0", hashes=hashes)
+    body.update(keys)
     for channel in channels:
         folder = root / "package" / channel / name
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "latest.json").write_text(json.dumps(body), encoding="utf-8")
+
+
+def write_native(root, name, python_files, builds, channels=(MPY_CHANNEL,) + CP_CHANNELS):
+    """A package with a native module: builds is {".mpy version": {"arch": {path: text}}}."""
+    native = {}
+    for version, archs in builds.items():
+        native[version] = {}
+        for arch, files in archs.items():
+            listed = []
+            for path, text in files.items():
+                data = text.encode()
+                short = hashlib.sha256(data).hexdigest()[:8]
+                out = root / "file" / short[:2] / short
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(data)
+                listed.append([path, short])
+            native[version][arch] = listed
+    write_package(root, name, python_files, channels=channels, native=native)
+
+
+# MicroPython's native architectures, by the number sys.implementation._mpy carries.
+ARCHS = ("", "x86", "x64", "armv6", "armv6m", "armv7m", "armv7em", "armv7emsp", "armv7emdp", "xtensa", "xtensawin", "rv32imc", "rv64imc")
 
 
 def write_micropython_config(root, name, text, **keys):
@@ -150,6 +173,11 @@ def build_indexes(scratch):
     write_package(ours, "omnipython", {"omnipython_full.py": "FULL = True\n"})
     write_package(ours, "omnipython-stock", {"omnipython_stock.py": "STOCK = True\n"})
     write_package(ours, "stock-board", {"board_config.py": "B = True\n"}, deps=[["omnipython", "latest"], ["gt911", "latest"]])
+    # A board config that needs a newer omnipython than some boards carry, as one
+    # that passes displaydev an argument an older copy doesn't take.
+    write_package(ours, "needs-new-core", {"board_config.py": "B = True\n"}, deps=[["omnipython", ">=0.8.3.dev4"], ["gt911", "latest"]])
+    # asyncio is frozen into every unix MicroPython: a need on the package that holds it.
+    write_package(ours, "needs-new-frozen", {"needs_frozen.py": "N = True\n"}, deps=[["frozen-core", ">=2.0"]])
     # A board with a config for each interpreter, one with only MicroPython's (its
     # CircuitPython one only on the untested index), and one with only CircuitPython's.
     write_micropython_config(ours, "twin-board", "import machine\nKIND = 'mp'\n", deps=[["core", "latest"]])
@@ -641,6 +669,65 @@ class CPythonInstall(Indexes):
         self.install("stock-board")
         self.assertEqual(self.landed(), ["board_config.py", "gt911.py", "omnipython_full.py"])
 
+    # A package that needs a newer copy of another than the board would run.
+
+    def test_a_need_the_index_meets_installs(self):
+        write_package(self.ours_dir, "omnipython", {"omnipython_full.py": "FULL = True\n"}, version="0.8.3")
+        self.install("needs-new-core")
+        self.assertEqual(self.landed(), ["board_config.py", "gt911.py", "omnipython_full.py"])
+
+    def test_a_need_newer_than_the_index_has_stops_before_anything_lands(self):
+        write_package(self.ours_dir, "omnipython", {"omnipython_full.py": "FULL = True\n"}, version="0.8.3.dev3")
+        with self.assertRaises(OSError) as raised:
+            self.install("needs-new-core")
+        message = str(raised.exception)
+        self.assertIn("needs-new-core 1.0 needs omnipython 0.8.3.dev4 or newer", message)
+        self.assertIn("The newest omnipython on %s is 0.8.3.dev3" % self.ours_url, message)
+        self.assertEqual(self.landed(), [])
+
+    def test_a_need_newer_than_the_frozen_copy_stops_the_install(self):
+        write_package(self.ours_dir, "omnipython", {"omnipython_full.py": "FULL = True\n"}, version="0.8.3")
+        self.firmware({"omnipython": "0.8.2"})
+        with mock.patch.object(sys, "path", [".frozen", str(self.target)] + sys.path):
+            with self.assertRaises(OSError) as raised:
+                self.install("needs-new-core")
+        message = str(raised.exception)
+        self.assertIn("needs-new-core 1.0 needs omnipython 0.8.3.dev4 or newer", message)
+        self.assertIn("This firmware has omnipython 0.8.2 frozen in", message)
+        self.assertIn("Flash a firmware with omnipython 0.8.3.dev4 or newer", message)
+        self.assertEqual(self.landed(), [])
+
+    def test_a_need_the_frozen_copy_meets_installs(self):
+        self.firmware({"omnipython": "0.8.3"})
+        with mock.patch.object(sys, "path", [".frozen", str(self.target)] + sys.path):
+            self.install("needs-new-core")
+        self.assertIn("board_config.py", self.landed())
+
+    def test_a_copy_ahead_of_the_frozen_one_is_the_one_that_counts(self):
+        write_package(self.ours_dir, "omnipython", {"omnipython_full.py": "FULL = True\n"}, version="0.8.3")
+        self.firmware({"omnipython": "0.8.2"})
+        with mock.patch.object(sys, "path", [str(self.target), ".frozen"] + sys.path):
+            self.install("needs-new-core")
+        self.assertIn("omnipython_full.py", self.landed())
+
+    def test_a_need_newer_than_omnipython_stock_stops_the_install(self):
+        write_package(self.ours_dir, "omnipython-stock", {"omnipython_stock.py": "STOCK = True\n"}, version="0.8.2")
+        self.install("omnipython-stock")
+        with self.assertRaises(OSError) as raised:
+            self.install("needs-new-core")
+        self.assertIn("omnipython-stock 0.8.2 in %s stands in for it" % self.target, str(raised.exception))
+        self.assertEqual(self.landed(), ["omnipython_stock.py"])
+
+    def test_versions_sort_as_releases_do(self):
+        order = ["0.8.2", "0.8.3.dev3", "0.8.3.dev4", "0.8.3a1", "0.8.3b2", "0.8.3rc1", "0.8.3", "0.8.3.0", "0.8.3.post1", "0.9", "1.0.0"]
+        keys = [self.omip._version_key(v) for v in order]
+        self.assertEqual(keys, sorted(keys))
+        self.assertEqual(self.omip._version_key("0.8.3"), self.omip._version_key("0.8.3.0"))
+        self.assertLess(keys[0], keys[1])
+        for bad in ("", "latest", "0.8.x", "dev4"):
+            with self.assertRaises(ValueError):
+                self.omip._version_key(bad)
+
     def test_force_brings_omnipython_over_omnipython_stock(self):
         self.install("omnipython-stock")
         self.install("stock-board", force=True)
@@ -1037,6 +1124,17 @@ class MicroPythonRun(Indexes):
         self.assertNotIn("Traceback", out, out)
         self.assertEqual(self.landed(), ["hello.py", "versioned.py"])
 
+    def test_a_need_on_a_frozen_package_of_no_known_version_stops_the_install(self):
+        out = self.run_mp(
+            "import omip\nomip.INDEX = %r\nomip.UPSTREAM = %r\n"
+            "try:\n    omip.install('needs-new-frozen', target=%r, prompt=False)\nexcept OSError as exc:\n    print('REFUSED', exc)\n"
+            "print('KEY', omip._version_key('0.8.3.dev4') < omip._version_key('0.8.3rc1') < omip._version_key('0.8.3'))\n"
+            % (self.ours_url, self.upstream_url, str(self.target))
+        )
+        self.assertIn("REFUSED needs-new-frozen 1.0 needs frozen-core 2.0 or newer. This firmware has frozen-core frozen in and doesn't say which version", out, out)
+        self.assertIn("KEY True", out, out)
+        self.assertEqual(self.landed(), [])
+
     def test_a_url_file_with_its_sha256_is_fetched_once_on_micropython(self):
         script = "import omip\nomip.install(%r, target=%r, prompt=False)\n" % (self.ours_url + "/repo/kit", str(self.target))
         self.run_mp(script)
@@ -1275,6 +1373,76 @@ class MicroPythonRun(Indexes):
         self.assertNotIn("Skipping", out)
         self.assertEqual(self.landed(), ["micropython.py"])
 
+    def native_here(self):
+        """(.mpy version, architecture name) of native code this MicroPython loads."""
+        out = self.run_mp("import sys\nprint('MPY', sys.implementation._mpy)\n")
+        mpy = int(out.split("MPY ")[1].split()[0])
+        arch = (mpy >> 10) & 0x2F
+        if not arch:
+            self.skipTest("this micropython loads no native code")
+        return "%d.%d" % (mpy & 0xFF, (mpy >> 8) & 3), ARCHS[arch]
+
+    def gfx(self, builds):
+        python = {"gfx/__init__.py": "IMPL = 'python'\n", "gfx/_draw.py": "D = 1\n", "gfx/_font.py": "F = 1\n"}
+        write_native(self.ours_dir, "gfx", python, builds)
+
+    def install_gfx(self):
+        return self.run_mp("import omip\nprint('RESULT', omip.install('gfx', index=%r, target=%r, prompt=False))\n" % (self.ours_url, str(self.target)))
+
+    def test_a_native_build_for_this_architecture_installs_in_place_of_the_python(self):
+        version, arch = self.native_here()
+        self.gfx({version: {arch: {"gfx/__init__.mpy": "native", "gfx/_font.mpy": "font"}, "nowhere": {"gfx/__init__.mpy": "other"}}})
+        out = self.install_gfx()
+        self.assertIn("RESULT True", out, out)
+        self.assertIn("Installing gfx native, built for %s (.mpy %s)" % (arch, version), out)
+        self.assertEqual(self.landed(), ["gfx/__init__.mpy", "gfx/_font.mpy"])
+        self.assertEqual((self.target / "gfx" / "__init__.mpy").read_text(), "native")
+
+    def test_with_no_build_that_fits_the_python_installs_and_it_says_so(self):
+        version, arch = self.native_here()
+        other = "x64" if arch != "x64" else "rv64imc"
+        self.gfx({version: {other: {"gfx/__init__.mpy": "native"}}, "5.9": {arch: {"gfx/__init__.mpy": "old"}}})
+        out = self.install_gfx()
+        self.assertIn("RESULT True", out, out)
+        self.assertIn("No native gfx for this MicroPython (%s, .mpy %s): installing the Python one" % (arch, version), out)
+        self.assertEqual(self.landed(), ["gfx/__init__.py", "gfx/_draw.py", "gfx/_font.py"])
+
+    def test_the_python_goes_when_the_native_build_replaces_it(self):
+        version, arch = self.native_here()
+        self.gfx({version: {"rv64imc" if arch != "rv64imc" else "x64": {"gfx/__init__.mpy": "native"}}})
+        self.assertIn("RESULT True", self.install_gfx())
+        self.assertEqual(self.landed(), ["gfx/__init__.py", "gfx/_draw.py", "gfx/_font.py"])
+        self.gfx({version: {arch: {"gfx/__init__.mpy": "native", "gfx/_font.mpy": "font"}}})
+        out = self.install_gfx()
+        self.assertIn("RESULT True", out, out)
+        # One package of that name in the folder: the Python files a folder import would find are gone.
+        self.assertEqual(self.landed(), ["gfx/__init__.mpy", "gfx/_font.mpy"])
+
+    def test_a_native_only_package_with_no_build_that_fits_stops(self):
+        version, arch = self.native_here()
+        write_native(self.ours_dir, "pngcodec", {}, {version: {"rv64imc" if arch != "rv64imc" else "x64": {"pngcodec.mpy": "native"}}})
+        out = self.run_mp("import omip\nomip.install('pngcodec', index=%r, target=%r, prompt=False)\n" % (self.ours_url, str(self.target)))
+        self.assertIn("OSError: No native pngcodec for this MicroPython (%s, .mpy %s), and it has no Python version" % (arch, version), out)
+        self.assertEqual(self.landed(), [])
+
+    def test_a_native_only_package_another_needs_is_skipped_when_none_fits(self):
+        version, arch = self.native_here()
+        other = "rv64imc" if arch != "rv64imc" else "x64"
+        write_native(self.ours_dir, "pngcodec", {}, {version: {other: {"pngcodec.mpy": "native"}}})
+        write_package(self.ours_dir, "draws", {"draws.py": "D = 1\n"}, deps=[["pngcodec", "latest"]])
+        out = self.run_mp("import omip\nprint('RESULT', omip.install('draws', index=%r, target=%r, prompt=False))\n" % (self.ours_url, str(self.target)))
+        self.assertIn("RESULT True", out, out)
+        self.assertIn("Skipping pngcodec: no native build for this MicroPython (%s, .mpy %s), and it has no Python version" % (arch, version), out)
+        self.assertEqual(self.landed(), ["draws.py"])
+
+    def test_mpy_false_takes_the_python_of_a_native_package(self):
+        version, arch = self.native_here()
+        self.gfx({version: {arch: {"gfx/__init__.mpy": "native"}}})
+        write_package(self.ours_dir, "gfx", {"gfx/__init__.py": "IMPL = 'python'\n"}, channels=["py"])
+        out = self.run_mp("import omip\nprint('RESULT', omip.install('gfx', index=%r, target=%r, prompt=False, mpy=False))\n" % (self.ours_url, str(self.target)))
+        self.assertIn("RESULT True", out, out)
+        self.assertEqual(self.landed(), ["gfx/__init__.py"])
+
     def test_force_installs_it_anyway(self):
         out = self.frozen("on-frozen", extra=", force=True")
         self.assertNotIn("Skipping", out)
@@ -1464,6 +1632,13 @@ class CircuitPythonRun(Indexes):
         major = self.major()
         self.assertIn(major, CP_CHANNELS, "the unix circuitpython is a major the index has no .mpy channel for")
         self.assertEqual((self.target / "channelled.py").read_text(), "CHANNEL = %r\n" % major)
+
+    def test_a_native_package_installs_its_python_on_circuitpython_and_says_so(self):
+        write_native(self.ours_dir, "gfx", {"gfx/__init__.py": "IMPL = 'python'\n"}, {"6.3": {"x64": {"gfx/__init__.mpy": "native"}}})
+        out = self.run_cp(self.script("gfx"))
+        self.assertIn("RESULT True", out, out)
+        self.assertIn("No native gfx for CircuitPython: installing the Python one", out)
+        self.assertEqual(self.landed(), ["gfx/__init__.py"])
 
     def test_mpy_false_takes_py(self):
         self.write_channelled()

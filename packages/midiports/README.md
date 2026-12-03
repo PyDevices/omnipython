@@ -235,6 +235,18 @@ The [package docstring](midiports/__init__.py) has the rules: one time per
 message in order, how running status, SysEx and a message split across reads
 are stamped, and what happens if you don't take them.
 
+## Choose ports once, for every program
+
+`endpoints.register()` lists the device's MIDI ports as endpointkit
+endpoints under `midi.in` and `midi.out`, so a picker or a script chooses
+them once and every program reads them through `endpoints.merged_in()`. On a
+computer they're its own ports; in a browser, Web MIDI's. On a board they're
+the board's own links: "Computer over USB" (the board as a USB-MIDI device),
+"Paired device over Bluetooth" (the board advertising BLE-MIDI) and, where
+the board config has a `midi_uart` role, "MIDI socket". A USB keyboard on the
+board's host port is listed by `usb.host.endpoints` instead. The
+[module docstring](midiports/onboard.py) says when each is listed.
+
 ## In a browser
 
 Python running in Pyodide reaches MIDI devices through Web MIDI. The browser

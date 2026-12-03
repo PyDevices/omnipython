@@ -148,10 +148,19 @@ class Pinned:
     # package.json is published as ``app-<name>``, and all of them as ``apps``
     # (assemble_apps).
     apps: str | None = None
+    # A package that is only a native module, with no Python: the folder of
+    # the repository whose package.json says what its release carries
+    # (``native_release``) and what it stands in for.
+    native: str | None = None
+    # Other packages on the index this one's JSON lists under deps, as pygraphics
+    # lists pngio, which its native module saves and loads PNG files through.
+    deps: tuple[str, ...] = ()
 
     @property
     def version(self) -> str:
-        return self.ref[1:] if self.ref.startswith("v") else self.ref
+        # A repository that releases several packages tags each ``<name>-vX.Y.Z``.
+        ref = self.ref.removeprefix(f"{self.name}-")
+        return ref[1:] if ref.startswith("v") else ref
 
 
 @dataclass(frozen=True)
@@ -176,6 +185,20 @@ class Lock:
     folders: dict[str, Folder] = field(default_factory=dict)
 
 
+def _native_folder(name: str, folder, bundle: bool) -> str | None:
+    if folder is None:
+        return None
+    if bundle or not isinstance(folder, str) or folder.startswith("/") or ".." in folder.split("/"):
+        raise BuildError(f"{LOCKFILE} pinned.{name}.native is the repository's folder holding the package.json of a native module, not {folder!r}")
+    return folder.strip("/")
+
+
+def _lock_deps(name: str, deps, bundle: bool) -> tuple[str, ...]:
+    if not isinstance(deps, list) or not all(isinstance(d, str) and d for d in deps) or (deps and bundle):
+        raise BuildError(f"{LOCKFILE} pinned.{name}.deps is a list of package names, for a package that isn't a bundle, not {deps!r}")
+    return tuple(deps)
+
+
 def read_lock(root: Path) -> Lock:
     path = root / LOCKFILE
     try:
@@ -193,7 +216,7 @@ def read_lock(root: Path) -> Lock:
             raise BuildError(f"{LOCKFILE} repo.{name} has no description")
     pinned = {}
     for name, entry in data.get("pinned", {}).items():
-        extra = sorted(set(entry) - {"repository", "ref", "description", "pypi", "bundle", "circuitpython", "apps"})
+        extra = sorted(set(entry) - {"repository", "ref", "description", "pypi", "bundle", "circuitpython", "apps", "native", "deps"})
         if extra:
             raise BuildError(f"{LOCKFILE} pinned.{name} has unknown keys: {', '.join(extra)}")
         for key in ("repository", "ref", "description"):
@@ -216,6 +239,8 @@ def read_lock(root: Path) -> Lock:
             bundle=bundle,
             circuitpython=tuple(entry.get("circuitpython", ())),
             apps=apps.strip("/") if apps else None,
+            native=_native_folder(name, entry.get("native"), bundle),
+            deps=_lock_deps(name, entry.get("deps", []), bundle),
         )
     folders = {}
     for name, entry in data.get("folders", {}).items():
@@ -423,6 +448,46 @@ def stamp_version(manifest: str, package: str, version: str) -> str:
     return stamped
 
 
+def minimum_of(name: str, version) -> str:
+    """The oldest version a ``require(name, version=">=X")`` will take: X.
+
+    A version names the oldest copy of one of our packages that will do, the
+    firmware's frozen one included, so a board config that passes displaydev an
+    argument an older copy lacks can say so. omip refuses a board whose copy is
+    older, before anything lands. An exact version isn't one: the index keeps
+    only the newest of each package.
+    """
+    text = str(version)
+    if not text.startswith(">="):
+        raise BuildError(f'require({name!r}, version={text!r}): give the oldest version that will do, as version=">=1.2.3"')
+    minimum = text[2:].strip()
+    try:
+        version_key(minimum)
+    except ValueError:
+        raise BuildError(f"require({name!r}, version={text!r}): {minimum!r} isn't a version") from None
+    return minimum
+
+
+def version_key(text: str):
+    """A key that sorts versions as omip does on a board: ``lib/omip.py``'s `_version_key`."""
+    return _omip()._version_key(text)
+
+
+_OMIP = None
+
+
+def _omip():
+    """lib/omip.py, loaded once, so the build and the board compare versions one way."""
+    global _OMIP
+    if _OMIP is None:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("_libbuild_omip", Path(__file__).resolve().parent.parent / "lib" / "omip.py")
+        _OMIP = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_OMIP)
+    return _OMIP
+
+
 def point_requires_at_library(manifest: str, local: frozenset[str], library: str) -> str:
     """Name the library on every require() of a package that lives in it.
 
@@ -464,6 +529,10 @@ class Tree:
     # The folder a package installs into in place of the library folder, as
     # omip reads it: "apps" puts an app beside /lib, in /apps.
     targets: dict[str, str] = field(default_factory=dict)
+    # A pinned repository's native modules, from its release: name -> NativeRelease.
+    native: dict[str, "NativeRelease"] = field(default_factory=dict)
+    # Deps a package's JSON lists beside what its manifest requires: lib-lock.json's pinned.<name>.deps.
+    lock_deps: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, library: str, local: frozenset[str]) -> None:
@@ -965,6 +1034,11 @@ def assemble_pinned(pinned: Pinned, source_root: Path, tree: Tree, library: str,
     if pinned.bundle:
         assemble_bundle(pinned, source_root, tree, library, local)
         return
+    if pinned.deps:
+        tree.lock_deps[pinned.name] = pinned.deps
+    if pinned.native is not None:
+        assemble_native_only(pinned, source_root, tree, library, local)
+        return
     source = source_root / "lib" / pinned.name
     if not source.is_dir():
         raise BuildError(f"{pinned.repository} at {pinned.ref} has no lib/{pinned.name}")
@@ -987,6 +1061,128 @@ def assemble_pinned(pinned: Pinned, source_root: Path, tree: Tree, library: str,
             pypi=pinned.pypi,
             requires=(),
             payloads=(f'package("{pinned.name}")',),
+            library=library,
+            local=local,
+        ),
+        encoding="utf-8",
+    )
+
+
+#: MicroPython's native architectures, by the number a .mpy header and
+#: ``sys.implementation._mpy`` carry (py/persistentcode.h).
+NATIVE_ARCHS = ("", "x86", "x64", "armv6", "armv6m", "armv7m", "armv7em", "armv7emsp", "armv7emdp", "xtensa", "xtensawin", "rv32imc", "rv64imc")
+NATIVE_RELEASE_KEYS = frozenset({"micropython", "mpy", "archs", "asset", "module", "with"})
+
+
+@dataclass(frozen=True)
+class NativeRelease:
+    """A pinned package's native module, one file per architecture, from the repository's release.
+
+    The repository's package.json says what its release carries under
+    ``native_release``: the ``.mpy`` version (``"6.3"``), the architectures,
+    the release asset's name (``"pygraphics-{arch}.mpy"``), where the module
+    installs (``"pygraphics/__init__.mpy"``), and the files of the Python
+    package that go beside it (``with``), by their source path. The index
+    serves each architecture's set under ``native`` in the package JSON of
+    the channel for that ``.mpy`` version, and omip installs the set that
+    fits the board in place of ``hashes``.
+    """
+
+    mpy: str
+    module: str
+    keep: tuple[str, ...]
+    files: dict[str, Path]  # architecture -> the module built for it
+
+
+def native_header(data: bytes) -> tuple[str, str]:
+    """The (.mpy version, architecture) a native .mpy file's header says, as ("6.3", "xtensawin")."""
+    if len(data) < 4 or data[:1] != b"M":
+        raise BuildError("not a .mpy file")
+    arch = (data[2] >> 2) & 0x2F
+    name = NATIVE_ARCHS[arch] if arch < len(NATIVE_ARCHS) else ""
+    if not name:
+        raise BuildError(f"no native architecture in its header (byte {data[2]:#x})")
+    return f"{data[1]}.{data[2] & 3}", name
+
+
+def assemble_native(pinned: Pinned, source_root: Path, tree: Tree, cache: Path, assets: Path | None = None) -> None:
+    """Read a pinned repository's ``native_release``, and get each file it names.
+
+    The files come from the GitHub release at the pinned tag, or from
+    ``assets``, a folder holding them under the same names. A file that is
+    missing, or whose header says another ``.mpy`` version or architecture,
+    fails the build.
+    """
+    own_json = source_root / (pinned.native or "") / "package.json"
+    spec = json.loads(own_json.read_text(encoding="utf-8")).get("native_release") if own_json.is_file() else None
+    if pinned.native is not None and not spec:
+        raise BuildError(f"{pinned.repository} at {pinned.ref}: {pinned.native}/package.json has no native_release")
+    if not spec:
+        if assets is not None:
+            raise BuildError(f"--native-assets names {pinned.name}, whose package.json has no native_release")
+        return
+    where = f"{pinned.repository}@{pinned.ref} package.json native_release"
+    unknown = sorted(set(spec) - NATIVE_RELEASE_KEYS)
+    missing = sorted({"mpy", "archs", "asset", "module"} - set(spec))
+    if unknown or missing:
+        raise BuildError(f"{where}: " + "; ".join(filter(None, (unknown and f"unknown keys {', '.join(unknown)}", missing and f"no {', '.join(missing)}"))))
+    if "{arch}" not in spec["asset"]:
+        raise BuildError(f"{where}: asset {spec['asset']!r} doesn't name {{arch}}")
+    if not re.fullmatch(r"\d+\.\d", spec["mpy"]):
+        raise BuildError(f"{where}: mpy is a version and sub-version, as \"6.3\", not {spec['mpy']!r}")
+    if not spec["module"].endswith(".mpy"):
+        raise BuildError(f"{where}: module {spec['module']!r} is the .mpy path it installs as")
+    files = {}
+    for arch in spec["archs"]:
+        if arch not in NATIVE_ARCHS[1:]:
+            raise BuildError(f"{where}: {arch!r} is not a MicroPython native architecture")
+        asset = spec["asset"].replace("{arch}", arch)
+        if assets is not None:
+            path = assets / asset
+            if not path.is_file():
+                raise BuildError(f"{pinned.name}: {asset} is not in {assets}")
+        else:
+            path = cache / f"{pinned.name}-{pinned.ref}-native" / asset
+            if not path.is_file():
+                url = f"https://github.com/{pinned.repository}/releases/download/{pinned.ref}/{asset}"
+                print(f"fetch {pinned.name}: {url}", flush=True)
+                try:
+                    with urllib.request.urlopen(url, timeout=60) as response:
+                        data = response.read()
+                except OSError as exc:
+                    raise BuildError(f"{pinned.name}: can't get {asset} from the {pinned.ref} release: {exc}") from None
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+        try:
+            found = native_header(path.read_bytes())
+        except BuildError as exc:
+            raise BuildError(f"{pinned.name}: {asset}: {exc}") from None
+        if found != (spec["mpy"], arch):
+            raise BuildError(f"{pinned.name}: {asset} is .mpy {found[0]} for {found[1]}, and package.json says {spec['mpy']} for {arch}")
+        files[arch] = path
+    tree.native[pinned.name] = NativeRelease(spec["mpy"], spec["module"], tuple(spec.get("with", ())), files)
+
+
+def assemble_native_only(pinned: Pinned, source_root: Path, tree: Tree, library: str, local: frozenset[str]) -> None:
+    """A package that is only a native module: no Python in the tree, its builds from the release (assemble_native)."""
+    own_json = source_root / pinned.native / "package.json"
+    if not own_json.is_file():
+        raise BuildError(f"{pinned.repository} at {pinned.ref} has no {pinned.native}/package.json")
+    if pinned.name in tree.packages:
+        raise BuildError(f"two packages are named {pinned.name!r}: {tree.packages[pinned.name]} and {pinned.repository}")
+    tree.packages[pinned.name] = f"{pinned.repository}@{pinned.ref}"
+    stands_in = json.loads(own_json.read_text(encoding="utf-8")).get("stands_in_for")
+    if stands_in:
+        tree.stands_in_for[pinned.name] = stands_in
+    destination = tree.path / pinned.name
+    destination.mkdir()
+    (destination / "manifest.py").write_text(
+        render_manifest(
+            description=pinned.description,
+            version=pinned.version,
+            pypi=pinned.pypi,
+            requires=(),
+            payloads=(),
             library=library,
             local=local,
         ),
@@ -1294,6 +1490,8 @@ class Manifest:
         self.upstream = upstream
         self.files: list[ManifestFile] = []
         self.deps: list[str] = []
+        # {dep: the oldest version of it that will do}, from require(name, version=">=X").
+        self.minimums: dict[str, str] = {}
         self.left_out: list[str] = []
         self._visited: set[Path] = set()
         self._metadata: list[dict] = [{}]
@@ -1314,6 +1512,8 @@ class Manifest:
             # that uses it. Its files are not folded in here.
             if name not in self.deps:
                 self.deps.append(name)
+            if version is not None:
+                self.minimums[name] = minimum_of(name, version)
             return
         if library is not None:
             raise BuildError(f"require({name!r}, library={library!r}): no such package in the library")
@@ -1632,6 +1832,7 @@ def compile_index(
                     hashes.append([target_path, short])
             needs = tree.needs.get(name)
             deps = needs["deps"] if needs else list(manifest.deps)
+            deps = [*deps, *(d for d in tree.lock_deps.get(name, ()) if d not in deps)]
             for dep in deps:
                 if dep not in tree.packages:
                     raise BuildError(f"{name} needs {dep!r}, which isn't on the index")
@@ -1646,15 +1847,22 @@ def compile_index(
             # What it needs from Adafruit's bundle on CircuitPython, in
             # place of those. Only omip on CircuitPython reads this key.
             adafruit = list(needs["circuitpython"]) if needs and needs["circuitpython"] else list(tree.circuitpython.get(name, ()))
+            native = _native_hashes(name, tree.native.get(name), compiled_hashes, mpy_crosses, file_dir, prefix)
+            if native and not py_hashes:
+                # Nothing but the native module: .py, which mpy=False asks for, has it too.
+                native["py"] = next(iter(native.values()))
             for kind, hashes in (*compiled_hashes.items(), ("py", py_hashes)):
                 body = {"v": PACKAGE_JSON_VERSION, "hashes": hashes, "version": version}
+                if kind in native:
+                    # Only omip reads this key: mip and mpremote take hashes.
+                    body["native"] = native[kind]
                 if tree.urls.get(name):
                     body["urls"] = tree.urls[name]
                 if tree.url_hashes.get(name):
                     # Only omip reads this key: mip fetches each URL every time.
                     body["url_hashes"] = tree.url_hashes[name]
                 if deps:
-                    body["deps"] = [[dep, "latest"] for dep in deps]
+                    body["deps"] = [[dep, ">=" + manifest.minimums[dep] if dep in manifest.minimums else "latest"] for dep in deps]
                 if needed:
                     body["upstream"] = [[dep, "latest"] for dep in needed]
                 if adafruit:
@@ -1682,6 +1890,47 @@ def compile_index(
     _write_json({"v": INDEX_JSON_VERSION, "updated": updated, "packages": entries}, out / "index.json", minify=False)
     check_no_overwrites(out, sorted(tree.packages))
     return compiled_info
+
+
+def _native_hashes(
+    name: str, release: NativeRelease | None, compiled_hashes: dict[str, list[list[str]]], mpy_crosses: list[MpyCross], file_dir: Path, prefix: int
+) -> dict[str, dict[str, dict[str, list[list[str]]]]]:
+    """{channel: {.mpy version: {architecture: hashes}}} for a package with a native release.
+
+    Each architecture's set is its module, then the files of the Python
+    package named under ``with``, compiled for that channel. The MicroPython
+    channel of the same ``.mpy`` version gets them, since a native module
+    loads only where the version and sub-version match, and each
+    CircuitPython channel gets a copy that only says they exist.
+    """
+    if release is None:
+        return {}
+    major = release.mpy.split(".")[0]
+    out: dict[str, dict[str, dict[str, list[list[str]]]]] = {}
+    for cross in mpy_crosses:
+        if cross.channel != cross.mpy_version or cross.mpy_version != major:
+            continue
+        compiled = dict(compiled_hashes[cross.channel])
+        beside = []
+        for path in release.keep:
+            target = path[:-2] + "mpy" if path.endswith(".py") else path
+            if target not in compiled:
+                raise BuildError(f"{name}: native_release names {path} under with, and the package has no such file")
+            beside.append([target, compiled[target]])
+        out[cross.channel] = {
+            release.mpy: {
+                arch: [[release.module, _write_hashed(path.read_bytes(), file_dir, prefix, f"{name}: {arch}")], *beside]
+                for arch, path in release.files.items()
+            }
+        }
+    if not out:
+        raise BuildError(f"{name}: its native release is for .mpy {release.mpy}, and no mpy-cross here writes version {major}")
+    # CircuitPython loads none of them, and its channels carry them anyway, so
+    # omip there can say the package is native elsewhere and it gets the Python one.
+    for cross in mpy_crosses:
+        if cross.channel not in out and cross.channel != cross.mpy_version:
+            out[cross.channel] = next(iter(out.values()))
+    return out
 
 
 def check_no_overwrites(index: Path, names: list[str]) -> None:
@@ -1722,7 +1971,11 @@ def _package_files(index: Path, name: str) -> set[str]:
     for kind_dir in (index / "package").iterdir():
         path = kind_dir / name / "latest.json"
         if path.is_file():
-            hashes.update(short for _target, short in json.loads(path.read_text(encoding="utf-8"))["hashes"])
+            body = json.loads(path.read_text(encoding="utf-8"))
+            hashes.update(short for _target, short in body["hashes"])
+            for builds in body.get("native", {}).values():
+                for files in builds.values():
+                    hashes.update(short for _target, short in files)
     return hashes
 
 
@@ -1834,13 +2087,22 @@ CIRCUITPYTHON_CORE_SHIMS = frozenset({"digitalio"})
 ADAFRUIT_UNPREFIXED = frozenset({"neopixel"})
 
 
-def _board_requires(manifest_path: Path) -> tuple[list[str], list[str]]:
-    """A board manifest's requires and modules, read without a library tree."""
+def _board_requires(manifest_path: Path, minimums: dict[str, str] | None = None) -> tuple[list[str], list[str]]:
+    """A board manifest's requires and modules, read without a library tree.
+
+    Each ``require(name, version=">=X")`` puts X in minimums, when given.
+    """
     requires: list[str] = []
     modules: list[str] = []
+
+    def require(name, version=None, **kwargs):
+        requires.append(name)
+        if version is not None and minimums is not None:
+            minimums[name] = minimum_of(name, version)
+
     namespace = {
         "metadata": lambda **kwargs: None,
-        "require": lambda name, **kwargs: requires.append(name),
+        "require": require,
         "module": lambda path, **kwargs: modules.append(path),
         "package": lambda *args, **kwargs: (_ for _ in ()).throw(BuildError(f"{manifest_path}: a board manifest lists module()s")),
         "include": lambda *args, **kwargs: (_ for _ in ()).throw(BuildError(f"{manifest_path}: include() isn't for board manifests")),
@@ -1866,14 +2128,16 @@ def render_installers(root: Path) -> dict[Path, str]:
 
         def add_board(board: str, top: bool) -> None:
             path = boards[board]
-            requires, modules = _board_requires(path / "manifest.py")
+            minimums: dict[str, str] = {}
+            requires, modules = _board_requires(path / "manifest.py", minimums)
             folder_url = path.relative_to(root).as_posix()
             for module in modules:
                 add_url(module, f"github:{GITHUB_REPO}/{folder_url}/{module}")
             for required in requires:
                 if required in INSTALLER_DEPS:
-                    if top and [required, "latest"] not in deps:
-                        deps.append([required, "latest"])
+                    wanted = ">=" + minimums[required] if required in minimums else "latest"
+                    if top and [required, wanted] not in deps:
+                        deps.append([required, wanted])
                 elif required in boards:
                     add_board(required, False)
                 elif required in drivers:
@@ -1967,8 +2231,11 @@ STOCK_OTHER_FILES = (
     ("PyDevices/apps", "lib/chatclient/__init__.py", "chatclient/__init__.py"),
     ("PyDevices/apps", "lib/chatclient/web.py", "chatclient/web.py"),
 )
-#: Whole packages from other repositories, by the package.json at their root.
-STOCK_DEPS = ("PyDevices/pygraphics",)
+#: Whole packages, by their name on the OmniPython index rather than from a
+#: repository's main: the index carries pygraphics' native module for each
+#: architecture, and omip installs the one that fits the board, or the Python
+#: package where none does.
+STOCK_DEPS = ("pygraphics",)
 #: What only MicroPython takes: the SPI, I2C and 8080 parallel display buses
 #: on `machine` (i80bus drives the pins through gpio_pin's register writes),
 #: which CircuitPython does with its own `fourwire`, `i2cdisplaybus` and
@@ -2021,7 +2288,7 @@ def render_stock_package(root: Path) -> dict[Path, str]:
             raise BuildError(f"{STOCK_DIR}: {source} is gone; take it out of STOCK_MICROPYTHON in tools/libbuild.py")
     body = {
         "urls": urls,
-        "deps": [[f"github:{repository}", "main"] for repository in STOCK_DEPS],
+        "deps": [[name, "latest"] for name in STOCK_DEPS],
         "micropython": [[f"github:{GITHUB_REPO}/{source}", "main"] for source in STOCK_MICROPYTHON],
         "description": "The OmniPython libraries that run on stock MicroPython and CircuitPython firmware, from main",
         "generated": "by tools/libbuild.py installers; edit STOCK_FILES there, not this",
@@ -2175,6 +2442,12 @@ def _imports(path: Path) -> set[str]:
     return names
 
 
+def _published_version(tree: Tree, name: str) -> str:
+    """The version of package name that the tree publishes, from its manifest's metadata()."""
+    found = re.search(r'version\s*=\s*["\']([^"\']+)["\']', (tree.path / name / "manifest.py").read_text(encoding="utf-8"))
+    return found.group(1) if found else ""
+
+
 def check_shape(root: Path, upstream: frozenset[str] | None, library: str = DEFAULT_LIBRARY_NAME) -> list[str]:
     """Every board and driver package, checked the way CI checks a contribution.
 
@@ -2260,6 +2533,13 @@ def check_shape(root: Path, upstream: frozenset[str] | None, library: str = DEFA
                         problems.append(
                             f"{where}{item.target_path}: imports micropython-lib's {imported!r} but the package doesn't require it"
                         )
+            for dep, minimum in sorted(manifest.minimums.items()):
+                published = _published_version(tree, dep)
+                if published and version_key(minimum) > version_key(published):
+                    problems.append(
+                        f"{where}: needs {dep} {minimum}, and the index publishes it over {dep} {published}, where no "
+                        f"board could install it; merge it once a release of {dep} {minimum} or newer is out"
+                    )
             for path in sorted(boards.get(name, Path("/nonexistent")).glob("*.py")):
                 if path.name != "manifest.py" and path.name not in {Path(i.target_path).name for i in manifest.files}:
                     problems.append(f"{where}{path.name}: in the folder but not in its manifest.py, so it would never install")
@@ -2270,12 +2550,12 @@ def check_shape(root: Path, upstream: frozenset[str] | None, library: str = DEFA
 # Commands
 
 
-def _parse_sources(values: list[str]) -> dict[str, Path]:
+def _parse_sources(values: list[str], option: str = "--source") -> dict[str, Path]:
     sources = {}
     for value in values:
         name, sep, path = value.partition("=")
         if not sep:
-            raise BuildError(f"--source takes NAME=PATH, not {value!r}")
+            raise BuildError(f"{option} takes NAME=PATH, not {value!r}")
         sources[name] = Path(path).resolve()
     return sources
 
@@ -2291,6 +2571,10 @@ def cmd_build(args) -> int:
     unknown = sorted(set(overrides) - set(lock.pinned))
     if unknown:
         raise BuildError(f"--source names packages {LOCKFILE} doesn't pin: {', '.join(unknown)}")
+    native_assets = _parse_sources(args.native_assets, "--native-assets")
+    unknown = sorted(set(native_assets) - set(lock.pinned))
+    if unknown:
+        raise BuildError(f"--native-assets names packages {LOCKFILE} doesn't pin: {', '.join(unknown)}")
     mpy_crosses = [] if args.tree_only else [MpyCross(args.mpy_cross), *cp_mpy_crosses(args.cp_mpy_cross)]
 
     if out.exists():
@@ -2305,6 +2589,8 @@ def cmd_build(args) -> int:
     for pinned in lock.pinned.values():
         source = overrides.get(pinned.name) or fetch(pinned, cache)
         assemble_pinned(pinned, source, tree, library, local)
+        if not args.tree_only:
+            assemble_native(pinned, source, tree, cache, native_assets.get(pinned.name))
     boards = find_boards(root)
     drivers = read_drivers(root)
     assemble_boards(root, boards, version, tree, library, local)
@@ -2461,6 +2747,13 @@ def main(argv=None) -> int:
     build.add_argument("--version", help="version of this repository's packages (default: its VERSION file); a folder package keeps its own")
     build.add_argument("--cache", default=str(ROOT / "build" / "lib-sources"), help="where pinned sources are cloned")
     build.add_argument("--source", action="append", default=[], metavar="NAME=PATH", help="use a local checkout for a pinned package")
+    build.add_argument(
+        "--native-assets",
+        action="append",
+        default=[],
+        metavar="NAME=DIR",
+        help="a folder holding a pinned package's native release files, in place of downloading them from its release",
+    )
     build.add_argument("--mpy-cross", help="the mpy-cross to use (default: $MPY_CROSS, then PATH)")
     build.add_argument(
         "--cp-mpy-cross",

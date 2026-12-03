@@ -2,12 +2,27 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Play to Bluetooth headphones or a speaker, as a board's audio output.
+"""Bluetooth audio as a board's audio outputs and inputs: speakers, a phone, a headset.
 
-On firmware with btclassic, register the provider, and the speakers a scan
-finds are listed under ``audio.out``. Choosing one connects to it, and once
-its link is up, a routed ``audio_out`` plays there (see
-`audiodev.endpoints.route`)::
+On firmware with btclassic, `register` lists what the board's Bluetooth
+can do, each where the firmware has it:
+
+- Under ``audio.out``, the speakers and headphones a scan finds
+  (``bt-out:``, through ``btclassic.AudioSource``). Choosing one connects to
+  it, and once its link is up, a routed ``audio_out`` plays there (see
+  `audiodev.endpoints.route`).
+- Under ``audio.in``, the board as a Bluetooth speaker (``bt-in:sink``,
+  through ``btclassic.AudioSink``). Choosing it lets a phone or computer
+  connect and play, and a routed ``pcm_in`` records what it plays.
+- Under both, a phone's calls (``bt-call-in:phone`` and
+  ``bt-call-out:phone``, through ``btclassic.HandsFree``): the caller's
+  voice in, and what the board sends the caller out.
+- Under both, a headset's microphone and earpiece (``bt-headset-in:`` and
+  ``bt-headset-out:``, through ``btclassic.AudioGateway``), with the board
+  as the headset's phone. Headsets are the devices the ``audio.out`` scan
+  finds.
+
+::
 
     import board_peripherals
     import endpointkit
@@ -19,32 +34,69 @@ its link is up, a routed ``audio_out`` plays there (see
     # ... endpointkit.poll() until the speaker is listed ...
     endpointkit.select("audio.out", "bt-out:a1b2c3d4e5f6")
 
-Nothing touches the radio until something asks for a scan (a picker's Scan
-button, or `endpointkit.refresh`): registering lists what's already known
-and nothing more. A speaker found once is listed until the board restarts.
-A soft reset leaves the source and its link up, so on firmware that can say
-so, registering takes the running source back and lists its speaker as
-connected.
+    endpointkit.select("audio.in", "bt-in:sink")
+    # ... a phone connects and plays ...
+    mic = board_peripherals.pcm_in()    # what the phone plays, 16-bit stereo
 
-The board talks A2DP as a phone does, through ``btclassic.AudioSource``:
-the stack codes the audio as SBC. A board runs one A2DP role at a time, so
-choosing a speaker fails, with the reason on the endpoint, while the board
-is itself a Bluetooth speaker (an ``AudioSink`` runs).
+Nothing touches the radio until something asks for a scan (a picker's Scan
+button, or `endpointkit.refresh`) or chooses an endpoint: registering lists
+what's already known and nothing more. A speaker found once is listed until
+the board restarts. A soft reset leaves the source and its link up, so on
+firmware that can say so, registering takes the running source back and
+lists its speaker as connected.
+
+A board runs one A2DP role at a time, so the speakers and the sink take the
+resource ``"bt.a2dp"``, and choosing one asks to stop the other. It runs one
+hands-free role at a time too: while a phone's calls are chosen, choosing a
+headset fails with the reason on the endpoint, and the other way round.
+
+A phone's calls and a headset are connected only while their audio is up:
+until then a routed ``audio_out`` and ``pcm_in`` stay on what the board had.
+Their audio is 16-bit mono at 8 or 16 kHz, the rate the phone or headset
+chose, and opening them in another format raises ``ValueError``.
 
 `SourceOutput` is the same source as an audiodev ``PCMOutput``, for a
-program that writes PCM itself.
+program that writes PCM itself; `SinkInput`, `CallInput` and `CallOutput`
+are the sink and the calls the same way.
 """
-
 try:
     import btclassic
 except ImportError:
     raise ImportError("audiodev.bt_audio needs firmware built with the btclassic module") from None
+import time
+
 import endpointkit
-from audiodev import AudioFormat, PCMOutput, check_latency
+from audiodev import AudioFormat, PCMInput, PCMOutput, check_latency
 from audiodev.sample_out import AudioOut
+
+_ticks_ms = getattr(time, "ticks_ms", None)
+if _ticks_ms is None:
+
+    def _ticks_ms():
+        return int(time.monotonic() * 1000)
+
+    def _ticks_diff(a, b):
+        return a - b
+
+    def _ticks_add(a, b):
+        return a + b
+
+    def _sleep_ms(ms):
+        time.sleep(ms / 1000)
+
+else:
+    _ticks_diff = time.ticks_diff
+    _ticks_add = time.ticks_add
+    _sleep_ms = time.sleep_ms
 
 #: How long a scan looks for speakers, in milliseconds (1280 to 61440, in steps of 1280).
 INQUIRY_MS = 10240
+#: How much of a phone's music the sink holds, in milliseconds. A phone
+#: starting a stream sends about twice as fast for a second or two, and less
+#: than this overflows on a classic ESP32.
+SINK_BUFFER_MS = 1000
+#: How much of a call the hands-free unit and the gateway hold each way, in milliseconds.
+CALL_BUFFER_MS = 400
 
 # The major device class of headphones, speakers and car stereos (bits 8 to 12).
 _AUDIO_VIDEO = 4
@@ -161,6 +213,58 @@ class SourceOutput(PCMOutput):
         return out
 
 
+class _Finder:
+    """The radio, and the speakers and headsets a scan has found, shared by
+    the providers that list them, so one scan feeds every list.
+
+    Args:
+        module: what stands for ``btclassic``.
+        inquiry_ms (int): how long a scan looks.
+    """
+
+    def __init__(self, module, inquiry_ms=INQUIRY_MS):
+        self.bc = module
+        self.inquiry_ms = inquiry_ms
+        self.bt = None
+        self.known = []          # [address, name] of each device found, in the order found
+        self.looking = False
+
+    def radio(self):
+        if self.bt is None:
+            self.bt = self.bc.Bluetooth()
+        if not self.bt.active():
+            self.bt.active(True)
+        return self.bt
+
+    def look(self):
+        """Start a scan, unless one is running."""
+        if not self.looking:
+            self.radio().inquiry(self.inquiry_ms)
+            self.looking = True
+
+    def poll(self):
+        """Learn what the running scan has found."""
+        if self.looking:
+            for addr, name, cod, _rssi in self.bt.found():
+                if (cod >> 8) & 0x1F == _AUDIO_VIDEO:
+                    self.learn(bytes(addr), name)
+            self.looking = self.bt.inquiring()
+
+    def learn(self, addr, name):
+        for row in self.known:
+            if row[0] == addr:
+                if name and row[1] != name:
+                    row[1] = name
+                return
+        self.known.append([addr, name])
+
+    def label(self, addr):
+        for row in self.known:
+            if row[0] == addr and row[1]:
+                return row[1]
+        return "Bluetooth audio " + _colons(addr)
+
+
 class BluetoothOut(endpointkit.Provider):
     """Bluetooth headphones and speakers, under ``audio.out``.
 
@@ -171,39 +275,36 @@ class BluetoothOut(endpointkit.Provider):
     Args:
         module: what stands for ``btclassic``; btclassic itself when None.
         inquiry_ms (int): how long a scan looks.
+        finder: the scan it shares with the other providers; its own when None.
     """
 
-    def __init__(self, module=None, inquiry_ms=INQUIRY_MS):
+    def __init__(self, module=None, inquiry_ms=INQUIRY_MS, finder=None):
         endpointkit.Provider.__init__(self, "audio.out", "bt-out", ("bt.a2dp",))
         self.bc = module or btclassic
-        self.inquiry_ms = inquiry_ms
-        self.bt = None
+        self.finder = finder or _Finder(self.bc, inquiry_ms)
+        self.inquiry_ms = self.finder.inquiry_ms
         self.source = None
-        self.known = []          # [address, name] of each speaker found, in the order found
         self._scans = 0
-        self._looking = False
         self._seen = None
 
-    def _radio(self):
-        if self.bt is None:
-            self.bt = self.bc.Bluetooth()
-        if not self.bt.active():
-            self.bt.active(True)
-        return self.bt
+    @property
+    def bt(self):
+        """The radio, once something has needed it; None before."""
+        return self.finder.bt
 
-    def _learn(self, addr, name):
-        for row in self.known:
-            if row[0] == addr:
-                if name and row[1] != name:
-                    row[1] = name
-                return
-        self.known.append([addr, name])
+    @property
+    def known(self):
+        """[address, name] of each speaker found, in the order found."""
+        return self.finder.known
+
+    def _radio(self):
+        return self.finder.radio()
 
     def _endpoints(self):
         src = self.source
         peer = bytes(src.peer) if src is not None and src.connected and src.peer else None
         if peer is not None:
-            self._learn(peer, src.peer_name)
+            self.finder.learn(peer, src.peer_name)
         found = []
         for addr, name in self.known:
             state = endpointkit.CONNECTED if peer == addr else endpointkit.AVAILABLE
@@ -228,16 +329,11 @@ class BluetoothOut(endpointkit.Provider):
         if self._scans == 1:
             self._adopt()
         else:
-            self._radio().inquiry(self.inquiry_ms)
-            self._looking = True
+            self.finder.look()
         return self._endpoints()
 
     def poll(self):
-        if self._looking:
-            for addr, name, cod, _rssi in self.bt.found():
-                if (cod >> 8) & 0x1F == _AUDIO_VIDEO:
-                    self._learn(bytes(addr), name)
-            self._looking = self.bt.inquiring()
+        self.finder.poll()
         before = self._seen
         found = self._endpoints()
         return found if self._seen != before else None
@@ -272,12 +368,8 @@ class BluetoothOut(endpointkit.Provider):
         src = self.source
         if src is None or not src.connected or not src.peer or _hex(src.peer) != endpoint.local_id:
             raise OSError("%s isn't connected" % endpoint.label)
-        chunk_ms = kwargs.pop("chunk_ms", _CHUNK_MS)
-        lookahead = kwargs.pop("lookahead_chunks", max(1, -(-_LOOKAHEAD_MS[latency] // chunk_ms)))
-        catchup = kwargs.pop("max_catchup_chunks", 5)
-        pcm = SourceOutput(src, format or AudioFormat(44100, 2, 16), **kwargs)
-        return AudioOut(pcm, chunk_ms=chunk_ms, lookahead_chunks=lookahead,
-                        max_catchup_chunks=catchup)
+        pcm = SourceOutput(src, format or AudioFormat(44100, 2, 16), **_pcm_kwargs(kwargs))
+        return _player(pcm, latency, kwargs)
 
     def stop(self):
         if self.source is not None:
@@ -285,20 +377,569 @@ class BluetoothOut(endpointkit.Provider):
             self.source = None
 
 
+def _pcm_kwargs(kwargs):
+    """*kwargs* without the ones `_player` takes for ``AudioOut``."""
+    return {k: v for k, v in kwargs.items() if k not in ("chunk_ms", "lookahead_chunks", "max_catchup_chunks")}
+
+
+def _player(pcm, latency, kwargs):
+    """*pcm* in an ``AudioOut``, queueing what *latency* asks for."""
+    chunk_ms = kwargs.get("chunk_ms", _CHUNK_MS)
+    lookahead = kwargs.get("lookahead_chunks", max(1, -(-_LOOKAHEAD_MS[latency] // chunk_ms)))
+    catchup = kwargs.get("max_catchup_chunks", 5)
+    return AudioOut(pcm, chunk_ms=chunk_ms, lookahead_chunks=lookahead, max_catchup_chunks=catchup)
+
+
+def _changed(provider, found):
+    """*found* when its ids, labels or states differ from what *provider* last listed, else None."""
+    seen = [(ep.id, ep.label, ep.state) for ep in found]
+    if seen == provider._seen:
+        return None
+    provider._seen = seen
+    return found
+
+
+# -- the board as a speaker ------------------------------------------------------------
+
+
+class SinkInput(PCMInput):
+    """A Bluetooth A2DP sink as an audiodev ``PCMInput``: what a phone or
+    computer plays to the board, as 16-bit stereo at the stream's rate.
+
+    Reads keep time as a microphone's do: each returns once the block before
+    it has played, and silence fills what the stream hasn't delivered. The sink
+    is also an audiosample in a firmware with audiodsp; ``sink`` is there to
+    hand to the audio pump instead. Read it one way or the other, not both.
+
+    Args:
+        sink: a ``btclassic.AudioSink``.
+        format (AudioFormat): 16-bit, 2 channels, at the sink's
+            ``sample_rate``.
+
+    Raises:
+        ValueError: *format* isn't what the sink gives.
+    """
+
+    def __init__(self, sink, format, **kwargs):
+        rate = sink.sample_rate
+        if format.bits != 16 or format.channels != 2 or (rate and format.rate != rate):
+            raise ValueError("a Bluetooth sink gives 16-bit stereo at %d Hz, not %r" % (rate or 44100, format))
+        PCMInput.__init__(self, format, **kwargs)
+        self.sink = sink
+        self.clock = _Clock(format.rate, 4)
+
+    def _readinto(self, buf):
+        self.clock.wait(len(buf))
+        self.sink.readinto(buf)
+        return len(buf)
+
+    def stats(self):
+        """The sink's counters, in frames (``buffered``, ``overruns`` and the rest)."""
+        return dict(self.sink.stats())
+
+
+class BluetoothIn(endpointkit.Provider):
+    """The board as a Bluetooth speaker, under ``audio.in``: what a phone or
+    computer plays to it.
+
+    Its one endpoint, ``bt-in:sink``, starts the sink when chosen, so other
+    devices can find the board and play to it; it calls the last phone back
+    if it's still paired. It's connected while a sender is, and its label
+    then names the sender. It takes the resource ``"bt.a2dp"``: the board
+    can't be a speaker and play to one at once.
+
+    Args:
+        module: what stands for ``btclassic``; btclassic itself when None.
+        finder: the radio it shares with the other providers.
+        buffer_ms (int): how much music the sink holds.
+    """
+
+    def __init__(self, module=None, finder=None, buffer_ms=SINK_BUFFER_MS):
+        endpointkit.Provider.__init__(self, "audio.in", "bt-in", ("bt.a2dp",))
+        self.bc = module or btclassic
+        self.finder = finder or _Finder(self.bc)
+        self.buffer_ms = buffer_ms
+        self.sink = None
+        self.names = {}          # address -> name, of each sender seen since the board started
+        self._seen = None
+
+    def peer_name(self, addr):
+        """The name of the sender at *addr*, if one has played here; None otherwise."""
+        return self.names.get(bytes(addr))
+
+    def _endpoints(self):
+        sink = self.sink
+        if sink is not None and sink.connected and sink.peer:
+            peer = bytes(sink.peer)
+            if sink.peer_name:
+                self.names[peer] = sink.peer_name
+            label = "Bluetooth: %s" % (sink.peer_name or _colons(peer))
+            caps = {"address": _colons(peer), "rate": sink.sample_rate, "channels": 2}
+            return [self.endpoint("sink", label, endpointkit.CONNECTED, caps=caps)]
+        return [self.endpoint("sink", "Bluetooth: a phone plays here")]
+
+    def scan(self):
+        found = self._endpoints()
+        self._seen = [(ep.id, ep.label, ep.state) for ep in found]
+        return found
+
+    def poll(self):
+        return _changed(self, self._endpoints())
+
+    def apply(self, endpoint, chosen):
+        if chosen:
+            if self.sink is None:
+                self.sink = self.bc.AudioSink(self.finder.radio(), buffer_ms=self.buffer_ms)
+            return
+        self.stop()
+        endpoint.state = endpointkit.AVAILABLE
+
+    def open_in(self, endpoint, format=None, **kwargs):
+        """What the sender plays, as a `SinkInput`: 16-bit stereo at the
+        stream's rate, which *format* may give or leave out.
+
+        Raises:
+            OSError: no sender is connected.
+            ValueError: *format* isn't what the sink gives.
+        """
+        sink = self.sink
+        if sink is None or not sink.connected:
+            raise OSError("no phone is playing to %s" % endpoint.label)
+        return SinkInput(sink, format or AudioFormat(sink.sample_rate or 44100, 2, 16), **kwargs)
+
+    def stop(self):
+        if self.sink is not None:
+            self.sink.deinit()
+            self.sink = None
+
+
+# -- calls: a phone's (HandsFree) and a headset's (AudioGateway) ------------------------
+
+
+#: How far, in milliseconds, a reader may fall behind the clock before it
+#: starts over from now rather than catching up at once.
+LATE_MS = 500
+#: How long, in milliseconds, a new hands-free unit gets to start before it
+#: calls the phone: a call asked for sooner is lost.
+FOLLOW_MS = 500
+
+
+class _Clock:
+    """Paces reads (or writes) of a stream at its rate, as a microphone or a
+    speaker would: the sink and the calls never wait themselves, and a reader
+    that runs ahead empties their buffers and hears silence."""
+
+    def __init__(self, rate, frame_bytes):
+        self.rate = rate
+        self.frame_bytes = frame_bytes
+        self.start = None
+        self.frames = 0          # since start
+
+    def wait(self, nbytes):
+        """Wait until the frames already passed have played, then count *nbytes* more."""
+        now = _ticks_ms()
+        if self.start is None or _ticks_diff(now, self.start) - self.frames * 1000 // self.rate > LATE_MS:
+            self.start = now
+            self.frames = 0
+        ahead = self.frames * 1000 // self.rate - _ticks_diff(now, self.start)
+        if ahead > 0:
+            _sleep_ms(ahead)
+        self.frames += nbytes // self.frame_bytes
+        while self.frames >= self.rate:  # keep ticks_diff far from its wrap
+            self.frames -= self.rate
+            self.start = _ticks_add(self.start, 1000)
+
+
+def _call_format(unit, format, channels):
+    rate = unit.sample_rate
+    want = AudioFormat(rate, channels, 16)
+    if format is None:
+        return want
+    if format.bits != 16 or format.channels != channels or format.rate != rate:
+        raise ValueError("a call's audio is 16-bit, %d channel%s, at %d Hz, not %r"
+                         % (channels, "" if channels == 1 else "s", rate, format))
+    return format
+
+
+class CallInput(PCMInput):
+    """A call's incoming audio as an audiodev ``PCMInput``: the caller's
+    voice from a phone (``btclassic.HandsFree``), or a headset's microphone
+    (``btclassic.AudioGateway``). 16-bit, at the call's rate.
+
+    Reads keep time as a microphone's do, and silence fills what the call
+    hasn't delivered.
+
+    Args:
+        unit: the ``HandsFree`` or ``AudioGateway``, with its audio up.
+        format (AudioFormat): what it reads; the unit's own when None.
+
+    Raises:
+        OSError: the call's audio isn't up.
+        ValueError: *format* isn't the call's.
+    """
+
+    def __init__(self, unit, format=None, **kwargs):
+        if not unit.audio:
+            raise OSError("the call's audio isn't up")
+        format = _call_format(unit, format, getattr(unit, "channel_count", 1))
+        PCMInput.__init__(self, format, **kwargs)
+        self.unit = unit
+        self.clock = _Clock(format.rate, 2 * format.channels)
+
+    def _readinto(self, buf):
+        self.clock.wait(len(buf))
+        self.unit.readinto(buf)
+        return len(buf)
+
+
+class CallOutput(PCMOutput):
+    """A call's outgoing audio as an audiodev ``PCMOutput``: what the board
+    sends the caller (``btclassic.HandsFree``), or a headset's earpiece
+    (``btclassic.AudioGateway``). 16-bit mono, at the call's rate.
+
+    Writes keep time as a speaker's do. The unit queues half a second; what
+    doesn't fit, or arrives after the call's audio ends, is dropped and
+    counted in ``dropped``, in bytes.
+
+    Args:
+        unit: the ``HandsFree`` or ``AudioGateway``, with its audio up.
+        format (AudioFormat): what will be written; the unit's own when None.
+
+    Raises:
+        OSError: the call's audio isn't up.
+        ValueError: *format* isn't the call's.
+    """
+
+    def __init__(self, unit, format=None, **kwargs):
+        if not unit.audio:
+            raise OSError("the call's audio isn't up")
+        format = _call_format(unit, format, 1)
+        PCMOutput.__init__(self, format, **kwargs)
+        self.unit = unit
+        self.dropped = 0
+        self.clock = _Clock(format.rate, 2)
+
+    def _write(self, buf):
+        self.clock.wait(len(buf))
+        taken = self.unit.write(buf)
+        if taken == 0:
+            self.dropped += len(buf)
+            return len(buf)
+        return taken
+
+
+class _Role:
+    """One hands-free role, ``HandsFree`` or ``AudioGateway``, shared by the
+    ``audio.in`` and ``audio.out`` providers that use it, and running while
+    either has an endpoint chosen."""
+
+    def __init__(self, module, finder, cls):
+        self.bc = module
+        self.finder = finder
+        self.cls = cls
+        self.unit = None
+        self.users = []          # (kind, local id) chosen
+        self.started = 0
+        self.called = False
+
+    def start(self, kind, local_id):
+        if self.unit is None:
+            self.unit = getattr(self.bc, self.cls)(self.finder.radio(), buffer_ms=CALL_BUFFER_MS)
+            if not getattr(self.unit, "call_audio", True):
+                self.unit.deinit()
+                self.unit = None
+                raise OSError("this board's Bluetooth controller can't carry a call's audio")
+            self.started = _ticks_ms()
+            self.called = False
+        if (kind, local_id) not in self.users:
+            self.users.append((kind, local_id))
+        return self.unit
+
+    def stop(self, kind, local_id=None):
+        self.users = [u for u in self.users if not (u[0] == kind and (local_id is None or u[1] == local_id))]
+        if not self.users and self.unit is not None:
+            self.unit.deinit()
+            self.unit = None
+
+    def follow(self, sink):
+        """Call the phone playing to *sink*, once, when the unit has started:
+        the unit follows a sender that connects later on its own."""
+        unit = self.unit
+        if (unit is None or self.called or unit.connected or sink is None or sink.sink is None
+                or not sink.sink.connected or _ticks_diff(_ticks_ms(), self.started) < FOLLOW_MS):
+            return
+        self.called = True
+        unit.connect()
+
+    def live(self):
+        """The unit while its audio is up, else None."""
+        unit = self.unit
+        return unit if unit is not None and unit.connected and unit.audio else None
+
+
+class _CallProvider(endpointkit.Provider):
+    """A phone's calls under one kind, through the board's ``HandsFree``."""
+
+    def __init__(self, kind, name, role, sink=None):
+        endpointkit.Provider.__init__(self, kind, name)
+        self.role = role
+        self.sink = sink         # the BluetoothIn whose sender names the phone
+        self._seen = None
+
+    def _endpoints(self):
+        unit = self.role.unit
+        if unit is None or not unit.connected or not unit.peer:
+            return [self.endpoint("phone", "Phone calls over Bluetooth")]
+        peer = bytes(unit.peer)
+        name = (self.sink.peer_name(peer) if self.sink is not None else None) or _colons(peer)
+        live = self.role.live()
+        caps = {"address": _colons(peer)}
+        if live is not None:
+            caps["rate"] = live.sample_rate
+        return [self.endpoint("phone", "Calls on %s" % name,
+                              endpointkit.CONNECTED if live is not None else endpointkit.AVAILABLE, caps=caps)]
+
+    def scan(self):
+        found = self._endpoints()
+        self._seen = [(ep.id, ep.label, ep.state) for ep in found]
+        return found
+
+    def poll(self):
+        self.role.follow(self.sink)
+        return _changed(self, self._endpoints())
+
+    def apply(self, endpoint, chosen):
+        if chosen:
+            self.role.start(self.kind, endpoint.local_id)
+            return
+        self.role.stop(self.kind, endpoint.local_id)
+        endpoint.state = endpointkit.AVAILABLE
+
+    def stop(self):
+        self.role.stop(self.kind)
+
+
+class CallIn(_CallProvider):
+    """A phone's calls under ``audio.in``: the caller's voice, through
+    ``btclassic.HandsFree``.
+
+    Its one endpoint, ``bt-call-in:phone``, starts the hands-free unit when
+    chosen. The phone connects to it as to a car kit, and the unit follows a
+    phone already playing to the board's sink. It's connected while a call's
+    audio is up at the board, so a routed ``pcm_in`` then records the
+    caller, and the board's own microphones the rest of the time.
+
+    Args:
+        role: the hands-free unit it shares with `CallOut`.
+        sink (BluetoothIn): the sink, for the phone's name and to follow its sender.
+    """
+
+    def __init__(self, role, sink=None):
+        _CallProvider.__init__(self, "audio.in", "bt-call-in", role, sink)
+
+    def open_in(self, endpoint, format=None, **kwargs):
+        """The caller's voice as a `CallInput`.
+
+        Raises:
+            OSError: the call's audio isn't up.
+            ValueError: *format* isn't the call's.
+        """
+        live = self.role.live()
+        if live is None:
+            raise OSError("%s has no call's audio up" % endpoint.label)
+        return CallInput(live, format, **kwargs)
+
+
+class CallOut(_CallProvider):
+    """A phone's calls under ``audio.out``: what the board sends the
+    caller, through ``btclassic.HandsFree``.
+
+    Its one endpoint, ``bt-call-out:phone``, is `CallIn`'s phone the other
+    way: connected while a call's audio is up, when a routed ``audio_out``
+    plays to the caller.
+
+    Args:
+        role: the hands-free unit it shares with `CallIn`.
+        sink (BluetoothIn): the sink, for the phone's name and to follow its sender.
+    """
+
+    def __init__(self, role, sink=None):
+        _CallProvider.__init__(self, "audio.out", "bt-call-out", role, sink)
+
+    def open_out(self, endpoint, format=None, *, latency=None, **kwargs):
+        """What the board sends the caller, as an ``audiodev.AudioOut`` on a
+        `CallOutput`: 16-bit mono at the call's rate. ``latency``,
+        ``chunk_ms``, ``lookahead_chunks`` and ``max_catchup_chunks`` work
+        as for a speaker.
+
+        Raises:
+            OSError: the call's audio isn't up.
+            ValueError: *format* isn't the call's.
+        """
+        check_latency(latency)
+        live = self.role.live()
+        if live is None:
+            raise OSError("%s has no call's audio up" % endpoint.label)
+        return _player(CallOutput(live, format, **_pcm_kwargs(kwargs)), latency, kwargs)
+
+
+class _HeadsetProvider(endpointkit.Provider):
+    """Headsets under one kind, through the board's ``AudioGateway``: the
+    audio devices a scan finds, as the board's own phone would list them."""
+
+    def __init__(self, kind, name, role):
+        endpointkit.Provider.__init__(self, kind, name)
+        self.role = role
+        self.want = None         # the headset chosen, in hex
+        self._asked = False      # audio asked for on this link
+        self._scans = 0
+        self._seen = None
+
+    def _peer(self):
+        unit = self.role.unit
+        return _hex(unit.peer) if unit is not None and unit.connected and unit.peer else None
+
+    def _endpoints(self):
+        peer = self._peer()
+        live = self.role.live()
+        found = []
+        for addr, _name in self.role.finder.known:
+            local = _hex(addr)
+            on = live is not None and local == peer
+            caps = {"address": _colons(addr)}
+            if on:
+                caps["rate"] = live.sample_rate
+            found.append(self.endpoint(local, "%s, as a headset" % self.role.finder.label(addr),
+                                       endpointkit.CONNECTED if on else endpointkit.AVAILABLE, caps=caps))
+        return found
+
+    def scan(self):
+        # As the speakers' scan: the first, from register(), only lists.
+        self._scans += 1
+        if self._scans > 1:
+            self.role.finder.look()
+        found = self._endpoints()
+        self._seen = [(ep.id, ep.label, ep.state) for ep in found]
+        return found
+
+    def poll(self):
+        self.role.finder.poll()
+        unit = self.role.unit
+        if unit is None or not unit.connected:
+            self._asked = False
+        elif self.want is not None and self._peer() == self.want and not unit.audio and not self._asked:
+            # A headset brings no audio up by itself outside a call.
+            unit.connect_audio()
+            self._asked = True
+        return _changed(self, self._endpoints())
+
+    def apply(self, endpoint, chosen):
+        if chosen:
+            unit = self.role.start(self.kind, endpoint.local_id)
+            if self._peer() != endpoint.local_id:
+                unit.connect(bytes.fromhex(endpoint.local_id))
+            self.want = endpoint.local_id
+            return
+        if self.want == endpoint.local_id:
+            self.want = None
+        self.role.stop(self.kind, endpoint.local_id)
+        endpoint.state = endpointkit.AVAILABLE
+
+    def stop(self):
+        self.want = None
+        self.role.stop(self.kind)
+
+    def _live(self, endpoint):
+        live = self.role.live()
+        if live is None or self._peer() != endpoint.local_id:
+            raise OSError("%s has no audio up" % endpoint.label)
+        return live
+
+
+class HeadsetIn(_HeadsetProvider):
+    """Headsets' microphones under ``audio.in``, with the board as their
+    phone (``btclassic.AudioGateway``).
+
+    Each endpoint's id is ``bt-headset-in:`` and the headset's address in
+    hex; they are the audio devices the ``audio.out`` scan finds. Choosing
+    one connects to it and opens its audio, and it's connected once that's
+    up, when a routed ``pcm_in`` records from it.
+
+    Args:
+        role: the gateway it shares with `HeadsetOut`.
+    """
+
+    def __init__(self, role):
+        _HeadsetProvider.__init__(self, "audio.in", "bt-headset-in", role)
+
+    def open_in(self, endpoint, format=None, **kwargs):
+        """The headset's microphone as a `CallInput`.
+
+        Raises:
+            OSError: the headset's audio isn't up.
+            ValueError: *format* isn't the headset's.
+        """
+        return CallInput(self._live(endpoint), format, **kwargs)
+
+
+class HeadsetOut(_HeadsetProvider):
+    """Headsets' earpieces under ``audio.out``, with the board as their
+    phone (``btclassic.AudioGateway``). As `HeadsetIn`, the other way.
+
+    Args:
+        role: the gateway it shares with `HeadsetIn`.
+    """
+
+    def __init__(self, role):
+        _HeadsetProvider.__init__(self, "audio.out", "bt-headset-out", role)
+
+    def open_out(self, endpoint, format=None, *, latency=None, **kwargs):
+        """The headset's earpiece as an ``audiodev.AudioOut`` on a
+        `CallOutput`: 16-bit mono at the headset's rate.
+
+        Raises:
+            OSError: the headset's audio isn't up.
+            ValueError: *format* isn't the headset's.
+        """
+        check_latency(latency)
+        return _player(CallOutput(self._live(endpoint), format, **_pcm_kwargs(kwargs)), latency, kwargs)
+
+
 _registered = []
 
 
 def register(registry=None):
-    """Register the Bluetooth speaker provider, once; returns it.
+    """Register a provider for each Bluetooth audio role this firmware's
+    btclassic has, once; returns them.
+
+    ``AudioSource`` gives `BluetoothOut`, ``AudioSink`` `BluetoothIn`,
+    ``HandsFree`` `CallIn` and `CallOut`, and ``AudioGateway`` `HeadsetIn`
+    and `HeadsetOut`.
 
     Raises:
-        OSError: this firmware's btclassic has no A2DP source.
+        OSError: this firmware's btclassic has none of them.
     """
     if _registered:
-        return _registered[0]
-    if not hasattr(btclassic, "AudioSource"):
-        raise OSError("this firmware's btclassic can't send audio (no AudioSource)")
-    provider = BluetoothOut()
-    (registry or endpointkit.registry).register(provider)
-    _registered.append(provider)
-    return provider
+        return list(_registered)
+    bc = btclassic
+    finder = _Finder(bc)
+    made = []
+    if hasattr(bc, "AudioSource"):
+        made.append(BluetoothOut(bc, finder=finder))
+    sink = None
+    if hasattr(bc, "AudioSink"):
+        sink = BluetoothIn(bc, finder)
+        made.append(sink)
+    if hasattr(bc, "HandsFree"):
+        role = _Role(bc, finder, "HandsFree")
+        made.extend((CallIn(role, sink), CallOut(role, sink)))
+    if hasattr(bc, "AudioGateway"):
+        role = _Role(bc, finder, "AudioGateway")
+        made.extend((HeadsetIn(role), HeadsetOut(role)))
+    if not made:
+        raise OSError("this firmware's btclassic has no Bluetooth audio (no AudioSource, AudioSink, HandsFree or AudioGateway)")
+    reg = registry or endpointkit.registry
+    for provider in made:
+        reg.register(provider)
+    _registered.extend(made)
+    return made

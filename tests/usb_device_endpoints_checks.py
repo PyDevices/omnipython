@@ -1,0 +1,376 @@
+# SPDX-FileCopyrightText: 2026 Brad Barnett
+#
+# SPDX-License-Identifier: MIT
+"""usb.device.endpoints against a stand-in USB device port, runnable on MicroPython and CPython.
+
+    python tests/usb_device_endpoints_checks.py        # from the repo root, or
+    micropython tests/usb_device_endpoints_checks.py
+
+The port, usb_hid, the drive and the network function are stand-ins that
+record what they were asked, so the checks see which interfaces the port
+runs as roles are chosen and let go. test_usb_device_endpoints.py runs this
+under both interpreters.
+"""
+
+import os
+import sys
+
+_root = os.getcwd()
+sys.path.insert(0, _root + "/packages/endpointkit")
+
+import endpointkit  # noqa: E402
+
+FAILS = []
+
+
+def check(cond, what):
+    if cond:
+        print("ok   ", what)
+    else:
+        FAILS.append(what)
+        print("FAIL ", what)
+
+
+# -- stand-ins --------------------------------------------------------------------
+
+
+class Itf:
+    def __init__(self, name):
+        self.name = name
+        self.opened = False
+
+    def is_open(self):
+        return self.opened
+
+    def __repr__(self):
+        return "<%s>" % self.name
+
+
+class FakeUsbd:
+    """``usb.device.get()``: records each start of the port."""
+
+    starts = []
+
+    def init(self, *itfs, **kwargs):
+        FakeUsbd.starts.append((list(itfs), kwargs))
+
+
+class FakeUsbDevice:
+    _one = FakeUsbd()
+
+    @staticmethod
+    def get():
+        return FakeUsbDevice._one
+
+
+class FakeUsb:
+    device = FakeUsbDevice
+
+
+class HidDevice:
+    def __init__(self, name):
+        self.name = name
+
+
+class FakeUsbHid:
+    HIDInterface = object
+
+    class Device:
+        KEYBOARD = HidDevice("KEYBOARD")
+        MOUSE = HidDevice("MOUSE")
+        CONSUMER_CONTROL = HidDevice("CONSUMER_CONTROL")
+        GAMEPAD = HidDevice("GAMEPAD")
+
+    devices = ()
+
+    @staticmethod
+    def interface(devs):
+        FakeUsbHid.devices = tuple(devs)
+        return Itf("hid:" + "+".join(d.name for d in devs))
+
+
+class Card:
+    deinits = 0
+
+    def deinit(self):
+        Card.deinits += 1
+
+
+class FakeMsc:
+    made = []
+
+    class MSCInterface(Itf):
+        def __init__(self, bdev, product=None):
+            Itf.__init__(self, "msc")
+            self.bdev = bdev
+            FakeMsc.made.append(self)
+
+
+class Nic:
+    up = False
+
+    def isconnected(self):
+        return self.up
+
+    def ipconfig(self, what):
+        return ("192.168.7.1", "255.255.255.0")
+
+
+class FakeNet:
+    class NCMInterface(Itf):
+        def __init__(self):
+            Itf.__init__(self, "ncm")
+            self.nic = Nic()
+
+
+class FakeMachine:
+    USBDevice = object
+
+
+class FakeNetwork:
+    USBD_NCM = object
+
+
+class FakeBoard:
+    @staticmethod
+    def sdcard():
+        return Card()
+
+
+class FakeBoarddev:
+    @staticmethod
+    def name():
+        return "Test Board"
+
+
+FakeUsbDevice.msc = FakeMsc
+FakeUsbDevice.net = FakeNet
+sys.modules["usb"] = FakeUsb
+sys.modules["usb.device"] = FakeUsbDevice
+sys.modules["usb.device.msc"] = FakeMsc
+sys.modules["usb.device.net"] = FakeNet
+sys.modules["usb_hid"] = FakeUsbHid
+sys.modules["machine"] = FakeMachine
+sys.modules["network"] = FakeNetwork
+sys.modules["board_peripherals"] = FakeBoard
+sys.modules["boarddev"] = FakeBoarddev
+
+# usb.device is a stand-in here, so the module is run from its file.
+endpoints = {"__name__": "usb_device_endpoints"}
+with open(_root + "/packages/usb/usb-device-endpoints/usb/device/endpoints.py") as _f:
+    exec(_f.read(), endpoints)
+
+
+def last():
+    return FakeUsbd.starts[-1][0] if FakeUsbd.starts else None
+
+
+def names(itfs):
+    return [i.name for i in itfs]
+
+
+# -- checks -----------------------------------------------------------------------
+
+
+def t_names():
+    from endpointkit import device
+
+    check(device.provider_name("usb", "keys.out") == "usb-device-keys-out", "a device-side provider's name")
+    check(device.provider_name("ble", "midi.in") == "ble-device-midi-in", "MIDI keeps its kind, the name says device")
+    device.add("storage.out")
+    check(endpointkit.title("storage.out") == "Drive to" and endpointkit.icon("storage.out") == "save",
+          "a device-side kind has its title and icon")
+
+
+def t_register():
+    reg = endpointkit.Registry()
+    before = len(FakeUsbd.starts)
+    made = endpoints["register"](reg)
+    kinds = [p.kind for p in made]
+    check(kinds == ["keys.out", "pointer.out", "gamepad.out", "storage.out", "net.out"], "every role is listed: %r" % kinds)
+    check([p.name for p in made][0] == "usb-device-keys-out", "providers carry the device-side name")
+    ep = reg.endpoints("keys.out")[0]
+    check(ep.id == "usb-device-keys-out:0" and ep.label == "Computer over USB", "the endpoint is the computer: %r" % ep)
+    check(ep.caps.get("role") == "device" and ep.state == endpointkit.AVAILABLE, "a device role, not on yet")
+    check(len(FakeUsbd.starts) == before, "registering leaves the port alone")
+    check(not [p for p in made if p.remember], "no device-side choice is kept across a restart")
+    endpoints["unregister"](reg, made)
+
+
+def t_hid():
+    port = endpoints["port"]
+    reg = endpointkit.Registry()
+    made = endpoints["register"](reg)
+    reg.select("keys.out", "usb-device-keys-out:0")
+    check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL"], "choosing a keyboard starts the port with it: %r" % names(last()))
+    check(FakeUsbd.starts[-1][1].get("builtin_driver") is True, "beside the board's serial port")
+    check(FakeUsbd.starts[-1][1].get("product_str") == "Test Board", "under the board's name")
+    check(reg.find("usb-device-keys-out:0").state == endpointkit.AVAILABLE, "not connected until the computer sets it up")
+    last()[0].opened = True
+    check(reg.poll(), "the computer setting it up is a change")
+    check(reg.find("usb-device-keys-out:0").state == endpointkit.CONNECTED, "then it's connected")
+    reg.select("pointer.out", "usb-device-pointer-out:0")
+    check(names(last()) == ["hid:KEYBOARD+MOUSE+CONSUMER_CONTROL"], "a mouse joins the keyboard in one interface: %r" % names(last()))
+    check(len(FakeUsbHid.devices) == 3, "usb_hid.devices holds the three")
+    reg.select("keys.out", [])
+    check(names(last()) == ["hid:MOUSE"], "letting the keyboard go leaves the mouse: %r" % names(last()))
+    reg.select("pointer.out", [])
+    check(last() == [], "letting the last one go leaves the serial port alone")
+    check(port.functions == {}, "and the port holds nothing")
+    endpoints["unregister"](reg, made)
+
+
+def t_storage():
+    reg = endpointkit.Registry()
+    made = endpoints["register"](reg)
+    drive = reg.endpoints("storage.out")[0]
+    check(drive.resources == ("sd.0",), "the drive takes the SD card")
+    reg.select("keys.out", "usb-device-keys-out:0")
+    reg.select("storage.out", drive.id)
+    check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL", "msc"], "the drive runs beside the keyboard: %r" % names(last()))
+    check(isinstance(FakeMsc.made[-1].bdev, Card), "on the board config's card")
+    reg.select("storage.out", [])
+    check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL"], "letting it go keeps the keyboard")
+    check(Card.deinits == 1, "and lets go of the card")
+    reg.select("keys.out", [])
+
+    # A card the board has mounted isn't handed to the computer as well.
+    drive.provider.mounted = lambda: True
+    try:
+        reg.select("storage.out", drive.id)
+    finally:
+        del drive.provider.mounted
+    err = reg.find(drive.id).error
+    check(err and "mounted" in err, "a mounted card is refused: %r" % err)
+
+    # A board use of the card that names sd.0 is asked about first.
+    from endpointkit.fake import FakeProvider
+
+    reg.select("storage.out", [])
+    endpointkit.add_kind("storage", endpointkit.MANY, "Storage", "sd_card")
+    reg.register(FakeProvider("storage", "place", [("card", "SD card")], ("sd.0",)))
+    reg.select("storage", "place:card")
+    try:
+        reg.select("storage.out", drive.id)
+        conflict = None
+    except endpointkit.Conflict as exc:
+        conflict = exc
+    check(conflict is not None and conflict.resources == ["sd.0"], "the card mounted on the board conflicts with the drive")
+    endpoints["unregister"](reg, made)
+
+
+def t_net():
+    reg = endpointkit.Registry()
+    made = endpoints["register"](reg)
+    reg.select("net.out", "usb-device-net-out:0")
+    check(names(last()) == ["ncm"], "choosing the network adapter starts it")
+    last()[0].opened = True
+    reg.poll()
+    check(reg.find("usb-device-net-out:0").state == endpointkit.AVAILABLE, "not connected until the link is up")
+    last()[0].nic.up = True
+    reg.poll()
+    ep = reg.find("usb-device-net-out:0")
+    check(ep.state == endpointkit.CONNECTED and ep.caps.get("address") == "192.168.7.1", "connected, with the board's address: %r" % ep.caps)
+    reg.select("net.out", [])
+    check(last() == [], "letting go takes it off")
+    endpoints["unregister"](reg, made)
+
+
+def t_no_device():
+    saved = sys.modules["machine"]
+
+    class Plain:
+        pass
+
+    sys.modules["machine"] = Plain
+    try:
+        endpoints["register"](endpointkit.Registry())
+        raised = None
+    except OSError as exc:
+        raised = str(exc)
+    finally:
+        sys.modules["machine"] = saved
+    check(raised and "USB device" in raised, "firmware that can't be a USB device says so: %r" % raised)
+
+
+def t_other_function():
+    port = endpoints["Port"]()
+    started = []
+    port._start = lambda *itfs: started.append(names(itfs))
+    port.add("midi", Itf("midi"))
+    port.add("hid", Itf("hid"))
+    port.remove("midi")
+    check(started == [["midi"], ["midi", "hid"], ["hid"]], "another function joins and leaves the port: %r" % started)
+
+    def full(*itfs):
+        if len(itfs) > 1:
+            raise ValueError("1 IN endpoint left")
+        started.append(names(itfs))
+
+    port._start = full
+    try:
+        port.add("ncm", Itf("ncm"))
+        raised = None
+    except ValueError as exc:
+        raised = str(exc)
+    check(raised == "1 IN endpoint left", "a function that doesn't fit is refused with the port's reason")
+    check(started[-1] == ["hid"] and port.order == ["hid"], "and the port runs what it ran before: %r" % started[-1])
+
+
+class FakeCore:
+    """``usb.core`` as a program that started the host left it."""
+
+    on = True
+    shared = True
+
+    @staticmethod
+    def running():
+        return FakeCore.on
+
+    @staticmethod
+    def shares_port():
+        return FakeCore.shared
+
+
+def t_host_has_port():
+    # On an ESP32-S2 or S3 a running USB host has the one port: a role chosen
+    # then is refused, saying why, and the port isn't started.
+    reg = endpointkit.Registry()
+    made = endpoints["register"](reg)
+    port = endpoints["port"]
+    before = len(FakeUsbd.starts)
+    sys.modules["usb.core"] = FakeCore
+    try:
+        reg.select("keys.out", "usb-device-keys-out:0")
+        err = reg.find("usb-device-keys-out:0").error
+        check(err == endpoints["HOST_BUSY"], "a role is refused while the host has the port: %r" % err)
+        check(len(FakeUsbd.starts) == before and port.order == [], "and the port isn't started")
+        reg.select("keys.out", [])
+        try:
+            port.add("midi", Itf("midi"))
+            raised = None
+        except OSError as exc:
+            raised = str(exc)
+        check(raised == endpoints["HOST_BUSY"], "another function is refused the same way: %r" % raised)
+        FakeCore.shared = False
+        reg.select("keys.out", "usb-device-keys-out:0")
+        check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL"], "a host with a port of its own leaves the device alone")
+        check(port.names() == ["keyboard, mouse or gamepad"], "the port names what it offers: %r" % port.names())
+        reg.select("keys.out", [])
+        FakeCore.shared, FakeCore.on = True, False
+        reg.select("keys.out", "usb-device-keys-out:0")
+        check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL"], "once the host stops, the role starts")
+        reg.select("keys.out", [])
+    finally:
+        del sys.modules["usb.core"]
+        FakeCore.shared, FakeCore.on = True, True
+    endpoints["unregister"](reg, made)
+
+
+if __name__ == "__main__":
+    for name in sorted(k for k in globals() if k.startswith("t_")):
+        globals()[name]()
+    if FAILS:
+        print("%d checks failed" % len(FAILS))
+        sys.exit(1)
+    print("all checks passed on", sys.implementation.name)

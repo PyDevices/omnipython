@@ -195,13 +195,15 @@ class Widget:
         Args:
             parent (Widget): New parent, or ``None`` to detach.
         """
-        if parent != self._parent:
-            if self._parent:
-                self._parent.remove_child(self)
+        old = self._parent
+        if parent != old:
+            if old:
+                old.remove_child(self)
             self._parent = parent
             if self._parent:
                 self._parent.add_child(self)
-                if self.align_to is None:
+                # A widget placed against its old parent follows it to the new one.
+                if self.align_to is None or self.align_to is old:
                     self.set_position(align_to=parent)
 
     @property
@@ -222,22 +224,27 @@ class Widget:
     @property
     def x(self):
         """Calculate the absolute x-coordinate of the widget based on align"""
-        align = self.align
-        align_to = self.align_to or self.display
-
-        x = align_to.x + int(self._x)
-
-        if align & POSITION.LEFT:
-            if align & POSITION.OUTER:
-                x -= self.width
-        elif align & POSITION.RIGHT:
-            x += align_to.width
-            if not align & POSITION.OUTER:
-                x -= self.width
-        else:
-            x += (align_to.width - self.width) // 2
-
-        return x
+        # Walk the align_to chain in a loop: a long chain (a list whose rows
+        # each sit below the one before) would overflow a small C stack if
+        # each step called the next widget's x.
+        x = 0
+        w = self
+        while True:
+            align = w.align
+            align_to = w.align_to or w.display
+            x += int(w._x)
+            if align & POSITION.LEFT:
+                if align & POSITION.OUTER:
+                    x -= w.width
+            elif align & POSITION.RIGHT:
+                x += align_to.width
+                if not align & POSITION.OUTER:
+                    x -= w.width
+            else:
+                x += (align_to.width - w.width) // 2
+            if type(align_to).x is not Widget.x:
+                return x + align_to.x
+            w = align_to
 
     @x.setter
     def x(self, x):
@@ -247,22 +254,25 @@ class Widget:
     @property
     def y(self):
         """Calculate the absolute y-coordinate of the widget based on align"""
-        align = self.align
-        align_to = self.align_to or self.display
-
-        y = align_to.y + int(self._y)
-
-        if align & POSITION.TOP:
-            if align & POSITION.OUTER:
-                y -= self.height
-        elif align & POSITION.BOTTOM:
-            y += align_to.height
-            if not align & POSITION.OUTER:
-                y -= self.height
-        else:
-            y += (align_to.height - self.height) // 2
-
-        return y
+        # A loop for the same reason as `x`.
+        y = 0
+        w = self
+        while True:
+            align = w.align
+            align_to = w.align_to or w.display
+            y += int(w._y)
+            if align & POSITION.TOP:
+                if align & POSITION.OUTER:
+                    y -= w.height
+            elif align & POSITION.BOTTOM:
+                y += align_to.height
+                if not align & POSITION.OUTER:
+                    y -= w.height
+            else:
+                y += (align_to.height - w.height) // 2
+            if type(align_to).y is not Widget.y:
+                return y + align_to.y
+            w = align_to
 
     @y.setter
     def y(self, y):
@@ -359,7 +369,12 @@ class Widget:
         """Adds a child widget to the current widget."""
         _log("Adding", child, "to", self)
         self.children.append(child)
-        child.invalidate()
+        if child.invalidated:
+            # Still waiting to draw from before it moved here (an invisible
+            # page, say): invalidate() would do nothing, so mark it dirty here.
+            self.add_dirty_widget(child)
+        else:
+            child.invalidate()
 
     def changed(self):
         """Called when the value of the widget changes.  May be overridden in subclasses.
@@ -512,14 +527,16 @@ class Widget:
                 self.parent.remove_dirty_widget(self)
 
     def remove_dirty_widget(self, child):
-        """Clear a child from the dirty set."""
+        """Clear a child from the dirty set once it and its subtree are drawn."""
         self.dirty_widgets.discard(child)
-        if not self.dirty_widgets and not self.dirty_descendants and self.parent:
-            self.parent.remove_dirty_descendant(self)
+        if not child.dirty_descendants:
+            self.remove_dirty_descendant(child)
 
     def remove_dirty_descendant(self, branch):
-        """Clear a descendant branch from the dirty set."""
+        """Clear a drawn branch, and this widget from its parent when nothing under it is left."""
         self.dirty_descendants.discard(branch)
+        if not self.dirty_descendants and not self.invalidated and self.parent:
+            self.parent.remove_dirty_descendant(self)
 
     def set_value(self, value) -> None:
         """

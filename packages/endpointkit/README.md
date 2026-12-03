@@ -77,6 +77,25 @@ threadnet.register()` lists Thread networks under `thread.net`: one board
 forms a network with `threadnet.form("name")`, and the others join it from
 a picker with its dataset or network key ([threadnet](../../lib/threadnet.py)).
 
+A phone sharing its connection over the USB host port is listed under `net`
+as "<phone> (USB tethering)", and choosing it moves the board's traffic there
+(`usb.host.endpoints`, with `usb-host-net`). On a Pico W or Pico 2 W,
+`import btnet; btnet.register()` lists each paired phone's Bluetooth
+tethering under `net` the same way.
+
+When the board is the device, plugged into a computer or paired with one,
+the endpoint is the computer at the other end, and the kind says what flows,
+seen from the board. What the board's programs read or play keeps its usual
+kind: MIDI from the computer is `midi.in`. What the board offers itself as
+gets `.out`, since the plain kind is what the board reads: `keys.out`,
+`pointer.out` and `gamepad.out` ("Keyboard to", "Mouse to", "Gamepad to"),
+`storage.out`, `net.out` and `camera.out`. Their providers are named
+`<transport>-device-<kind>`, as `usb-device-keys-out`, so they never meet a
+host-side `usb-keys` ([endpointkit.device](endpointkit/device.py)).
+`from usb.device import endpoints; endpoints.register()` lists what the board
+can be over USB, and `import btdevice; btdevice.register()` its Bluetooth
+keyboard, mouse and gamepad.
+
 The kinds are `audio.out`, `audio.in`, `midi.in`, `midi.out`, `net`,
 `cast.target`, `camera`, `gamepad`, `keys`, `pointer` and `assistant` (the
 chat server an assistant app talks to). `add_kind("storage", MANY,

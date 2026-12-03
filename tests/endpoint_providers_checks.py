@@ -173,6 +173,137 @@ def t_midi():
     check(r.selection("midi.in") == ["fakemidi-midi-in:Keys"], "and stays chosen")
 
 
+class FakeLinkPorts:
+    """What a board link's opener hands back: an input with a note waiting, an output that keeps what it's sent."""
+
+    def __init__(self):
+        self.midi_in = FakePortIn([b"\x90\x3c\x40"])
+        self.midi_out = FakePortOut()
+        self.pumped = 0
+        any_was = self.midi_in.any
+
+        def counted():
+            self.pumped += 1
+            return any_was()
+
+        self.midi_in.any = counted
+
+
+class _Peripherals:
+    pass
+
+
+class FakeBoard:
+    """Stands in for a board's USB device, Bluetooth LE and board_peripherals, for `midiports.onboard`."""
+
+    def __init__(self, usb=True, ble=True, uart=True):
+        from midiports import onboard
+
+        self.onboard = onboard
+        self.opened = {}
+        self.closed = []
+        self.saved = {n: getattr(onboard, n) for n in ("HOSTS", "_usb_possible", "_usb_open", "_usb_close", "_ble_possible", "_ble_open")}
+        self.saved_bp = sys.modules.get("board_peripherals")
+        onboard.HOSTS = ()
+        onboard._usb_possible = lambda: usb
+        onboard._usb_open = lambda: self._open("usb")
+        onboard._usb_close = lambda link: self.closed.append("usb")
+        onboard._ble_possible = lambda: ble
+        onboard._ble_open = lambda: self._open("ble")
+        bp = _Peripherals()  # MicroPython has no types.ModuleType; import takes what sys.modules holds
+        bp.PERIPHERALS = frozenset(("midi_uart",) if uart else ())
+        bp.midi_uart = lambda: self._open("uart")
+        sys.modules["board_peripherals"] = bp
+
+    def _open(self, name):
+        ports = FakeLinkPorts()
+        self.opened[name] = ports
+        return ports.midi_in, ports.midi_out
+
+    def restore(self):
+        for n, v in self.saved.items():
+            setattr(self.onboard, n, v)
+        if self.saved_bp is None:
+            sys.modules.pop("board_peripherals", None)
+        else:
+            sys.modules["board_peripherals"] = self.saved_bp
+
+
+def _board_register(r):
+    from midiports import endpoints
+
+    endpoints._providers.clear()
+    saved = endpoints._backend
+    endpoints._backend = lambda: None
+    try:
+        return endpoints.register(r)
+    finally:
+        endpoints._backend = saved
+
+
+def t_board_midi():
+    from midiports import endpoints
+
+    board = FakeBoard()
+    try:
+        r = Registry()
+        _board_register(r)
+        want_in = ["usb-device-midi-in:0", "ble-device-midi-in:0", "uart-midi-in:0"]
+        want_out = ["usb-device-midi-out:0", "ble-device-midi-out:0", "uart-midi-out:0"]
+        check(ids(r.endpoints("midi.in")) == want_in, "a board lists USB, Bluetooth and its MIDI socket as inputs: %r" % ids(r.endpoints("midi.in")))
+        check(ids(r.endpoints("midi.out")) == want_out, "and as outputs: %r" % ids(r.endpoints("midi.out")))
+        labels = [ep.label for ep in r.endpoints("midi.in")]
+        check(labels == ["Computer over USB", "Paired device over Bluetooth", "MIDI socket"], "each by the other end's name: %r" % labels)
+        roles = [ep.caps.get("role") for ep in r.endpoints("midi.out")]
+        check(roles == ["device", "device", None], "USB and Bluetooth are the board's device side: %r" % roles)
+        check(board.opened == {}, "listing opens nothing")
+        kept = [p.name for p in r.providers("midi.in") if p.remember]
+        check(kept == ["uart-midi-in"], "only the MIDI socket's choice is kept across a restart: %r" % kept)
+
+        r.select("midi.in", ["usb-device-midi-in:0"])
+        r.select("midi.out", ["usb-device-midi-out:0"])
+        check(list(board.opened) == ["usb"], "choosing USB both ways opens it once: %r" % list(board.opened))
+        check(endpoints.merged_in().read() == b"\x90\x3c\x40", "what the computer plays reaches merged_in")
+        endpoints.fan_out().write(b"\x80\x3c\x00")
+        check(board.opened["usb"].midi_out.sent == [b"\x80\x3c\x00"], "fan_out reaches the computer")
+        r.select("midi.in", [])
+        check(board.closed == [], "letting the input go leaves the link up for the output")
+        r.select("midi.out", [])
+        check(board.closed == ["usb"], "letting both go closes it")
+
+        r.select("midi.in", ["ble-device-midi-in:0"])
+        ble = board.opened["ble"]
+        before = ble.pumped
+        r.poll()
+        check(ble.pumped > before, "polling keeps a Bluetooth link answering while nothing reads it")
+        r.select("midi.in", ["uart-midi-in:0"])
+        check("uart" in board.opened, "the MIDI socket opens through the board's midi_uart role")
+        check(ble.midi_in.closed, "and Bluetooth, let go, closes its input")
+    finally:
+        board.restore()
+        endpoints._providers.clear()
+
+    board = FakeBoard(uart=False)
+    try:
+        r = Registry()
+        _board_register(r)
+        check(ids(r.endpoints("midi.in")) == ["usb-device-midi-in:0", "ble-device-midi-in:0"], "no midi_uart role, no MIDI socket: %r" % ids(r.endpoints("midi.in")))
+    finally:
+        board.restore()
+        endpoints._providers.clear()
+
+    board = FakeBoard(usb=False, ble=False, uart=False)
+    try:
+        try:
+            _board_register(Registry())
+            check(False, "a board with no MIDI link says so")
+        except OSError:
+            pass
+    finally:
+        board.restore()
+        endpoints._providers.clear()
+
+
 # -- audio -----------------------------------------------------------------------
 
 
@@ -1105,6 +1236,117 @@ def t_thread():
         threadnet._ticks_ms, threadnet._ticks_diff = saved
         threadnet._provider[:] = []
         threadnet._registry[:] = []
+
+
+# -- Bluetooth tethering and the board as a Bluetooth HID device --------------------
+
+
+class FakeBt:
+    def __init__(self, paired):
+        self._paired = paired
+
+    def paired(self):
+        return list(self._paired)
+
+
+class FakeTether:
+    made = []
+
+    def __init__(self, bt):
+        self.bt = bt
+        self.peer = None
+        self.address = None
+        self.log = []
+        FakeTether.made.append(self)
+
+    def connect(self, addr=None, timeout=30000):
+        self.peer = addr
+        self.log.append(("connect", addr, timeout))
+
+    def disconnect(self):
+        self.peer = None
+        self.address = None
+        self.log.append(("disconnect",))
+
+    def isconnected(self):
+        return self.peer is not None and self.address is not None
+
+    def ifconfig(self):
+        return (self.address, "255.255.255.0", "192.168.44.1", "192.168.44.1")
+
+    def deinit(self):
+        self.log.append(("deinit",))
+
+
+def t_bt_tether():
+    import btnet
+
+    phone = bytes([0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6])
+    r = Registry()
+    p = r.register(btnet.BtNet(FakeBt([phone]), tether=FakeTether))
+    eps = r.endpoints("net")
+    check(ids(eps) == ["bt-tether:a1b2c3d4e5f6"], "a paired phone is listed under net: %r" % ids(eps))
+    check(eps[0].label == "Bluetooth tethering (A1:B2:C3:D4:E5:F6)", "named for what it is: %r" % eps[0].label)
+    check(not p.remember, "joining a phone's tethering isn't kept across a restart")
+    r.select("net", eps[0].id)
+    t = FakeTether.made[-1] if FakeTether.made else None
+    check(t is not None and t.log == [("connect", phone, 0)], "choosing it joins the phone's tethering without waiting")
+    check(r.find(eps[0].id).state == endpointkit.AVAILABLE, "not connected before the phone gives an address")
+    t.address = "192.168.44.2"
+    check(r.poll(), "the address arriving is a change")
+    ep = r.find(eps[0].id)
+    check(ep.state == endpointkit.CONNECTED and ep.caps["address"] == "192.168.44.2", "connected, with its address")
+    r.select("net", [])
+    check(t.log[-1] == ("disconnect",), "letting go leaves the tethering, so the route goes back")
+    r.unregister(p)
+    check(t.log[-1] == ("deinit",), "unregistering takes the interface down")
+
+
+class FakeHid:
+    KEYBOARD = b"kb"
+    MOUSE = b"mouse"
+    GAMEPAD = b"pad"
+    made = []
+
+    def __init__(self, bt, descriptor):
+        self.descriptor = descriptor
+        self.connected = False
+        self.calls = []
+        FakeHid.made.append(self)
+
+    def connect(self, addr=None):
+        self.calls.append("connect")
+        raise OSError("no host yet")
+
+    def deinit(self):
+        self.calls.append("deinit")
+
+
+def t_bt_device():
+    import btdevice
+
+    btdevice._providers.clear()
+    r = Registry()
+    made = btdevice.register(r, bt=FakeBt([]), hid=FakeHid)
+    check([p.name for p in made] == ["bt-device-keys-out", "bt-device-pointer-out", "bt-device-gamepad-out"],
+          "device-side names: %r" % [p.name for p in made])
+    ep = r.endpoints("keys.out")[0]
+    check(ep.label == "Paired device over Bluetooth" and ep.caps["role"] == "device", "the endpoint is the other end")
+    r.select("keys.out", ep.id)
+    kb = FakeHid.made[-1]
+    check(kb.descriptor == b"kb" and kb.calls == ["connect"], "choosing it starts a keyboard and calls the last host")
+    check(btdevice.device("keys.out") is kb, "device() hands it back to type with")
+    kb.connected = True
+    check(r.poll() and r.find(ep.id).state == endpointkit.CONNECTED, "connected once a host is")
+    try:
+        r.select("pointer.out", "bt-device-pointer-out:0")
+        conflict = None
+    except endpointkit.Conflict as exc:
+        conflict = exc
+    check(conflict is not None and conflict.resources == ["bt.hid"], "one Bluetooth HID role at a time: asked first")
+    r.select("pointer.out", "bt-device-pointer-out:0", confirm=True)
+    check(kb.calls[-1] == "deinit" and FakeHid.made[-1].descriptor == b"mouse", "confirmed, the keyboard stops for the mouse")
+    btdevice._providers.clear()
 
 
 # -- the real host ---------------------------------------------------------------
