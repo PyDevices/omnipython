@@ -223,7 +223,9 @@ def AutoDisplay(
 
     Args:
         width, height, rotation, scale, title: Forwarded to PG/SDL constructors
-            (PS/JN ignore rotation/scale/title as their APIs dictate).
+            (PS/JN ignore rotation/scale/title as their APIs dictate). A
+            ``scale`` of None, maximised only, picks the largest whole scale
+            that keeps the panel at least 800x480, and 1 at the least.
         canvas_id: PyScript canvas DOM id for the primary ``PSDisplay``.
         quiet: Suppress driver init chatter when True.
         maximized: Open the window maximised, the panel its client area

@@ -11,11 +11,11 @@ import struct
 import uwin32 as win
 
 from displaydev import _DESKTOP_WINDOW_CHROME_H, _windowicon
-from displaydev._desktop import DesktopDisplay, desktop_work_area
+from displaydev._desktop import DesktopDisplay, desktop_work_area, maximized_auto_scale
 import events
 import keys
 
-__all__ = ["WinDisplay", "get_events", "maximized_size", "poll_event"]
+__all__ = ["WinDisplay", "get_events", "maximized_scale", "maximized_size", "poll_event"]
 
 _CLASS_NAME = "PyDevicesWinDisplay"
 _displays = []
@@ -244,21 +244,38 @@ def _maximized_panel(client_w, client_h, scale):
     return max(2, w - w % 2), max(2, h - h % 2)
 
 
-def maximized_size(scale=1.0):
-    """Return ``(width, height)`` a ``WinDisplay(maximized=True)`` would open at.
-
-    The client area of a window maximised on the primary monitor's work area
-    (taskbar excluded), in real pixels, divided by *scale* and rounded down
-    to even. Lets an app size itself before it opens the display; once it is
-    open, ``display.width`` / ``display.height`` say the same and win if
-    Windows laid the window out differently.
-    """
+def _predicted_client():
+    """The client area a window maximised on the primary work area gets."""
     _declare_dpi_awareness()
     _ux, _uy, work_w, work_h = desktop_work_area()
     if work_w <= 0 or work_h <= 0:
         raise OSError("WinDisplay: could not read the desktop work area")
     frame_w, frame_h = win.AdjustWindowRectEx(0, 0, _WS_MAXIMIZED)
-    client_w, client_h = _maximized_client(work_w, work_h, frame_w, frame_h)
+    return _maximized_client(work_w, work_h, frame_w, frame_h)
+
+
+def maximized_scale():
+    """Return the scale a ``WinDisplay(maximized=True, scale=None)`` picks.
+
+    The largest whole scale that keeps the maximised panel at least 800x480,
+    and 1 at the least.
+    """
+    return float(maximized_auto_scale(*_predicted_client()))
+
+
+def maximized_size(scale=1.0):
+    """Return ``(width, height)`` a ``WinDisplay(maximized=True)`` would open at.
+
+    The client area of a window maximised on the primary monitor's work area
+    (taskbar excluded), in real pixels, divided by *scale* and rounded down
+    to even; None picks the scale as `maximized_scale` does. Lets an app size
+    itself before it opens the display; once it is open,
+    ``display.width`` / ``display.height`` say the same and win if Windows
+    laid the window out differently.
+    """
+    client_w, client_h = _predicted_client()
+    if scale is None:
+        scale = maximized_auto_scale(client_w, client_h)
     return _maximized_panel(client_w, client_h, scale)
 
 
@@ -395,11 +412,18 @@ class WinDisplay(DesktopDisplay):
         maximized=False,
     ):
         self._maximized = bool(maximized)
+        self._auto_scale = scale is None
+        if self._auto_scale and not self._maximized:
+            raise ValueError("WinDisplay: scale=None picks a scale only when maximized")
         if self._maximized:
             # The window's client area divided by *scale* sets the size:
             # *width*, *height*, *x* and *y* are ignored. Rotation still says
-            # which way up the panel is, so an odd one swaps the two.
-            if scale <= 0:
+            # which way up the panel is, so an odd one swaps the two. With no
+            # scale, the client area picks the largest whole one that keeps
+            # the panel at least 800x480.
+            if self._auto_scale:
+                scale = maximized_scale()
+            elif scale <= 0:
                 raise ValueError("WinDisplay: scale must be above 0, not %r" % (scale,))
             panel_w, panel_h = maximized_size(scale)
             if (rotation // 90) & 1:
@@ -610,6 +634,11 @@ class WinDisplay(DesktopDisplay):
         _hwnd_map[self._window_id] = self
         win.ShowWindow(self._hwnd, win.SW_MAXIMIZE)
         _l, _t, right, bottom = win.GetClientRect(self._hwnd)
+        if self._auto_scale and right > 0 and bottom > 0:
+            scale = float(maximized_auto_scale(right, bottom))
+            if scale != self._scale:
+                self._scale = self._requested_scale = scale
+                self._can_band = scale >= 1 and scale == int(scale)
         got_w, got_h = _maximized_panel(right, bottom, scale)
         if right > 0 and bottom > 0 and (got_w, got_h) != (self.width, self.height):
             if (self._rotation // 90) & 1:

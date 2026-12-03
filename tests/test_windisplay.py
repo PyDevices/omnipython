@@ -424,6 +424,34 @@ class TestMaximized(_WinDisplayTest):
         p = self.win.presents[-1]
         self.assertEqual((p["dest_w"], p["dest_h"], p["src_w"], p["src_h"]), (1920, 1056, 1920, 1056))
 
+    def test_no_scale_picks_the_largest_that_keeps_800_by_480(self):
+        # Client 1920x1057: 2x is 960x528, 3x would be 640x352.
+        import displaydev.windisplay as wd
+
+        self.assertEqual(wd.maximized_scale(), 2.0)
+        self.assertEqual(wd.maximized_size(None), (960, 528))
+        d = self.open(scale=None)
+        self.assertEqual(d._scale, 2.0)
+        self.assertEqual((d.width, d.height), (960, 528))
+        self.assertTrue(d._can_band)
+
+    def test_no_scale_follows_the_client_windows_gave(self):
+        # A 1600x900 laptop: the client is 1600x829, and 2x would be 800x414.
+        self.win.client = (1600, 829)
+        d = self.open(scale=None)
+        self.assertEqual(d._scale, 1.0)
+        self.assertEqual((d.width, d.height), (1600, 828))
+        self.assertEqual(len(d._buffer), 1600 * 828 * 2)
+
+    def test_a_scale_given_wins(self):
+        self.win.client = (1600, 829)
+        d = self.open(scale=2)
+        self.assertEqual((d.width, d.height), (800, 414))
+
+    def test_no_scale_needs_maximized(self):
+        with self.assertRaises(ValueError):
+            self.WinDisplay(quiet=True, scale=None)
+
     def test_not_maximised_is_unchanged(self):
         self.assertNotIn(self.win.SW_MAXIMIZE, self.win.shows)  # setUp's display
         self.assertEqual((self.d.width, self.d.height), (self.W, self.H))

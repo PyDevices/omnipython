@@ -119,11 +119,18 @@ class DesktopBoardConfigContractTests(unittest.TestCase):
         self.assertEqual(self._size("linux", env), (1024, 600))
         self.assertEqual(self._size("emscripten", env), (1024, 600))
 
-    def _maximized(self, platform, env, notebook=False):
+    def _window(self, platform, env, notebook=False):
         clean = {
             k: v
             for k, v in os.environ.items()
-            if k not in ("OMNIPYTHON_WIDTH", "OMNIPYTHON_HEIGHT", "OMNIPYTHON_MAXIMIZED", "SDL_VIDEODRIVER")
+            if k
+            not in (
+                "OMNIPYTHON_WIDTH",
+                "OMNIPYTHON_HEIGHT",
+                "OMNIPYTHON_MAXIMIZED",
+                "OMNIPYTHON_SCALE",
+                "SDL_VIDEODRIVER",
+            )
         }
         import builtins
 
@@ -133,7 +140,23 @@ class DesktopBoardConfigContractTests(unittest.TestCase):
         ), mock.patch.dict(builtins.__dict__, patches):
             kwargs = self._load_with_env(env)
         _purge_board_modules()
-        return kwargs["maximized"]
+        return kwargs
+
+    def _maximized(self, platform, env, notebook=False):
+        return self._window(platform, env, notebook)["maximized"]
+
+    def test_maximised_with_no_scale_lets_the_window_pick(self):
+        for platform in ("win32", "linux", "android"):
+            self.assertIsNone(self._window(platform, {})["scale"], platform)
+
+    def test_a_scale_given_always_wins(self):
+        for env in ({"OMNIPYTHON_SCALE": "2"}, {"OMNIPYTHON_SCALE": "2", "OMNIPYTHON_MAXIMIZED": "0"}):
+            self.assertEqual(self._window("linux", env)["scale"], 2.0, env)
+
+    def test_a_fixed_window_opens_at_2(self):
+        for env in ({"OMNIPYTHON_MAXIMIZED": "0"}, {"OMNIPYTHON_WIDTH": "1280"}):
+            self.assertEqual(self._window("win32", env)["scale"], 2.0, env)
+        self.assertEqual(self._window("emscripten", {})["scale"], 2.0)
 
     def test_windows_linux_and_android_open_maximised_by_default(self):
         for platform in ("win32", "linux", "android"):

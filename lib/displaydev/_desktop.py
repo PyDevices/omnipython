@@ -266,3 +266,20 @@ class FrameRecorderMixin:
         recorder = self._frame_recorder
         if recorder is not None:
             recorder.write(rgb_bytes)
+
+
+# The smallest panel a maximised window keeps when it picks its own scale:
+# Home lists every app from 800x480 up.
+AUTO_SCALE_MIN_PANEL = (800, 480)
+
+
+def maximized_auto_scale(client_w, client_h, min_panel=AUTO_SCALE_MIN_PANEL):
+    """Return the largest whole scale that keeps a maximised panel at least *min_panel*.
+
+    The long side of the client is held to the long side of *min_panel* and the
+    short side to the short side, so a portrait screen picks the same scale as
+    the landscape one. The floor is 1.
+    """
+    long_side, short_side = max(client_w, client_h), min(client_w, client_h)
+    want_long, want_short = max(min_panel), min(min_panel)
+    return max(1, min(long_side // want_long, short_side // want_short))

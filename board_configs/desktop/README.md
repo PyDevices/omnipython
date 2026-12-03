@@ -48,7 +48,9 @@ app = appdev.App(board_config)
 ```
 
 On Windows, Linux and Android the window opens maximised, and the panel is
-the window divided by the scale (2), rounded down. Elsewhere the panel is
+the window divided by the scale, rounded down. The scale is the largest whole
+number that keeps the panel at least 800 × 480, and 1 at the least, unless
+`OMNIPYTHON_SCALE` sets it. Elsewhere the panel is
 800 × 480, drawn at scale 2 and shrunk to fit the screen; in a browser
 (MicroPython's webassembly port or Pyodide) it's 320 × 480. `OMNIPYTHON_SCALE`
 changes the scale; `OMNIPYTHON_WIDTH` and `OMNIPYTHON_HEIGHT` give a fixed

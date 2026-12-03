@@ -141,10 +141,10 @@ if __name__ == "__main__":
 class FillVisible(unittest.TestCase):
     """maximized=True makes the panel the drawable SDL settled on, over scale."""
 
-    def _fill(self, drawable, scale, rotation=0, landscape=True):
+    def _fill(self, drawable, scale, rotation=0, landscape=True, auto=False):
         d = types.SimpleNamespace(
             _window=object(), _renderer=object(), _scale=scale, _rotation=rotation,
-            _width=800, _height=480,
+            _width=800, _height=480, _auto_scale=auto,
         )
         d._rebind_logical_texture = mock.Mock()
         d._reset_vscroll = mock.Mock()
@@ -161,6 +161,17 @@ class FillVisible(unittest.TestCase):
         # 2216x1079 at 3x is 738.7x359.7.
         d = self._fill((2216, 1079), 3.0)
         self.assertEqual((d._width, d._height), (738, 359))
+
+    def test_no_scale_picks_the_largest_that_keeps_800_by_480(self):
+        # 2216x1079: 2x is 1108x539, 3x would be 738x359.
+        d = self._fill((2216, 1079), 1.0, auto=True)
+        self.assertEqual(d._scale, 2.0)
+        self.assertEqual((d._width, d._height), (1108, 539))
+
+    def test_no_scale_upright_holds_480_by_800(self):
+        d = self._fill((1079, 2216), 1.0, landscape=False, auto=True)
+        self.assertEqual(d._scale, 2.0)
+        self.assertEqual((d._width, d._height), (539, 1108))
 
     def test_rotated_panel_stores_unrotated_size(self):
         d = self._fill((2214, 1080), 2.0, rotation=90)
