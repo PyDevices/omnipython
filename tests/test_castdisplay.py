@@ -10,12 +10,16 @@ decoding, all on CPython without a network or ffmpeg.
 import os
 import unittest
 
+import _env  # noqa: F401  lib/ first, ahead of an installed copy
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 TESTS = os.path.join(os.path.dirname(HERE), "packages", "castdisplay", "tests")
 
 
 def load_tests(loader, standard_tests, pattern):
-    standard_tests.addTests(loader.discover(TESTS, top_level_dir=TESTS))
+    # A loader of its own: discover() keeps the top-level folder it is given,
+    # and the shared one would then refuse every test module after this one.
+    standard_tests.addTests(unittest.TestLoader().discover(TESTS, top_level_dir=TESTS))
     return standard_tests
 
 
