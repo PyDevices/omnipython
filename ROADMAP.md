@@ -3,6 +3,26 @@
 OmniPython is heading toward covering more of the hardware a board can carry,
 with each kind of peripheral described honestly by its role.
 
+## Boards
+
+- CircuitPython backlights that dim. Today every CircuitPython board only
+  switches its backlight on and off; a `pwmio` path lets the brightness setting
+  dim each board whose backlight pin can do PWM.
+- The Seeed Round Display's other parts on the QT Py ESP32-S3 and QT Py RP2040:
+  its backlight switch, PCF8563 clock, microSD and battery reading get roles, so
+  apps can dim the screen, keep time and read files.
+- Ethernet on the ESP32-P4 Touch LCD 4B, which carries the same IP101 PHY as the
+  P4 dev kit on the same pins: an `ethernet` role brings it up wherever its
+  header reaches an RJ45.
+- A NeoTrellis M4 config: the 4x8 NeoPixel grid and its keys, the ADXL343
+  accelerometer and the DAC audio out get roles, so it runs apps as a light-up
+  keypad.
+- The WT32-SC01 Plus's speaker and RS485: its I2S amplifier and RS485 header get
+  `audio_out` and `rs485` roles, as the Waveshare S3 boards already have.
+- Buttons and battery on the LILYGO S3 boards: the T-HMI's battery reading and
+  buttons, and the T-Display-S3's two buttons, get roles, so apps can show
+  charge and take presses.
+
 ## Audio
 
 - A board role for encoded audio. Chips such as the VS1053 decode MP3, Ogg or
