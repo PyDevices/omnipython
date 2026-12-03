@@ -89,6 +89,9 @@ def write_index(root, *packages):
     (root / "index.json").write_text(json.dumps({"v": 2, "packages": rows}, indent=2), encoding="utf-8")
 
 
+KIT = b"RIFF" + bytes(range(256)) * 8
+
+
 def build_indexes(scratch):
     """Returns the (ours, upstream) index trees. `drop_upstream` tests plant faults in them."""
     ours = scratch / "ours"
@@ -161,6 +164,19 @@ def build_indexes(scratch):
     (ours / "repo" / "single.py").write_text("SINGLE = True\n", encoding="utf-8")
     (ours / "repo" / "pkg" / "package.json").write_text(
         json.dumps({"urls": [["pkg.py", "pkg.py"]], "deps": [["core", "latest"]], "upstream": [["sdcard", "latest"]]}),
+        encoding="utf-8",
+    )
+    # A file fetched by URL, as a SoundFont is: one entry gives its sha256, one doesn't.
+    (ours / "repo" / "kit").mkdir(parents=True)
+    (ours / "repo" / "kit" / "kit.sf2").write_bytes(KIT)
+    (ours / "repo" / "kit" / "loose.sf2").write_bytes(KIT)
+    (ours / "repo" / "kit" / "package.json").write_text(
+        json.dumps(
+            {
+                "urls": [["kit.sf2", "kit.sf2"], ["loose.sf2", "loose.sf2"]],
+                "url_hashes": [["kit.sf2", hashlib.sha256(KIT).hexdigest()]],
+            }
+        ),
         encoding="utf-8",
     )
     # An app: its own files in a folder of its own, what it needs in the library folder.
@@ -657,6 +673,24 @@ class CPythonInstall(Indexes):
         self.install("versioned@2.0")
         self.assertEqual(records_in(self.target)["versioned"][0], "2.0")
 
+    def test_a_url_file_with_its_sha256_is_fetched_once(self):
+        self.install(self.ours_url + "/repo/kit")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.install(self.ours_url + "/repo/kit")
+        self.assertIn("Exists: %s/kit.sf2" % self.target, out.getvalue())
+        # Without a sha256, as in a package.json from before, it's fetched each time.
+        self.assertIn("Copying: %s/loose.sf2" % self.target, out.getvalue())
+        self.assertEqual(self.ours.requests.count("/repo/kit/kit.sf2"), 1)
+        self.assertEqual(self.ours.requests.count("/repo/kit/loose.sf2"), 2)
+
+    def test_a_url_file_that_differs_from_its_sha256_is_fetched_again(self):
+        self.install(self.ours_url + "/repo/kit")
+        (self.target / "kit.sf2").write_bytes(b"RIFF damaged")
+        self.install(self.ours_url + "/repo/kit")
+        self.assertEqual(self.ours.requests.count("/repo/kit/kit.sf2"), 2)
+        self.assertEqual((self.target / "kit.sf2").read_bytes(), KIT)
+
     def test_a_url_install_is_recorded_under_its_last_part(self):
         self.install(self.ours_url + "/repo/single.py")
         self.install(self.ours_url + "/repo/pkg")
@@ -1002,6 +1036,13 @@ class MicroPythonRun(Indexes):
         )
         self.assertNotIn("Traceback", out, out)
         self.assertEqual(self.landed(), ["hello.py", "versioned.py"])
+
+    def test_a_url_file_with_its_sha256_is_fetched_once_on_micropython(self):
+        script = "import omip\nomip.install(%r, target=%r, prompt=False)\n" % (self.ours_url + "/repo/kit", str(self.target))
+        self.run_mp(script)
+        out = self.run_mp(script)
+        self.assertIn("Exists: %s/kit.sf2" % self.target, out)
+        self.assertEqual(self.ours.requests.count("/repo/kit/kit.sf2"), 1)
 
     def test_a_package_with_its_own_folder_on_micropython(self):
         out = self.run_mp(

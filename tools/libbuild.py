@@ -458,6 +458,9 @@ class Tree:
     data: dict[str, list[tuple[str, Path]]] = field(default_factory=dict)
     # Files a package fetches from elsewhere: [path, url].
     urls: dict[str, list[list[str]]] = field(default_factory=dict)
+    # The sha256 of those whose content is known: [path, sha256]. omip
+    # leaves such a file alone when the copy it has matches.
+    url_hashes: dict[str, list[list[str]]] = field(default_factory=dict)
     # The folder a package installs into in place of the library folder, as
     # omip reads it: "apps" puts an app beside /lib, in /apps.
     targets: dict[str, str] = field(default_factory=dict)
@@ -786,6 +789,29 @@ def _is_remote(url: str) -> bool:
     return url.startswith(("http://", "https://", "github:", "gitlab:", "codeberg:"))
 
 
+_URL_SHA256: dict[str, str] = {}
+
+
+def url_sha256(url: str) -> str | None:
+    """The sha256 of the file at an ``http(s)`` URL, read once per build.
+
+    None for a ``github:``-style URL: omip points those at a branch or the
+    version asked for, so no one content goes with them.
+    """
+    if not url.startswith(("http://", "https://")):
+        return None
+    if url not in _URL_SHA256:
+        digest = hashlib.sha256()
+        try:
+            with urllib.request.urlopen(url, timeout=60) as response:
+                while chunk := response.read(65536):
+                    digest.update(chunk)
+        except OSError as exc:
+            raise BuildError(f"can't read {url} to hash it: {exc}") from None
+        _URL_SHA256[url] = digest.hexdigest()
+    return _URL_SHA256[url]
+
+
 def app_needs(body: dict, name: str, pinned: Pinned, apps: set[str], members: set[str], tree: Tree, where: Path) -> dict[str, list[str]]:
     """An app's package.json needs, said in the index's names.
 
@@ -869,10 +895,15 @@ def assemble_apps(pinned: Pinned, source_root: Path, tree: Tree, library: str, l
         destination = _claim(tree, package, f"{origin} {pinned.apps}/{name}")
         data: list[tuple[str, Path]] = []
         urls: list[list[str]] = []
+        url_hashes: list[list[str]] = []
+        declared = dict(body.get("url_hashes", ()))
         for path, source in body.get("urls", ()):
             installed = f"{name}/{path}"
             if _is_remote(source):
                 urls.append([installed, source])
+                digest = declared.get(path) or url_sha256(source)
+                if digest:
+                    url_hashes.append([installed, digest])
                 continue
             full = folder / name / source
             if not full.is_file():
@@ -902,6 +933,8 @@ def assemble_apps(pinned: Pinned, source_root: Path, tree: Tree, library: str, l
             tree.data[package] = data
         if urls:
             tree.urls[package] = urls
+        if url_hashes:
+            tree.url_hashes[package] = url_hashes
     # The folder's own __init__.py, so apps.<name> imports as a package's module.
     every = _claim(tree, APPS_PACKAGE, f"{origin} {pinned.apps}/")
     init = folder / "__init__.py"
@@ -1617,6 +1650,9 @@ def compile_index(
                 body = {"v": PACKAGE_JSON_VERSION, "hashes": hashes, "version": version}
                 if tree.urls.get(name):
                     body["urls"] = tree.urls[name]
+                if tree.url_hashes.get(name):
+                    # Only omip reads this key: mip fetches each URL every time.
+                    body["url_hashes"] = tree.url_hashes[name]
                 if deps:
                     body["deps"] = [[dep, "latest"] for dep in deps]
                 if needed:

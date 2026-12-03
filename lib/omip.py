@@ -756,11 +756,13 @@ def _walk(plan, spec, version, indexes, owner=None):
             hashes = [h for h in hashes if not _in_modules(h[0], drop)]
             urls = [u for u in urls if not _in_modules(u[0], drop)]
     for path, short in hashes:
-        plan.files.append((path, entry[1], short, owner, entry))
+        plan.files.append((path, "%s/file/%s/%s" % (entry[1], short[:2], short), short, owner, entry))
+    # A URL file whose sha256 the package gives is left alone when the copy here matches.
+    known = dict(body.get("url_hashes", ()))
     for path, url in urls:
         if base and not _is_url(url):
             url = "%s/%s" % (base.rstrip("/"), url[2:] if url.startswith("./") else url)
-        plan.files.append((path, _rewrite_url(url, _ref(plan, url, own, version)), None, owner, entry))
+        plan.files.append((path, _rewrite_url(url, _ref(plan, url, own, version)), known.get(path), owner, entry))
     first = True
     for dep, dep_version in body.get("deps", ()):
         found = _walk(plan, dep, dep_version, indexes, None if folder else owner)
@@ -837,8 +839,8 @@ def _replace(part, dest):
         os.rename(part, dest)
 
 
-def _fetch(path, source, short, target):
-    """Download one file into target, unless it is already there.
+def _fetch(path, url, short, target):
+    """Download one file from url into target, unless one with the short hash is already there.
 
     It lands under a temporary name and takes the real one only once it's
     whole, so a failed download leaves no empty or partial file behind, and a
@@ -848,7 +850,6 @@ def _fetch(path, source, short, target):
     if short and _matches(dest, short):
         print("Exists:", dest)
         return
-    url = source if short is None else "%s/file/%s/%s" % (source, short[:2], short)
     print("Copying:", dest)
     _ensure_parent(dest)
     part = dest + ".part"
