@@ -1,5 +1,7 @@
 ## v0.8.3.dev5 (2026-12-03)
 
+Known: on an ESP32-S31, Bluetooth LE keyboards, mice and gamepads don't connect yet; Classic ones do (PyDevices/omnipython-builds#825).
+
 - bthid: Bluetooth keyboards, mice and gamepads as endpointkit endpoints (#1087)
 - pdwidgets: redraws reach the panel in one blit, not one per row (#1099)
 - usb.core, usb.device.endpoints: an ESP32-S2 or S3's one USB port has one owner (#1095)
