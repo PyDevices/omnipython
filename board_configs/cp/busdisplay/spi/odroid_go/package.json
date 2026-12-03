@@ -5,6 +5,10 @@
       "github:PyDevices/omnipython/board_configs/cp/busdisplay/spi/odroid_go/board_config.py"
     ],
     [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/cp/busdisplay/spi/odroid_go/board_peripherals.py"
+    ],
+    [
       "gpiojoystick.py",
       "github:PyDevices/omnipython/drivers/joystick/gpiojoystick.py"
     ],

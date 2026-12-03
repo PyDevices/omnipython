@@ -34,12 +34,19 @@ PERIPHERALS = frozenset(
         "ir",
         "battery",
         "boot_button",
+        "lora",
+        "sleep",
     }
 )
 
 # Audio roles are factories: board_config.audio_out is the callable, so the
 # I2S pins are claimed only when an app asks for the player.
-FACTORY_ROLES = frozenset({"audio_out", "audio_in", "audio_power"})
+FACTORY_ROLES = frozenset({"audio_out", "audio_in", "audio_power", "sleep"})
+
+# The wake lines, all active low: the PMU's IRQ (crown and USB), the touch
+# controller's and the clock's interrupts, and the BMA423's INT1.
+WAKE_SOURCES = ("crown", "touch", "motion", "rtc", "usb")
+_WAKE_GPIO = {"crown": 21, "usb": 21, "touch": 16, "rtc": 17, "motion": 14}
 
 
 def load_peripherals(ns):
@@ -51,6 +58,7 @@ _pmu_obj = None
 _accel = None
 _rtc = None
 _haptic = None
+_lora = None
 
 
 class _I2CMem:
@@ -216,3 +224,131 @@ def boot_button():
     button = digitalio.DigitalInOut(board.BOOT)
     button.switch_to_input(pull=digitalio.Pull.UP)
     return button
+
+
+class _Pin:
+    """The few machine.Pin calls the SX1262 driver makes, over digitalio."""
+
+    OUT = 1
+    IN = 0
+
+    def __init__(self, pin):
+        import digitalio
+
+        self._io = digitalio.DigitalInOut(pin)
+
+    def init(self, mode, value=None):
+        if mode == self.OUT:
+            self._io.switch_to_output(value=bool(value))
+        else:
+            self._io.switch_to_input()
+
+    def value(self, v=None):
+        if v is None:
+            return int(self._io.value)
+        self._io.value = bool(v)
+        return None
+
+    def __call__(self, v=None):
+        return self.value(v)
+
+    def deinit(self):
+        self._io.deinit()
+
+
+class _SPI:
+    """machine.SPI's ``write_readinto`` over a busio.SPI, locked and set to
+    the radio's clock for each transfer."""
+
+    def __init__(self, bus, baudrate):
+        self._bus = bus
+        self._baudrate = baudrate
+
+    def write_readinto(self, out, buf):
+        while not self._bus.try_lock():
+            pass
+        try:
+            self._bus.configure(baudrate=self._baudrate)
+            self._bus.write_readinto(out, buf)
+        finally:
+            self._bus.unlock()
+
+    def deinit(self):
+        self._bus.deinit()
+
+
+def lora():
+    """The SX1262 LoRa radio (``sx1262.SX1262``), powered from ALDO4, reset
+    and in standby (SCK 3, MOSI 1, MISO 4, CS 5, RESET 8, BUSY 7, DIO1 9).
+    ``configure(freq_mhz, ...)`` before ``send()`` or ``receive()``; use a
+    frequency your region allows."""
+    global _lora
+    if _lora is None:
+        import busio
+        import microcontroller as mc
+        import time
+
+        from sx1262 import SX1262
+
+        pmu().set_rail("aldo4", 3300)
+        time.sleep(0.005)
+        spi = _SPI(busio.SPI(mc.pin.GPIO3, MOSI=mc.pin.GPIO1, MISO=mc.pin.GPIO4), 8_000_000)
+        _lora = SX1262(
+            spi,
+            cs=_Pin(mc.pin.GPIO5),
+            busy=_Pin(mc.pin.GPIO7),
+            reset=_Pin(mc.pin.GPIO8),
+            dio1=_Pin(mc.pin.GPIO9),
+        )
+    return _lora
+
+
+def sleep(ms=None, *, deep=False, wake=("crown",)):
+    """Sleep until ``ms`` pass or one of ``wake`` fires, through ``alarm``;
+    ``wake`` names come from ``WAKE_SOURCES``, as on MicroPython ("crown",
+    "touch", "motion", "rtc", "usb"). Set up the source first where it needs
+    it: an alarm on ``rtc``, ``accelerometer.load_features()`` and
+    ``map_interrupts()`` for motion.
+
+    Light sleep (the default) returns the source that woke it, or
+    ``"timer"``. Deep sleep restarts the watch on wake, so it never returns;
+    ``alarm.wake_alarm`` says why it woke. While USB is connected,
+    CircuitPython only pretends to deep sleep, so the console stays up. The
+    screen and backlight stay as they are: turn them off first to save power.
+    """
+    import alarm
+    import microcontroller as mc
+    import time
+
+    for name in wake:
+        if name not in WAKE_SOURCES:
+            raise ValueError("wake sources are %s" % (WAKE_SOURCES,))
+    if "crown" in wake or "usb" in wake:
+        ax = _driver("axp2101")
+        pmu().irq_pin_only(
+            key_events=(ax.KEY_SHORT | ax.KEY_PRESSED) if "crown" in wake else 0,
+            vbus_events=(ax.VBUS_INSERTED | ax.VBUS_REMOVED) if "usb" in wake else 0,
+        )
+    if "motion" in wake:
+        a = accelerometer()
+        a.set_interrupt_pin(active_high=False)
+        a.interrupt_status()  # release a latched INT1 first
+    # One PinAlarm per line: the crown and USB share the PMU's.
+    pins = {}
+    for name in WAKE_SOURCES:
+        if name in wake and _WAKE_GPIO[name] not in pins:
+            pins[_WAKE_GPIO[name]] = getattr(mc.pin, "GPIO%d" % _WAKE_GPIO[name])
+    alarms = [alarm.pin.PinAlarm(pin, value=False, pull=True) for pin in pins.values()]
+    if ms:
+        alarms.append(alarm.time.TimeAlarm(monotonic_time=time.monotonic() + ms / 1000))
+    if deep:
+        alarm.exit_and_deep_sleep_until_alarms(*alarms)
+    woke = alarm.light_sleep_until_alarms(*alarms)
+    if isinstance(woke, alarm.time.TimeAlarm):
+        return "timer"
+    for name in ("crown", "usb", "rtc", "motion", "touch"):
+        if name in wake and getattr(woke, "pin", None) == pins[_WAKE_GPIO[name]]:
+            if name in ("crown", "usb") and "usb" in wake:
+                return "usb" if pmu().vbus_events(clear=False) else "crown"
+            return name
+    return "unknown"

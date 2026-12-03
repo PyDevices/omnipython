@@ -5,11 +5,20 @@
       "github:PyDevices/omnipython/board_configs/cp/busdisplay/spi/t-qt-pro/board_config.py"
     ],
     [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/cp/busdisplay/spi/t-qt-pro/board_peripherals.py"
+    ],
+    [
       "gc9a01.py",
       "github:PyDevices/omnipython/drivers/display/gc9a01.py"
     ]
   ],
-  "deps": [],
+  "deps": [
+    [
+      "omnipython",
+      "latest"
+    ]
+  ],
   "circuitpython": [],
   "description": "LILYGO T-QT Pro GC9107 128x128 — CircuitPython",
   "generated": "from the folder's imports by tools/libbuild.py installers"

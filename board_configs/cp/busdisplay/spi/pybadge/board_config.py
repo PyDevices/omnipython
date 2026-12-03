@@ -43,3 +43,7 @@ keypad = GPIOButtons(
 )
 
 keypad_read = keypad.read
+
+from board_peripherals import PERIPHERALS, load_peripherals
+
+load_peripherals(globals())

@@ -5,6 +5,10 @@
       "github:PyDevices/omnipython/board_configs/cp/busdisplay/spi/pygamer/board_config.py"
     ],
     [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/cp/busdisplay/spi/pygamer/board_peripherals.py"
+    ],
+    [
       "gpiojoystick.py",
       "github:PyDevices/omnipython/drivers/joystick/gpiojoystick.py"
     ],
@@ -17,7 +21,12 @@
       "github:PyDevices/omnipython/drivers/display/st7789.py"
     ]
   ],
-  "deps": [],
+  "deps": [
+    [
+      "omnipython",
+      "latest"
+    ]
+  ],
   "circuitpython": [],
   "description": "Adafruit PyGamer ST7789 — CircuitPython",
   "generated": "from the folder's imports by tools/libbuild.py installers"

@@ -1,0 +1,19 @@
+{
+  "board": "cp-qtpy_esp32_pico_audio_bff",
+  "runs": [
+    {
+      "hardware": "Adafruit QT Py ESP32 Pico with Audio BFF (CircuitPython)",
+      "firmware": "circuitpython 11.0.0 (Adafruit QT Py ESP32 PICO with ESP32), 11.0.0-beta.0 on 2026-11-24",
+      "date": "2026-12-02",
+      "smoke": "passed",
+      "checks": [
+        "board_peripherals imports",
+        "audio_out answers",
+        "audio_power answers",
+        "boot_button answers"
+      ],
+      "skipped": [],
+      "tool": "tools/mark_tested.py"
+    }
+  ]
+}

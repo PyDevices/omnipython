@@ -32,3 +32,7 @@ display_drv = ST7735(
     bgr=True,
     reverse_bytes_in_word=True,
 )
+
+from board_peripherals import PERIPHERALS, load_peripherals
+
+load_peripherals(globals())

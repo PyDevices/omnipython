@@ -135,7 +135,7 @@ class QMI8658:
         self._write_u8(_REG_CTRL3, (gyro_scale << 4) | _ODR_1000HZ)  # Gyro Config
         self._write_u8(_REG_CTRL5, 0x01)  # Low-pass filter enable
         self._write_u8(_REG_CTRL7, 0x03)  # Enable accel and gyro
-        time.sleep_ms(100)
+        time.sleep(0.1)
 
 
     # Helper functions for register operations

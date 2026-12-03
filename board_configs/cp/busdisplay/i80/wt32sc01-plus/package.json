@@ -5,11 +5,20 @@
       "github:PyDevices/omnipython/board_configs/cp/busdisplay/i80/wt32sc01-plus/board_config.py"
     ],
     [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/cp/busdisplay/i80/wt32sc01-plus/board_peripherals.py"
+    ],
+    [
       "st7796.py",
       "github:PyDevices/omnipython/drivers/display/st7796.py"
     ]
   ],
-  "deps": [],
+  "deps": [
+    [
+      "omnipython",
+      "latest"
+    ]
+  ],
   "circuitpython": [
     [
       "adafruit_focaltouch",

@@ -3,6 +3,10 @@
     [
       "board_config.py",
       "github:PyDevices/omnipython/board_configs/cp/fbdisplay/esp32-s3-touch-lcd-7/board_config.py"
+    ],
+    [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/cp/fbdisplay/esp32-s3-touch-lcd-7/board_peripherals.py"
     ]
   ],
   "deps": [

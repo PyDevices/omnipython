@@ -37,3 +37,7 @@ display_drv = ST7735(
     reset_pin=board.D1,
     reset_high=True,
 )
+
+from board_peripherals import PERIPHERALS, load_peripherals
+
+load_peripherals(globals())

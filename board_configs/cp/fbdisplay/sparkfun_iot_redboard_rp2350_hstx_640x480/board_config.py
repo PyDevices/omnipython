@@ -30,3 +30,7 @@ fb = picodvi.Framebuffer(
 )
 
 display_drv = FBDisplay(fb)
+
+from board_peripherals import PERIPHERALS, load_peripherals
+
+load_peripherals(globals())

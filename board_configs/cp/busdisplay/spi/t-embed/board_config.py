@@ -62,3 +62,7 @@ def encoder_button_func():
 
 encoder_read = encoder_read_func
 encoder_button_read = encoder_button_func
+
+from board_peripherals import PERIPHERALS, load_peripherals
+
+load_peripherals(globals())

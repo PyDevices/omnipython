@@ -5,6 +5,10 @@
       "github:PyDevices/omnipython/board_configs/cp/busdisplay/spi/funhouse/board_config.py"
     ],
     [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/cp/busdisplay/spi/funhouse/board_peripherals.py"
+    ],
+    [
       "keypad_gpio.py",
       "github:PyDevices/omnipython/drivers/input/keypad_gpio.py"
     ],

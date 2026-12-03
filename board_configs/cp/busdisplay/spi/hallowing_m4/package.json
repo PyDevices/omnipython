@@ -5,11 +5,20 @@
       "github:PyDevices/omnipython/board_configs/cp/busdisplay/spi/hallowing_m4/board_config.py"
     ],
     [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/cp/busdisplay/spi/hallowing_m4/board_peripherals.py"
+    ],
+    [
       "st7735.py",
       "github:PyDevices/omnipython/drivers/display/st7735.py"
     ]
   ],
-  "deps": [],
+  "deps": [
+    [
+      "omnipython",
+      "latest"
+    ]
+  ],
   "circuitpython": [],
   "description": "Adafruit HalloWing M4 ST7735 240x240 — CircuitPython",
   "generated": "from the folder's imports by tools/libbuild.py installers"

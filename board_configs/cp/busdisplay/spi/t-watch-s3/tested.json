@@ -1,0 +1,29 @@
+{
+  "board": "cp-t-watch-s3",
+  "runs": [
+    {
+      "hardware": "LILYGO T-Watch S3 (CircuitPython)",
+      "firmware": "circuitpython 11.0.0 (LILYGO T-Watch-S3 with ESP32S3), 11.0.0-beta.0 on 2026-12-02",
+      "date": "2026-12-02",
+      "smoke": "passed",
+      "checks": [
+        "board_config imports",
+        "display draws",
+        "touch reads",
+        "accelerometer answers",
+        "audio_in answers",
+        "audio_out answers",
+        "audio_power answers",
+        "battery answers",
+        "boot_button answers",
+        "haptic answers",
+        "ir answers",
+        "lora answers",
+        "rtc answers",
+        "sleep answers"
+      ],
+      "skipped": [],
+      "tool": "tools/mark_tested.py"
+    }
+  ]
+}

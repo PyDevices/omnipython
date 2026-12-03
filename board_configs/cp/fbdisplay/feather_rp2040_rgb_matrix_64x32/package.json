@@ -3,6 +3,10 @@
     [
       "board_config.py",
       "github:PyDevices/omnipython/board_configs/cp/fbdisplay/feather_rp2040_rgb_matrix_64x32/board_config.py"
+    ],
+    [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/cp/fbdisplay/feather_rp2040_rgb_matrix_64x32/board_peripherals.py"
     ]
   ],
   "deps": [

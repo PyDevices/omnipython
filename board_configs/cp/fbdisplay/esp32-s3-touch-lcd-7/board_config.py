@@ -92,3 +92,7 @@ touch = _GT911(i2c)
 touch_rotation_table = (0, 0, 0, 0)
 
 touch_read = touch.read
+
+from board_peripherals import PERIPHERALS, load_peripherals
+
+load_peripherals(globals())

@@ -5,15 +5,32 @@
       "github:PyDevices/omnipython/board_configs/cp/busdisplay/spi/rp2040-touch-lcd-1.28/board_config.py"
     ],
     [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/cp/busdisplay/spi/rp2040-touch-lcd-1.28/board_peripherals.py"
+    ],
+    [
+      "battery_adc.py",
+      "github:PyDevices/omnipython/drivers/power/battery_adc.py"
+    ],
+    [
       "cst816.py",
       "github:PyDevices/omnipython/drivers/touch/circuitpython/cst816.py"
     ],
     [
       "gc9a01.py",
       "github:PyDevices/omnipython/drivers/display/gc9a01.py"
+    ],
+    [
+      "qmi8658.py",
+      "github:PyDevices/omnipython/drivers/imu/qmi8658.py"
     ]
   ],
-  "deps": [],
+  "deps": [
+    [
+      "omnipython",
+      "latest"
+    ]
+  ],
   "circuitpython": [],
   "description": "Waveshare RP2040-Touch-LCD-1.28 GC9A01 240x240 — CircuitPython",
   "generated": "from the folder's imports by tools/libbuild.py installers"
