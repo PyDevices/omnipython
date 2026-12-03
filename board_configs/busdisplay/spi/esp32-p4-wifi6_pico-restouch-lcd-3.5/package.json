@@ -1,0 +1,37 @@
+{
+  "urls": [
+    [
+      "board_config.py",
+      "github:PyDevices/omnipython/board_configs/busdisplay/spi/esp32-p4-wifi6_pico-restouch-lcd-3.5/board_config.py"
+    ],
+    [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/busdisplay/spi/esp32-p4-wifi6_pico-restouch-lcd-3.5/board_peripherals.py"
+    ],
+    [
+      "ili9488_restouch.py",
+      "github:PyDevices/omnipython/drivers/display/ili9488_restouch.py"
+    ],
+    [
+      "es8311.py",
+      "github:PyDevices/omnipython/drivers/codec/es8311.py"
+    ],
+    [
+      "camera_sensors.py",
+      "github:PyDevices/omnipython/drivers/camera/camera_sensors.py"
+    ],
+    [
+      "imx219.py",
+      "github:PyDevices/omnipython/drivers/camera/imx219.py"
+    ]
+  ],
+  "deps": [
+    [
+      "omnipython",
+      "latest"
+    ]
+  ],
+  "version": "0.1.0",
+  "description": "Waveshare ESP32-P4-WIFI6 (Pico size) with a Pico-ResTouch-LCD-3.5 (MicroPython)",
+  "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
+}

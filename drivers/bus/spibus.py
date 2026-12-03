@@ -314,7 +314,8 @@ class SPIBus:
         same transfer as ``send`` without its optional-argument checks, and
         only for a bus with a D/C pin (a 9-bit bus falls back to ``send``).
         A bus built with ``swap_bytes=True`` swaps each 16-bit word as it
-        copies the data out.
+        copies the data out. With ``command`` None the pixels go alone, in a
+        chip-select frame of their own.
         """
         dc = self._dc
         if dc is None:
@@ -328,9 +329,10 @@ class SPIBus:
         if cs is not None:
             cs(CS_ACTIVE)
         write = self._spi_write
-        self._buf1[0] = command
-        dc(DC_CMD)
-        write(self._buf1)
+        if command is not None:
+            self._buf1[0] = command
+            dc(DC_CMD)
+            write(self._buf1)
         dc(DC_DATA)
         if swap_buf is None:
             write(data)
