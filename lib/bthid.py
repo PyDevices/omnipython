@@ -553,6 +553,9 @@ class ClassicLink(Link):
 # -- Bluetooth LE -------------------------------------------------------------------
 
 
+_stepping = False
+
+
 async def _yield():
     import asyncio
 
@@ -603,11 +606,19 @@ class BleLink(Link):
 
     def step(self):
         """Run the loop's ready tasks once, where nothing else runs them."""
-        if sys.implementation.name == "micropython" and not _BROWSER:
-            try:
-                self.asyncio.run(_yield())
-            except RuntimeError:
-                pass  # called from inside a running loop: that loop runs them
+        global _stepping
+        if sys.implementation.name != "micropython" or _BROWSER or _stepping:
+            # A step already running (a display timer that polls the
+            # registry can fire inside one) runs them: a second loop inside
+            # it would take its tasks from under it.
+            return
+        _stepping = True
+        try:
+            self.asyncio.run(_yield())
+        except RuntimeError:
+            pass  # called from inside a running loop: that loop runs them
+        finally:
+            _stepping = False
 
     def look(self):
         if self._scan is None:

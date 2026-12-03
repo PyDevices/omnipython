@@ -284,6 +284,12 @@ def _forget(conn_handle, aconn):
             pass
 
 
+def _drop_dead(adevice):
+    aconn = adevice._connection
+    if aconn is not None and aconn._conn_handle is None:
+        adevice._connection = None
+
+
 def get(ble=None):
     """The shared `MPBLE` for this board's radio, made on first use."""
     global _shared
@@ -521,12 +527,19 @@ class MPBLE(BLE):
         adevice = device.native
         if adevice is None:
             adevice = aioble.Device(device.addr_type, device.addr or device.address)
-        with _Translate("connect"):
-            aconn = await adevice.connect(
-                timeout_ms=timeout_ms,
-                min_conn_interval_us=options.get("min_conn_interval_us"),
-                max_conn_interval_us=options.get("max_conn_interval_us"),
-            )
+        # aioble keeps the connection of a call that failed and hands it back,
+        # never connected, to every later connect() on the same device: drop it.
+        _drop_dead(adevice)
+        try:
+            with _Translate("connect"):
+                aconn = await adevice.connect(
+                    timeout_ms=timeout_ms,
+                    min_conn_interval_us=options.get("min_conn_interval_us"),
+                    max_conn_interval_us=options.get("max_conn_interval_us"),
+                )
+        except BaseException:
+            _drop_dead(adevice)
+            raise
         return self._wrap(aconn, "central", device)
 
 
