@@ -129,6 +129,24 @@ through a blocking socket and 2 seconds through a non-blocking one.
 with `readblocks`, `writeblocks` and `ioctl`. When the computer ejects it,
 the board can mount it again.
 
+To let a picker turn these on, register `usb.device.endpoints`, from the
+`usb-device-endpoints` package. The board's keyboard, mouse, gamepad, SD card
+as a drive and network adapter are listed under `keys.out`, `pointer.out`,
+`gamepad.out`, `storage.out` and `net.out`, each as "Computer over USB".
+Choosing one starts the port with every role chosen, so a keyboard and a drive
+run together:
+
+```python
+import endpointkit
+from usb.device import endpoints
+
+endpoints.register()
+endpointkit.select("storage.out", "usb-device-storage-out:0")  # the SD card, as a drive
+```
+
+The drive is refused while the board has the card mounted, and none of these
+choices comes back after a restart.
+
 A microphone is the same stream the other way round. Write 16-bit stereo
 frames into `mic.mic`, a ring, at the sample rate, and the computer records
 them. A headset is both in one device, and `ring` and `mic` are the two
@@ -414,7 +432,9 @@ while True:
 ```
 
 A headset shows up under `audio.out` and `audio.in`, a keyboard with a
-touchpad under `keys` and `pointer`, a flash drive under `storage`. Each poll
+touchpad under `keys` and `pointer`, a flash drive under `storage`, a phone
+sharing its connection under `net`. Choosing the phone brings its tethering up
+and moves the board's traffic onto it. Each poll
 reads only the host's plug and unplug counters, so it's cheap to call from a
 timer: about 0.2 ms of an idle poll on an ESP32-S31 is USB's. Choosing an endpoint doesn't open the device: read the
 choice, and open it with its class driver as above, using

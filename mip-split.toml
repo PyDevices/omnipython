@@ -198,6 +198,9 @@ top-level = true
 [usb-device-audio]
 top-level = true
 
+[usb-device-endpoints]
+top-level = true
+
 [usb-device-msc]
 top-level = true
 
