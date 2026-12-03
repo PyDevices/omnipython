@@ -352,6 +352,50 @@ class CPythonInstall(Indexes):
         self.assertNotIn("Trying again", out.getvalue())
         self.assertEqual(sorted(records_in(self.target)), ["after", "small", "suite"])
 
+    def refuse_new_folders(self, free):
+        """New folders refused as a FAT drive refuses them, with this much free."""
+        real_os = self.omip.os
+
+        class FullOs:
+            def __getattr__(self, name):
+                return getattr(real_os, name)
+
+            def mkdir(self, path):
+                raise OSError(13, "Permission denied")
+
+            def statvfs(self, path):
+                return (1024, 1024, 2475, free // 1024, free // 1024, 0, 0, 0, 0, 255)
+
+        self.omip.os = FullOs()
+        self.addCleanup(setattr, self.omip, "os", real_os)
+
+    def test_a_full_drive_that_refuses_a_new_folder_skips_the_package(self):
+        self.add_sized()
+        (self.target / ".omip-installed").mkdir(parents=True)
+        self.refuse_new_folders(free=0)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertFalse(self.install("suite"))
+        self.assertEqual(self.landed(), ["after.py", "small.py", "suite.py"])
+        self.assertIn("Skipping big: the drive is full", out.getvalue())
+
+    def test_a_folder_refused_with_room_to_spare_stops_the_install(self):
+        self.add_sized()
+        (self.target / ".omip-installed").mkdir(parents=True)
+        self.refuse_new_folders(free=1 << 20)
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(OSError, "Permission denied"):
+            self.install("suite")
+
+    def test_a_record_that_doesnt_fit_skips_its_package(self):
+        self.add_sized()
+        self.target.mkdir(parents=True)
+        self.refuse_new_folders(free=0)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertFalse(self.install("small"))
+        self.assertEqual(self.landed(), [])
+        self.assertIn("Skipping small: the drive is full", out.getvalue())
+
     def test_a_file_that_doesnt_fit_leaves_the_one_it_was_replacing(self):
         self.add_sized()
         (self.target / "big").mkdir(parents=True)

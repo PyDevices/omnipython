@@ -81,8 +81,11 @@ UPSTREAM = "https://micropython.org/pi/v2"
 # A CircuitPython board config is named for its MicroPython one with this in front.
 _CP_PREFIX = "cp-"
 _BOARD_CONFIG_FILES = ("board_config.py", "board_config.mpy")
-# The errno a write gets when the drive is full.
+# The errnos a write gets when the drive is full.
 _ENOSPC = 28
+_EACCES = 13
+# Fewer bytes free than this, and a refused write means the drive is full.
+_NO_ROOM = 4096
 # Seconds a connection may stay silent before a download gives up.
 TIMEOUT = 30
 # Tries for each request: a Wi-Fi link that stalls once usually answers the next time.
@@ -858,7 +861,7 @@ def _fetch(path, source, short, target):
                 break
             except OSError as exc:
                 tries -= 1
-                if tries <= 0 or _full(exc):
+                if tries <= 0 or _full(exc, target):
                     raise
                 print("Trying again (%s)" % exc)
         if status != 200:
@@ -870,9 +873,23 @@ def _fetch(path, source, short, target):
         raise
 
 
-def _full(exc):
-    """Whether an OSError says the drive is full."""
-    return bool(exc.args) and exc.args[0] == _ENOSPC
+def _full(exc, folder):
+    """Whether an OSError says the drive folder is on is full.
+
+    A full FAT drive refuses a new folder or file with EACCES, not ENOSPC, so
+    that counts as full when the drive has no room left.
+    """
+    if not exc.args:
+        return False
+    if exc.args[0] == _ENOSPC:
+        return True
+    if exc.args[0] != _EACCES:
+        return False
+    try:
+        stat = os.statvfs(folder)
+    except (AttributeError, OSError):
+        return False
+    return stat[0] * stat[3] < _NO_ROOM
 
 
 def _exists(path):
@@ -934,11 +951,14 @@ def _read_record(path):
     return version, files
 
 
-def _write_records(plan, skipped=()):
+def _write_records(plan, skipped=None, added=()):
     """Write each package's record, and remove what an earlier version had that this one doesn't.
 
-    A package in skipped didn't fit, so it keeps whatever record it had.
+    A package in skipped didn't fit, so it keeps whatever record it had. One
+    whose record doesn't fit joins it, and the files it added go.
     """
+    if skipped is None:
+        skipped = []
     packages = []
     for _, _, _, _, entry in plan.files:
         if not any(entry is p for p in packages) and not any(entry is p for p in skipped):
@@ -947,16 +967,32 @@ def _write_records(plan, skipped=()):
         files = [_in(plan.folder(owner), path) for path, _, _, owner, e in plan.files if e is entry]
         path = _record_path(plan.libs, _record_name(entry[0]))
         old = _read_record(path)
+        try:
+            _ensure_parent(path)
+            with open(path + ".part", "w") as f:
+                f.write(entry[4] + "\n")
+                for name in files:
+                    f.write(name + "\n")
+        except OSError as exc:
+            _remove(path + ".part")
+            if not _full(exc, plan.libs):
+                raise
+            _skip(entry, skipped, added)
+            continue
+        _replace(path + ".part", path)
         if old:
             for stale in old[1]:
                 if stale not in files:
                     _remove(stale)
-        _ensure_parent(path)
-        with open(path + ".part", "w") as f:
-            f.write(entry[4] + "\n")
-            for name in files:
-                f.write(name + "\n")
-        _replace(path + ".part", path)
+
+
+def _skip(entry, skipped, added):
+    """Leave out a package that didn't fit, taking off the files it added, so the space goes to the ones after it."""
+    skipped.append(entry)
+    for path, e in added:
+        if e is entry:
+            _remove(path)
+    print("Skipping %s: the drive is full" % _record_name(entry[0]))
 
 
 def _prune(folder, stop):
@@ -1356,13 +1392,9 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
         try:
             _fetch(path, source, short, plan.folder(owner))
         except OSError as exc:
-            if not _full(exc):
+            if not _full(exc, plan.folder(owner)):
                 raise
-            skipped.append(entry)
-            for other, e in added:
-                if e is entry:
-                    _remove(other)
-            print("Skipping %s: the drive is full" % _record_name(entry[0]))
+            _skip(entry, skipped, added)
             gc.collect()
             continue
         if new:
@@ -1376,7 +1408,7 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
             missing.append(path)
     if missing:
         raise OSError("%s is partly installed. Missing: %s" % (package, ", ".join(missing)))
-    _write_records(plan, skipped)
+    _write_records(plan, skipped, added)
     if skipped:
         print(
             "Not installed, for want of space: %s. Free some space, or install less, and run it again"
