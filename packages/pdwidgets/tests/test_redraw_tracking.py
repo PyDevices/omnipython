@@ -83,6 +83,37 @@ class TestRedrawTracking(unittest.TestCase):
         self.assertEqual(self.display.dirty_descendants, set())
         self.assertEqual(card.dirty_descendants, set())
 
+    def test_a_hidden_widget_leaves_nothing_dirty(self):
+        badge = pd.Badge(self.screen, value="HIGH", visible=False)
+        _render(self.display)
+        badge.invalidate()
+        _render(self.display)
+
+        self.assertEqual(self.display.dirty_descendants, set())
+        self.assertFalse(badge.invalidated)
+
+        badge.visible = True
+        _render(self.display)
+
+        self.assertIn(badge.bg, self._pixels(badge))
+
+    def test_refresh_sends_an_area_in_few_blits(self):
+        blits = []
+        drv = self.display.display_drv
+        drv.blit_rect = lambda buf, x, y, w, h: blits.append((bytes(buf), x, y, w, h))
+        fb = self.display.framebuf
+        for y in range(120):
+            for x in range(160):
+                fb.pixel(x, y, (x * 7 + y * 13) & 0xFFFF)
+        self.display.refresh(pd.Area(10, 5, 50, 100))
+        self.display.refresh(pd.Area(0, 20, 160, 30))
+
+        self.assertEqual([b[1:] for b in blits], [(10, 5, 50, 100), (0, 20, 160, 30)])
+        buf = self.display._buffer
+        for data, x, y, w, h in blits:
+            rows = [bytes(buf[((y + r) * 160 + x) * 2 : ((y + r) * 160 + x + w) * 2]) for r in range(h)]
+            self.assertEqual(data, b"".join(rows))
+
     def test_pressed_button_stays_under_an_open_dialog(self):
         page = pd.Widget(self.screen, w=160, h=120, bg=0x0000)
         button = pd.Button(page, label="Ask", x=8, y=8, w=60, h=30)
