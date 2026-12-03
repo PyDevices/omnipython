@@ -36,3 +36,7 @@ display_drv = GC9A01(
     backlight_pin=board.GP10,
     backlight_on_high=True,
 )
+
+from board_peripherals import PERIPHERALS, load_peripherals
+
+load_peripherals(globals())

@@ -17,6 +17,9 @@ the same DAC; headphones in the jack cut the speaker in hardware.
 
 ``camera()`` is the OV5647 (or another MIPI-CSI sensor) on the CSI connector,
 through cameraif, when the firmware has it.
+
+``ethernet()`` is listed but unproven: CircuitPython's espressif port has no
+Ethernet backend for the board's IP101 PHY.
 """
 
 import board
@@ -29,7 +32,7 @@ import displayio
 # any leftover display here leaves a headless app with no console to redraw.
 displayio.release_displays()
 
-PERIPHERALS = frozenset({"audio_out", "audio_in", "audio_power", "i2c", "sdcard", "camera", "boot_button"})
+PERIPHERALS = frozenset({"audio_out", "audio_in", "audio_power", "i2c", "sdcard", "camera", "boot_button", "ethernet"})
 
 _VOLUME = 100  # 0 dB: the loudest the ES8311 plays without clipping
 
@@ -171,3 +174,13 @@ def boot_button():
     button = digitalio.DigitalInOut(board.BOOT)
     button.switch_to_input(pull=digitalio.Pull.UP)
     return button
+
+
+def ethernet():
+    """The RJ45 port: an IP101 PHY at address 1 on the P4's RMII EMAC (MDC 31,
+    MDIO 52, reset 51, 50 MHz reference clock in on GPIO50).
+
+    Not available on CircuitPython: its espressif port has no Ethernet backend
+    for the IP101 PHY, so this raises ``NotImplementedError``.
+    """
+    raise NotImplementedError("ethernet needs an Ethernet backend for the IP101 PHY, which CircuitPython's espressif port does not have")

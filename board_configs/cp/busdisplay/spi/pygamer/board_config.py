@@ -55,3 +55,7 @@ joystick = GPIOJoystick(
 keypad_read = keypad.read
 joystick_driver = joystick
 joystick_emulate_digital = [[0, 1]]
+
+from board_peripherals import PERIPHERALS, load_peripherals
+
+load_peripherals(globals())

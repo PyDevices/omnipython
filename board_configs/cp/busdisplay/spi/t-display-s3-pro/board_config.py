@@ -52,3 +52,7 @@ def _touch_points():
 touch_rotation_table = (0, 5, 6, 3)
 
 touch_read = _touch_points
+
+from board_peripherals import PERIPHERALS, load_peripherals
+
+load_peripherals(globals())

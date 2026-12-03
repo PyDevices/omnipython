@@ -13,15 +13,42 @@ board_peripherals directly.
 from BCLK, so any sample rate plays; it averages left and right in hardware.
 Heard working: gallery's audio_arpeggio.py, with an audiodsp
 Biquad in the graph.
+
+``audio_power()`` is there for apps that call it before they play, as the
+MicroPython config's is: the BFF's MAX98357A has no registers, no volume and
+no shutdown pin broken out, so it only reports ``enable`` back.
+``boot_button()`` is the Boot button on GPIO0 (``value`` False when pressed).
 """
 
 import audiobusio
 import board
 
-PERIPHERALS = frozenset({"audio_out"})
+PERIPHERALS = frozenset({"audio_out", "audio_power", "boot_button"})
+
+# Audio roles are factories: the caller gets the callable, so I2S is claimed
+# only when an app asks for the player.
+FACTORY_ROLES = frozenset({"audio_out", "audio_power"})
 
 
 def audio_out(*args, **kwargs):
     """The BFF's I2S output. Arguments are accepted and ignored: I2SOut plays
     whatever format each sample carries."""
     return audiobusio.I2SOut(board.A3, board.A2, board.A1)
+
+
+def audio_power(enable=True, *, volume=None):
+    """Bring the amplifier up (or down) without opening I2S: here, nothing.
+    The MAX98357A is powered whenever the QT Py is and an idle I2S channel is
+    silent, so ``enable`` is reported back and ``volume`` is ignored."""
+    return enable
+
+
+def boot_button():
+    """The Boot button (GPIO0, ``value`` False when pressed). Holding it
+    through a reset starts the bootloader, so read it only after boot."""
+    import digitalio
+    import microcontroller
+
+    button = digitalio.DigitalInOut(microcontroller.pin.GPIO0)
+    button.switch_to_input(pull=digitalio.Pull.UP)
+    return button

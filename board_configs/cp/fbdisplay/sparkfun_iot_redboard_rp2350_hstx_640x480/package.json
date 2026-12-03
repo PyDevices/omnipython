@@ -3,6 +3,10 @@
     [
       "board_config.py",
       "github:PyDevices/omnipython/board_configs/cp/fbdisplay/sparkfun_iot_redboard_rp2350_hstx_640x480/board_config.py"
+    ],
+    [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/cp/fbdisplay/sparkfun_iot_redboard_rp2350_hstx_640x480/board_peripherals.py"
     ]
   ],
   "deps": [

@@ -3,6 +3,10 @@
     [
       "board_config.py",
       "github:PyDevices/omnipython/board_configs/cp/fbdisplay/matrixportal_m4_64x32/board_config.py"
+    ],
+    [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/cp/fbdisplay/matrixportal_m4_64x32/board_peripherals.py"
     ]
   ],
   "deps": [

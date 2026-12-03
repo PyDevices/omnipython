@@ -39,6 +39,10 @@
     [
       "st7789.py",
       "github:PyDevices/omnipython/drivers/display/st7789.py"
+    ],
+    [
+      "sx1262.py",
+      "github:PyDevices/omnipython/drivers/radio/sx1262.py"
     ]
   ],
   "deps": [

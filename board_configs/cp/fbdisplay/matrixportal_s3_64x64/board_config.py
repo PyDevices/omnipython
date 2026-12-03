@@ -33,3 +33,7 @@ matrix = rgbmatrix.RGBMatrix(
 fb = matrix
 
 display_drv = FBDisplay(fb, width=64, height=64)
+
+from board_peripherals import PERIPHERALS, load_peripherals
+
+load_peripherals(globals())

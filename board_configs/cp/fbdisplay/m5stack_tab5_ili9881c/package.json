@@ -5,6 +5,10 @@
       "github:PyDevices/omnipython/board_configs/cp/fbdisplay/m5stack_tab5_ili9881c/board_config.py"
     ],
     [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/cp/fbdisplay/m5stack_tab5_ili9881c/board_peripherals.py"
+    ],
+    [
       "gt911.py",
       "github:PyDevices/omnipython/drivers/touch/circuitpython/gt911.py"
     ],

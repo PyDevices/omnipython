@@ -5,11 +5,20 @@
       "github:PyDevices/omnipython/board_configs/cp/busdisplay/spi/t-dongle-s3/board_config.py"
     ],
     [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/cp/busdisplay/spi/t-dongle-s3/board_peripherals.py"
+    ],
+    [
       "st7735.py",
       "github:PyDevices/omnipython/drivers/display/st7735.py"
     ]
   ],
-  "deps": [],
+  "deps": [
+    [
+      "omnipython",
+      "latest"
+    ]
+  ],
   "circuitpython": [],
   "description": "LilyGo T-Dongle-S3 80x160 ST7735 — CircuitPython",
   "generated": "from the folder's imports by tools/libbuild.py installers"

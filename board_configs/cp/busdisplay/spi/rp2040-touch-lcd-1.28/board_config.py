@@ -12,6 +12,8 @@ from displayio import release_displays
 from fourwire import FourWire
 from gc9a01 import GC9A01
 
+import board_peripherals
+
 
 release_displays()
 
@@ -59,10 +61,15 @@ touch_read = None
 touch_rotation_table = (0, 5, 6, 3)
 
 try:
-    i2c = busio.I2C(board.IMU_SCL, board.IMU_SDA, frequency=100_000)
+    # One bus object for touch and the IMU, from board_peripherals.
+    i2c = board_peripherals._bus()
     # Touch RST=GP22, IRQ=GP21 (polled; IRQ unused here).
     touch = CST816(i2c, rst_pin=board.GP22)
     touch_read = touch.get_point
 except Exception:
     touch = None
     touch_read = None
+
+from board_peripherals import PERIPHERALS, load_peripherals
+
+load_peripherals(globals())

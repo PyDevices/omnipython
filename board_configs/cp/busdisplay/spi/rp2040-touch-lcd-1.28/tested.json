@@ -1,0 +1,21 @@
+{
+  "board": "cp-rp2040-touch-lcd-1.28",
+  "runs": [
+    {
+      "hardware": "Waveshare RP2040-Touch-LCD-1.28 (CircuitPython)",
+      "firmware": "circuitpython 11.0.0 (Waveshare RP2040-TOUCH-LCD-1.28 with rp2040), 11.0.0-beta.0 on 2026-11-24",
+      "date": "2026-12-02",
+      "smoke": "passed",
+      "checks": [
+        "board_config imports",
+        "display draws",
+        "touch reads",
+        "accelerometer answers",
+        "battery answers",
+        "gyroscope answers"
+      ],
+      "skipped": [],
+      "tool": "tools/mark_tested.py"
+    }
+  ]
+}
