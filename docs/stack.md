@@ -89,7 +89,7 @@ and Android.
 - [`jpegio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/jpegio.py): Use the `jpegio` API on a desktop.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
 - [`pngio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/pngio): Turn an RGB565 framebuffer into a PNG and back.\
-  Get it: firmware build. Runs on: MP, CP, Web.
+  Get it: firmware build, `mip pngio`. Runs on: MP, CP, Web.
 - [`pngio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/pngio.py): Use the `pngio` API on a desktop, over Pillow.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
 - [`ttfio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/ttfio): Draw TrueType glyphs, such as icons, from a font frozen in flash.\
