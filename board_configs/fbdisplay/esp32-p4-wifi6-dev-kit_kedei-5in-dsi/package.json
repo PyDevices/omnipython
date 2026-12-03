@@ -32,10 +32,10 @@
   "deps": [
     [
       "omnipython",
-      "latest"
+      ">=0.8.3.dev4"
     ]
   ],
-  "version": "0.5",
+  "version": "0.6",
   "description": "Waveshare ESP32-P4-WIFI6-DEV-KIT with a KeDei 5\" DSI display (800x480) - MicroPython",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }

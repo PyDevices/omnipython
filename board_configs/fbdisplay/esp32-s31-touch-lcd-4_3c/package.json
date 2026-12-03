@@ -44,10 +44,10 @@
   "deps": [
     [
       "omnipython",
-      "latest"
+      ">=0.8.3.dev4"
     ]
   ],
-  "version": "0.3",
+  "version": "0.4",
   "description": "Waveshare ESP32-S31-Touch-LCD-4.3C — 800x480 RGB565 + GT911, ES8389 audio",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }

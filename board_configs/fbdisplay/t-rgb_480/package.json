@@ -13,6 +13,10 @@
       "github:PyDevices/omnipython/drivers/display/st7701.py"
     ],
     [
+      "aw9364.py",
+      "github:PyDevices/omnipython/drivers/led/aw9364.py"
+    ],
+    [
       "xl9535.py",
       "github:PyDevices/omnipython/drivers/io_expander/xl9535.py"
     ],
@@ -28,10 +32,10 @@
   "deps": [
     [
       "omnipython",
-      "latest"
+      ">=0.8.3.dev4"
     ]
   ],
-  "version": "0.4",
+  "version": "0.5",
   "description": "480x480 ST7701 parallel RGB - MicroPython (ESP32-S3)",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }
