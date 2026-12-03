@@ -108,6 +108,9 @@ class BusDisplay(DisplayDriver):
         brightness (float): The brightness of the display as a float between 0.0 and 1.0.
         backlight_pin (int, Pin): The pin the display backlight is connected to.
         backlight_on_high (bool): If True, the backlight is on when the pin is high.
+        backlight (callable): Sets the backlight from a level of 0.0 (off) to
+            1.0 (full), for a backlight that isn't a pin's level or duty, such as
+            a pulse-count LED driver. Give it in place of ``backlight_pin``.
         reset_pin (int, Pin): The pin the display reset is connected to.
         reset_high (bool): If True, the reset pin is high.
         power_pin (int, Pin): The pin the display power is connected to.
@@ -152,6 +155,7 @@ class BusDisplay(DisplayDriver):
         set_row_command=_RASET,
         write_ram_command=_RAMWR,
         brightness_command=None,  # For color OLEDs
+        backlight=None,
         data_as_commands=False,  # For color OLEDs
         single_byte_bounds=False,  # For color OLEDs
         quiet=False,
@@ -171,6 +175,7 @@ class BusDisplay(DisplayDriver):
         self._set_row_command = set_row_command
         self._write_ram_command = write_ram_command
         self._brightness_command = brightness_command
+        self._backlight = backlight
         self._data_as_commands = data_as_commands  # not implemented
         self._single_byte_bounds = single_byte_bounds  # not implemented
 
@@ -548,7 +553,7 @@ class BusDisplay(DisplayDriver):
         """
         The brightness of the display.
         """
-        if self._backlight_pin is None and self._brightness_command is None:
+        if self._backlight_pin is None and self._brightness_command is None and self._backlight is None:
             return -1
 
         return self._brightness
@@ -563,7 +568,9 @@ class BusDisplay(DisplayDriver):
         """
         if 0 <= float(value) <= 1:
             self._brightness = value
-            if self._backlight_pin:
+            if self._backlight is not None:
+                self._backlight(value)
+            elif self._backlight_pin:
                 if not self._backlight_on_high:
                     value = 1 - value
                 if self._backlight_is_pwm:
