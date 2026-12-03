@@ -9,6 +9,8 @@ instead.
 
 .. automodule:: boarddev
 
+.. automodule:: boardserial
+
 .. automodule:: espnowpeers
 
 .. automodule:: ethnet
