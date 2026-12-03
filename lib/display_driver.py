@@ -599,6 +599,11 @@ class VirtualDevices:
 
 _lv_deinit_pending = False
 
+# How many lv.timer_handler() passes are running. A quit asked for from
+# inside one must wait for it to end, and CPython's binding exports no
+# nesting count to tell, so the event loop keeps this one.
+_lv_pass_depth = 0
+
 
 def _deinit_lvgl():
     """``lv.deinit()`` now, or once LVGL returns when called from inside it.
@@ -606,12 +611,13 @@ def _deinit_lvgl():
     A quit asked for from an LVGL timer, an event or an input read (closing
     the window arrives in one) runs inside ``lv.timer_handler()``. Freeing
     LVGL there leaves the handler walking freed timers: an access violation
-    on Windows, a load access fault on an ESP32-P4. So it waits until the
-    pass is over: the event loop's own pass ends with it, and a multimer
-    timer, which never fires inside an LVGL callback, catches the rest.
+    on Windows, a segfault on Linux, a load access fault on an ESP32-P4. So
+    it waits until the pass is over: the event loop's own pass ends with it,
+    and a multimer timer, which never fires inside an LVGL callback, catches
+    the rest.
     """
     global _lv_deinit_pending
-    if _LV_NESTING is not None and _LV_NESTING.value:
+    if _lv_pass_depth or (_LV_NESTING is not None and _LV_NESTING.value):
         if not _lv_deinit_pending:
             _lv_deinit_pending = True
             multimer.after(0, lambda _t: _deinit_lvgl())
@@ -739,9 +745,11 @@ class event_loop:
         Returns the ms until LVGL's next timer is due, or None when the pass
         did not run.
         """
+        global _lv_pass_depth
         if self._in_task or self._pause > 0:
             return None
         self._in_task = True
+        _lv_pass_depth += 1
         try:
             if _LV_NESTING is None or _LV_NESTING.value == 0:
                 nxt = lv.timer_handler()
@@ -752,8 +760,9 @@ class event_loop:
             if self.exception_sink:
                 self.exception_sink(e)
         finally:
+            _lv_pass_depth -= 1
             self._in_task = False
-            if _lv_deinit_pending:
+            if _lv_deinit_pending and not _lv_pass_depth:
                 _deinit_lvgl()  # the program quit during the pass
         return None
 
