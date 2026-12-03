@@ -28,8 +28,21 @@ def _mp_native(f):
     return deco(f) if deco is not None else f
 
 
+_VIPER_BYTESWAP = """
+@micropython.viper
+def byteswap(buf):
+    n = int(len(buf))
+    if n & 1:
+        raise ValueError("buffer size must be a multiple of 2")
+    p = ptr16(buf)
+    for i in range(n >> 1):
+        v = p[i]
+        p[i] = ((v << 8) | (v >> 8)) & 0xFFFF
+"""
+
+
 def _install_byteswap():
-    """Select a fast array implementation when available, else portable Python."""
+    """Select numpy or ulab, then a viper loop, else portable Python."""
     try:
         try:
             import numpy as np
@@ -44,6 +57,18 @@ def _install_byteswap():
         return byteswap, "array"
     except Exception:
         pass
+
+    # A viper loop swaps a 320x480 frame in about 58 ms on an ESP32-S3, where
+    # the Python loop below takes 1.5 s. It's compiled from source here because
+    # this module is often installed as a portable .mpy, which can't hold viper
+    # code, and a port without the viper emitter rejects it at compile time.
+    if _mp is not None:
+        scope = {}
+        try:
+            exec(_VIPER_BYTESWAP, scope)  # noqa: S102 (fixed source above)
+            return scope["byteswap"], "viper"
+        except (SyntaxError, ValueError, NameError):
+            pass  # no viper emitter on this port
 
     @_mp_native
     def byteswap(buf):
@@ -673,7 +698,7 @@ class DisplayDriver:
                 if _BYTESWAP_BACKEND == "pure_python":
                     print(
                         f"{self.__class__.__name__}: warning: slow byteswap fallback; "
-                        "install utils/byteswap (GitHub MIP) for viper/numpy swap"
+                        "this port has no numpy, ulab or viper emitter"
                     )
         # The environment helpers are boarddev's, imported where they are read
         # so displaydev never re-exports them.
