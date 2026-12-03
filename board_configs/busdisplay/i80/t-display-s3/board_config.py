@@ -2,15 +2,10 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""T-Display-S3 170x320 ST7789 display
-
-GPIO38 drives the EN pin of an AW9364 LED driver, which takes 16 brightness
-levels as a count of pulses, not a PWM duty.
-"""
+"""T-Display-S3 170x320 ST7789 display"""
 
 from time import sleep_ms
 
-from aw9364 import AW9364
 from i80bus import I80Bus
 from machine import Pin
 from st7789 import ST7789
@@ -45,7 +40,8 @@ display_drv = ST7789(
     reverse_bytes_in_word=True,
     invert=True,
     brightness=1.0,
-    backlight=AW9364(Pin(38)),
+    backlight_pin=38,
+    backlight_on_high=True,
     reset_pin=None,
     reset_high=True,
     power_pin=None,

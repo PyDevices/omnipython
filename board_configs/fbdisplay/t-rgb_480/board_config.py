@@ -5,11 +5,8 @@
 """480x480 ST7701 parallel RGB - MicroPython (ESP32-S3)
 
 LILYGO T-RGB 2.1" full circle (CST820). Touch RST on XL9535 IO1; IRQ=GPIO1.
-GPIO46 drives the EN pin of an AW9364 LED driver, which takes 16 brightness
-levels as a count of pulses, not a PWM duty.
 """
 
-from aw9364 import AW9364
 from cst8xx import CST8XX
 from machine import I2C, Pin
 from st7701 import LCDPins, run_init
@@ -54,7 +51,7 @@ lcd_pins = LCDPins(
 )
 run_init(lcd_pins)
 
-_backlight = AW9364(Pin(46))  # display_drv.brightness sets it
+backlight = Pin(46, Pin.OUT, value=1)
 tft_pins = {
     "de": 45,
     "vsync": 41,
@@ -85,7 +82,7 @@ tft_timings = {
 
 fb = dotclockframebuffer.DotClockFramebuffer(**tft_pins, **tft_timings)
 
-display_drv = FBDisplay(fb, backlight=_backlight)
+display_drv = FBDisplay(fb)
 # The 2.1 inch panel is a full circle: apps lay out for a round screen.
 display_drv.round = True
 

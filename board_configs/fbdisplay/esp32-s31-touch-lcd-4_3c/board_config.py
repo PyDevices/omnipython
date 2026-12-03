@@ -6,14 +6,14 @@
 
 Pins from Waveshare's schematic. The panel's data, clock and sync lines go
 straight to the ESP32-S31. GPIO47 drives the backlight converter's feedback
-pin through an RC filter, so it takes an inverted PWM: duty 0 is full
-brightness and full duty dims it nearly off. The touch controller's reset
-and interrupt are GPIO46 and GPIO2, on the board's I2C bus (SDA 0, SCL 1). The panel's own reset line is not connected to the chip.
+pin, so low is full brightness and high dims it nearly off. The touch
+controller's reset and interrupt are GPIO46 and GPIO2, on the board's I2C
+bus (SDA 0, SCL 1). The panel's own reset line is not connected to the chip.
 The rest of the board is in board_peripherals.
 """
 
 from gt911 import GT911
-from machine import I2C, PWM, Pin
+from machine import I2C, Pin
 
 from displaydev.fbdisplay import FBDisplay
 
@@ -30,13 +30,8 @@ _LCD_BL = 47
 
 i2c = I2C(0, sda=Pin(0), scl=Pin(1), freq=400_000)
 
-# Inverted: GPIO47 feeds the converter's feedback, not an enable.
-_backlight = PWM(Pin(_LCD_BL), freq=20_000, duty_u16=0)
-
-
-def _set_backlight(level):
-    _backlight.duty_u16(int((1 - level) * 0xFFFF))
-
+# Low is full brightness: GPIO47 feeds the converter's feedback, not an enable.
+backlight = Pin(_LCD_BL, Pin.OUT, value=0)
 
 tft_pins = {
     "de": 43,
@@ -78,7 +73,7 @@ try:
     )
 except TypeError:
     fb = dotclockframebuffer.DotClockFramebuffer(**tft_pins, **tft_timings)
-display_drv = FBDisplay(fb, backlight=_set_backlight)
+display_drv = FBDisplay(fb)
 
 # GT911: holding INT low through reset selects address 0x5D.
 touch = GT911(
