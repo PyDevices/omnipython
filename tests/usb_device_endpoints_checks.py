@@ -107,6 +107,11 @@ class FakeMsc:
 
 
 class Nic:
+    up = False
+
+    def isconnected(self):
+        return self.up
+
     def ipconfig(self, what):
         return ("192.168.7.1", "255.255.255.0")
 
@@ -260,6 +265,9 @@ def t_net():
     reg.select("net.out", "usb-device-net-out:0")
     check(names(last()) == ["ncm"], "choosing the network adapter starts it")
     last()[0].opened = True
+    reg.poll()
+    check(reg.find("usb-device-net-out:0").state == endpointkit.AVAILABLE, "not connected until the link is up")
+    last()[0].nic.up = True
     reg.poll()
     ep = reg.find("usb-device-net-out:0")
     check(ep.state == endpointkit.CONNECTED and ep.caps.get("address") == "192.168.7.1", "connected, with the board's address: %r" % ep.caps)

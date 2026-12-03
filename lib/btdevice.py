@@ -44,7 +44,8 @@ class BtDeviceProvider(endpointkit.Provider):
 
     Args:
         kind (str): ``keys.out``, ``pointer.out`` or ``gamepad.out``.
-        bt: the radio, a ``btclassic.Bluetooth``.
+        bt: the radio, a ``btclassic.Bluetooth``; made when the device is
+            first chosen when None.
         hid (callable): makes the device, as ``btclassic.HIDDevice`` does
             (that when None).
     """
@@ -83,10 +84,12 @@ class BtDeviceProvider(endpointkit.Provider):
         if self.hid is not None:
             return
         make = self.make
-        if make is None:
+        if make is None or self.bt is None:
             import btclassic
 
-            make = btclassic.HIDDevice
+            make = make or btclassic.HIDDevice
+            # Made here, not at registering, so listing never touches the radio.
+            self.bt = self.bt or btclassic.Bluetooth()
         descriptor = getattr(make, DESCRIPTORS[self.kind])
         self.hid = make(self.bt, descriptor)
         try:
@@ -111,7 +114,8 @@ def register(registry=None, bt=None, hid=None):
 
     Args:
         registry (endpointkit.Registry): where to register; endpointkit's own when None.
-        bt: the radio, a ``btclassic.Bluetooth``; made here when None.
+        bt: the radio, a ``btclassic.Bluetooth``; made when a device is
+            first chosen when None, so registering never touches it.
         hid (callable): stands in for ``btclassic.HIDDevice``.
 
     Returns:
@@ -121,12 +125,11 @@ def register(registry=None, bt=None, hid=None):
         ImportError: the firmware has no btclassic, or its btclassic has no HIDDevice.
     """
     if not _providers:
-        if bt is None or hid is None:
+        if hid is None:
             import btclassic
 
             if not hasattr(btclassic, "HIDDevice"):
                 raise ImportError("this btclassic has no HIDDevice")
-            bt = bt if bt is not None else btclassic.Bluetooth()
         registry = registry or endpointkit.registry
         for kind in ("keys.out", "pointer.out", "gamepad.out"):
             _providers[kind] = registry.register(BtDeviceProvider(kind, bt, hid))

@@ -314,6 +314,16 @@ class NetOut(DeviceProvider):
     def interface(self):
         return self.itf
 
+    def open(self):
+        # The firmware moves this function's frames, so the interface's own
+        # is_open never turns True: the link being up says the computer has it.
+        if not self.on or self.itf is None:
+            return False
+        try:
+            return bool(self.itf.nic.isconnected())
+        except (AttributeError, OSError):
+            return False
+
     def scan(self):
         found = DeviceProvider.scan(self)
         if self._seen and self.itf is not None:
