@@ -1,3 +1,12 @@
+## v0.8.3.dev2 (2026-12-03)
+
+- omip: a full FAT drive's refused folder or record counts as full too (#1060)
+- ESP32-P4 Touch-LCD-4B on CircuitPython: speaker and microphone roles (#1058)
+- omip: a package that doesn't fit the drive is skipped, and the rest still land (#1056)
+- stack: midiports-desktop is midiports' package for a computer (#1055)
+- rs485: read() with no count works on CircuitPython (#1052)
+- audiodev: Pyodide's microphone records the raw signal (#1053)
+
 ## v0.8.3.dev1 (2026-12-02)
 
 - omip: know a board config by board_config.mpy too, as the compiled channels list it (#1051)
