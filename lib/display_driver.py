@@ -1341,12 +1341,27 @@ def _wheel_split(event):
 #: nothing to focus, in pixels.
 WHEEL_SCROLL_PX = 40
 
-# Whether each encoder's button is down, by its LVGL input: LVGL asks for the
-# state on every read, and the button reports only when it changes.
+# Whether each encoder's button is down: LVGL asks for the state on every
+# read, and the button reports only when it changes.
 _encoder_pressed = {}
 
 
-def _encoder_cb(event, indev=None, data=None, host=False):
+def _encoder_reader(device, host):
+    """`_encoder_cb` for one encoder *device*, which keys its button's state.
+
+    The LVGL binding hands each read a new wrapper of the same input, so
+    the input can't be the key: a held knob or wheel click would read as
+    released on the next read, and LVGL would never see a long press.
+    """
+    key = id(device)
+
+    def cb(event, indev=None, data=None):
+        _encoder_cb(event, indev, data, host, key)
+
+    return cb
+
+
+def _encoder_cb(event, indev=None, data=None, host=False, key=None):
     """An encoder's turns and its button, for LVGL.
 
     The button is whichever one the encoder reports: a board's knob press,
@@ -1357,7 +1372,8 @@ def _encoder_cb(event, indev=None, data=None, host=False):
     global _wheel_adjust_accum
     if data is None:
         return
-    key = id(indev)
+    if key is None:
+        key = id(indev)
     if event is not None:
         if event.type == events.MOUSEWHEEL:
             adjust, _ = _wheel_split(event)
@@ -1641,7 +1657,7 @@ def create_devices(devs, lv_display, virtual_devices=None, window_id=None):
                 indev.set_type(lv.INDEV_TYPE.POINTER)
                 _configure_gesture_recognizers(indev)
             elif device.type == ENCODER:
-                event_cb = _host_encoder_cb if isinstance(device, VirtualDevices.VirtualDevice) else _encoder_cb
+                event_cb = _encoder_reader(device, isinstance(device, VirtualDevices.VirtualDevice))
                 device.subscribe(event_cb)
                 indev.set_type(lv.INDEV_TYPE.ENCODER)
             elif device.type == KEYPAD:
