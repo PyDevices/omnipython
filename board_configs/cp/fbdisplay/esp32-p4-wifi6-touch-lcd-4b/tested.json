@@ -1,0 +1,27 @@
+{
+  "board": "cp-esp32-p4-wifi6-touch-lcd-4b",
+  "runs": [
+    {
+      "hardware": "Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (CircuitPython)",
+      "firmware": "circuitpython 11.0.0 (Waveshare ESP32-P4-WIFI6-Touch-LCD-4B with ESP32P4), 11.0.0-beta.0 on 2026-12-03",
+      "date": "2026-12-02",
+      "smoke": "passed",
+      "checks": [
+        "board_config imports",
+        "display draws",
+        "touch reads",
+        "audio_in answers",
+        "audio_in_power answers",
+        "audio_out answers",
+        "audio_power answers",
+        "boot_button answers",
+        "i2c answers"
+      ],
+      "skipped": [
+        "camera",
+        "sdcard"
+      ],
+      "tool": "tools/mark_tested.py"
+    }
+  ]
+}

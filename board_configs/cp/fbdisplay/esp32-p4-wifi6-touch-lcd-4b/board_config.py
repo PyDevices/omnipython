@@ -2,24 +2,25 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Waveshare ESP32-P4-WIFI6-Touch-LCD-4B - 720x720 MIPI DSI + GT911 touch"""
+"""Waveshare ESP32-P4-WIFI6-Touch-LCD-4B - 720x720 MIPI DSI + GT911 touch
+
+The board's other devices (speaker, microphones, microSD, BOOT button) come
+from board_peripherals, which also owns the I2C bus touch shares with them."""
 
 import time
 
 import board
-import busio
 import digitalio
 import displayio
 import framebufferio
 import gt911
 import mipidsi
 
+import board_peripherals
 from displaydev.fbdisplay import FBDisplay
 
 displayio.release_displays()
 
-I2C_SCL = board.IO8
-I2C_SDA = board.IO7
 LCD_RESET = board.IO27
 LCD_BACKLIGHT = board.IO26
 TOUCH_RESET = board.IO23
@@ -86,7 +87,8 @@ display.root_group = None
 
 display_drv = FBDisplay(fb, display=display)
 
-i2c = busio.I2C(I2C_SCL, I2C_SDA)
+# One bus object for touch and both codecs (SCL 8, SDA 7).
+i2c = board_peripherals.i2c()
 touch_rst = digitalio.DigitalInOut(TOUCH_RESET)
 touch_rst.direction = digitalio.Direction.OUTPUT
 touch = gt911.GT911(i2c, i2c_address=0x5D, rst_pin=touch_rst)
@@ -100,3 +102,7 @@ def _touch_points():
 touch_rotation_table = (0, 0, 0, 0)
 
 touch_read = _touch_points
+
+from board_peripherals import PERIPHERALS, load_peripherals
+
+load_peripherals(globals())
