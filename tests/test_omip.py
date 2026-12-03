@@ -50,7 +50,8 @@ def write_package(root, name, files, channels=("py", MPY_CHANNEL) + CP_CHANNELS,
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(data)
         hashes.append([path, short])
-    body = dict(v=1, version="1.0", hashes=hashes, **keys)
+    body = dict(v=1, version="1.0", hashes=hashes)
+    body.update(keys)
     for channel in channels:
         folder = root / "package" / channel / name
         folder.mkdir(parents=True, exist_ok=True)
@@ -172,6 +173,11 @@ def build_indexes(scratch):
     write_package(ours, "omnipython", {"omnipython_full.py": "FULL = True\n"})
     write_package(ours, "omnipython-stock", {"omnipython_stock.py": "STOCK = True\n"})
     write_package(ours, "stock-board", {"board_config.py": "B = True\n"}, deps=[["omnipython", "latest"], ["gt911", "latest"]])
+    # A board config that needs a newer omnipython than some boards carry, as one
+    # that passes displaydev an argument an older copy doesn't take.
+    write_package(ours, "needs-new-core", {"board_config.py": "B = True\n"}, deps=[["omnipython", ">=0.8.3.dev4"], ["gt911", "latest"]])
+    # asyncio is frozen into every unix MicroPython: a need on the package that holds it.
+    write_package(ours, "needs-new-frozen", {"needs_frozen.py": "N = True\n"}, deps=[["frozen-core", ">=2.0"]])
     # A board with a config for each interpreter, one with only MicroPython's (its
     # CircuitPython one only on the untested index), and one with only CircuitPython's.
     write_micropython_config(ours, "twin-board", "import machine\nKIND = 'mp'\n", deps=[["core", "latest"]])
@@ -663,6 +669,65 @@ class CPythonInstall(Indexes):
         self.install("stock-board")
         self.assertEqual(self.landed(), ["board_config.py", "gt911.py", "omnipython_full.py"])
 
+    # A package that needs a newer copy of another than the board would run.
+
+    def test_a_need_the_index_meets_installs(self):
+        write_package(self.ours_dir, "omnipython", {"omnipython_full.py": "FULL = True\n"}, version="0.8.3")
+        self.install("needs-new-core")
+        self.assertEqual(self.landed(), ["board_config.py", "gt911.py", "omnipython_full.py"])
+
+    def test_a_need_newer_than_the_index_has_stops_before_anything_lands(self):
+        write_package(self.ours_dir, "omnipython", {"omnipython_full.py": "FULL = True\n"}, version="0.8.3.dev3")
+        with self.assertRaises(OSError) as raised:
+            self.install("needs-new-core")
+        message = str(raised.exception)
+        self.assertIn("needs-new-core 1.0 needs omnipython 0.8.3.dev4 or newer", message)
+        self.assertIn("The newest omnipython on %s is 0.8.3.dev3" % self.ours_url, message)
+        self.assertEqual(self.landed(), [])
+
+    def test_a_need_newer_than_the_frozen_copy_stops_the_install(self):
+        write_package(self.ours_dir, "omnipython", {"omnipython_full.py": "FULL = True\n"}, version="0.8.3")
+        self.firmware({"omnipython": "0.8.2"})
+        with mock.patch.object(sys, "path", [".frozen", str(self.target)] + sys.path):
+            with self.assertRaises(OSError) as raised:
+                self.install("needs-new-core")
+        message = str(raised.exception)
+        self.assertIn("needs-new-core 1.0 needs omnipython 0.8.3.dev4 or newer", message)
+        self.assertIn("This firmware has omnipython 0.8.2 frozen in", message)
+        self.assertIn("Flash a firmware with omnipython 0.8.3.dev4 or newer", message)
+        self.assertEqual(self.landed(), [])
+
+    def test_a_need_the_frozen_copy_meets_installs(self):
+        self.firmware({"omnipython": "0.8.3"})
+        with mock.patch.object(sys, "path", [".frozen", str(self.target)] + sys.path):
+            self.install("needs-new-core")
+        self.assertIn("board_config.py", self.landed())
+
+    def test_a_copy_ahead_of_the_frozen_one_is_the_one_that_counts(self):
+        write_package(self.ours_dir, "omnipython", {"omnipython_full.py": "FULL = True\n"}, version="0.8.3")
+        self.firmware({"omnipython": "0.8.2"})
+        with mock.patch.object(sys, "path", [str(self.target), ".frozen"] + sys.path):
+            self.install("needs-new-core")
+        self.assertIn("omnipython_full.py", self.landed())
+
+    def test_a_need_newer_than_omnipython_stock_stops_the_install(self):
+        write_package(self.ours_dir, "omnipython-stock", {"omnipython_stock.py": "STOCK = True\n"}, version="0.8.2")
+        self.install("omnipython-stock")
+        with self.assertRaises(OSError) as raised:
+            self.install("needs-new-core")
+        self.assertIn("omnipython-stock 0.8.2 in %s stands in for it" % self.target, str(raised.exception))
+        self.assertEqual(self.landed(), ["omnipython_stock.py"])
+
+    def test_versions_sort_as_releases_do(self):
+        order = ["0.8.2", "0.8.3.dev3", "0.8.3.dev4", "0.8.3a1", "0.8.3b2", "0.8.3rc1", "0.8.3", "0.8.3.0", "0.8.3.post1", "0.9", "1.0.0"]
+        keys = [self.omip._version_key(v) for v in order]
+        self.assertEqual(keys, sorted(keys))
+        self.assertEqual(self.omip._version_key("0.8.3"), self.omip._version_key("0.8.3.0"))
+        self.assertLess(keys[0], keys[1])
+        for bad in ("", "latest", "0.8.x", "dev4"):
+            with self.assertRaises(ValueError):
+                self.omip._version_key(bad)
+
     def test_force_brings_omnipython_over_omnipython_stock(self):
         self.install("omnipython-stock")
         self.install("stock-board", force=True)
@@ -1058,6 +1123,17 @@ class MicroPythonRun(Indexes):
         )
         self.assertNotIn("Traceback", out, out)
         self.assertEqual(self.landed(), ["hello.py", "versioned.py"])
+
+    def test_a_need_on_a_frozen_package_of_no_known_version_stops_the_install(self):
+        out = self.run_mp(
+            "import omip\nomip.INDEX = %r\nomip.UPSTREAM = %r\n"
+            "try:\n    omip.install('needs-new-frozen', target=%r, prompt=False)\nexcept OSError as exc:\n    print('REFUSED', exc)\n"
+            "print('KEY', omip._version_key('0.8.3.dev4') < omip._version_key('0.8.3rc1') < omip._version_key('0.8.3'))\n"
+            % (self.ours_url, self.upstream_url, str(self.target))
+        )
+        self.assertIn("REFUSED needs-new-frozen 1.0 needs frozen-core 2.0 or newer. This firmware has frozen-core frozen in and doesn't say which version", out, out)
+        self.assertIn("KEY True", out, out)
+        self.assertEqual(self.landed(), [])
 
     def test_a_url_file_with_its_sha256_is_fetched_once_on_micropython(self):
         script = "import omip\nomip.install(%r, target=%r, prompt=False)\n" % (self.ours_url + "/repo/kit", str(self.target))
