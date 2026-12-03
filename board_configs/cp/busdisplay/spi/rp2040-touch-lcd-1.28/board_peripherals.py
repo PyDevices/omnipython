@@ -6,8 +6,8 @@
 
 The same board as the MicroPython config in busdisplay/spi/rp2040-touch-lcd-1.28.
 ``accelerometer`` and ``gyroscope`` are one QMI8658 on the IMU I2C bus (SCL
-GP7, SDA GP6), which the touch controller shares; ``battery`` reads the VBAT
-divider on GP29.
+GP7, SDA GP6), which the touch controller shares; ``battery`` reads VSYS
+through the divider on GP29.
 
 Importing this file never starts the display. When ``board_config`` is
 imported it takes its I2C bus from here, so touch and the IMU share one bus
@@ -87,7 +87,10 @@ def gyroscope():
 
 
 def battery():
-    """The VBAT divider on GP29: ``voltage`` is the battery's, in volts."""
+    """VSYS through a 200k/100k divider on GP29: ``voltage`` is VSYS, in volts.
+
+    VSYS is the battery voltage less the power-path drop, or about 5 V on USB.
+    """
     from battery_adc import BatteryADC
 
-    return BatteryADC(board.BAT_ADC, scale=2.0)
+    return BatteryADC(board.BAT_ADC, scale=3.0)
