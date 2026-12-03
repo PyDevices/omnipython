@@ -221,6 +221,20 @@ pygraphics is one: boards whose firmware has the C module skip the Python packag
 `omip.install("pygraphics")` says so, while a board without it gets the package. Pass
 `force=True` to install it anyway.
 
+On stock MicroPython, `omip` gives pygraphics the native module, compiled C
+built for the board's architecture, when there's one: xtensawin (ESP32,
+ESP32-S2 and S3), rv32imc (ESP32-C3, C6 and P4), armv6m (RP2040),
+armv7emsp (RP2350 and Cortex-M4 boards; Cortex-M7 boards load it too), and
+x64 for the unix port. It says which it installed:
+
+```text
+Installing pygraphics native, built for xtensawin (.mpy 6.3)
+```
+
+A board none fits, or a firmware of another `.mpy` version, gets the Python
+package and a line that says so. `mcuctl omip` makes the same choice from the
+computer. `mpy=False` always takes the Python package.
+
 ## Connected-device installation
 
 `mpremote` can perform the same hardware-board install without running `mip`
