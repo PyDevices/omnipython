@@ -25,7 +25,7 @@
   "pinned": {
     "pygraphics": {
       "repository": "PyDevices/pygraphics",
-      "ref": "v0.2.2",
+      "ref": "v0.2.3.dev0",
       "description": "Pure-Python pygraphics for MicroPython/CircuitPython/CPython (FrameBuffer, Draw, fonts); import as pygraphics",
       "deps": ["pngio"]
     },
