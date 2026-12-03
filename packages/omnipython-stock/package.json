@@ -479,8 +479,8 @@
   ],
   "deps": [
     [
-      "github:PyDevices/pygraphics",
-      "main"
+      "pygraphics",
+      "latest"
     ]
   ],
   "micropython": [

@@ -10,6 +10,7 @@ repositories, which a pull request shouldn't have to fetch.
 """
 
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -174,7 +175,7 @@ class BuiltRepository(unittest.TestCase):
                 for kind in ("py", "6", *CP_CHANNELS):
                     for stem in ("latest", version):
                         body = json.loads((self.untested / "package" / kind / name / f"{stem}.json").read_text())
-                        self.assertLessEqual(set(body), {"v", "hashes", "version", "deps", "upstream", "circuitpython", "stands_in_for"})
+                        self.assertLessEqual(set(body), {"v", "hashes", "version", "deps", "upstream", "circuitpython", "stands_in_for", "native"})
                         self.assertEqual(body["version"], version)
                 py = self.paths(name)
                 self.assertTrue(py or self.deps(name))
@@ -427,9 +428,12 @@ class StockPackage(unittest.TestCase):
         body = self.body()
         for _, url in body["urls"]:
             self.assertTrue(url.startswith("github:PyDevices/"), url)
-        for dep, version in body["deps"] + body["micropython"]:
+        for dep, version in body["micropython"]:
             self.assertTrue(dep.startswith("github:PyDevices/"), dep)
             self.assertEqual(version, "main")
+
+    def test_pygraphics_comes_from_the_index_with_its_native_builds(self):
+        self.assertEqual(self.body()["deps"], [["pygraphics", "latest"]])
 
     def test_a_folder_brings_its_board_modules_and_no_host_only_ones(self):
         urls = dict(self.body()["urls"])
@@ -845,6 +849,178 @@ class Bundle(unittest.TestCase):
         shutil.copytree(source / "lib" / "gfx", source / "lib" / "gfx2")
         libbuild.assemble_pinned(other, source, self.tree, "lib", self.local)
         self.assertNotIn("gfx2", self.tree.stands_in_for)
+
+class NativeRelease(unittest.TestCase):
+    """A pinned repository whose release carries its module built native, one file per architecture."""
+
+    def setUp(self):
+        self.scratch = Path(tempfile.mkdtemp(prefix="libbuild-native-"))
+        self.addCleanup(shutil.rmtree, self.scratch, ignore_errors=True)
+        self.source = self.scratch / "src"
+        (self.source / "lib" / "gfx").mkdir(parents=True)
+        for name in ("__init__", "_draw", "_font_a"):
+            (self.source / "lib" / "gfx" / f"{name}.py").write_text(f"NAME = {name!r}\n", encoding="utf-8")
+        self.spec = {
+            "mpy": "6.3",
+            "archs": ["xtensawin", "armv6m"],
+            "asset": "gfx-{arch}.mpy",
+            "module": "gfx/__init__.mpy",
+            "with": ["gfx/_font_a.py"],
+        }
+        self.write_spec()
+        self.assets = self.scratch / "assets"
+        self.assets.mkdir()
+        for arch, number in (("xtensawin", 10), ("armv6m", 4)):
+            (self.assets / f"gfx-{arch}.mpy").write_bytes(b"M\x06" + bytes([number << 2 | 3, 31]) + arch.encode())
+        self.tree = libbuild.Tree(self.scratch / "library")
+        self.tree.path.mkdir()
+        self.pinned = libbuild.Pinned("gfx", "Org/gfx", "v1.0.0", "Gfx", None)
+
+    def write_spec(self):
+        (self.source / "package.json").write_text(json.dumps({"stands_in_for": "gfx", "native_release": self.spec}), encoding="utf-8")
+
+    def build(self):
+        return self.build_pinned()
+
+    def build_pinned(self):
+        libbuild.assemble_pinned(self.pinned, self.source, self.tree, "lib", frozenset({"gfx"}))
+        libbuild.assemble_native(self.pinned, self.source, self.tree, self.scratch / "cache", self.assets)
+
+        class FakeMpyCross:
+            def __init__(self, channel, version):
+                self.channel, self.mpy_version = channel, version
+
+            def compile(self, source, target_path, dest, opt):
+                dest.write_bytes(b"M" + source.read_bytes())
+
+        out = self.scratch / "index"
+        libbuild.compile_index(self.tree, out, [FakeMpyCross("6", "6"), FakeMpyCross("10.x", "6")], "lib", None, 8)
+        return out
+
+    def body(self, out, kind):
+        return json.loads((out / "package" / kind / "gfx" / "latest.json").read_text())
+
+    def test_each_architecture_gets_its_module_and_the_files_named_beside_it(self):
+        out = self.build()
+        body = self.body(out, "6")
+        self.assertEqual(sorted(body["native"]), ["6.3"])
+        compiled = dict(body["hashes"])
+        for arch in ("xtensawin", "armv6m"):
+            files = dict(body["native"]["6.3"][arch])
+            self.assertEqual(sorted(files), ["gfx/__init__.mpy", "gfx/_font_a.mpy"])
+            self.assertEqual(files["gfx/_font_a.mpy"], compiled["gfx/_font_a.mpy"])
+            short = files["gfx/__init__.mpy"]
+            self.assertEqual((out / "file" / short[:2] / short).read_bytes(), (self.assets / f"gfx-{arch}.mpy").read_bytes())
+        # mip still reads hashes: the Python package, as before.
+        self.assertEqual(sorted(compiled), ["gfx/__init__.mpy", "gfx/_draw.mpy", "gfx/_font_a.mpy"])
+        # CircuitPython's channel says they exist; .py, which mpy=False asks for, doesn't.
+        self.assertEqual(self.body(out, "10.x")["native"], body["native"])
+        self.assertNotIn("native", self.body(out, "py"))
+
+    def test_the_main_index_copies_the_native_files_too(self):
+        out = self.build()
+        files = libbuild._package_files(out, "gfx")
+        for arch in ("xtensawin", "armv6m"):
+            self.assertIn(dict(self.body(out, "6")["native"]["6.3"][arch])["gfx/__init__.mpy"], files)
+
+    def test_a_file_built_for_another_architecture_fails(self):
+        (self.assets / "gfx-armv6m.mpy").write_bytes(b"M\x06" + bytes([10 << 2 | 3, 31]))
+        with self.assertRaisesRegex(libbuild.BuildError, "gfx-armv6m.mpy is .mpy 6.3 for xtensawin, and package.json says 6.3 for armv6m"):
+            self.build()
+
+    def test_a_file_for_another_sub_version_fails(self):
+        (self.assets / "gfx-armv6m.mpy").write_bytes(b"M\x06" + bytes([4 << 2 | 2, 31]))
+        with self.assertRaisesRegex(libbuild.BuildError, "is .mpy 6.2 for armv6m"):
+            self.build()
+
+    def test_a_missing_file_fails(self):
+        (self.assets / "gfx-armv6m.mpy").unlink()
+        with self.assertRaisesRegex(libbuild.BuildError, "gfx-armv6m.mpy is not in"):
+            self.build()
+
+    def test_a_file_named_beside_it_that_the_package_lacks_fails(self):
+        self.spec["with"] = ["gfx/_font_b.py"]
+        self.write_spec()
+        with self.assertRaisesRegex(libbuild.BuildError, "names gfx/_font_b.py under with"):
+            self.build()
+
+    def test_a_release_with_no_mpy_cross_of_its_version_fails(self):
+        self.spec["mpy"] = "7.0"
+        self.write_spec()
+        for arch, number in (("xtensawin", 10), ("armv6m", 4)):
+            (self.assets / f"gfx-{arch}.mpy").write_bytes(b"M\x07" + bytes([number << 2, 31]))
+        with self.assertRaisesRegex(libbuild.BuildError, "no mpy-cross here writes version 7"):
+            self.build()
+
+    def test_without_assets_it_downloads_from_the_release_at_the_tag(self):
+        libbuild.assemble_pinned(self.pinned, self.source, self.tree, "lib", frozenset({"gfx"}))
+        urls = []
+
+        class Response(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def urlopen(url, timeout):
+            urls.append(url)
+            return Response((self.assets / url.rsplit("/", 1)[1]).read_bytes())
+
+        with mock.patch.object(libbuild.urllib.request, "urlopen", side_effect=urlopen):
+            libbuild.assemble_native(self.pinned, self.source, self.tree, self.scratch / "cache", None)
+            libbuild.assemble_native(self.pinned, self.source, self.tree, self.scratch / "cache", None)
+        self.assertEqual(
+            urls,
+            [
+                "https://github.com/Org/gfx/releases/download/v1.0.0/gfx-xtensawin.mpy",
+                "https://github.com/Org/gfx/releases/download/v1.0.0/gfx-armv6m.mpy",
+            ],
+        )
+
+    def test_a_package_that_is_only_a_native_module(self):
+        folder = self.source / "modules" / "pngcodec"
+        folder.mkdir(parents=True)
+        spec = dict(self.spec, asset="pngcodec-{arch}.mpy", module="pngcodec.mpy", archs=["xtensawin"])
+        del spec["with"]
+        (folder / "package.json").write_text(json.dumps({"stands_in_for": "pngcodec", "native_release": spec}), encoding="utf-8")
+        (self.assets / "pngcodec-xtensawin.mpy").write_bytes(b"M\x06" + bytes([10 << 2 | 3, 31]))
+        self.pinned = libbuild.Pinned("pngcodec", "Org/builds", "v2.0.0", "PNG", None, native="modules/pngcodec")
+        out = self.build_pinned()
+        self.assertEqual(self.tree.stands_in_for, {"pngcodec": "pngcodec"})
+        for kind in ("6", "10.x", "py"):
+            body = json.loads((out / "package" / kind / "pngcodec" / "latest.json").read_text())
+            self.assertEqual(body["hashes"], [])
+            self.assertEqual([path for path, _ in body["native"]["6.3"]["xtensawin"]], ["pngcodec.mpy"])
+
+    def test_the_lock_takes_a_native_folder_for_a_plain_package_only(self):
+        lock = self.scratch / "lock"
+        lock.mkdir()
+        entry = {"repository": "Org/builds", "ref": "v2.0.0", "description": "PNG", "native": "modules/pngcodec"}
+        (lock / libbuild.LOCKFILE).write_text(json.dumps({"pinned": {"pngcodec": entry}}), encoding="utf-8")
+        self.assertEqual(libbuild.read_lock(lock).pinned["pngcodec"].native, "modules/pngcodec")
+        for bad in ({"native": "../elsewhere"}, {"native": "modules/pngcodec", "bundle": True}):
+            (lock / libbuild.LOCKFILE).write_text(json.dumps({"pinned": {"pngcodec": dict(entry, **bad)}}), encoding="utf-8")
+            with self.assertRaisesRegex(libbuild.BuildError, "pinned.pngcodec"):
+                libbuild.read_lock(lock)
+
+    def test_the_lock_can_name_deps_for_the_index_json(self):
+        self.pinned = libbuild.Pinned("gfx", "Org/gfx", "v1.0.0", "Gfx", None, deps=("pngcodec",))
+        with self.assertRaisesRegex(libbuild.BuildError, "gfx needs 'pngcodec', which isn't on the index"):
+            self.build()
+        self.tree.packages["pngcodec"] = "elsewhere"
+        (self.tree.path / "pngcodec").mkdir()
+        (self.tree.path / "pngcodec" / "manifest.py").write_text('metadata(version="1.0")\n', encoding="utf-8")
+        shutil.rmtree(self.tree.path / "gfx")
+        del self.tree.packages["gfx"]
+        out = self.build()
+        self.assertEqual(self.body(out, "6")["deps"], [["pngcodec", "latest"]])
+
+    def test_a_repository_without_a_native_release_has_none(self):
+        (self.source / "package.json").write_text("{}", encoding="utf-8")
+        libbuild.assemble_native(self.pinned, self.source, self.tree, self.scratch / "cache", None)
+        self.assertEqual(self.tree.native, {})
+
 
 class Lockfile(unittest.TestCase):
     def test_every_pinned_package_names_a_repository_and_a_tag(self):

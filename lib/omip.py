@@ -42,6 +42,15 @@ pygraphics is for its C module, names that module under `stands_in_for`. `omip` 
 on a firmware that has the module, since the firmware's copy would win the import
 anyway, and installs it everywhere else. `force=True` installs it regardless.
 
+A package with a native module, as pygraphics has, carries one build of it for
+each architecture under `native` in its compiled channel's JSON. On MicroPython
+omip installs the build that fits `sys.implementation._mpy`, the `.mpy` version
+and the architecture, in place of the Python files, and says so. An ARM board
+takes a build for an older ARM architecture when there's none for its own, as
+MicroPython loads it. With no build that fits, it installs the Python files and
+says that instead. A package that is only a native module stops the install
+when none fits, and is skipped, with a message, when another package needs it.
+
 A package that isn't a library names its own folder under `target`, as an app
 does with `"target": "apps/home"`. That folder sits beside the one libraries go
 in, so it's `/apps/home` on a board whose libraries are in `/lib`, and what the
@@ -101,6 +110,8 @@ _CP_CHANNEL = "%d.x" % sys.implementation.version[0] if _CP else None
 # The CircuitPython majors the OmniPython index has compiled .mpy files for. Any
 # other major takes .py from it.
 CP_MPY_MAJORS = (10, 11)
+# MicroPython's native architectures, by the number sys.implementation._mpy carries.
+_ARCHS = ("", "x86", "x64", "armv6", "armv6m", "armv7m", "armv7em", "armv7emsp", "armv7emdp", "xtensa", "xtensawin", "rv32imc", "rv64imc")
 # Where a board that carries its modules in a ROMFS image has them on `sys.path`.
 _ROMFS = ("/rom", "/rom/lib")
 _URL_PREFIXES = ("http://", "https://", "codeberg:", "github:", "gitlab:")
@@ -595,6 +606,40 @@ def _skip_stand_in(plan, spec, module):
     return True
 
 
+def _native_here():
+    """(.mpy version, architecture number) of native code this MicroPython loads, as ("6.3", 10)."""
+    mpy = getattr(sys.implementation, "_mpy", 0) if _MP else 0
+    return "%d.%d" % (mpy & 0xFF, (mpy >> 8) & 3), (mpy >> 10) & 0x2F
+
+
+def _pick_native(spec, native, hashes, urls, needed):
+    """The files to install of a package that has native builds: the build that fits here, or its Python files.
+
+    native is the package JSON's {".mpy version": {"architecture": hashes}}.
+    needed says another package needs spec: one with no build that fits and
+    no Python is then skipped, as what needs it works without it.
+    """
+    version, arch = _native_here()
+    builds = native.get(version) or {}
+    # ARM loads native code built for armv6m up to its own architecture.
+    for n in range(arch, 3, -1) if 4 <= arch <= 8 else (arch,):
+        if n and n < len(_ARCHS) and _ARCHS[n] in builds:
+            print("Installing %s native, built for %s (.mpy %s)" % (spec, _ARCHS[n], version))
+            return builds[_ARCHS[n]], ()
+    if _MP:
+        here = "this MicroPython (%s, .mpy %s)" % (_ARCHS[arch] if 0 < arch < len(_ARCHS) else "no native code", version)
+    else:
+        here = "CircuitPython"
+    if hashes or urls:
+        print("No native %s for %s: installing the Python one" % (spec, here))
+        return hashes, urls
+    built = sorted(set(a for builds in native.values() for a in builds))
+    if needed:
+        print("Skipping %s: no native build for %s, and it has no Python version" % (spec, here))
+        return (), ()
+    raise OSError("No native %s for %s, and it has no Python version. It's built for %s" % (spec, here, ", ".join(built)))
+
+
 # {package: the package that stands in for it once installed}: a board config's
 # dep on omnipython is met by omnipython-stock on stock firmware.
 _STOCK = {"omnipython": "omnipython-stock"}
@@ -749,6 +794,8 @@ def _walk(plan, spec, version, indexes, owner=None):
     elif _skip_stand_in(plan, spec, body.get("stands_in_for")):
         hashes = urls = ()
     else:
+        if "native" in body:
+            hashes, urls = _pick_native(spec, body["native"], hashes, urls, entry is not plan.roots[0])
         drop, whole = _frozen_part(plan, spec, [path for path, _ in hashes] + [path for path, _ in urls])
         if whole:
             hashes = urls = ()
