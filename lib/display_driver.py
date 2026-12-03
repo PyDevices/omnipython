@@ -72,7 +72,9 @@ if app is None:
     app = appdev.App(board_config)
 
 display_drv = app.primary
-if display_drv is None:
+# A window closed while the board config opened it has taken the display
+# with it: main() then has nothing to wire.
+if display_drv is None and not app.quit_requested:
     raise RuntimeError("display_driver requires an appdev.App with a display")
 
 # The most the loop waits before asking LVGL again, whatever it returned: a
