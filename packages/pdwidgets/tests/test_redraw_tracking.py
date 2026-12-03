@@ -111,3 +111,33 @@ class TestRedrawTracking(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAlignChain(unittest.TestCase):
+    def setUp(self):
+        self.display = pd.Display(_Driver(), None)
+        self.screen = pd.Screen(self.display, bg=0x0000)
+
+    def tearDown(self):
+        self.display.deinit()
+
+    def test_long_align_chain_is_placed_without_deep_recursion(self):
+        # Deeper than CPython's default recursion limit, so a recursive
+        # x or y would raise here.
+        rows = 1500
+        prev = pd.Widget(self.screen, x=3, y=5, w=10, h=2, align=pd.ALIGN.TOP_LEFT)
+        first = prev
+        for _ in range(rows - 1):
+            prev = pd.Widget(
+                self.screen, x=1, w=10, h=2, align=pd.ALIGN.OUTER_BOTTOM, align_to=prev
+            )
+        self.assertEqual((first.x, first.y), (3, 5))
+        self.assertEqual(prev.x, 3 + (rows - 1))
+        self.assertEqual(prev.y, 5 + 2 * (rows - 1))
+
+    def test_centred_and_right_aligned_follow_their_target(self):
+        box = pd.Widget(self.screen, x=10, y=20, w=60, h=40, align=pd.ALIGN.TOP_LEFT)
+        mid = pd.Widget(self.screen, w=20, h=10, align=pd.ALIGN.CENTER, align_to=box)
+        right = pd.Widget(self.screen, x=-2, w=8, h=4, align=pd.ALIGN.BOTTOM_RIGHT, align_to=mid)
+        self.assertEqual((mid.x, mid.y), (30, 35))
+        self.assertEqual((right.x, right.y), (40, 41))

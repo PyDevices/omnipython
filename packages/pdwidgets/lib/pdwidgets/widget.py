@@ -224,22 +224,27 @@ class Widget:
     @property
     def x(self):
         """Calculate the absolute x-coordinate of the widget based on align"""
-        align = self.align
-        align_to = self.align_to or self.display
-
-        x = align_to.x + int(self._x)
-
-        if align & POSITION.LEFT:
-            if align & POSITION.OUTER:
-                x -= self.width
-        elif align & POSITION.RIGHT:
-            x += align_to.width
-            if not align & POSITION.OUTER:
-                x -= self.width
-        else:
-            x += (align_to.width - self.width) // 2
-
-        return x
+        # Walk the align_to chain in a loop: a long chain (a list whose rows
+        # each sit below the one before) would overflow a small C stack if
+        # each step called the next widget's x.
+        x = 0
+        w = self
+        while True:
+            align = w.align
+            align_to = w.align_to or w.display
+            x += int(w._x)
+            if align & POSITION.LEFT:
+                if align & POSITION.OUTER:
+                    x -= w.width
+            elif align & POSITION.RIGHT:
+                x += align_to.width
+                if not align & POSITION.OUTER:
+                    x -= w.width
+            else:
+                x += (align_to.width - w.width) // 2
+            if type(align_to).x is not Widget.x:
+                return x + align_to.x
+            w = align_to
 
     @x.setter
     def x(self, x):
@@ -249,22 +254,25 @@ class Widget:
     @property
     def y(self):
         """Calculate the absolute y-coordinate of the widget based on align"""
-        align = self.align
-        align_to = self.align_to or self.display
-
-        y = align_to.y + int(self._y)
-
-        if align & POSITION.TOP:
-            if align & POSITION.OUTER:
-                y -= self.height
-        elif align & POSITION.BOTTOM:
-            y += align_to.height
-            if not align & POSITION.OUTER:
-                y -= self.height
-        else:
-            y += (align_to.height - self.height) // 2
-
-        return y
+        # A loop for the same reason as `x`.
+        y = 0
+        w = self
+        while True:
+            align = w.align
+            align_to = w.align_to or w.display
+            y += int(w._y)
+            if align & POSITION.TOP:
+                if align & POSITION.OUTER:
+                    y -= w.height
+            elif align & POSITION.BOTTOM:
+                y += align_to.height
+                if not align & POSITION.OUTER:
+                    y -= w.height
+            else:
+                y += (align_to.height - w.height) // 2
+            if type(align_to).y is not Widget.y:
+                return y + align_to.y
+            w = align_to
 
     @y.setter
     def y(self, y):
