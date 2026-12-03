@@ -43,6 +43,7 @@ bledev.runningspeed
 bledev.security
 bledev.webble
 boarddev
+bthid
 display_driver
 displaydev
 displaydev.androidsdl
@@ -56,6 +57,7 @@ displaydev.sdldisplay
 displaydev.workerdisplay
 endpointkit
 endpointkit.fake
+endpointkit.hid
 espnowpeers
 ethnet
 events

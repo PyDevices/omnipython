@@ -56,6 +56,7 @@ class Endpoint:
     resources: tuple[str, ...]
     error: str | None
     asks: str | None
+    device: str | None
     def __init__(
         self,
         provider: Provider,
@@ -65,6 +66,7 @@ class Endpoint:
         caps: dict[str, Any] | None = None,
         resources: Iterable[str] | None = None,
         asks: str | None = None,
+        device: str | None = None,
     ) -> None: ...
 
 class Provider:
@@ -83,6 +85,7 @@ class Provider:
         caps: dict[str, Any] | None = None,
         resources: Iterable[str] | None = None,
         asks: str | None = None,
+        device: str | None = None,
     ) -> Endpoint:
         """An `Endpoint` of this provider, for `scan` and `poll` to return."""
     def scan(self) -> list[Endpoint]:
