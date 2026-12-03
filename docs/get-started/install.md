@@ -98,6 +98,15 @@ Adafruit's bundle comes from the OmniPython index; pass `index=omip.ADAFRUIT`
 for Adafruit's. The board can only write its own drive once `boot.py` has made
 it writable, and `omip` says how when it isn't.
 
+## Install again to update
+
+Installing a package again copies only what changed. A file from the index
+stays when the copy on the board matches it. So does a file a package fetches
+from a URL, such as Backline's drum kit, when its `package.json` gives the
+file's sha256 under `url_hashes`, as `[path, sha256]` pairs beside `urls`. The
+OmniPython index adds them to the apps it publishes. Without one, the file is
+fetched every time.
+
 ## See what's installed, and take it away
 
 `omip` keeps a record of each package it installs, in a `.omip-installed` folder

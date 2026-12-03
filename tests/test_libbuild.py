@@ -693,6 +693,8 @@ class Bundle(unittest.TestCase):
         (folder / "package.json").write_text(json.dumps(body), encoding="utf-8")
 
     def with_apps(self):
+        # The build hashes what an http(s) URL serves; here, without the network.
+        self.enterContext(mock.patch.object(libbuild, "url_sha256", lambda url: "5f" * 32 if url.startswith("https:") else None))
         (self.scratch / "src" / "apps").mkdir()
         (self.scratch / "src" / "apps" / "__init__.py").write_text("", encoding="utf-8")
         self.app("perch", {"description": "Perch, an app for Home"})
@@ -733,9 +735,36 @@ class Bundle(unittest.TestCase):
         })
         self.assertEqual([path for path, _ in self.tree.data["app-clock"]], ["clock/fonts/big.bin", "clock/app.json"])
         self.assertEqual(self.tree.urls["app-clock"], [["clock/bank.sf2", "https://example.com/bank.sf2"]])
+        self.assertEqual(self.tree.url_hashes["app-clock"], [["clock/bank.sf2", "5f" * 32]])
         self.assertEqual(self.tree.needs["apps"]["deps"], ["app-clock", "app-perch"])
         self.assertEqual(self.tree.targets["apps"], "apps")
         self.assertTrue((self.tree.path / "apps" / "__init__.py").is_file())
+
+    def test_an_apps_own_url_hash_is_kept_and_a_branch_url_gets_none(self):
+        pinned = self.with_apps()
+        package = self.scratch / "src" / "apps" / "perch" / "package.json"
+        body = json.loads(package.read_text())
+        body["urls"] += [["kit.sf2", "https://example.com/kit.sf2"], ["notes.txt", "github:Org/repo/notes.txt"]]
+        body["url_hashes"] = [["kit.sf2", "0123abcd"]]
+        package.write_text(json.dumps(body), encoding="utf-8")
+        libbuild.assemble_pinned(pinned, self.scratch / "src", self.tree, "lib", self.local)
+        self.assertEqual(self.tree.url_hashes["app-perch"], [["perch/kit.sf2", "0123abcd"]])
+
+    def test_url_sha256_hashes_what_the_url_serves(self):
+        served = mock.MagicMock()
+        served.__enter__.return_value.read.side_effect = [b"abc", b""]
+        with mock.patch.object(libbuild.urllib.request, "urlopen", return_value=served) as urlopen:
+            url = "https://example.com/once.sf2"
+            want = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            self.assertEqual(libbuild.url_sha256(url), want)
+            self.assertEqual(libbuild.url_sha256(url), want)
+        self.assertEqual(urlopen.call_count, 1)
+        self.assertIsNone(libbuild.url_sha256("github:Org/repo/kit.sf2"))
+
+    def test_an_unreadable_url_fails_the_build(self):
+        with mock.patch.object(libbuild.urllib.request, "urlopen", side_effect=OSError("404")):
+            with self.assertRaisesRegex(libbuild.BuildError, "can't read https://example.com/gone.sf2"):
+                libbuild.url_sha256("https://example.com/gone.sf2")
 
     def test_an_app_that_doesnt_list_its_libraries_needs_the_whole_bundle(self):
         pinned = self.with_apps()
@@ -768,6 +797,7 @@ class Bundle(unittest.TestCase):
             self.assertEqual(body["deps"], [["one", "latest"], ["two", "latest"], ["icons", "latest"], ["app-perch", "latest"]])
             self.assertEqual(body["upstream"], [["requests", "latest"]])
             self.assertEqual(body["urls"], [["clock/bank.sf2", "https://example.com/bank.sf2"]])
+            self.assertEqual(body["url_hashes"], [["clock/bank.sf2", "5f" * 32]])
             paths = sorted(path for path, _ in body["hashes"])
             ext = "mpy" if kind == "6" else "py"
             self.assertEqual(paths, sorted(["clock/app.json", "clock/fonts/big.bin", f"clock/__init__.{ext}", f"clock/face.{ext}"]))
