@@ -1,3 +1,9 @@
+## v0.9.0 (2026-12-04)
+
+- Library lock: the finals, applibs 0.2.0, audioinstruments 0.5.5, pygraphics 0.3.0 (#1105)
+- Backlights: the brightness slider dims on six panels again, on OmniPython 0.8.3.dev4 or newer (#1097)
+- stack: list bthid (#1104)
+
 ## v0.8.3.dev5 (2026-12-03)
 
 Known: on an ESP32-S31, Bluetooth LE keyboards, mice and gamepads don't connect yet; Classic ones do (PyDevices/omnipython-builds#825).
