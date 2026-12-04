@@ -12,8 +12,10 @@ metadata(
 require("omnipython")
 require("ili9488_restouch")
 require("es8311")
+require("xpt2046")
 require("camera_sensors")
 require("imx219")
 
 module("board_config.py")
 module("board_peripherals.py")
+module("restouch_touch.py")

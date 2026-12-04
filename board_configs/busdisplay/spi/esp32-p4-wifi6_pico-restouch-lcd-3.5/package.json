@@ -9,12 +9,20 @@
       "github:PyDevices/omnipython/board_configs/busdisplay/spi/esp32-p4-wifi6_pico-restouch-lcd-3.5/board_peripherals.py"
     ],
     [
+      "restouch_touch.py",
+      "github:PyDevices/omnipython/board_configs/busdisplay/spi/esp32-p4-wifi6_pico-restouch-lcd-3.5/restouch_touch.py"
+    ],
+    [
       "ili9488_restouch.py",
       "github:PyDevices/omnipython/drivers/display/ili9488_restouch.py"
     ],
     [
       "es8311.py",
       "github:PyDevices/omnipython/drivers/codec/es8311.py"
+    ],
+    [
+      "xpt2046.py",
+      "github:PyDevices/omnipython/drivers/touch/xpt2046.py"
     ],
     [
       "camera_sensors.py",
