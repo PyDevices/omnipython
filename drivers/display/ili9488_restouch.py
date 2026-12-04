@@ -5,18 +5,23 @@
 """Drive the ILI9488 on Waveshare's Pico-ResTouch-LCD-3.5.
 
 The 3.5" ResTouch doesn't talk SPI to its ILI9488 directly: shift registers
-turn the SPI stream into the panel's 16-bit parallel bus, so it takes 16-bit
-RGB565 pixels where a plain SPI ILI9488 needs 18-bit ones. The registers
-latch a command or a parameter when chip select rises, so each command byte
-and each parameter byte goes in a chip-select frame of its own, and the
-pixels go in a frame after their command. `ILI9488ResTouch` wraps the bus to
-send that way, so a board config passes it an ordinary `SPIBus`.
+turn the SPI stream into the panel's 16-bit parallel bus. The panel takes one
+word for every 16 clocks after chip select falls, so commands and parameters
+go as 16-bit words with a zero high byte, and pixels as 16-bit RGB565 where a
+plain SPI ILI9488 needs 18-bit ones. A command is two sends of the bus's
+8-bit command, so `ILI9488ResTouch` drives chip select itself to keep them in
+one frame: build the `SPIBus` without a chip select and pass the pin here.
 
 The panel is 320x480 in portrait; rotation 270 gives the landscape 480x320
 Waveshare's own examples use.
 """
 
 from displaydev.busdisplay import BusDisplay
+
+try:
+    from machine import Pin
+except ImportError:  # a desktop, where chip_select is passed as a callable
+    Pin = None
 
 # Waveshare's own bring-up for this board, after a software reset. MADCTL and
 # inversion come from the driver's rotation, bgr and invert settings.
@@ -35,34 +40,51 @@ _INIT_SEQUENCE = (
 
 
 class _FrameBus:
-    """Send each command and parameter byte in its own chip-select frame.
+    """Send commands and parameters as 16-bit words, framed by chip select.
 
     Args:
-        bus: The `SPIBus` the ResTouch is on. Anything else is passed through
-            to it.
+        bus: The `SPIBus` the ResTouch is on, built without a chip select.
+            Anything else is passed through to it.
+        chip_select: Sets the panel's chip select line, called with 0 or 1.
     """
 
-    def __init__(self, bus):
+    def __init__(self, bus, chip_select):
         self._bus = bus
-        self._byte = bytearray(1)
-        self._send_pixels = getattr(bus, "send_color", None)
+        self._cs = chip_select
+        self._words = memoryview(bytearray(32))
+        self._send_pixels = getattr(bus, "send_color", bus.send)
+        self._wait = getattr(bus, "wait", None)
+
+    def _send_command(self, command):
+        send = self._bus.send
+        send(0)
+        send(command)
 
     def send(self, command=None, data=None):
-        bus = self._bus
+        self._cs(0)
         if command is not None:
-            bus.send(command, None)
+            self._send_command(command)
         if data:
-            one = self._byte
+            length = 2 * len(data)
+            words = self._words
+            if length > len(words):
+                words = memoryview(bytearray(length))
+            i = 1
             for value in data:
-                one[0] = value
-                bus.send(None, one)
+                words[i - 1] = 0
+                words[i] = value
+                i += 2
+            self._bus.send(None, words[:length])
+        self._cs(1)
 
     def send_color(self, command, data):
-        self._bus.send(command, None)
-        if self._send_pixels is not None:
-            self._send_pixels(None, data)
-        else:
-            self._bus.send(None, data)
+        self._cs(0)
+        self._send_command(command)
+        self._send_pixels(None, data)
+        # A DMA bus returns with the pixels still going out.
+        if self._wait is not None:
+            self._wait()
+        self._cs(1)
 
     def __getattr__(self, name):
         return getattr(self._bus, name)
@@ -72,12 +94,16 @@ class ILI9488ResTouch(BusDisplay):
     """The ILI9488 on a Pico-ResTouch-LCD-3.5.
 
     Args:
-        bus: The `SPIBus` the board's SPI pins make. Build it with
-            ``swap_bytes=True`` on MicroPython, since the panel takes each
-            pixel high byte first.
+        bus: The `SPIBus` the board's SPI pins make, without a
+            ``chip_select``. Build it with ``swap_bytes=True`` on MicroPython,
+            since the panel takes each pixel high byte first.
+        chip_select: The panel's chip select, as a pin number or a callable
+            that takes the level, such as a ``machine.Pin``.
         **kwargs: The `BusDisplay` settings: width, height, rotation and the
             rest.
     """
 
-    def __init__(self, bus, **kwargs):
-        super().__init__(_FrameBus(bus), _INIT_SEQUENCE, **kwargs)
+    def __init__(self, bus, chip_select, **kwargs):
+        if not callable(chip_select):
+            chip_select = Pin(chip_select, Pin.OUT, value=1)
+        super().__init__(_FrameBus(bus, chip_select), _INIT_SEQUENCE, **kwargs)
