@@ -17,13 +17,14 @@ the camera and `audio_out` need OmniPython firmware.
 ## Before you power it
 
 The ResTouch's touch controller and microSD slot read back on GP12, which is
-this board's I2C clock, so neither is driven here: the screen is write-only.
-Its backlight pin, GP13, is the board's I2C data line. If the camera and the
-microphone stop answering with the ResTouch fitted, the backlight circuit is
-holding that line low; leave that one pin unconnected.
+this board's I2C clock, so neither is used here: the screen is write-only.
+The config holds the touch controller's chip select high so the camera and
+codec keep that line.
 
-Its reset, GP15, is header pin 20, which `WIFI6_DEV_KIT_H2` firmware uses as
-the USB device's D+. The driver resets the panel by command instead.
+The backlight, GP13, is the board's I2C data line. Nothing drives it, so the
+backlight is always on. The reset, GP15, is header pin 20, which
+`WIFI6_DEV_KIT_H2` firmware uses as the USB device's D+; the driver resets the
+panel by command instead.
 
 ## Install
 
