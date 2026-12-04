@@ -10,16 +10,17 @@ Wi-Fi and Bluetooth, an ES8311 codec and microphone, a microSD slot and a
 Pico header. Pins are the P4's GPIOs, with the Pico header's names:
 
     display   SPI2: MOSI GP11 = 2, SCK GP10 = 3, CS GP9 = 4, DC GP8 = 5
-    touch     CS GP16 = 48, held high
+    touch     CS GP16 = 48, IRQ GP17 = 47, data out MISO GP12 = 8
     I2C       SCL 8, SDA 7 (camera, ES8311), which are also GP12 and GP13
 
-The screen is write-only here, so it needs no MISO. The ResTouch's other
-pins land on lines this board already uses:
+The ResTouch's other pins land on lines this board already uses:
 
 - MISO, GP12, is the board's I2C clock, shared by the touch controller and
-  the ResTouch's microSD slot. Neither is used by this config, and the touch
-  controller's chip select is held high so it leaves the line alone: left
-  floating it holds the clock low, and the camera and codec go quiet.
+  the ResTouch's microSD slot. The touch controller answers on it only while
+  it is selected, and is read on the display's SCK and MOSI (see
+  `restouch_touch`). Its chip select is held high otherwise: left floating it
+  holds the clock low, and the camera and codec go quiet. The ResTouch's
+  microSD slot isn't used.
 - The backlight, GP13, is the board's I2C data line. Nothing drives it, and
   the backlight stays on.
 - The reset, GP15, is header pin 20, the P4's USB D+ (GPIO25), which some
@@ -33,7 +34,9 @@ else works as before.
 
 from ili9488_restouch import ILI9488ResTouch
 from machine import Pin
+from restouch_touch import TouchSPI
 from spibus import SPIBus
+from xpt2046 import Touch
 
 # Deselect the touch controller: its data out is the I2C clock.
 touch_cs = Pin(48, Pin.OUT, value=1)
@@ -73,6 +76,22 @@ display_drv = ILI9488ResTouch(
     reset_pin=None,
     power_pin=None,
 )
+
+# The touch controller, on the display's SCK and MOSI. Pressure decides
+# whether it is touched; the pen line, GP17 = 47, only says when to look,
+# because it can stay low after a press until the controller is read again.
+touch = Touch(TouchSPI(sck=3, mosi=2, miso=8), cs=touch_cs)
+# Your panel may differ a little: the Touch app in apps says by how much.
+touch.calibrate(xmin=78, xmax=1972, ymin=102, ymax=1970, width=320, height=480, orientation=1)
+# touch_read already gives landscape points (rotation 270, the one checked).
+touch_rotation_table = (0, 5, 6, 0)
+_pen = Pin(47, Pin.IN, Pin.PULL_UP)
+
+
+def touch_read():
+    """The touch as ``((x, y),)`` on the screen, or ``()`` when up."""
+    return () if _pen() else touch.read_points()
+
 
 # With a Pico-Audio stacked as well, swap the comments on these two lines to play through it.
 AUDIO = "es8311"  # the board's ES8311, on its own speaker connector
