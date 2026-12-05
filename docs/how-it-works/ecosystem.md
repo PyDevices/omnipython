@@ -56,15 +56,15 @@ MIP package indexing, multi-usermod builds, and serial/FTP IDE extensions.
 
 **Moved into other repositories:**
 
-- **displayif** — now [`modules/displayif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/displayif) in omnipython-builds. The old repository is archived.
-- **audiocomponents** — split into [`audioinstruments`](https://github.com/PyDevices/audioinstruments) and [`audioeffects`](https://github.com/PyDevices/audioeffects). The old repository is archived.
-- **audioif** — now [`modules/audioif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/audioif) in omnipython-builds. The old repository is archived.
-- **cameraif** — now [`modules/cameraif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/cameraif) in omnipython-builds. The old repository is archived.
-- **usbif** — the C module is now [`modules/usbhost`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/usbhost) in omnipython-builds; the Python USB packages are in [omnipython](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md). The old repository is archived.
-- **lvgl-bindings** — now [`binding`](https://github.com/PyDevices/omnipython-lvgl/tree/main/binding) in omnipython-lvgl. The old repository is archived.
-- **lvgl-micropython** — now [`ports/micropython`](https://github.com/PyDevices/omnipython-lvgl/tree/main/ports/micropython) in omnipython-lvgl. The old repository is archived.
-- **lvgl-python** — now [`ports/cpython`](https://github.com/PyDevices/omnipython-lvgl/tree/main/ports/cpython) in omnipython-lvgl. The old repository is archived.
-- **lvgl-circuitpython** — now [`ports/circuitpython`](https://github.com/PyDevices/omnipython-lvgl/tree/main/ports/circuitpython) in omnipython-lvgl. The old repository is archived.
+- **displayif** — now [`modules/displayif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/displayif) in omnipython-builds.
+- **audiocomponents** — split into [`audioinstruments`](https://github.com/PyDevices/audioinstruments) and [`audioeffects`](https://github.com/PyDevices/audioeffects).
+- **audioif** — now [`modules/audioif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/audioif) in omnipython-builds.
+- **cameraif** — now [`modules/cameraif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/cameraif) in omnipython-builds.
+- **usbif** — the C module is now [`modules/usbhost`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/usbhost) in omnipython-builds; the Python USB packages are in [omnipython](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md).
+- **lvgl-bindings** — now [`binding`](https://github.com/PyDevices/omnipython-lvgl/tree/main/binding) in omnipython-lvgl.
+- **lvgl-micropython** — now [`ports/micropython`](https://github.com/PyDevices/omnipython-lvgl/tree/main/ports/micropython) in omnipython-lvgl.
+- **lvgl-python** — now [`ports/cpython`](https://github.com/PyDevices/omnipython-lvgl/tree/main/ports/cpython) in omnipython-lvgl.
+- **lvgl-circuitpython** — now [`ports/circuitpython`](https://github.com/PyDevices/omnipython-lvgl/tree/main/ports/circuitpython) in omnipython-lvgl.
 
 **Deliberately absent from this map:**
 
