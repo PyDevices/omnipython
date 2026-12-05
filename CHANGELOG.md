@@ -1,3 +1,8 @@
+## v0.9.1.dev0 (2026-12-05)
+
+- ESP32-P4-WIFI6 with ResTouch 3.5: touch (#1108)
+- ILI9488ResTouch: draw on the Pico-ResTouch-LCD-3.5 (#1107)
+
 ## v0.9.0 (2026-12-04)
 
 - Library lock: the finals, applibs 0.2.0, audioinstruments 0.5.5, pygraphics 0.3.0 (#1105)
