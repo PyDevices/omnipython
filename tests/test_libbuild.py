@@ -384,6 +384,29 @@ class BuiltRepository(unittest.TestCase):
         page = (self.untested / "index.html").read_text(encoding="utf-8")
         self.assertIn('index="http://example.invalid/lib/untested"', page)
 
+    def test_the_landing_page_teaches_omip_and_links_each_package_to_its_source(self):
+        page = (self.out / "index" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('mip.install("github:PyDevices/omnipython/lib/omip.py")', page)
+        self.assertIn('omip.install("bledev")', page)
+        self.assertIn('<a href="https://github.com/PyDevices/omnipython/tree/main/lib">', page)
+        page = (self.untested / "index.html").read_text(encoding="utf-8")
+        self.assertIn('omip.install("bledev", index="http://example.invalid/lib/untested")', page)
+
+    def test_source_link_reads_where_a_package_came_from(self):
+        self.assertEqual(
+            libbuild.source_link("PyDevices/pygraphics@v0.3.0"),
+            ("PyDevices/pygraphics", "https://github.com/PyDevices/pygraphics/tree/v0.3.0"),
+        )
+        self.assertEqual(
+            libbuild.source_link("PyDevices/audioinstruments@v0.5.5 lib/organ"),
+            ("PyDevices/audioinstruments/lib/organ", "https://github.com/PyDevices/audioinstruments/tree/v0.5.5/lib/organ"),
+        )
+        self.assertEqual(
+            libbuild.source_link("palettes/"),
+            ("PyDevices/omnipython/palettes", "https://github.com/PyDevices/omnipython/tree/main/palettes"),
+        )
+        self.assertEqual(libbuild.source_link("lib/ host-only modules, utils/")[0], "PyDevices/omnipython/lib")
+
     def test_an_index_compares_identical_to_itself_and_not_to_a_changed_copy(self):
         index = self.out / "index"
         with redirect_stdout(StringIO()):

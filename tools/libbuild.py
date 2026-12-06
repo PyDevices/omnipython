@@ -2039,22 +2039,64 @@ def write_pyscript_toml(index: Path, base_url: str, packages: tuple[str, ...], o
     return len(targets)
 
 
-def write_landing_page(out: Path, base_url: str, entries: list[dict]) -> None:
+def source_link(origin: str) -> tuple[str, str] | None:
+    """(label, URL) of where a package's source is on GitHub, from where the build says it came from.
+
+    Origins read ``lib/``, ``palettes/``, ``drivers/x.py``, ``PyDevices/repo@ref``
+    or ``PyDevices/repo@ref lib/name``: a pinned package carries the repository
+    and tag it was built from, and anything else is this repository's main branch.
+    """
+    first, _, rest = origin.partition(" ")
+    if "@" in first:
+        repo, ref = first.split("@", 1)
+        path = rest.split(" ", 1)[0] if "/" in rest.split(" ", 1)[0] else ""
+    elif first:
+        repo, ref, path = GITHUB_REPO, "main", first
+    else:
+        return None
+    path = path.strip("/")
+    label = f"{repo}/{path}" if path else repo
+    url = f"https://github.com/{repo}/tree/{ref}" + (f"/{path}" if path else "")
+    return label, url
+
+
+def write_landing_page(out: Path, base_url: str, entries: list[dict], sources: dict[str, str] | None = None) -> None:
+    sources = sources or {}
+
+    def source_cell(name: str) -> str:
+        link = source_link(sources[name]) if name in sources else None
+        if link is None:
+            return ""
+        label, url = link
+        return f'<a href="{html.escape(url)}">{html.escape(label)}</a>'
+
     rows = "\n".join(
         f"<tr><td><code>{html.escape(p['name'])}</code></td><td>{html.escape(p['version'])}</td>"
-        f"<td>{html.escape(p['description'])}</td></tr>"
+        f"<td>{html.escape(p['description'])}</td><td>{source_cell(p['name'])}</td></tr>"
         for p in entries
     )
+    untested = base_url.endswith("/" + UNTESTED_DIR)
+    omip_call = f'omip.install("bledev", index="{base_url}")' if untested else 'omip.install("bledev")'
+    omip_example = html.escape(omip_call, quote=False)
     example = html.escape(f'mip.install("omnipython", index="{base_url}")', quote=False)
     page = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OmniPython package index</title></head>
 <body>
 <h1>OmniPython package index</h1>
-<p>Install a package on a board with <code>mip</code>:</p>
+<p>Install a package on a board with <code>omip</code>. It also brings what the
+package needs from micropython-lib, and from Adafruit's bundle on CircuitPython.
+Get <code>omip</code> onto the board once, then name any package below:</p>
+<pre>import mip
+mip.install("github:PyDevices/omnipython/lib/omip.py")
+
+import omip
+{omip_example}</pre>
+<p>Or with <code>mip</code> alone, which installs only what the index holds:</p>
 <pre>import mip
 {example}</pre>
-<table><thead><tr><th>Package</th><th>Version</th><th>Description</th></tr></thead>
+<p>The Source column links each package to its code on GitHub.</p>
+<table><thead><tr><th>Package</th><th>Version</th><th>Description</th><th>Source</th></tr></thead>
 <tbody>
 {rows}
 </tbody></table>
@@ -2622,8 +2664,13 @@ def cmd_build(args) -> int:
     entries = json.loads((untested / "index.json").read_text(encoding="utf-8"))["packages"]
     if args.base_url:
         base_url = args.base_url.rstrip("/")
-        write_landing_page(index, base_url, [e for e in entries if e["name"] in main_names])
-        write_landing_page(untested, f"{base_url}/{UNTESTED_DIR}", entries)
+        sources = dict(tree.packages)
+        for cp_name in cp_configs:
+            found = sorted((root / BOARD_ROOT / "cp").rglob(cp_name[len(CP_PREFIX) :]))
+            if found:
+                sources[cp_name] = found[0].relative_to(root).as_posix() + "/"
+        write_landing_page(index, base_url, [e for e in entries if e["name"] in main_names], sources)
+        write_landing_page(untested, f"{base_url}/{UNTESTED_DIR}", entries, sources)
         # From the main index once the desktop board package is tested there.
         source, source_url = (index, base_url) if set(PYSCRIPT_PACKAGES) <= main_names else (untested, f"{base_url}/{UNTESTED_DIR}")
         count = write_pyscript_toml(source, source_url, PYSCRIPT_PACKAGES, index / PYSCRIPT_TOML)
