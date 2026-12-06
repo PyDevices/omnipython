@@ -386,7 +386,8 @@ class BuiltRepository(unittest.TestCase):
 
     def test_the_landing_page_teaches_omip_and_links_each_package_to_its_source(self):
         page = (self.out / "index" / "index.html").read_text(encoding="utf-8")
-        self.assertIn('mip.install("github:PyDevices/omnipython/lib/omip.py")', page)
+        self.assertIn('mip.install("omnipython", index="http://example.invalid/lib")', page)
+        self.assertNotIn("github:PyDevices/omnipython/lib/omip.py", page)
         self.assertIn('omip.install("bledev")', page)
         self.assertIn('<a href="https://github.com/PyDevices/omnipython/tree/main/lib">', page)
         page = (self.untested / "index.html").read_text(encoding="utf-8")

@@ -2084,17 +2084,14 @@ def write_landing_page(out: Path, base_url: str, entries: list[dict], sources: d
 <title>OmniPython package index</title></head>
 <body>
 <h1>OmniPython package index</h1>
-<p>Install a package on a board with <code>omip</code>. It also brings what the
-package needs from micropython-lib, and from Adafruit's bundle on CircuitPython.
-Get <code>omip</code> onto the board once, then name any package below:</p>
+<p>Install <code>omnipython</code> with <code>mip</code>. It carries
+<code>omip</code>, which installs everything else by name, with what each
+package needs from micropython-lib, or from Adafruit's bundle on CircuitPython:</p>
 <pre>import mip
-mip.install("github:PyDevices/omnipython/lib/omip.py")
+{example}
 
 import omip
 {omip_example}</pre>
-<p>Or with <code>mip</code> alone, which installs only what the index holds:</p>
-<pre>import mip
-{example}</pre>
 <p>The Source column links each package to its code on GitHub.</p>
 <table><thead><tr><th>Package</th><th>Version</th><th>Description</th><th>Source</th></tr></thead>
 <tbody>
