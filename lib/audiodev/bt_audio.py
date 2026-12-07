@@ -152,7 +152,9 @@ class SourceOutput(PCMOutput):
     Until the speaker's stream runs, the source holds what fits in its
     buffer and plays it first when the stream starts. What doesn't fit is
     dropped and counted in ``dropped``: a speaker that isn't listening yet
-    plays nothing, as a radio does.
+    plays nothing, as a radio does. So is what's written after another
+    output is chosen and the source stops, until the player moves there,
+    and closing the output then raises nothing.
 
     Args:
         source: a ``btclassic.AudioSource``, connected or connecting.
@@ -217,10 +219,17 @@ class SourceOutput(PCMOutput):
         self.source.status = "playing"
 
     def _close(self):
-        self.source.status = "stopped"
+        try:
+            self.source.status = "stopped"
+        except OSError:  # another output was chosen and the source stopped
+            pass
 
     def _write(self, buf):
-        taken = self.source.write(buf)
+        try:
+            taken = self.source.write(buf)
+        except OSError:  # the source stopped: another output was chosen
+            self.dropped += len(buf)
+            return len(buf)
         if taken == 0 and not self.source.streaming:
             self.dropped += len(buf)
             return len(buf)
