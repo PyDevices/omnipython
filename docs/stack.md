@@ -216,7 +216,7 @@ and Android.
 
 ## Connect devices
 
-- [`medialink`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/medialink.md): Send live sound and pictures between boards and computers.\
+- [`medialink`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/medialink.md): Send live sound and pictures between boards and computers, and choose a peer from a picker as `endpointkit` endpoints.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop.
 - [`endpointkit`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/README.md): List what a device can connect to, by kind, and choose where audio, MIDI, network, camera and casting go.\
   Get it: `mip endpointkit`, `pip omnipython-desktop`. Runs on: MP, CP, Desktop.
@@ -228,6 +228,8 @@ and Android.
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
 - [`hostnet`](https://github.com/PyDevices/omnipython/blob/main/utils/hostnet.py): Show a computer's network link as an `endpointkit` endpoint, reported and never changed.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
+- [`loraradio`](https://github.com/PyDevices/omnipython/blob/main/lib/loraradio.py): Send and hear LoRa packets with a board's radio, chosen from a picker as an `endpointkit` endpoint.\
+  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP on a board with a LoRa radio.
 - [`espnowpeers`](https://github.com/PyDevices/omnipython/blob/main/lib/espnowpeers.py): Find boards nearby over ESP-NOW and talk to the ones chosen, as `endpointkit` peers.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP.
 - [`ethnet`](https://github.com/PyDevices/omnipython/blob/main/lib/ethnet.py): Move a board's traffic onto its Ethernet port from a picker, with Wi-Fi left up, as an `endpointkit` endpoint.\
@@ -541,7 +543,7 @@ and Android.
 - **I:** [`I/O expanders`](#drive-a-chip), [`icons`](#draw-on-a-screen), [`IMUs`](#drive-a-chip), [`Info`](#run-a-finished-app), [`Infrared`](#drive-a-chip), [`Internet radio`](#run-a-finished-app)
 - **J:** [`Joysticks`](#drive-a-chip), [`jpegio`](#draw-on-a-screen), [`jpegio for CPython`](#draw-on-a-screen), [`jupyter.py`](#run-somewhere-other-than-a-board)
 - **K:** [`keys`](#write-an-app)
-- **L:** [`LEDs`](#drive-a-chip), [`lib`](#find-the-projects-own-sites), [`lite-assistant`](#connect-devices), [`LoRa`](#run-a-finished-app), [`lvgl`](#draw-on-a-screen)
+- **L:** [`LEDs`](#drive-a-chip), [`lib`](#find-the-projects-own-sites), [`lite-assistant`](#connect-devices), [`LoRa`](#run-a-finished-app), [`loraradio`](#connect-devices), [`lvgl`](#draw-on-a-screen)
 - **M:** [`machine for CircuitPython`](#drive-a-chip), [`machine on a PC`](#drive-a-chip), [`mcuctl`](#set-up-a-board), [`mdns`](#connect-devices), [`mdns for CPython`](#connect-devices), [`medialink`](#connect-devices), [`micropython shim`](#run-somewhere-other-than-a-board), [`MIDI Controller`](#run-a-finished-app), [`MIDI module`](#run-a-finished-app), [`midiEngine`](#run-a-finished-app), [`midiports`](#play-and-sequence-music), [`mip`](#find-the-projects-own-sites), [`MP3 player`](#run-a-finished-app), [`mp4mux`](#use-cameras-video-and-ai-on-a-board), [`mpvst`](#make-and-shape-sound), [`multimer`](#write-an-app)
 - **O:** [`Object detection`](#run-a-finished-app), [`offheap`](#draw-on-a-screen), [`omip`](#set-up-a-board), [`OmniPython Apps launcher`](#run-a-finished-app), [`OmniPython firmware`](#set-up-a-board), [`omnipython-apps`](#run-a-finished-app), [`omnipython-desktop`](#run-somewhere-other-than-a-board), [`omnipython-stock`](#set-up-a-board), [`openthread`](#connect-devices), [`orientation`](#write-an-app), [`Ostinato`](#run-a-finished-app)
 - **P:** [`palettes`](#draw-on-a-screen), [`pdwidgets`](#draw-on-a-screen), [`picotts`](#make-and-shape-sound), [`pngio`](#draw-on-a-screen), [`pngio for CPython`](#draw-on-a-screen), [`Power`](#drive-a-chip), [`ppa`](#draw-on-a-screen), [`programkit`](#libraries-the-apps-use), [`PyDevices Workbench`](#set-up-a-board), [`pydevices.com`](#find-the-projects-own-sites), [`PyDevices.github.io`](#find-the-projects-own-sites), [`pygraphics`](#draw-on-a-screen), [`pyscript-template`](#run-somewhere-other-than-a-board), [`pyscript.py`](#run-somewhere-other-than-a-board)
