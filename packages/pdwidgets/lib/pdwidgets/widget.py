@@ -488,13 +488,15 @@ class Widget:
         """Mark a direct child as dirty for rendering."""
         self.dirty_widgets.add(child)
         self.dirty_descendants.add(child)
-        if self.parent:
+        # A hidden widget keeps what waits under it to itself: the render walk
+        # never visits it, and showing it marks it dirty again.
+        if self.parent and self._visible:
             self.parent.add_dirty_descendant(self)
 
     def add_dirty_descendant(self, branch):
         """Bubble a dirty descendant up the tree."""
         self.dirty_descendants.add(branch)
-        if self.parent:
+        if self.parent and self._visible:
             self.parent.add_dirty_descendant(self)
 
     def _clip_from_ancestors(self):
@@ -510,11 +512,24 @@ class Widget:
             return None
         return clip
 
+    def _overflows(self):
+        """Whether `draw` can paint past `area`; those widgets get clipped to it.
+
+        Most widgets stay inside their area, so this is ``False`` and drawing
+        costs nothing extra. `Label` and `TextBox` answer from their text.
+        """
+        return False
+
     def render(self):
         """Redraw this widget if invalidated, then clear its dirty flags."""
         if self.invalidated:
             _log("Drawing", self, "on", self.parent, "at", self.area)
             clip = self._clip_from_ancestors()
+            if self._overflows():
+                # Refresh sends only this widget's area, so ink past it would
+                # reach the framebuffer and never the panel.
+                own = self.area
+                clip = own if clip is None else clip.clip(own)
             if clip is not None:
                 self.display.clip_push(clip)
             try:

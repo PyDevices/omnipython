@@ -453,10 +453,14 @@ class Display(Widget):
                 widget = stack.pop()
                 if not widget._visible:
                     # Hidden: nothing to draw now, and showing it invalidates
-                    # it again. Left marked, every tick would walk to it.
-                    if widget.invalidated and widget._parent is not None:
+                    # it again, which marks it dirty in its parent. Left
+                    # marked, every tick would walk to it. What waits under it
+                    # stays in its own sets until then.
+                    parent = widget._parent
+                    if parent is not None:
                         widget.invalidated = False
-                        widget._parent.remove_dirty_widget(widget)
+                        parent.dirty_widgets.discard(widget)
+                        parent.remove_dirty_descendant(widget)
                     continue
                 if widget.invalidated and widget.visible and not _behind(widget, modal):
                     widget.render()

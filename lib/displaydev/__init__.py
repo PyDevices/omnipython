@@ -284,7 +284,7 @@ def color_rgb(color):
     return (r, g, b)
 
 
-@_mp_native
+_TRANSPARENT_BLIT_SRC = '''
 def _blit_transparent_rgb565(blit_rect, buf, x, y, w, h, key):
     """Scan RGB565 runs and blit non-key spans (``@micropython.native`` when available)."""
     key16 = key & 0xFFFF
@@ -315,7 +315,6 @@ def _blit_transparent_rgb565(blit_rect, buf, x, y, w, h, key):
                 colstart += 2
 
 
-@_mp_native
 def _blit_transparent_generic(blit_rect, buf, x, y, w, h, bpp, key):
     """Scan packed runs for non-RGB565 depths."""
     key_bytes = key.to_bytes(bpp, "little")
@@ -342,6 +341,32 @@ def _blit_transparent_generic(blit_rect, buf, x, y, w, h, bpp, key):
                 colstart = colend
             else:
                 colstart += bpp
+'''
+
+
+def _compile_transparent_blits():
+    """Return the two transparent-blit helpers, native where the port can.
+
+    ``@micropython.native`` isn't an attribute you can look up and apply at run
+    time (``micropython.native`` is ``None``): it's a compile-time directive, so
+    the source has to go through the compiler with the decorator in it. It's
+    compiled here, like the byte swap above, so it also works when this module
+    is installed as a portable ``.mpy``. A port without the native emitter, or
+    CPython, gets the same code as plain Python.
+    """
+    if _mp is not None:
+        scope = {"micropython": _mp}
+        try:
+            exec(_TRANSPARENT_BLIT_SRC.replace("\ndef ", "\n@micropython.native\ndef "), scope)  # noqa: S102
+            return scope["_blit_transparent_rgb565"], scope["_blit_transparent_generic"], True
+        except (SyntaxError, ValueError, NameError, AttributeError):
+            pass  # no native emitter on this port
+    scope = {}
+    exec(_TRANSPARENT_BLIT_SRC, scope)  # noqa: S102 (fixed source above)
+    return scope["_blit_transparent_rgb565"], scope["_blit_transparent_generic"], False
+
+
+_blit_transparent_rgb565, _blit_transparent_generic, _BLIT_NATIVE = _compile_transparent_blits()
 
 
 class FrameClock:
