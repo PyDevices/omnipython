@@ -116,7 +116,10 @@ class HostMidi(endpointkit.Provider):
             in place of its name, ``CAPS`` gives the endpoints their
             capabilities, a false ``REMEMBER`` keeps a choice from being
             saved, and ``service()``, where there is one, runs on every
-            `poll` (`midiports.onboard`'s links have all four).
+            `poll` (`midiports.onboard`'s links have all four). ``NAMES``,
+            a dict from direction to a provider name, names the provider
+            in place of ``<module>-midi-<direction>``, so its endpoints'
+            ids read ``synth:board``.
         rescan_ms (int): how often `poll` lists the ports again.
     """
 
@@ -124,10 +127,11 @@ class HostMidi(endpointkit.Provider):
         self.backend = backend or _backend()
         if self.backend is None:
             raise OSError("no MIDI ports on %s" % sys.platform)
-        where = self.backend.__name__.rsplit(".", 1)[-1]
-        endpointkit.Provider.__init__(
-            self, "midi.in" if direction == IN else "midi.out", "%s-midi-%s" % (where, direction)
-        )
+        name = getattr(self.backend, "NAMES", {}).get(direction)
+        if name is None:
+            where = self.backend.__name__.rsplit(".", 1)[-1]
+            name = "%s-midi-%s" % (where, direction)
+        endpointkit.Provider.__init__(self, "midi.in" if direction == IN else "midi.out", name)
         self.direction = direction
         #: Whether a store keeps this provider's choices across a restart.
         self.remember = getattr(self.backend, "REMEMBER", True)
@@ -258,7 +262,7 @@ class Merged(PortIn):
     def __init__(self, providers):
         PortIn.__init__(self)
         self.providers = _providers_of(providers)
-        self.provider = self.providers[0]
+        self.provider = self.providers[0] if self.providers else None
         self._order = []
         self._at = 0
         self._last = None
@@ -308,7 +312,7 @@ class FanOut(PortOut):
 
     def __init__(self, providers):
         self.providers = _providers_of(providers)
-        self.provider = self.providers[0]
+        self.provider = self.providers[0] if self.providers else None
 
     def write(self, buf, nbytes=None):
         n = len(buf) if nbytes is None else nbytes
@@ -319,6 +323,9 @@ class FanOut(PortOut):
 
 _providers = {}
 _also = {IN: [], OUT: []}
+# In-process backends (`add_backend`): direction -> providers, and backend -> its providers.
+_added = {IN: [], OUT: []}
+_backends = []
 
 
 def register(registry=None, backend=None):
@@ -329,11 +336,14 @@ def register(registry=None, backend=None):
     person chooses (`midiports.webble`); `merged_in` and `fan_out` cover
     them. On a board it's each of the board's MIDI links
     (`midiports.onboard`), and ``(inputs, outputs)`` are the first link's.
+    A board with no link, where `add_backend` has added an in-process
+    backend, registers nothing more and returns ``(None, None)``.
     Registering again returns the providers already registered.
 
     Raises:
         OSError: there's no MIDI here: a system without MIDI ports, or a
-            board with no link `midiports.onboard` can open.
+            board with no link `midiports.onboard` can open, and no
+            in-process backend.
     """
     if not _providers:
         registry = registry or endpointkit.registry
@@ -345,6 +355,9 @@ def register(registry=None, backend=None):
             if sys.platform not in onboard.HOSTS:
                 links = onboard.links()
                 if not links:
+                    if _backends:
+                        _providers[IN] = _providers[OUT] = None
+                        return None, None
                     raise OSError("no MIDI on this board: no USB device, Bluetooth LE or midi_uart role")
                 backend = links.pop(0)
         _providers[IN] = registry.register(HostMidi(IN, backend))
@@ -365,11 +378,60 @@ def register(registry=None, backend=None):
     return _providers[IN], _providers[OUT]
 
 
+def add_backend(backend, registry=None):
+    """List an in-process backend's ports beside the host's, before or after `register`.
+
+    A backend here is anything `HostMidi` takes that runs in this program, a
+    synth say, rather than reaching a device. ``DIRECTIONS`` names the
+    directions it has (both when it has none), and ``NAMES`` its providers'
+    names, so a synth's output can read ``synth:board``. `merged_in` and
+    `fan_out` reach its ports, and `register` on a board with no MIDI link
+    no longer raises once one is added. Adding the same backend again
+    returns the providers it already has.
+
+    Args:
+        backend (module or object): what lists and opens the ports.
+        registry (endpointkit.Registry or None): endpointkit's own when None.
+
+    Returns:
+        ``(input, output)``: its providers, None for a direction it hasn't.
+    """
+    for known, found in _backends:
+        if known is backend:
+            return found
+    registry = registry or endpointkit.registry
+    found = {IN: None, OUT: None}
+    for direction in getattr(backend, "DIRECTIONS", (IN, OUT)):
+        provider = registry.register(HostMidi(direction, backend))
+        _added[direction].append(provider)
+        found[direction] = provider
+    found = (found[IN], found[OUT])
+    _backends.append((backend, found))
+    return found
+
+
+def remove_backend(backend, registry=None):
+    """Take an in-process backend `add_backend` added off the lists, closing its open ports."""
+    registry = registry or endpointkit.registry
+    for i, (known, found) in enumerate(_backends):
+        if known is backend:
+            del _backends[i]
+            for direction, provider in zip((IN, OUT), found):
+                if provider is not None:
+                    _added[direction].remove(provider)
+                    registry.unregister(provider)
+            return
+
+
+def _every(direction, also):
+    return [p for p in [_providers.get(direction)] + also[direction] + _added[direction] if p is not None]
+
+
 def merged_in():
-    """One port reading every chosen MIDI input. `register` first."""
-    return Merged([_providers[IN]] + _also[IN])
+    """One port reading every chosen MIDI input. `register` or `add_backend` first."""
+    return Merged(_every(IN, _also))
 
 
 def fan_out():
-    """One port writing to every chosen MIDI output. `register` first."""
-    return FanOut([_providers[OUT]] + _also[OUT])
+    """One port writing to every chosen MIDI output. `register` or `add_backend` first."""
+    return FanOut(_every(OUT, _also))
