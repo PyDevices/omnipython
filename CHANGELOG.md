@@ -1,3 +1,8 @@
+## v0.9.1.dev2 (2026-12-07)
+
+- Library lock: applibs 0.2.1.dev0, audioinstruments 0.5.6.dev0, pygraphics 0.3.1.dev0 (#1133)
+- endpointkit: a second Bluetooth speaker replaces the first (#1132)
+
 ## v0.9.1.dev1 (2026-12-07)
 
 - usb.device.mtp: share the board's files with a computer as a portable device (#1123)
