@@ -52,9 +52,11 @@ card mounted, and the endpoint takes the resource ``"sd.0"``, as a board's
 own use of the card does, so a picker asks first.
 
 The webcam sends the camera's picture as MJPEG, 640x480 or 320x240 as the
-computer asks, at up to 30 frames a second. It holds the board's camera
-while it's on, so an app that opens the camera is refused until the webcam
-is turned off, and the webcam is refused while an app has the camera.
+computer asks, at up to 30 frames a second. A full-speed USB port carries
+about 500 KB a second, so 320x240 keeps up and a lit 640x480 picture comes
+to about 8 frames a second. The webcam holds the board's camera while it's
+on, so an app that opens the camera is refused until the webcam is turned
+off, and the webcam is refused while an app has the camera.
 
 None of these choices is kept across a restart: a board that came back as a
 keyboard or a drive by itself would surprise the computer it's plugged into.
