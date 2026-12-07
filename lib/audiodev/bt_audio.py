@@ -14,6 +14,9 @@ can do, each where the firmware has it:
 - Under ``audio.in``, the board as a Bluetooth speaker (``bt-in:sink``,
   through ``btclassic.AudioSink``). Choosing it lets a phone or computer
   connect and play, and a routed ``pcm_in`` records what it plays.
+- Under ``media``, what that phone plays, with its controls
+  (``bt-remote:sink``, the sink's AVRCP remote control): the track and
+  whether it plays, and `Remote` to play, pause, skip and set its volume.
 - Under both, a phone's calls (``bt-call-in:phone`` and
   ``bt-call-out:phone``, through ``btclassic.HandsFree``): the caller's
   voice in, and what the board sends the caller out.
@@ -54,6 +57,15 @@ A phone's calls and a headset are connected only while their audio is up:
 until then a routed ``audio_out`` and ``pcm_in`` stay on what the board had.
 Their audio is 16-bit mono at 8 or 16 kHz, the rate the phone or headset
 chose, and opening them in another format raises ``ValueError``.
+
+A phone that plays to the board can be steered from it too::
+
+    endpointkit.select("media", "bt-remote:sink")
+    # ... a phone connects and plays; its label names the track ...
+    remote = bt_audio.open_remote(endpointkit.selected("media")[0])
+    print(remote.title, remote.artist, remote.playing)
+    remote.next()
+    remote.volume = 40                  # percent: the phone's own volume
 
 `SourceOutput` is the same source as an audiodev ``PCMOutput``, for a
 program that writes PCM itself; `SinkInput`, `CallInput` and `CallOutput`
@@ -97,6 +109,15 @@ INQUIRY_MS = 10240
 SINK_BUFFER_MS = 1000
 #: How much of a call the hands-free unit and the gateway hold each way, in milliseconds.
 CALL_BUFFER_MS = 400
+
+#: The kind that lists what plays on the board with its controls, and what a
+#: picker calls it.
+MEDIA = "media"
+MEDIA_TITLE = "Now playing"
+MEDIA_ICON = "play_circle"
+
+# The sink and its remote control are one device: choosing one doesn't stop the other.
+_SINK_DEVICE = "bt-sink"
 
 # The major device class of headphones, speakers and car stereos (bits 8 to 12).
 _AUDIO_VIDEO = 4
@@ -460,8 +481,23 @@ class BluetoothIn(endpointkit.Provider):
         self.finder = finder or _Finder(self.bc)
         self.buffer_ms = buffer_ms
         self.sink = None
+        self.users = []          # the kinds that chose the sink: audio.in, media
         self.names = {}          # address -> name, of each sender seen since the board started
         self._seen = None
+
+    def start(self, user):
+        """Start the sink for *user* (a kind) if it isn't running; returns it."""
+        if self.sink is None:
+            self.sink = self.bc.AudioSink(self.finder.radio(), buffer_ms=self.buffer_ms)
+        if user not in self.users:
+            self.users.append(user)
+        return self.sink
+
+    def release(self, user):
+        """Let the sink go for *user*; it stops once nothing else uses it."""
+        self.users = [u for u in self.users if u != user]
+        if not self.users:
+            self.stop()
 
     def peer_name(self, addr):
         """The name of the sender at *addr*, if one has played here; None otherwise."""
@@ -475,8 +511,8 @@ class BluetoothIn(endpointkit.Provider):
                 self.names[peer] = sink.peer_name
             label = "Bluetooth: %s" % (sink.peer_name or _colons(peer))
             caps = {"address": _colons(peer), "rate": sink.sample_rate, "channels": 2}
-            return [self.endpoint("sink", label, endpointkit.CONNECTED, caps=caps)]
-        return [self.endpoint("sink", "Bluetooth: a phone plays here")]
+            return [self.endpoint("sink", label, endpointkit.CONNECTED, caps=caps, device=_SINK_DEVICE)]
+        return [self.endpoint("sink", "Bluetooth: a phone plays here", device=_SINK_DEVICE)]
 
     def scan(self):
         found = self._endpoints()
@@ -488,10 +524,9 @@ class BluetoothIn(endpointkit.Provider):
 
     def apply(self, endpoint, chosen):
         if chosen:
-            if self.sink is None:
-                self.sink = self.bc.AudioSink(self.finder.radio(), buffer_ms=self.buffer_ms)
+            self.start(self.kind)
             return
-        self.stop()
+        self.release(self.kind)
         endpoint.state = endpointkit.AVAILABLE
 
     def open_in(self, endpoint, format=None, **kwargs):
@@ -508,9 +543,215 @@ class BluetoothIn(endpointkit.Provider):
         return SinkInput(sink, format or AudioFormat(sink.sample_rate or 44100, 2, 16), **kwargs)
 
     def stop(self):
+        self.users = []
         if self.sink is not None:
             self.sink.deinit()
             self.sink = None
+
+
+# -- the phone's remote control (AVRCP) ---------------------------------------------
+
+
+#: AVRCP's absolute volume runs 0 to 127.
+_AVRCP_MAX = 127
+
+
+class Remote:
+    """What a phone plays to the board, and its controls: Bluetooth's AVRCP
+    remote control, which a car stereo's buttons and screen use.
+
+    The track's details are as the phone reports them, and empty (or None)
+    until it does. The controls ask the phone; whatever it does shows in
+    `playing` and the track a moment later. With no phone connected they
+    raise ``OSError``.
+
+    Args:
+        sink: a ``btclassic.AudioSink``.
+    """
+
+    def __init__(self, sink):
+        self.sink = sink
+
+    @property
+    def connected(self):
+        """True while a phone is connected to the sink."""
+        return bool(self.sink.connected)
+
+    @property
+    def peer_name(self):
+        """The phone's name, or an empty string."""
+        return self.sink.peer_name or ""
+
+    @property
+    def playing(self):
+        """True while the phone says it plays."""
+        return bool(self.sink.playing)
+
+    @property
+    def status(self):
+        """The player's state as the phone reports it: ``"playing"``,
+        ``"paused"``, ``"stopped"``, ``"seeking forward"``, ``"seeking back"``
+        or ``"error"``; None before it says."""
+        return self.sink.status
+
+    @property
+    def title(self):
+        """The track's title."""
+        return self.sink.title
+
+    @property
+    def artist(self):
+        """The track's artist."""
+        return self.sink.artist
+
+    @property
+    def album(self):
+        """The track's album."""
+        return self.sink.album
+
+    @property
+    def duration(self):
+        """The track's length in milliseconds, or None."""
+        return self.sink.duration
+
+    @property
+    def position(self):
+        """How far into the track it is, in milliseconds, or None."""
+        return self.sink.position
+
+    def track(self):
+        """The track's details as a dict: ``title``, ``artist``, ``album``,
+        ``duration`` and ``position``."""
+        s = self.sink
+        return {"title": s.title, "artist": s.artist, "album": s.album,
+                "duration": s.duration, "position": s.position}
+
+    @property
+    def volume(self):
+        """The phone's volume for the board, in percent. Setting it tells the
+        phone, which moves its own volume to match."""
+        return (self.sink.volume * 100 + _AVRCP_MAX // 2) // _AVRCP_MAX
+
+    @volume.setter
+    def volume(self, percent):
+        percent = int(percent)
+        if percent < 0 or percent > 100:
+            raise ValueError("volume is a percentage, 0 to 100, not %d" % percent)
+        self.sink.volume = (percent * _AVRCP_MAX + 50) // 100
+
+    def _ready(self):
+        if not self.sink.connected:
+            raise OSError("no phone is playing to the board")
+        return self.sink
+
+    def play(self):
+        """Ask the phone to play."""
+        self._ready().play()
+
+    def pause(self):
+        """Ask the phone to pause."""
+        self._ready().pause()
+
+    def toggle(self):
+        """Pause while playing, play otherwise."""
+        sink = self._ready()
+        if sink.playing:
+            sink.pause()
+        else:
+            sink.play()
+
+    def next(self):
+        """Skip to the next track."""
+        self._ready().next()
+
+    def previous(self):
+        """Go back a track (most players restart the track first)."""
+        self._ready().previous()
+
+
+class BluetoothRemote(endpointkit.Provider):
+    """What a phone plays to the board, under ``media``, with its controls.
+
+    Its one endpoint, ``bt-remote:sink``, is the board's Bluetooth sink seen
+    as a player: choosing it starts the sink, as choosing ``bt-in:sink``
+    does, and the two share it. It's connected while a phone is, and its
+    label then names the track and the phone, so a track change reaches
+    subscribers as a new label. ``caps`` carries the track's details,
+    ``playing`` and ``volume``. `open` gives the `Remote` that steers it.
+
+    Args:
+        sink (BluetoothIn): the sink it shares.
+    """
+
+    def __init__(self, sink):
+        endpointkit.Provider.__init__(self, MEDIA, "bt-remote", ("bt.a2dp",))
+        self.sink = sink
+        self._seen = None
+
+    def _endpoints(self):
+        s = self.sink.sink
+        if s is not None and s.connected and s.peer:
+            who = s.peer_name or _colons(bytes(s.peer))
+            title = s.title
+            label = "%s on %s" % (title, who) if title else "Playing on %s" % who
+            remote = Remote(s)
+            caps = remote.track()
+            del caps["position"]  # read it live from the Remote: it moves every second
+            caps["address"] = _colons(bytes(s.peer))
+            caps["playing"] = remote.playing
+            caps["volume"] = remote.volume
+            return [self.endpoint("sink", label, endpointkit.CONNECTED, caps=caps, device=_SINK_DEVICE)]
+        return [self.endpoint("sink", "Bluetooth: a phone plays here", device=_SINK_DEVICE)]
+
+    def _key(self, found):
+        # Pausing or a new volume changes caps but not the label.
+        return [(ep.id, ep.label, ep.state, ep.caps.get("playing"), ep.caps.get("volume")) for ep in found]
+
+    def scan(self):
+        found = self._endpoints()
+        self._seen = self._key(found)
+        return found
+
+    def poll(self):
+        found = self._endpoints()
+        seen = self._key(found)
+        if seen == self._seen:
+            return None
+        self._seen = seen
+        return found
+
+    def apply(self, endpoint, chosen):
+        if chosen:
+            self.sink.start(self.kind)
+            return
+        self.sink.release(self.kind)
+        endpoint.state = endpointkit.AVAILABLE
+
+    def open(self, endpoint):
+        """The `Remote` for the phone playing now.
+
+        Raises:
+            OSError: no phone is connected.
+        """
+        sink = self.sink.sink
+        if sink is None or not sink.connected:
+            raise OSError("no phone is playing to %s" % endpoint.label)
+        return Remote(sink)
+
+    def stop(self):
+        self.sink.release(self.kind)
+
+
+def open_remote(endpoint):
+    """The `Remote` behind a chosen ``media`` endpoint of this module.
+
+    Raises:
+        ValueError: *endpoint* isn't a Bluetooth remote's.
+        OSError: no phone is connected.
+    """
+    if not isinstance(endpoint.provider, BluetoothRemote):
+        raise ValueError("%s isn't a Bluetooth remote control" % endpoint.id)
+    return endpoint.provider.open(endpoint)
 
 
 # -- calls: a phone's (HandsFree) and a headset's (AudioGateway) ------------------------
@@ -912,9 +1153,9 @@ def register(registry=None):
     """Register a provider for each Bluetooth audio role this firmware's
     btclassic has, once; returns them.
 
-    ``AudioSource`` gives `BluetoothOut`, ``AudioSink`` `BluetoothIn`,
-    ``HandsFree`` `CallIn` and `CallOut`, and ``AudioGateway`` `HeadsetIn`
-    and `HeadsetOut`.
+    ``AudioSource`` gives `BluetoothOut`, ``AudioSink`` `BluetoothIn` and
+    `BluetoothRemote` (adding the ``media`` kind), ``HandsFree`` `CallIn`
+    and `CallOut`, and ``AudioGateway`` `HeadsetIn` and `HeadsetOut`.
 
     Raises:
         OSError: this firmware's btclassic has none of them.
@@ -929,7 +1170,8 @@ def register(registry=None):
     sink = None
     if hasattr(bc, "AudioSink"):
         sink = BluetoothIn(bc, finder)
-        made.append(sink)
+        endpointkit.add_kind(MEDIA, endpointkit.ONE, MEDIA_TITLE, MEDIA_ICON)
+        made.extend((sink, BluetoothRemote(sink)))
     if hasattr(bc, "HandsFree"):
         role = _Role(bc, finder, "HandsFree")
         made.extend((CallIn(role, sink), CallOut(role, sink)))

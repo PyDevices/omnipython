@@ -14,7 +14,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 CHECKS = os.path.join(HERE, "board_audio_checks.py")
 PLANTS = ("route_ignores_choice", "plays_before_link", "radio_at_register", "no_drop_before_stream", "capability_lost",
-          "mic_ignores_choice", "sink_needs_no_a2dp", "reads_run_ahead", "calls_at_once", "call_without_audio", "headset_never_asks_audio")
+          "mic_ignores_choice", "sink_needs_no_a2dp", "reads_run_ahead", "calls_at_once", "call_without_audio", "headset_never_asks_audio",
+          "remote_stops_sink", "track_change_unheard", "caps_go_stale")
 
 
 def _run(interpreter, plant=None):
