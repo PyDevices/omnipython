@@ -454,8 +454,12 @@ class FakeRenderer:
     def __init__(self):
         self.sent = []
         self.fault = None
+        self.playlists = []  # what a live screen's playlist reads, one GET at a time
 
     def __call__(self, method, url, body, headers):
+        if method == "GET" and url.endswith(".m3u8"):
+            self.sent.append((url, "GET", ""))
+            return self.playlists.pop(0) if len(self.playlists) > 1 else self.playlists[0]
         if method == "GET":
             return 200, DESCRIPTION
         self.sent.append((url, headers.get("SOAPAction"), body.decode()))
@@ -497,6 +501,23 @@ def t_dlna():
         check(False, "a refused action raises")
     except OSError as exc:
         check("701" in str(exc) and "Transition not available" in str(exc), "a refusal names its UPnP error: %s" % exc)
+    fake.fault = None
+
+    class Screen:
+        url = "http://10.0.0.2:8090/r1/stream.m3u8"
+
+    fake.sent = []
+    fake.playlists = [(404, b""), (200, b"#EXTM3U\n#EXT-X-TARGETDURATION:1\n"), (200, b"#EXTM3U\n#EXTINF:1.0,\nseg00000.ts\n")]
+    tv.show(Screen, "Dashboard")
+    asked = [s[1] for s in fake.sent]
+    check(asked[:3] == ["GET"] * 3 and "GET" not in asked[3:], "a live screen goes to the renderer once its playlist lists a segment: %r" % (asked,))
+    check(Screen.url in fake.sent[3][2], "then its URL is sent")
+    fake.playlists = [(200, b"#EXTM3U\n")]
+    try:
+        tv.show(Screen, wait=0.5)
+        check(False, "a stream with no segment raises")
+    except OSError as exc:
+        check("no segment" in str(exc), "a stream with no segment says so: %s" % exc)
     try:
         dlna.Renderer("http://10.0.0.21/d.xml", description=DESCRIPTION.replace(b"AVTransport", b"Other"))
         check(False, "a device with no AVTransport isn't a renderer")

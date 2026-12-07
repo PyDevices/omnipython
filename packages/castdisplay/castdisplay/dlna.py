@@ -28,6 +28,7 @@ CPython, on MicroPython on a computer, and on a board with Wi-Fi.
 """
 
 import socket
+import time
 
 import ssdp
 
@@ -308,8 +309,31 @@ class Renderer:
         self.action(AV_TRANSPORT, "SetAVTransportURI", (("InstanceID", 0), ("CurrentURI", url), ("CurrentURIMetaData", didl(url, title, mime))))
         self.resume()
 
-    def show(self, display, title="Live screen"):
-        """Play what *display* draws: an `HlsDisplay`, or anything with the ``url`` of an HLS playlist."""
+    def show(self, display, title="Live screen", wait=10):
+        """Play what *display* draws: an `HlsDisplay`, or anything with the ``url`` of an HLS playlist.
+
+        A renderer handed a playlist with no segment in it yet calls it
+        invalid and gives up, so this first waits for the stream's first one.
+
+        Args:
+            display: What serves the playlist, at its ``url``.
+            title (str): What the renderer shows as playing.
+            wait (float): Seconds to wait for the first segment.
+
+        Raises:
+            OSError: No segment came within *wait* seconds.
+        """
+        give_up = time.time() + wait
+        while True:
+            try:
+                status, body = self._request("GET", display.url, b"", None)
+            except OSError:
+                status, body = 0, b""
+            if status == 200 and b"#EXTINF" in body:
+                break
+            if time.time() > give_up:
+                raise OSError("%s listed no segment in %g s" % (display.url, wait))
+            time.sleep(0.25)
         self.play(display.url, title, HLS)
 
     def resume(self):
