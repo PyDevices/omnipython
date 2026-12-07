@@ -17,6 +17,7 @@ directory each, installed with `omip`:
 | [`usb-host-net`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-host-net) | `usb.host.net` | The internet through a phone's USB tethering |
 | [`usb-device-audio`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-device-audio) | `usb.device.audio` | The board as a USB sound card, a microphone, or both as a headset |
 | [`usb-device-video`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-device-video) | `usb.device.video` | The board as a USB webcam, YUY2 or MJPEG |
+| [`usb-device-mtp`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-device-mtp) | `usb.device.mtp` | The board's files on the computer, while the board keeps using them |
 | [`usb-device-msc`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-device-msc) | `usb.device.msc` | The board as a USB drive, from any block device |
 | [`usb-device-net`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-device-net) | `usb.device.net` | A network link to the computer over the cable, with no Wi-Fi |
 
@@ -129,23 +130,51 @@ through a blocking socket and 2 seconds through a non-blocking one.
 with `readblocks`, `writeblocks` and `ioctl`. When the computer ejects it,
 the board can mount it again.
 
+A drive hands the whole card to the computer, so the board can't use it
+meanwhile. `usb-device-mtp` shares files instead: the board shows up on the
+computer as a portable device under its name, like a phone or a camera, with
+its flash and, while they're mounted, its SD card and USB drive. The computer
+browses, copies, deletes, renames and makes folders, one request at a time,
+while the board's programs keep reading and writing the same files:
+
+```python
+import usb.device
+from usb.device.mtp import MTPInterface
+
+mtp = MTPInterface()                   # named after the board
+usb.device.get().init(mtp, builtin_driver=True)
+```
+
+A file the computer sends arrives under a hidden name and takes its own name
+once it's whole, so a program never opens half of it. When a program adds,
+removes or grows a file in a folder the computer is showing, call
+`mtp.refresh()` and the computer's window follows; the picker below does
+that every two seconds. Copies run in USB callbacks a few kilobytes at a
+time: a large one slows the board's program a little and doesn't stop it.
+On an ESP32-S3 at full speed, a copy from the board runs at about 250 KB/s,
+and a copy to it as fast as the board writes its flash, about 40 KB/s.
+
 To let a picker turn these on, register `usb.device.endpoints`, from the
-`usb-device-endpoints` package. The board's keyboard, mouse, gamepad, SD card
-as a drive and network adapter are listed under `keys.out`, `pointer.out`,
-`gamepad.out`, `storage.out` and `net.out`, each as "Computer over USB".
-Choosing one starts the port with every role chosen, so a keyboard and a drive
-run together:
+`usb-device-endpoints` package. The board's keyboard, mouse, gamepad and
+network adapter are listed under `keys.out`, `pointer.out`, `gamepad.out` and
+`net.out`, each as "Computer over USB". "Share over USB" (`storage.out`)
+lists the two ways to share files: "Files, as a portable device" and, on a
+board with an SD card, "SD card, as a drive", then "Not shared" to stop.
+Choosing one starts the port with every role chosen, so a keyboard and the
+shared files run together:
 
 ```python
 import endpointkit
 from usb.device import endpoints
 
 endpoints.register()
-endpointkit.select("storage.out", "usb-device-storage-out:0")  # the SD card, as a drive
+endpointkit.select("storage.out", "usb-device-storage-out:files")  # the board's files
+endpointkit.select("storage.out", "usb-device-storage-out:0")      # or the SD card, as a drive
+endpointkit.select("storage.out", "usb-device-storage-out:off")    # stop sharing
 ```
 
-The drive is refused while the board has the card mounted, and none of these
-choices comes back after a restart.
+The card as a drive is refused while the board has the card mounted, and none
+of these choices comes back after a restart.
 
 On an ESP32-S2 or S3 the USB host is the same port, so the board is either a
 USB device or a USB host, never both. While a program runs the host there,

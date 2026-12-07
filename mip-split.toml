@@ -204,6 +204,9 @@ top-level = true
 [usb-device-msc]
 top-level = true
 
+[usb-device-mtp]
+top-level = true
+
 [usb-device-net]
 top-level = true
 
