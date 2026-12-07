@@ -253,9 +253,14 @@ class RoutedAudioOut:
 
     Args:
         board (BoardAudio): the board's own output, opened when no chosen
-            endpoint is connected.
+            endpoint is connected; None on a board with no output of its
+            own.
         registry (endpointkit.Registry): whose choice to follow.
         capability: what the board's own role says it takes.
+
+    Raises:
+        OSError: on a board with no output of its own, nothing chosen is
+            connected: there's nowhere to play.
     """
 
     def __init__(self, board, registry, capability=None):
@@ -265,9 +270,11 @@ class RoutedAudioOut:
 
     def __call__(self, *args, **kwargs):
         ep = playing_on(self.registry)
-        if ep is None:
-            return self.board.factory(*args, **kwargs)
-        return ep.provider.open_out(ep, *args, **kwargs)
+        if ep is not None:
+            return ep.provider.open_out(ep, *args, **kwargs)
+        if self.board is None:
+            raise OSError(NOWHERE)
+        return self.board.factory(*args, **kwargs)
 
     def __repr__(self):
         return "RoutedAudioOut(%r)" % (self.capability,)
@@ -356,7 +363,11 @@ def _route_in(peripherals, registry, label):
     return board
 
 
-_routes = []  # (registry, BoardAudio)
+_routes = []  # (registry, BoardAudio or None)
+
+#: What a routed ``audio_out`` says on a board with no output of its own
+#: while no speaker it can play on is connected.
+NOWHERE = "this board has no speaker of its own: choose one under Audio out"
 
 
 def route(peripherals, registry=None, label="Built-in audio", in_label="Built-in microphones"):
@@ -366,6 +377,11 @@ def route(peripherals, registry=None, label="Built-in audio", in_label="Built-in
     A board whose ``pcm_in`` is a factory role gets the same for its
     microphones: they're listed under ``audio.in``, and ``pcm_in`` records
     from wherever ``audio.in`` is chosen.
+
+    A board with no ``audio_out`` of its own, such as a headless one with
+    Bluetooth, gets one that plays only where ``audio.out`` is chosen: a
+    Bluetooth speaker or a USB sound card, once it's connected. Until then
+    opening it raises ``OSError``, and nothing of the board's is listed.
 
     Call it once, before anything opens ``audio_out``; again with the same
     registry, it returns the provider it made. `boarddev.replace_role`
@@ -379,19 +395,25 @@ def route(peripherals, registry=None, label="Built-in audio", in_label="Built-in
         in_label (str): what a picker calls the board's own microphones.
 
     Returns:
-        BoardAudio: the board's own output's provider.
+        BoardAudio: the board's own output's provider, or None on a board
+        with no output of its own.
 
     Raises:
-        ValueError: the board has no ``audio_out``, or it isn't a factory
-            role (one called with a format, listed in ``FACTORY_ROLES``).
+        ValueError: the board's ``audio_out`` isn't a factory role (one
+            called with a format, listed in ``FACTORY_ROLES``).
     """
     registry = registry or endpointkit.registry
     for reg, provider in _routes:
         if reg is registry:
             return provider
     own = getattr(peripherals, "audio_out", None)
+    if isinstance(own, RoutedAudioOut) and own.board is None:
+        own = None  # routed before, with nothing of its own
     if own is None:
-        raise ValueError("this board has no audio_out to route")
+        boarddev.replace_role(peripherals, "audio_out", RoutedAudioOut(None, registry))
+        _route_in(peripherals, registry, in_label)
+        _routes.append((registry, None))
+        return None
     if "audio_out" not in getattr(peripherals, "FACTORY_ROLES", ()):
         raise ValueError("this board's audio_out isn't a factory role, so it can't open a chosen output")
     if isinstance(own, RoutedAudioOut):
