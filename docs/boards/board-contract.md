@@ -55,7 +55,7 @@ Omit the name entirely when the hardware is absent. Canonical symbols:
 | Bluetooth LE | `ble` | Omit when absent |
 | Bluetooth Classic | `bt` | BR/EDR; omit when absent |
 | RF co-processor | `radio` | AirLift/C6/etc.; may coexist with `wlan`/`ble` |
-| LoRa transceiver | `lora` | A LoRa radio chip (SX1262, …) driven by the board's own SPI: `configure(freq_mhz, …)`, `send(data)`, `receive(timeout_ms)`, `channel_active()`; omit when absent |
+| LoRa transceiver | `lora` | A LoRa radio chip (SX1262, …) driven by the board's own SPI: `configure(freq_mhz, …)`, `send(data)`, `receive(timeout_ms)`, `channel_active()`; omit when absent. `loraradio` lists it under `lora.radio` |
 | Sleep | `sleep` | `sleep(ms=None, *, deep=False, wake=(…))`: light or deep sleep until the time passes or a named wake source fires (the board lists them in `WAKE_SOURCES`); light sleep returns the source's name. A factory role: list it in `FACTORY_ROLES` |
 | Runtime USB device | `usb_device` | Non-tooling `machine.USBDevice`; omit tooling CDC bridge |
 | USB MIDI device | `usb_midi` | `(midi_in, midi_out)` from `midiports.usb_device.ports()`: the board's USB port as a MIDI device a computer plays, keeping the REPL's serial port. List it only where an app may re-enumerate that port as MIDI on its own (Synth Station does) |

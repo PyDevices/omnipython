@@ -19,6 +19,8 @@ instead.
 
 .. automodule:: keys
 
+.. automodule:: loraradio
+
 .. automodule:: omip
 
 .. automodule:: orientation

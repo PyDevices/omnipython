@@ -103,6 +103,31 @@ takes the access point down, leaves the hotspot and rejoins the board's own
 network, the one in `secrets.py` on MicroPython or `settings.toml` on
 CircuitPython. It works on boards with Wi-Fi, not on a computer.
 
+## Choose a peer from a picker
+
+Programs that pick their sound and cameras through `endpointkit` can pick a
+medialink peer the same way. `medialink.endpoints.register()` lists every peer
+it finds under `audio.out` (talk to it), `audio.in` (listen to it) and `camera`
+(watch it), and choosing one says hello:
+
+```python
+import endpointkit
+from medialink import endpoints
+
+peers = endpoints.register()
+peers.look()                             # a picker does this while it shows the list
+endpointkit.poll()                       # from a timer: searches while someone is looking, at most every ten seconds
+endpointkit.select("audio.out", "medialink-audio-out:kitchen")
+with endpoints.open_sink() as sink:
+    sink.write(pcm)                      # 16 kHz mono, 16-bit sound the peer plays
+```
+
+`endpoints.open_source().read()` is the sound a peer sends and
+`endpoints.open_camera().take()` its newest JPEG. Finding peers can't tell
+who has a camera, so every peer is listed under all three kinds, and one with no
+camera sends no pictures. Letting go of a choice says goodbye, and a peer that
+two choices use stays connected until both are let go.
+
 ## Use it on a network you trust
 
 medialink has no encryption and no passwords of its own. Anyone on the same

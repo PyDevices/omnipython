@@ -73,9 +73,11 @@ icons.gfx
 jpegio
 keys
 mdns
+loraradio
 medialink
 medialink.codec
 medialink.discovery
+medialink.endpoints
 medialink.intercom
 medialink.link
 medialink.packet

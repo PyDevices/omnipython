@@ -77,6 +77,14 @@ threadnet.register()` lists Thread networks under `thread.net`: one board
 forms a network with `threadnet.form("name")`, and the others join it from
 a picker with its dataset or network key ([threadnet](../../lib/threadnet.py)).
 
+On a board with a LoRa radio in its board config, `import loraradio;
+loraradio.register()` lists it under `lora.radio`; `loraradio.open_radio(915.0)`
+powers it at the frequency you name and sends and hears packets
+([loraradio](../../lib/loraradio.py)). `from medialink import endpoints;
+endpoints.register()` lists the medialink peers on the network under `audio.out`,
+`audio.in` and `camera`, to talk to, listen to and watch from a picker
+([medialink](../../docs/guides/medialink.md#choose-a-peer-from-a-picker)).
+
 A phone sharing its connection over the USB host port is listed under `net`
 as "<phone> (USB tethering)", and choosing it moves the board's traffic there
 (`usb.host.endpoints`, with `usb-host-net`). On a Pico W or Pico 2 W,
@@ -97,7 +105,7 @@ can be over USB, and `import btdevice; btdevice.register()` its Bluetooth
 keyboard, mouse and gamepad.
 
 The kinds are `audio.out`, `audio.in`, `midi.in`, `midi.out`, `net`,
-`cast.target`, `camera`, `gamepad`, `keys`, `pointer` and `assistant` (the
+`cast.target`, `camera`, `gamepad`, `keys`, `pointer`, `lora.radio` and `assistant` (the
 chat server an assistant app talks to). `add_kind("storage", MANY,
 "Storage", "sd_card")` adds another, with what a person calls it and its
 Material Symbols icon, so a picker shows it like the built-in ones;

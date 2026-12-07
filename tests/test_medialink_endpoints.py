@@ -1,0 +1,180 @@
+# SPDX-FileCopyrightText: 2026 Brad Barnett
+#
+# SPDX-License-Identifier: MIT
+"""medialink's peers as endpointkit endpoints, over real UDP on localhost.
+
+The far peer is a `medialink.Link` on a thread, found through a stand-in for
+discovery, so the near side chooses it from a registry as a picker would.
+"""
+
+import os
+import struct
+import sys
+import threading
+import time
+import unittest
+
+import _env  # noqa: F401  (puts lib/ on sys.path)
+
+sys.path.insert(0, os.path.join(_env.ROOT, "packages", "endpointkit"))
+
+import endpointkit
+
+from medialink import endpoints, packet
+from medialink.link import Link
+from medialink.transport import UDPTransport
+from medialink.video import Video
+
+JPEG = b"\xff\xd8" + bytes(range(256)) * 12 + b"\xff\xd9"
+PCM = struct.pack("<320h", *range(320))
+
+
+class FakeDiscovery:
+    def __init__(self, found):
+        self.found = found
+
+    def find(self, name=None, timeout=2):
+        return list(self.found)
+
+    def deinit(self):
+        pass
+
+
+class Far(threading.Thread):
+    """A peer: answers hellos, counts the sound sent to it, sends its own sound and a picture."""
+
+    def __init__(self, port):
+        threading.Thread.__init__(self, daemon=True)
+        self.link = Link(UDPTransport(port))
+        self.heard = 0
+        self.floor_taken = False
+        self.running = True
+
+    def run(self):
+        video = Video(self.link)
+        last = 0
+        while self.running:
+            for frame in self.link.frames(packet.AUDIO):
+                self.heard += len(frame.payload)
+            self.floor_taken = self.floor_taken or self.link.floor == 2
+            self.link.poll()
+            if self.link.peer is not None and time.time() - last > 0.05:
+                last = time.time()
+                self.link.send_audio(PCM, 0)
+                if video.ready:
+                    video.send(JPEG)
+            video.service()
+            time.sleep(0.002)
+        self.link.close()
+
+
+def wait_for(check, seconds=3):
+    end = time.time() + seconds
+    while time.time() < end:
+        result = check()
+        if result:
+            return result
+        time.sleep(0.01)
+    return None
+
+
+class PeerEndpoints(unittest.TestCase):
+    def setUp(self):
+        self.far = Far(0)
+        self.port = self.far.link.transport._sock.getsockname()[1]
+        self.far.start()
+        self.registry = endpointkit.Registry()
+        self.peers = endpoints.register(
+            self.registry,
+            discovery=FakeDiscovery([("kitchen", ("127.0.0.1", self.port)), ("me", ("127.0.0.1", 1))]),
+            skip="me",
+            every_ms=0,
+        )
+        self.peers.look()
+        self.registry.poll()
+
+    def tearDown(self):
+        self.far.running = False
+        self.far.join(2)
+        self.peers.close()
+
+    def test_every_peer_is_listed_under_the_three_kinds_without_itself(self):
+        for kind, name in (("audio.out", "audio-out"), ("audio.in", "audio-in"), ("camera", "camera")):
+            ids = [ep.id for ep in self.registry.endpoints(kind)]
+            self.assertEqual(ids, ["medialink-%s:kitchen" % name])
+
+    def test_nothing_is_opened_until_a_peer_is_chosen(self):
+        self.assertEqual(self.peers._links, {})
+        self.assertFalse(self.far.link.alive)
+
+    def test_choosing_sound_out_plays_it_at_the_peer_and_letting_go_hangs_up(self):
+        self.registry.select("audio.out", "medialink-audio-out:kitchen")
+        self.assertEqual(self.registry.selected("audio.out")[0].state, endpointkit.CONNECTED)
+        sink = endpoints.open_sink(self.registry)
+        self.assertTrue(wait_for(lambda: sink.write(PCM)))
+        self.assertTrue(wait_for(lambda: self.far.heard >= len(PCM)))
+        self.assertTrue(self.far.floor_taken)
+        sink.close()
+        self.registry.select("audio.out", [])
+        self.assertEqual(self.peers._links, {})
+
+    def test_the_peers_sound_and_pictures_arrive(self):
+        self.registry.select("audio.in", "medialink-audio-in:kitchen")
+        self.registry.select("camera", "medialink-camera:kitchen")
+        source = endpoints.open_source(self.registry)
+        camera = endpoints.open_camera(self.registry)
+        self.assertEqual(wait_for(source.read), PCM)
+        self.assertEqual(wait_for(camera.take), JPEG)
+        self.assertEqual(len(self.peers._links), 1)  # one link serves both kinds
+        self.registry.select("audio.in", [])
+        self.assertEqual(len(self.peers._links), 1)  # the camera still holds it
+        self.registry.select("camera", [])
+        self.assertEqual(self.peers._links, {})
+
+    def test_a_peer_that_does_not_answer_is_refused_with_a_message(self):
+        self.peers.discovery.found.append(("gone", ("127.0.0.1", 9)))
+        self.peers.look()
+        self.registry.poll()
+        self.registry.select("audio.out", "medialink-audio-out:gone")
+        ep = [e for e in self.registry.endpoints("audio.out") if e.local_id == "gone"][0]
+        self.assertIn("didn't answer", ep.error)
+        self.assertNotEqual(ep.state, endpointkit.CONNECTED)
+
+    def test_a_poll_nobody_looked_at_never_searches(self):
+        far = Far(0)
+        found = FakeDiscovery([("kitchen", ("127.0.0.1", 1))])
+        registry = endpointkit.Registry()
+        peers = endpoints.register(registry, discovery=found, skip="me", every_ms=0)
+        registry.poll()
+        self.assertEqual(peers.found, {})
+        peers.close()
+        far.link.close()
+
+    def test_opening_an_unchosen_peer_fails_loudly(self):
+        with self.assertRaises(OSError):
+            endpoints.open_sink(self.registry)
+
+
+class NoWayToFindPeers(unittest.TestCase):
+    def test_the_failure_is_raised_once_and_then_the_list_stays_empty(self):
+        def no_discovery(*args):
+            raise OSError("no way to find peers here")
+
+        registry = endpointkit.Registry()
+        original = endpoints.Network
+        endpoints.Network = no_discovery
+        try:
+            peers = endpoints.register(registry, skip="me", every_ms=0)
+            provider = registry.providers("camera")[0]
+            self.assertEqual(registry.endpoints("camera"), [])  # registering opened nothing
+            provider.look()
+            with self.assertRaises(OSError):
+                provider.poll()
+            self.assertIsNone(provider.poll())
+        finally:
+            endpoints.Network = original
+            peers.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
