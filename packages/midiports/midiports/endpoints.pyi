@@ -13,6 +13,7 @@ from . import PortIn, PortOut
 
 RESCAN_MS: int
 ALLOW: str
+NONE: str
 
 class HostMidi(endpointkit.Provider):
     """One direction of the host's MIDI ports."""

@@ -62,6 +62,9 @@ RESCAN_MS = 2000
 #: The local id of the endpoint that stands for a browser's permission.
 ALLOW = "allow"
 
+#: The local id of the endpoint that says how to add a synth, when a page has none.
+NONE = "none"
+
 #: What that endpoint says, by the page's state (`midiports.webmidi.state`).
 _ASKING = {
     "idle": "Tap to have the browser ask",
@@ -164,6 +167,9 @@ class HostMidi(endpointkit.Provider):
         found = [allow] if allow is not None else []
         by_id = getattr(self.backend, "LOCAL_IDS", False)
         caps = getattr(self.backend, "CAPS", None)
+        is_synth = getattr(self.backend, "synth_name", None) if self.direction == OUT else None
+        synths = []
+        ports = []
         for info in self.backend.available():
             if info.direction != self.direction:
                 continue
@@ -175,7 +181,21 @@ class HostMidi(endpointkit.Provider):
             infos[local] = info
             state = endpointkit.CONNECTED if local in self.open else endpointkit.AVAILABLE
             label = info.name if by_id else local
-            found.append(self.endpoint(local, label, state, caps=dict(caps) if caps else None))
+            port_caps = dict(caps) if caps else {}
+            if is_synth is not None and is_synth(info.name):
+                # The computer's own synth is this page's "Board synth", listed first.
+                port_caps["synth"] = True
+                label = "Board synth (%s)" % info.name
+                synths.append(self.endpoint(local, label, state, caps=port_caps))
+            else:
+                ports.append(self.endpoint(local, label, state, caps=port_caps or None))
+        found.extend(synths)
+        found.extend(ports)
+        help_for_none = getattr(self.backend, "no_output", None)
+        silent = getattr(self.backend, "silent_name", None)
+        sounds = [ep for ep in ports if silent is None or not silent(ep.label)]
+        if self.direction == OUT and help_for_none is not None and not synths and not sounds and allow is None:
+            found.append(self.endpoint(NONE, "No MIDI output", endpointkit.UNAVAILABLE, caps={"why": help_for_none()}))
         self._infos = infos
         self._seen = [ep.id for ep in found] + ([allow.state, allow.caps["why"]] if allow is not None else [])
         return found
