@@ -37,6 +37,7 @@ from ._dispatch import (
     sleep_ms,
     stop_all,
     timers,
+    uninterrupted,
 )
 from ._dispatch import source as _source
 from ._ticks import (
@@ -149,6 +150,7 @@ __all__ = [
     "ticks_ms",
     "ticks_us",
     "timers",
+    "uninterrupted",
 ]
 
 

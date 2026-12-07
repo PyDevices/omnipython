@@ -17,6 +17,7 @@ from displaydev import _DESKTOP_WINDOW_CHROME_H, _windowicon, color_rgb
 from displaydev._desktop import DesktopDisplay, FrameRecorderMixin, maximized_auto_scale
 import events
 import keys
+import multimer
 
 _JOYSTICK_API = (
     "SDL_InitSubSystem",
@@ -930,7 +931,13 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         if recorder is not None:
             pixels, _width, _height = self._visible_rgb()
             recorder.write(pixels)
-        usdl2.SDL_RenderPresent(self._renderer)
+        # On Wayland a present with vsync first waits for the compositor, up
+        # to a few frames, and SDL starts that wait over whenever a signal
+        # interrupts it. The window's first present always waits it out, as
+        # the compositor answers only once the window has a frame, so
+        # multimer's timer signal, every 10 ms, kept it from ever returning.
+        with multimer.uninterrupted():
+            usdl2.SDL_RenderPresent(self._renderer)
         self._show_pending = False
 
     def capture_rgb(self):

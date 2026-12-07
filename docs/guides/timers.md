@@ -44,6 +44,7 @@ multimer.report()                   # what is running, from the REPL
 | `pump()` | deliver what is due now; returns ms until the next deadline |
 | `schedule(fn, arg)` | `micropython.schedule`'s shape, on every host; from any thread |
 | `hold()` | context manager: delivery masked inside, flushed once at exit |
+| `uninterrupted()` | context manager: the wake source leaves a native call inside alone |
 | `keepalive(flag=True)` | keep the process alive past the script's end while timers are armed |
 | `run_until(pred, tick_ms=10)` | block, delivering, until `pred()` is true |
 | `timers()`, `info()`, `report(file=None)` | what is armed, the dispatcher's state, both printed for a person |
@@ -118,6 +119,13 @@ unix, raise it inside the callback.
 Because the host can interrupt between bytecodes, code that must not be
 interrupted says so: `with multimer.hold():`. Everything that came due is
 delivered once at the end of the block.
+
+A C call that waits with a timeout, and starts the whole wait again when a
+signal interrupts it, goes inside `with multimer.uninterrupted():`. Where the
+wake source is `signal`, its signal comes every 10 ms until the next
+delivery, so a longer wait like that would never end. Inside the block the
+signal waits for the exit. With any other source the block does nothing.
+`SDLDisplay` presents this way, as SDL's present on Wayland waits like that.
 
 `hard` is accepted for `machine.Timer` parity; every host delivers soft,
 which is what `hard=False` means on a board.

@@ -112,7 +112,7 @@ class TestApiSurface(unittest.TestCase):
         self.assertEqual(Timer.PERIODIC, 1)
 
     def test_package_exports(self):
-        for name in ("Timer", "every", "after", "sleep_ms", "pump", "schedule", "hold", "defer_while",
+        for name in ("Timer", "every", "after", "sleep_ms", "pump", "schedule", "hold", "uninterrupted", "defer_while",
                      "keepalive", "run_until", "timers", "info", "report", "repl",
                      "ticks_ms", "ticks_us", "ticks_diff", "ticks_add", "ticks_less",
                      "monotonic", "asleep_ms", "loop_running", "strategy"):
@@ -826,6 +826,46 @@ print(ticks_diff(hit[0], t0) if hit else end, end)
         self.assertEqual(0, p.returncode, p.stderr)
         hit, end = (int(v) for v in p.stdout.split())
         self.assertLess(hit, end - 300, "the callback waited for the sleep to end")
+
+    def test_uninterrupted_lets_a_native_wait_time_out(self):
+        # SDL's present on Wayland waits like this: poll() with a timeout,
+        # started again in full when a signal interrupts it. The signal
+        # source repeats every 10 ms, so outside uninterrupted() a 50 ms
+        # wait never ends; inside, it times out once.
+        if sys.platform != "linux":
+            self.skipTest("Linux only")
+        code = r"""
+import ctypes, errno, os, time, multimer
+libc = ctypes.CDLL(None, use_errno=True)
+class pollfd(ctypes.Structure):
+    _fields_ = [("fd", ctypes.c_int), ("events", ctypes.c_short), ("revents", ctypes.c_short)]
+r, w = os.pipe()
+fds = pollfd(r, 1, 0)
+def wait_like_sdl(timeout_ms, give_up_s):
+    t0 = time.monotonic()
+    restarts = 0
+    while libc.poll(ctypes.byref(fds), 1, timeout_ms) < 0 and ctypes.get_errno() == errno.EINTR:
+        restarts += 1
+        if time.monotonic() - t0 > give_up_s:
+            break
+    return restarts, time.monotonic() - t0
+tim = multimer.every(10, lambda t: None)
+multimer.sleep_ms(20)
+outside, outside_s = wait_like_sdl(50, 0.5)
+with multimer.uninterrupted():
+    inside, inside_s = wait_like_sdl(50, 0.5)
+fired = tim.fired
+multimer.sleep_ms(30)
+tim.deinit()
+print(outside, inside, "%.3f" % inside_s, tim.fired > fired)
+"""
+        p = _child(code, source="signal")
+        self.assertEqual(0, p.returncode, p.stderr)
+        outside, inside, inside_s, delivered = p.stdout.split()
+        self.assertGreaterEqual(int(outside), 5, "the signal restarted the wait outside")
+        self.assertEqual(0, int(inside), "nothing interrupted the wait inside")
+        self.assertLess(float(inside_s), 0.4)
+        self.assertEqual("True", delivered, "timers deliver again after the block")
 
     def test_pending_source_delivers_between_bytecodes_on_the_main_thread(self):
         # The Android class (SDL's timer thread refused by EGL) and the

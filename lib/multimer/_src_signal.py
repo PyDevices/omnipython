@@ -111,6 +111,15 @@ if _USE_CTYPES:
         # PEP 475 then retries the call for the caller.
         signal.siginterrupt(_signo, True)
 
+    def block():
+        # Keeps the timer signal off this thread until unblock(), and says
+        # whether it was blocked already, for unblock() to leave it so.
+        return _signo in signal.pthread_sigmask(signal.SIG_BLOCK, (_signo,))
+
+    def unblock(was_blocked):
+        if not was_blocked:
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, (_signo,))
+
     def _settime(value_ns, repeat_ms):
         # A value of 0 disarms the timer, repeat and all.
         if _have_timer_create:
@@ -170,6 +179,12 @@ else:
     _timer_settime_ = _librt.func("i", "timer_settime", "PiPp")
     _sigaction_ = _libc.func("i", "sigaction", "iPp")
     _sigrtmin = _libc.func("i", "__libc_current_sigrtmin", "")()
+    _pthread_sigmask_ = _libc.func("i", "pthread_sigmask", "iPp")
+    _sigemptyset_ = _libc.func("i", "sigemptyset", "p")
+    _sigaddset_ = _libc.func("i", "sigaddset", "pi")
+    _sigismember_ = _libc.func("i", "sigismember", "Pi")
+    _SIG_BLOCK = 0
+    _SIG_UNBLOCK = 1
     try:
         _gettid = _libc.func("i", "gettid", "")
     except OSError:
@@ -204,6 +219,10 @@ else:
     # Pre-built itimerspec so arm() allocates nothing it does not have to.
     _spec, _spec_buf = _struct(_itimerspec_t)
     _old, _old_buf = _struct(_itimerspec_t)
+    # sigset_t is 128 bytes on Linux: one holding the timer signal, and room
+    # for the mask block() replaces.
+    _sigset = bytearray(128)
+    _oldset = bytearray(128)
 
     def _handler(_signum):
         # Signal context, heap locked: schedule and return. The ffi callback
@@ -236,6 +255,21 @@ else:
         if _timer_create_(_CLOCK_MONOTONIC, sev, tid) != 0:
             raise OSError("timer_create failed")
         _timer = tid[0]
+        _sigemptyset_(_sigset)
+        _sigaddset_(_sigset, _signo)
+
+    def block():
+        # As the CPython block() above.
+        err = _pthread_sigmask_(_SIG_BLOCK, _sigset, _oldset)
+        if err != 0:
+            raise OSError(err)
+        return _sigismember_(_oldset, _signo) == 1
+
+    def unblock(was_blocked):
+        if not was_blocked:
+            err = _pthread_sigmask_(_SIG_UNBLOCK, _sigset, None)
+            if err != 0:
+                raise OSError(err)
 
     def arm(delay_ms):
         global _armed_ms
