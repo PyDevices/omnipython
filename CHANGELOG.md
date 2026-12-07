@@ -1,3 +1,23 @@
+## v0.9.1.dev1 (2026-12-07)
+
+- usb.device.mtp: share the board's files with a computer as a portable device (#1123)
+- SDLDisplay: windows open on Wayland with vsync on, no hang at first present (#1126)
+- audiodev: a player on a Bluetooth speaker carries on when another output is chosen (#1124)
+- ssdp: own_address() returns None when Wi-Fi is off on an ESP32 (#1122)
+- Bluetooth speakers: one chosen before a restart connects again (#1121)
+- audiodev: health() reports how busy the pump is (#1120)
+- audiodev: a player that starts while the others are paused is heard (#1119)
+- midiports: add RFC 6295 RTP-MIDI transport and fix Windows mDNS LAN IP (#1111)
+- castdisplay: play on DLNA TVs and speakers, listed under Cast to (#1112)
+- wifi_manager: scans see past a join left running in the background (#1118)
+- bt_audio: the phone playing to the board as a media endpoint (#1115)
+- Roadmap: desktop-only package dependencies in omip (#1116)
+- pdwidgets: text stays in its box and hidden pages go idle; displaydev: native blits (#1114)
+- endpointkit: LoRa radio and medialink peers as endpoints (#1113)
+- Package index page: omip comes with omnipython, so mip installs it first
+- Package index page: omip install line and a source link per package
+- docs: the ecosystem map says where moved code lives (#1110)
+
 ## v0.9.1.dev0 (2026-12-05)
 
 - ESP32-P4-WIFI6 with ResTouch 3.5: touch (#1108)
