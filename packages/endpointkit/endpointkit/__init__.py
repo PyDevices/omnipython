@@ -470,19 +470,32 @@ class Registry:
     def conflicts(self, kind, ids):
         """What choosing *ids* for *kind* would stop: ``(endpoints, resources)``.
 
-        Only found endpoints count, on both sides.
+        When two of *ids* need the same resource, the later one wins and
+        the earlier is among the endpoints stopped. Only found endpoints
+        count, on both sides.
         """
         ids = self._ids(kind, ids)
-        taking = []
-        devices = []
-        for i in ids:
-            ep = self.find(i)
-            if ep is not None:
-                taking.extend(r for r in ep.resources if r not in taking)
-                if ep.device is not None:
-                    devices.append(ep.device)
+        # Two endpoints of one choice that need the same resource can't both
+        # run, unless they're parts of one device: the later one wins.
         stops = []
         shared = []
+        kept = []
+        for i in reversed(ids):
+            ep = self.find(i)
+            if ep is None:
+                continue
+            hit = [r for r in ep.resources if any(r in k.resources and (k.device is None or k.device != ep.device) for k in kept)]
+            if hit:
+                stops.insert(0, ep)
+                shared.extend(r for r in hit if r not in shared)
+            else:
+                kept.append(ep)
+        taking = []
+        devices = []
+        for ep in reversed(kept):
+            taking.extend(r for r in ep.resources if r not in taking)
+            if ep.device is not None:
+                devices.append(ep.device)
         replacing = self.selection(kind)
         for other in KINDS:
             for i in self.selection(other):
@@ -495,20 +508,6 @@ class Registry:
                 if hit:
                     stops.append(ep)
                     shared.extend(r for r in hit if r not in shared)
-        # Two endpoints of one choice that need the same resource can't both
-        # run, unless they're parts of one device.
-        seen = []
-        for i in ids:
-            ep = self.find(i)
-            if ep is None:
-                continue
-            for r in ep.resources:
-                if any(r == sr and (sd is None or sd != ep.device) for sr, sd in seen):
-                    if ep not in stops:
-                        stops.append(ep)
-                        if r not in shared:
-                            shared.append(r)
-                seen.append((r, ep.device))
         return stops, shared
 
     def select(self, kind, ids, confirm=False):
@@ -519,15 +518,16 @@ class Registry:
         force the choice is saved but the pin's endpoints stay in use.
 
         Args:
-            confirm (bool): go ahead even when the choice stops other endpoints.
+            confirm (bool): go ahead even when the choice stops other
+                endpoints. Of two ids that need the same resource, the
+                earlier is left out of the choice.
 
         Raises:
             Conflict: the choice stops endpoints using the same resources,
                 and *confirm* is False. Nothing has changed.
             ValueError: more than one id for a `ONE` kind.
         """
-        ids = self._ids(kind, ids)
-        self._make_room(kind, ids, confirm)
+        ids = self._make_room(kind, self._ids(kind, ids), confirm)
         self._chosen[kind] = ids
         self._save()
         self._settle(kind)
@@ -537,8 +537,7 @@ class Registry:
 
         The newest pin on a kind wins. Raises as `select` does.
         """
-        ids = self._ids(kind, ids)
-        self._make_room(kind, ids, confirm)
+        ids = self._make_room(kind, self._ids(kind, ids), confirm)
         pins = [p for p in self._pins.get(kind, ()) if p[0] != owner]
         pins.append((owner, ids))
         self._pins[kind] = pins
@@ -610,14 +609,16 @@ class Registry:
         return out
 
     def _make_room(self, kind, ids, confirm):
+        """Stop what *ids* would stop, or raise `Conflict`; returns the ids that stay chosen."""
         stops, shared = self.conflicts(kind, ids)
         if not stops:
-            return
+            return ids
         if not confirm:
             raise Conflict(kind, stops, shared)
         for ep in stops:
             if ep.id in ids:
-                raise ValueError("%s and another choice of %s need %s" % (ep.label, kind, ", ".join(shared)))
+                ids = [i for i in ids if i != ep.id]
+                continue
             k = ep.kind
             if ep.id in self._chosen.get(k, ()):
                 self._chosen[k] = [i for i in self._chosen[k] if i != ep.id]
@@ -628,6 +629,7 @@ class Registry:
             if k != kind:
                 self._settle(k)
         self._save()
+        return ids
 
     def _settle(self, kind):
         """Start and stop endpoints so the providers match the selection, then tell subscribers."""
