@@ -47,6 +47,9 @@ with each kind of peripheral described honestly by its role.
 
 - Chip drivers on a PC through an FT232H or MCP2221 adapter, which Blinka
   also drives, as they run today through a u2if RP2040 bridge.
+- A package can name dependencies that only a computer gets, so `omip` can
+  bundle a large app such as Eye Camera with desktop MicroPython while boards
+  install it by name.
 
 ## BLE
 
