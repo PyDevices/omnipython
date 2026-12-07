@@ -328,6 +328,8 @@ elif PLANT == "headset_never_asks_audio":
 elif PLANT == "remote_stops_sink":
     bt_audio.BluetoothRemote.apply = lambda self, endpoint, chosen: (
         self.sink.start(self.kind) if chosen else self.sink.stop())
+elif PLANT == "caps_go_stale":
+    bt_audio.BluetoothRemote._key = lambda self, found: [(ep.id, ep.label, ep.state) for ep in found]
 elif PLANT == "track_change_unheard":
     _remote_eps = bt_audio.BluetoothRemote._endpoints
 
@@ -711,6 +713,10 @@ def t_remote():
     except ValueError as exc:
         raised = str(exc)
     check(raised and "percentage" in raised, "a volume past 100 says so (%r)" % raised)
+    reg.poll()
+    caps = reg.find(rid).caps
+    check(caps.get("playing") is False and caps.get("volume") == 100 and "position" not in caps,
+          "caps follow a pause and a new volume, with no stale position: %r" % (caps,))
 
     reg.select("media", None)
     check(sink.sink is Sink.made[0] and not Sink.made[0].closed, "letting the remote go keeps the sink for audio.in")

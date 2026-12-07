@@ -696,19 +696,29 @@ class BluetoothRemote(endpointkit.Provider):
             label = "%s on %s" % (title, who) if title else "Playing on %s" % who
             remote = Remote(s)
             caps = remote.track()
+            del caps["position"]  # read it live from the Remote: it moves every second
             caps["address"] = _colons(bytes(s.peer))
             caps["playing"] = remote.playing
             caps["volume"] = remote.volume
             return [self.endpoint("sink", label, endpointkit.CONNECTED, caps=caps, device=_SINK_DEVICE)]
         return [self.endpoint("sink", "Bluetooth: a phone plays here", device=_SINK_DEVICE)]
 
+    def _key(self, found):
+        # Pausing or a new volume changes caps but not the label.
+        return [(ep.id, ep.label, ep.state, ep.caps.get("playing"), ep.caps.get("volume")) for ep in found]
+
     def scan(self):
         found = self._endpoints()
-        self._seen = [(ep.id, ep.label, ep.state) for ep in found]
+        self._seen = self._key(found)
         return found
 
     def poll(self):
-        return _changed(self, self._endpoints())
+        found = self._endpoints()
+        seen = self._key(found)
+        if seen == self._seen:
+            return None
+        self._seen = seen
+        return found
 
     def apply(self, endpoint, chosen):
         if chosen:
