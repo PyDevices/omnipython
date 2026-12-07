@@ -37,6 +37,9 @@ surprise the computer or phone it's near. A USB MIDI keyboard
 plugged into the board's USB host port isn't here: ``usb.host.endpoints``
 lists that.
 
+Bluetooth MIDI controllers advertising near the board are listed after these,
+each by its name, once a picker has looked (`midiports.blenearby`).
+
 Each link is one two-way connection, so choosing it under either kind opens
 it, and letting it go under both closes it. Until a program reads the input
 (`midiports.endpoints.merged_in`), `endpointkit.poll` keeps a Bluetooth link
@@ -234,6 +237,12 @@ def _ble_possible():
     return True
 
 
+def _nearby_possible():
+    from . import blenearby
+
+    return blenearby.possible()
+
+
 def _ble_open():
     from . import ble
 
@@ -289,8 +298,10 @@ def _uart_role():
 
 
 def links():
-    """Every MIDI link this board can open, as `Link` backends: USB, then
-    Bluetooth, then a MIDI socket, then RTP-MIDI. Empty on a computer or in a browser."""
+    """Every MIDI link this board can open, as backends: USB, then
+    Bluetooth, then a MIDI socket, then RTP-MIDI (each a `Link`), then the
+    Bluetooth MIDI devices nearby (`midiports.blenearby.Nearby`). Empty on a
+    computer or in a browser."""
     found = []
     if sys.platform in HOSTS:
         return found
@@ -303,4 +314,8 @@ def links():
         found.append(Link("uart", UART_LABEL, role, _close_input))
     if _rtp_possible():
         found.append(Link("rtpmidi", RTP_LABEL, _rtp_open, _close_input, {"role": "network"}, pump=True))
+    if _nearby_possible():
+        from . import blenearby
+
+        found.append(blenearby.Nearby())
     return found

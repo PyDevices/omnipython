@@ -87,6 +87,7 @@ medialink.voice
 medialink.wakeword
 midiports
 midiports.ble
+midiports.blenearby
 midiports.endpoints
 midiports.linux
 midiports.loopback

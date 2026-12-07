@@ -61,6 +61,10 @@ def networks() -> list[str]:
     """The SSIDs of the remembered networks."""
     ...
 
+def remember(ssid: str, password: str, hidden: bool = False) -> bool:
+    """Remember a network another setup path joined, first in the list."""
+    ...
+
 def forget(ssid: str | None = None) -> bool:
     """Forget one remembered network, or all of them when `ssid` is `None`."""
     ...

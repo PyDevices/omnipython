@@ -30,7 +30,8 @@ On a board, the endpoints are the board's own MIDI links (`midiports.onboard`):
 the board as a USB-MIDI device to a computer, BLE-MIDI that a computer or a
 phone connects to, a MIDI socket on a UART where the board's config names
 one, and RTP-MIDI over the network (`"Network (RTP-MIDI)"`) where the board
-has networking.
+has networking. Bluetooth MIDI controllers near the board are listed too, by
+name, once a picker has looked for them (`midiports.blenearby`).
 
 A board or a computer with a network and mDNS also lists "Find network
 MIDI sessions" in each direction (`midiports.rtpsessions`): tapping it
@@ -226,6 +227,12 @@ class HostMidi(endpointkit.Provider):
         found = self.scan()
         return found if self._seen != before else None
 
+    def look(self):
+        """The picker shows this list: a backend that looks for devices (``look()``) looks now."""
+        look = getattr(self.backend, "look", None)
+        if look is not None:
+            look()
+
     def pair(self, endpoint, secret=None):
         """Have the browser ask the person for MIDI; the ports follow from `poll`."""
         request = getattr(self.backend, "request", None)
@@ -236,7 +243,8 @@ class HostMidi(endpointkit.Provider):
     def recall(self, local_id):
         """The endpoint of a port chosen before a restart, where the backend
         can list it before it's found (`midiports.rtpsessions` joins a
-        session by its name); None otherwise."""
+        session by its name, `midiports.blenearby` connects to a device by
+        its name); None otherwise."""
         recall = getattr(self.backend, "recall", None)
         if recall is None or not recall(local_id):
             return None

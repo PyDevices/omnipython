@@ -49,6 +49,10 @@
       "github:PyDevices/omnipython/packages/midiports/midiports/onboard.py"
     ],
     [
+      "midiports/blenearby.py",
+      "github:PyDevices/omnipython/packages/midiports/midiports/blenearby.py"
+    ],
+    [
       "midiports/tabs.py",
       "github:PyDevices/omnipython/packages/midiports/midiports/tabs.py"
     ],

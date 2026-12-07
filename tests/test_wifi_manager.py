@@ -993,6 +993,14 @@ class SettingsStoreTest(unittest.TestCase):
         old_reader = [n for n in entries if isinstance(n, dict) and n.get("ssid")]
         self.assertEqual([n["ssid"] for n in old_reader], ["attic", "bench"])
 
+    def test_a_network_joined_elsewhere_is_remembered_first(self):
+        wm._save([{"ssid": "bench", "password": "pw"}])
+        self.assertTrue(wm.remember("attic", "x"))
+        self.assertEqual(wm.networks(), ["attic", "bench"])
+        wm.remember("bench", "new")
+        self.assertEqual(wm.networks(), ["bench", "attic"])
+        self.assertEqual(wm._load()[0]["password"], "new")
+
     def test_forgetting_the_networks_keeps_the_choice(self):
         with mock.patch.object(wm, "_apply_power_save"):
             wm.set_power_save(True)

@@ -196,7 +196,7 @@ class _Peripherals:
 class FakeBoard:
     """Stands in for a board's USB device, Bluetooth LE and board_peripherals, for `midiports.onboard`."""
 
-    def __init__(self, usb=True, ble=True, uart=True):
+    def __init__(self, usb=True, ble=True, uart=True, nearby=False):
         from midiports import onboard, rtpsessions
 
         self.onboard = onboard
@@ -205,7 +205,7 @@ class FakeBoard:
         rtpsessions.possible = lambda: False  # t_rtp_sessions covers them
         self.opened = {}
         self.closed = []
-        self.saved = {n: getattr(onboard, n) for n in ("HOSTS", "_usb_possible", "_usb_open", "_usb_close", "_ble_possible", "_ble_open")}
+        self.saved = {n: getattr(onboard, n) for n in ("HOSTS", "_usb_possible", "_usb_open", "_usb_close", "_ble_possible", "_ble_open", "_nearby_possible")}
         self.saved_bp = sys.modules.get("board_peripherals")
         onboard.HOSTS = ()
         onboard._usb_possible = lambda: usb
@@ -213,6 +213,7 @@ class FakeBoard:
         onboard._usb_close = lambda link: self.closed.append("usb")
         onboard._ble_possible = lambda: ble
         onboard._ble_open = lambda: self._open("ble")
+        onboard._nearby_possible = lambda: nearby
         bp = _Peripherals()  # MicroPython has no types.ModuleType; import takes what sys.modules holds
         bp.PERIPHERALS = frozenset(("midi_uart",) if uart else ())
         bp.midi_uart = lambda: self._open("uart")
@@ -404,6 +405,122 @@ def t_rtp_sessions():
         board.restore()
         _clear_midi()
         host[0].close()
+
+
+class FakeScanResult:
+    def __init__(self, name, midi=True):
+        from bledev.midi import SERVICE
+
+        self._name = name
+        self._services = [SERVICE] if midi else []
+
+    def name(self):
+        return self._name
+
+    def services(self):
+        return self._services
+
+
+class FakeScanner:
+    def __init__(self, results):
+        self.results = list(results)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        if not self.results:
+            raise StopAsyncIteration
+        return self.results.pop(0)
+
+
+class FakeCentral:
+    """A bledev adapter whose every scan hears the same advertisements."""
+
+    def __init__(self, results):
+        self.results = results
+        self.scans = 0
+
+    def scan(self, duration_ms, active=False):
+        self.scans += 1
+        return FakeScanner(self.results)
+
+
+def _look(provider):
+    import asyncio
+
+    async def go():
+        provider.look()
+        for _ in range(5):
+            await asyncio.sleep(0)
+
+    asyncio.run(go())
+
+
+def t_ble_nearby_midi():
+    from midiports import blenearby, endpoints
+
+    opened = {}
+
+    def connect(name):
+        opened[name] = FakeLinkPorts()
+        return opened[name].midi_in, opened[name].midi_out
+
+    radio = FakeCentral([FakeScanResult("K-Board"), FakeScanResult("Heart rate", midi=False), FakeScanResult("Pads")])
+    nearby = blenearby.Nearby(adapter=radio, connect=connect)
+    board = FakeBoard(usb=False, ble=True, uart=False, nearby=True)
+    board.onboard._nearby_possible = lambda: True
+    saved_nearby = blenearby.Nearby
+    blenearby.Nearby = lambda: nearby
+    try:
+        r = Registry()
+        _board_register(r)
+        check(ids(r.endpoints("midi.in")) == ["ble-device-midi-in:0"], "nothing nearby is listed before a look: %r" % ids(r.endpoints("midi.in")))
+        provider = [p for p in r.providers("midi.in") if p.name == "ble-nearby-midi-in"][0]
+        _look(provider)
+        r.poll()
+        want = ["ble-device-midi-in:0", "ble-nearby-midi-in:K-Board", "ble-nearby-midi-in:Pads"]
+        check(ids(r.endpoints("midi.in")) == want, "a look lists the BLE-MIDI devices nearby by name: %r" % ids(r.endpoints("midi.in")))
+        check("ble-nearby-midi-out:K-Board" in ids(r.endpoints("midi.out")), "both ways round")
+        check(provider.remember, "a controller chosen is kept across a restart")
+        r.select("midi.in", ["ble-nearby-midi-in:K-Board"])
+        r.select("midi.out", ["ble-nearby-midi-out:K-Board"])
+        check(list(opened) == ["K-Board"], "choosing it both ways connects once, by name: %r" % list(opened))
+        check(endpoints.merged_in().read() == b"\x90\x3c\x40", "what the controller plays reaches merged_in")
+        before = opened["K-Board"].pumped
+        r.poll()
+        check(opened["K-Board"].pumped > before, "polling keeps the link's tasks running while nothing reads it")
+        r.select("midi.in", [])
+        r.select("midi.out", [])
+        check(opened["K-Board"].midi_in.closed and not nearby.devices, "letting both go drops the link")
+    finally:
+        board.restore()
+        blenearby.Nearby = saved_nearby
+        endpoints._providers.clear()
+
+    # After a restart: the saved choice brings the device back by name before any look.
+    opened.clear()
+    nearby = blenearby.Nearby(adapter=FakeCentral([]), connect=connect)
+    board = FakeBoard(usb=False, ble=True, uart=False, nearby=True)
+    blenearby.Nearby = lambda: nearby
+    try:
+        r = Registry()
+        _board_register(r)
+        r.select("midi.in", ["ble-nearby-midi-in:K-Board"])
+        check(list(opened) == ["K-Board"], "a choice kept from before connects by name without a look: %r" % list(opened))
+        check("ble-nearby-midi-in:K-Board" in ids(r.endpoints("midi.in")), "and lists it")
+        r.poll()
+        check("ble-nearby-midi-in:K-Board" in ids(r.endpoints("midi.in")), "and keeps listing it")
+    finally:
+        board.restore()
+        blenearby.Nearby = saved_nearby
+        endpoints._providers.clear()
 
 
 class FakeSynth:
@@ -1659,6 +1776,105 @@ def t_bt_device():
     check(conflict is not None and conflict.resources == ["bt.hid"], "one Bluetooth HID role at a time: asked first")
     r.select("pointer.out", "bt-device-pointer-out:0", confirm=True)
     check(kb.calls[-1] == "deinit" and FakeHid.made[-1].descriptor == b"mouse", "confirmed, the keyboard stops for the mouse")
+    btdevice._providers.clear()
+
+
+class FakeLink:
+    def __init__(self):
+        self.up = True
+        self.dropped = 0
+
+    def is_connected(self):
+        return self.up
+
+    async def disconnect(self, timeout_ms=2000):
+        self.up = False
+        self.dropped += 1
+
+
+class FakePeripheral:
+    made = []
+
+    def __init__(self, ble, **functions):
+        self.ble = ble
+        self.functions = functions
+        self.connection = None
+        self.serves = 0
+        self.closed = False
+        self.devices = ("kb", "mouse", "consumer", "pad")
+        FakePeripheral.made.append(self)
+
+    async def serve(self, timeout_ms=None):
+        self.serves += 1
+        self.connection = FakeLink()
+        return self.connection
+
+    def close(self):
+        self.closed = True
+
+
+def t_ble_device():
+    import btdevice
+
+    btdevice._providers.clear()
+    FakePeripheral.made[:] = []
+    r = Registry()
+    made = btdevice.register(r, ble="radio", peripheral=FakePeripheral)
+    check([p.name for p in made] == ["ble-device-keys-out", "ble-device-pointer-out", "ble-device-gamepad-out"],
+          "over Bluetooth LE, the same three kinds: %r" % [p.name for p in made])
+    ep = r.endpoints("keys.out")[0]
+    check(ep.label == "Paired device over Bluetooth" and ep.caps["role"] == "device", "the endpoint is the other end")
+    check(not FakePeripheral.made and btdevice.device("keys.out") is None, "listing never touches the radio")
+    r.select("keys.out", ep.id)
+    per = FakePeripheral.made[-1] if FakePeripheral.made else None
+    check(per is not None and per.functions == {"keyboard": True, "mouse": True, "consumer": True,
+                                                  "gamepad": True, "encrypted": True},
+          "one encrypted peripheral with every function, so a host sees the same device each time")
+    check(btdevice.device("keys.out") is per, "device() hands back the peripheral to drive")
+    check(btdevice.ble_in_use(), "and says it holds Bluetooth LE")
+    r.select("gamepad.out", "ble-device-gamepad-out:0")
+    check(len(FakePeripheral.made) == 1 and btdevice.device("gamepad.out") is per,
+          "a second kind shares the peripheral, with no conflict between them")
+    if sys.implementation.name == "micropython":
+        r.poll()
+        check(per.serves == 1, "polling runs asyncio, so the board advertises and a host connects")
+        check(r.find(ep.id).state == endpointkit.CONNECTED, "connected once a host is")
+        link = per.connection
+        link.up = False
+        r.poll()
+        check(per.serves == 2, "the host leaving advertises again")
+    r.select("keys.out", [])
+    check(not per.closed and btdevice.device("keys.out") is None, "letting one kind go keeps the others")
+    r.select("gamepad.out", [])
+    check(per.closed and btdevice.device("gamepad.out") is None, "letting the last one go closes the peripheral")
+    check(not btdevice.ble_in_use(), "and gives Bluetooth LE back")
+    if sys.implementation.name == "micropython":
+        check(per.connection.dropped == 1, "and drops the host")
+    btdevice._providers.clear()
+
+
+def t_ble_device_refused_while_repl_serves():
+    import btdevice
+
+    class Repl:
+        @staticmethod
+        def is_running():
+            return True
+
+    btdevice._providers.clear()
+    r = Registry()
+    btdevice.register(r, ble="radio", peripheral=FakePeripheral)
+    was = sys.modules.get("bledev.repl")
+    sys.modules["bledev.repl"] = Repl
+    try:
+        r.select("keys.out", "ble-device-keys-out:0")
+    finally:
+        if was is None:
+            del sys.modules["bledev.repl"]
+        else:
+            sys.modules["bledev.repl"] = was
+    ep = r.find("ble-device-keys-out:0")
+    check(ep.error and "REPL" in ep.error, "the REPL over Bluetooth holds the radio: said so: %r" % ep.error)
     btdevice._providers.clear()
 
 

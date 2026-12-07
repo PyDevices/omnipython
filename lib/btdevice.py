@@ -27,7 +27,32 @@ Letting go stops the device and leaves the radio on. None of these choices is
 kept across a restart.
 
 Needs firmware with ``btclassic`` (an ESP32, or a Pico W or Pico 2 W).
+
+**Over Bluetooth LE.** A board whose radio has no Classic Bluetooth (an S3,
+C5 or C6) offers the same three endpoints over Bluetooth LE with
+``bledev.hid``. The board is then one keyboard, mouse, media remote and
+gamepad at once, whichever you chose, because a computer remembers a BLE
+device by what it offered the first time. The host pairs with the board the
+first time it connects, and the board keeps the keys. `device` hands back the
+``bledev.hid.Peripheral``; drive its ``devices`` with ``adafruit_hid`` or
+``bledev.hid_gamepad``::
+
+    from adafruit_hid.keyboard import Keyboard
+    from adafruit_hid.keyboard_layout_us import KeyboardLayoutUS
+
+    btdevice.register()
+    endpointkit.select("keys.out", "ble-device-keys-out:0")
+    # pair the board from the computer, then:
+    KeyboardLayoutUS(Keyboard(btdevice.device("keys.out").devices)).write("Hello\\n")
+
+``bledev`` runs on asyncio. Where no event loop runs, as on an app's
+screen, polling the registry runs the loop's ready tasks, and so does
+`step`. These endpoints take the resource ``"ble.server"``: the board serves
+one set of Bluetooth LE services at a time.
 """
+
+import asyncio
+import sys
 
 import endpointkit
 from endpointkit import device as devside
@@ -104,39 +129,285 @@ class BtDeviceProvider(endpointkit.Provider):
             hid.deinit()
 
 
+_stepping = False
+
+
+async def _yield():
+    await asyncio.sleep(0)
+
+
+_ON_BOARD = sys.implementation.name in ("micropython", "circuitpython")
+
+
+def _can_step():
+    # A task can be made: on a board, where `step` runs it, or inside a running loop.
+    return _ON_BOARD or _loop_running()
+
+
+def _loop_running():
+    try:
+        if hasattr(asyncio, "get_running_loop"):
+            asyncio.get_running_loop()
+        else:
+            asyncio.current_task()
+        return True
+    except RuntimeError:
+        return False
+
+
+class BleHid:
+    """The one ``bledev.hid.Peripheral`` the three Bluetooth LE kinds share.
+
+    It's made when the first kind is chosen and closed when the last lets
+    go. While any is chosen and no host is connected, the board advertises.
+
+    Args:
+        ble: a bledev adapter; ``bledev.auto.adapter()`` with bonding on, when None.
+        peripheral (callable): makes the device, as ``bledev.hid.Peripheral``
+            does (that when None).
+    """
+
+    def __init__(self, ble=None, peripheral=None):
+        self._ble = ble
+        self.make = peripheral
+        self.peripheral = None
+        self.kinds = set()
+        self._serving = None
+        self._closing = None
+        #: Why the last attempt to advertise failed, or None.
+        self.error = None
+
+    def ble(self):
+        if self._ble is None:
+            import bledev.auto
+
+            self._ble = bledev.auto.adapter()
+            # The host's keys are kept, so it reconnects without pairing again.
+            bonding = getattr(self._ble, "enable_bonding", None)
+            if bonding is not None:
+                bonding()
+        return self._ble
+
+    def connected(self):
+        p = self.peripheral
+        if p is None or p.connection is None:
+            return False
+        try:
+            return bool(p.connection.is_connected())
+        except OSError:
+            return False
+
+    def start(self, kind):
+        repl = sys.modules.get("bledev.repl")
+        if repl is not None and repl.is_running():
+            raise OSError("Bluetooth LE is serving the REPL and files; turn that off first")
+        self.kinds.add(kind)
+        if self.peripheral is None:
+            make = self.make
+            if make is None:
+                from bledev.hid import Peripheral as make
+            # Always the whole set, so a computer that paired for one kind
+            # finds the others there too.
+            self.peripheral = make(self.ble(), keyboard=True, mouse=True, consumer=True, gamepad=True,
+                                   encrypted=True)
+        self.step()
+
+    def release(self, kind):
+        self.kinds.discard(kind)
+        if not self.kinds:
+            self.close()
+
+    def step(self):
+        """Advertise again if no host is connected, and run asyncio's ready tasks once."""
+        p = self.peripheral
+        if p is not None and _can_step() and not self.connected():
+            task = self._serving
+            if task is None or task.done():
+                self._serving = asyncio.create_task(self._serve(p))
+        self._run()
+
+    async def _serve(self, p):
+        try:
+            await p.serve()
+            self.error = None
+        except Exception as exc:  # noqa: BLE001 - kept for the picker; the next step tries again
+            self.error = str(exc) or exc.__class__.__name__
+
+    def _run(self):
+        global _stepping
+        if _stepping or not _ON_BOARD or _loop_running():
+            # A running loop (or a step already under way) runs the tasks itself.
+            return
+        _stepping = True
+        try:
+            asyncio.run(_yield())
+        finally:
+            _stepping = False
+
+    def close(self):
+        p, self.peripheral = self.peripheral, None
+        task, self._serving = self._serving, None
+        if task is not None and not task.done():
+            task.cancel()  # stops advertising
+        if p is None:
+            return
+        p.close()
+        conn = p.connection
+        if conn is not None and conn.is_connected() and _can_step():
+            self._closing = asyncio.create_task(conn.disconnect())
+        self._run()
+
+
+class BleDeviceProvider(endpointkit.Provider):
+    """The board as one kind of Bluetooth LE HID device, sharing a `BleHid`.
+
+    Args:
+        kind (str): ``keys.out``, ``pointer.out`` or ``gamepad.out``.
+        hid (BleHid): the peripheral the three kinds share.
+    """
+
+    resources = ("ble.server",)
+    remember = False
+
+    def __init__(self, kind, hid):
+        devside.add(kind)
+        endpointkit.Provider.__init__(self, kind, devside.provider_name("ble", kind))
+        self.shared = hid
+        self.chosen = False
+        self._seen = None
+
+    @property
+    def hid(self):
+        return self.shared.peripheral if self.chosen else None
+
+    def _connected(self):
+        return self.chosen and self.shared.connected()
+
+    def scan(self):
+        self._seen = self._connected()
+        state = endpointkit.CONNECTED if self._seen else endpointkit.AVAILABLE
+        return [self.endpoint("0", LABEL, state, {"role": devside.ROLE}, device="ble-hid")]
+
+    def poll(self):
+        if self.chosen:
+            self.shared.step()
+        if self._connected() == self._seen:
+            return None
+        return self.scan()
+
+    def apply(self, endpoint, chosen):
+        if not chosen:
+            self.stop()
+            return
+        self.chosen = True
+        self.shared.start(self.kind)
+        self._seen = None
+
+    def stop(self):
+        if self.chosen:
+            self.chosen = False
+            self.shared.release(self.kind)
+
+
 _providers = {}
+_shared = None
 
 
-def register(registry=None, bt=None, hid=None):
+def ble_possible():
+    """True when this board can be a Bluetooth LE keyboard, mouse and gamepad.
+
+    It imports the firmware's Bluetooth module and starts nothing. A computer
+    or a browser can't advertise, so it's False there.
+    """
+    if sys.implementation.name not in ("micropython", "circuitpython"):
+        return False
+    if sys.platform in ("webassembly", "emscripten"):
+        return False
+    for name in ("bluetooth", "_bleio"):
+        try:
+            __import__(name)
+        except ImportError:
+            continue
+        try:
+            import bledev.hid  # noqa: F401
+        except ImportError:
+            return False
+        return True
+    return False
+
+
+def _classic_possible():
+    try:
+        import btclassic
+    except ImportError:
+        return False
+    return hasattr(btclassic, "HIDDevice")
+
+
+def register(registry=None, bt=None, hid=None, ble=None, peripheral=None):
     """Register the board's Bluetooth keyboard, mouse and gamepad.
 
-    Registering again returns the providers already registered.
+    With Classic Bluetooth (``btclassic.HIDDevice``) they are Classic devices;
+    without it, they are Bluetooth LE ones (``bledev.hid``) when the board
+    has Bluetooth LE. Registering again returns the providers already
+    registered.
 
     Args:
         registry (endpointkit.Registry): where to register; endpointkit's own when None.
         bt: the radio, a ``btclassic.Bluetooth``; made when a device is
             first chosen when None, so registering never touches it.
         hid (callable): stands in for ``btclassic.HIDDevice``.
+        ble: the bledev adapter for Bluetooth LE; made when a device is
+            first chosen when None.
+        peripheral (callable): stands in for ``bledev.hid.Peripheral``, and
+            registers the Bluetooth LE providers.
 
     Returns:
         list: the three providers.
 
     Raises:
-        ImportError: the firmware has no btclassic, or its btclassic has no HIDDevice.
+        ImportError: the board has neither Classic Bluetooth with HIDDevice
+            nor Bluetooth LE with ``bledev``.
     """
+    global _shared
     if not _providers:
-        if hid is None:
-            import btclassic
-
-            if not hasattr(btclassic, "HIDDevice"):
-                raise ImportError("this btclassic has no HIDDevice")
         registry = registry or endpointkit.registry
-        for kind in ("keys.out", "pointer.out", "gamepad.out"):
-            _providers[kind] = registry.register(BtDeviceProvider(kind, bt, hid))
+        if peripheral is not None or (hid is None and not _classic_possible()):
+            if peripheral is None and not ble_possible():
+                raise ImportError("no btclassic HIDDevice, and no Bluetooth LE with bledev")
+            _shared = BleHid(ble, peripheral)
+            for kind in ("keys.out", "pointer.out", "gamepad.out"):
+                _providers[kind] = registry.register(BleDeviceProvider(kind, _shared))
+        else:
+            for kind in ("keys.out", "pointer.out", "gamepad.out"):
+                _providers[kind] = registry.register(BtDeviceProvider(kind, bt, hid))
     return [_providers[k] for k in ("keys.out", "pointer.out", "gamepad.out")]
 
 
 def device(kind):
-    """The running ``btclassic.HIDDevice`` chosen under *kind*, or None."""
+    """The running device chosen under *kind*, or None.
+
+    A ``btclassic.HIDDevice`` over Classic Bluetooth; over Bluetooth LE, the
+    ``bledev.hid.Peripheral`` the three kinds share.
+    """
     provider = _providers.get(kind)
     return provider.hid if provider is not None else None
+
+
+def step():
+    """Run Bluetooth LE's ready tasks once, and advertise again if the host left.
+
+    Polling the registry does this; call it from a loop that sends a lot
+    between polls. It does nothing over Classic Bluetooth.
+    """
+    if _shared is not None:
+        _shared.step()
+
+
+def ble_in_use():
+    """True while the board is a Bluetooth LE keyboard, mouse or gamepad.
+
+    Those hold the board's Bluetooth LE services, so another server (the
+    REPL over Bluetooth, Improv Wi-Fi setup) has to wait for them to be let go.
+    """
+    return _shared is not None and bool(_shared.kinds)
