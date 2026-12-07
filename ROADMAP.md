@@ -43,6 +43,13 @@ with each kind of peripheral described honestly by its role.
 - `omnipython-stock` on the package index as well as from GitHub, so a board
   installs it compiled (`.mpy`): about half the flash the source takes.
 
+## Casting
+
+- Cast to a Chromecast or a Google TV: find it on the network and have it
+  play a link or a live screen, as a DLNA renderer does today.
+- Cast to an Apple TV or an AirPlay speaker: send a picture or sound with
+  AirPlay, listed under **Cast to** beside the Rokus and DLNA renderers.
+
 ## On a computer
 
 - Chip drivers on a PC through an FT232H or MCP2221 adapter, which Blinka

@@ -143,12 +143,17 @@ class _FfmpegHls:
                 "overruns": 0, "running": self.running}
 
     def close(self):
+        # A second close (the display's __del__ after the app closed it) may
+        # come while Python shuts down, when an import raises: do nothing.
+        if self.dir is None:
+            return
         import shutil
 
         self.running = False
         if self.server is not None:
             self.server.shutdown()
             self.server.server_close()
+            self.server = None
         if self.proc is not None:
             try:
                 self.proc.stdin.close()
@@ -158,7 +163,9 @@ class _FfmpegHls:
                 self.proc.wait(5)
             except Exception:
                 self.proc.kill()
+            self.proc = None
         shutil.rmtree(self.dir, ignore_errors=True)
+        self.dir = None
 
 
 class HlsDisplay(FBDisplay):

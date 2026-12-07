@@ -1,8 +1,8 @@
 # castdisplay
 
 castdisplay is the part of OmniPython that puts what an app draws on a
-screen across the room: a Roku TV or a Windows laptop over Miracast, or VLC
-or any HLS player. Each one is a display, so an app runs on it unchanged. It casts from an ESP32-P4 with
+screen across the room: a Roku TV or a Windows laptop over Miracast, VLC
+or any HLS player, or a DLNA TV or speaker. Each one is a display, so an app runs on it unchanged. It casts from an ESP32-P4 with
 MicroPython-compatible firmware, and from CPython with ffmpeg.
 
 On a board, with `mip`:
