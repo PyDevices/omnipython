@@ -135,12 +135,35 @@ class Sink:
         self.sample_rate = 0
         self.closed = False
         self.reads = 0
+        self.title = self.artist = self.album = ""
+        self.duration = self.position = None
+        self.playing = False
+        self.status = None
+        self.volume = 64
+        self.keys = []
 
     def link_up(self, addr, name, rate=44100):
         self.connected = True
         self.peer = addr
         self.peer_name = name
         self.sample_rate = rate
+
+    def plays(self, title, artist="", album="", duration=None):
+        self.title, self.artist, self.album, self.duration = title, artist, album, duration
+        self.playing = True
+        self.status = "playing"
+
+    def play(self):
+        self.keys.append("play")
+
+    def pause(self):
+        self.keys.append("pause")
+
+    def next(self):
+        self.keys.append("next")
+
+    def previous(self):
+        self.keys.append("previous")
 
     def link_down(self):
         self.connected = False
@@ -302,6 +325,19 @@ elif PLANT == "headset_never_asks_audio":
         self._asked = True
         return _hs_poll(self)
     bt_audio._HeadsetProvider.poll = _no_ask
+elif PLANT == "remote_stops_sink":
+    bt_audio.BluetoothRemote.apply = lambda self, endpoint, chosen: (
+        self.sink.start(self.kind) if chosen else self.sink.stop())
+elif PLANT == "track_change_unheard":
+    _remote_eps = bt_audio.BluetoothRemote._endpoints
+
+    def _no_title(self):
+        found = _remote_eps(self)
+        for ep in found:
+            if ep.state == endpointkit.CONNECTED:
+                ep.label = "Playing on %s" % self.sink.sink.peer_name
+        return found
+    bt_audio.BluetoothRemote._endpoints = _no_title
 elif PLANT == "capability_lost":
     _init = endpoints.RoutedAudioOut.__init__
 
@@ -618,6 +654,79 @@ def t_sink():
     reg.select("audio.out", None)
 
 
+def t_remote():
+    reg = endpointkit.Registry()
+    del Sink.made[:]
+    endpointkit.add_kind(bt_audio.MEDIA, endpointkit.ONE, bt_audio.MEDIA_TITLE, bt_audio.MEDIA_ICON)
+    finder = bt_audio._Finder(Btclassic)
+    sink = bt_audio.BluetoothIn(Btclassic, finder)
+    remote = bt_audio.BluetoothRemote(sink)
+    reg.register(sink)
+    reg.register(remote)
+    rid = "bt-remote:sink"
+    ep = reg.find(rid)
+    check(ep is not None and ep.kind == "media" and ep.state == endpointkit.AVAILABLE and not Sink.made,
+          "the phone's remote control is listed under media, with no radio touched: %r" % (ep,))
+    check(endpointkit.title("media") == "Now playing", "the kind is called Now playing")
+
+    reg.select("audio.in", "bt-in:sink")
+    reg.select("media", rid)
+    check(len(Sink.made) == 1 and sink.users == ["audio.in", "media"] and reg.chosen("audio.in") == ["bt-in:sink"],
+          "choosing it shares the running sink, and the sink stays chosen: %r" % (sink.users,))
+    try:
+        bt_audio.open_remote(reg.find(rid))
+        raised = None
+    except OSError as exc:
+        raised = str(exc)
+    check(raised and "no phone" in raised, "with no phone there's nothing to steer (%r)" % raised)
+
+    heard = []
+    reg.subscribe("media", lambda event, kind: heard.append(event))
+    sink.sink.link_up(PHONE, "Galaxy S21")
+    sink.sink.plays("Clair de lune", "Debussy", duration=300000)
+    reg.poll()
+    ep = reg.find(rid)
+    check(ep.state == endpointkit.CONNECTED and ep.label == "Clair de lune on Galaxy S21"
+          and ep.caps.get("artist") == "Debussy" and ep.caps.get("playing") is True,
+          "a phone playing: connected, the label names the track, caps carry it: %r %r" % (ep, ep.caps))
+    del heard[:]
+    sink.sink.plays("Gymnopedie No. 1", "Satie")
+    reg.poll()
+    check(endpointkit.ENDPOINTS in heard and reg.find(rid).label == "Gymnopedie No. 1 on Galaxy S21",
+          "a new track reaches subscribers: %r" % (heard,))
+
+    r = bt_audio.open_remote(reg.find(rid))
+    r.next()
+    r.toggle()
+    sink.sink.playing = False
+    r.toggle()
+    r.previous()
+    check(sink.sink.keys == ["next", "pause", "play", "previous"], "the controls reach the phone: %r" % (sink.sink.keys,))
+    check(r.volume == 50 and r.title == "Gymnopedie No. 1", "volume reads in percent: %d" % r.volume)
+    r.volume = 100
+    check(sink.sink.volume == 127, "and sets AVRCP's 0 to 127: %d" % sink.sink.volume)
+    try:
+        r.volume = 101
+        raised = None
+    except ValueError as exc:
+        raised = str(exc)
+    check(raised and "percentage" in raised, "a volume past 100 says so (%r)" % raised)
+
+    reg.select("media", None)
+    check(sink.sink is Sink.made[0] and not Sink.made[0].closed, "letting the remote go keeps the sink for audio.in")
+    reg.select("media", rid)
+    reg.select("audio.in", None)
+    check(sink.sink is Sink.made[0] and not Sink.made[0].closed, "letting the sink's input go keeps it for the remote")
+    reg.select("media", None)
+    check(Sink.made[0].closed and sink.sink is None, "letting both go stops the sink")
+    try:
+        bt_audio.open_remote(reg.find("bt-in:sink"))
+        raised = None
+    except ValueError as exc:
+        raised = str(exc)
+    check(raised and "remote" in raised, "open_remote refuses another provider's endpoint (%r)" % raised)
+
+
 def t_calls():
     mic = MicBoard()
     reg = endpointkit.Registry()
@@ -757,10 +866,11 @@ def t_register():
     bt_audio._registered[:] = []
     made = bt_audio.register(reg)
     names = [p.name for p in made]
-    check(names == ["bt-out", "bt-in", "bt-call-in", "bt-call-out", "bt-headset-in", "bt-headset-out"]
+    check(names == ["bt-out", "bt-in", "bt-remote", "bt-call-in", "bt-call-out", "bt-headset-in", "bt-headset-out"]
           and [p.name for p in bt_audio.register(reg)] == names,
           "register makes a provider for each role, once: %r" % names)
-    check(len(set(id(p.finder if hasattr(p, "finder") else p.role.finder) for p in made)) == 1,
+    check(len(set(id(p.finder if hasattr(p, "finder") else p.sink.finder if hasattr(p, "sink") else p.role.finder)
+                  for p in made)) == 1,
           "and they share one radio and one scan")
     for p in made:
         reg.unregister(p)
@@ -769,7 +879,8 @@ def t_register():
     for n, _ in saved:
         delattr(Btclassic, n)
     made = bt_audio.register(endpointkit.Registry())
-    check([p.name for p in made] == ["bt-in"], "a btclassic with only a sink registers only the sink: %r" % [p.name for p in made])
+    check([p.name for p in made] == ["bt-in", "bt-remote"],
+          "a btclassic with only a sink registers the sink and its remote: %r" % [p.name for p in made])
     bt_audio._registered[:] = []
     sink = Btclassic.AudioSink
     del Btclassic.AudioSink
@@ -824,6 +935,7 @@ bp, reg = t_route()
 t_route_in()
 t_bluetooth(bp, reg)
 t_sink()
+t_remote()
 t_calls()
 t_headsets()
 t_register()

@@ -64,6 +64,9 @@ lists the board's own sound output under `audio.out` and makes its
 `usb.host.endpoints` lists, or Bluetooth headphones or a speaker that
 `audiodev.bt_audio.register()` finds on firmware with btclassic. Until a
 chosen one is connected, the board's own output plays.
+A phone playing to the board is listed too, under `media` ("Now playing"),
+labelled with its track: `bt_audio.open_remote(endpointkit.selected("media")[0])`
+plays, pauses and skips it, reads the track, and sets its volume.
 On a board with Bluetooth, `import bthid; bthid.register()` lists Bluetooth
 keyboards, mice and gamepads under `keys`, `pointer` and `gamepad`, to pair
 from a picker and read with `bthid.read` and `bthid.pad`
