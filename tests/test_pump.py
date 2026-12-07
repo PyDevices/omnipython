@@ -1288,6 +1288,26 @@ class TheBoardPlaysThroughAudiobusio(PumpFixture):
         self.assertFalse(self.engine.parked)
         self.assertFalse(i2s.paused, "I2SOut was left paused")
 
+    def test_a_player_that_starts_while_the_rest_are_paused_is_heard(self):
+        one, _transport = self.board()
+        one.pause()
+        i2s = FakeI2SOut.built[0]
+        self.assertTrue(i2s.paused)
+        self.board()
+        self.assertEqual(len(FakeI2SOut.built), 1)
+        self.assertFalse(i2s.paused,
+                         "the new player was mixed into an output still paused")
+
+    def test_the_paused_stay_quiet_when_the_last_one_playing_stops(self):
+        one, _transport = self.board()
+        two, _transport = self.board()
+        one.pause()
+        i2s = FakeI2SOut.built[0]
+        self.assertFalse(i2s.paused)
+        two.stop()
+        self.assertTrue(i2s.paused,
+                        "the paused player plays on once the other has gone")
+
     def test_the_fault_sentence_comes_from_the_outputs_own_status_block(self):
         """``I2SOut`` spawns with a status bytearray of its own.
 

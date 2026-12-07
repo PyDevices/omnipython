@@ -1832,6 +1832,7 @@ class Pump:
     def _play(self, owner, sample, driver, loop, raises=False):
         if self._blocked:
             return False
+        held = self.paused()
         client = self._find(owner)
         if client is None:
             client = _Client(owner, sample, loop=loop)
@@ -1870,6 +1871,10 @@ class Pump:
             if raises:
                 raise
             return False
+        if held:
+            # Everything was paused, so the pump is held: this client would
+            # be retargeted in and never heard.
+            self._settle()
         return True
 
     def stop(self, owner):
@@ -1883,6 +1888,7 @@ class Pump:
         client = self._find(owner)
         if client is None:
             return
+        held = self.paused()
         self._clients.remove(client)
         if not self._clients:
             self.shutdown()
@@ -1894,6 +1900,11 @@ class Pump:
             # somebody else's close().
             self._note(exc)
             self.shutdown()
+            return
+        if held != self.paused():
+            # The last client still playing has gone and the rest are paused:
+            # hold the pump, or they play on.
+            self._settle()
 
     def pause(self, owner):
         _enter()
