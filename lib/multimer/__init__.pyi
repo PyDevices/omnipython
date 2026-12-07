@@ -8,7 +8,7 @@ from collections.abc import Callable
 from types import ModuleType
 from typing import Any, Literal
 
-__all__ = ['loop_running', 'Timer', 'alive', 'defer_while', 'hold', 'info', 'keepalive', 'pump', 'run_until', 'schedule', 'sleep_ms', 'stop_all', 'timers', 'monotonic', 'run_deadline_hook', 'set_deadline_hook', 'ticks_add', 'ticks_diff', 'ticks_less', 'ticks_ms', 'ticks_us', 'every', 'after', 'asleep_ms', 'strategy', 'repl', 'report']
+__all__ = ['loop_running', 'Timer', 'alive', 'defer_while', 'hold', 'info', 'keepalive', 'pump', 'run_until', 'schedule', 'sleep_ms', 'stop_all', 'timers', 'uninterrupted', 'monotonic', 'run_deadline_hook', 'set_deadline_hook', 'ticks_add', 'ticks_diff', 'ticks_less', 'ticks_ms', 'ticks_us', 'every', 'after', 'asleep_ms', 'strategy', 'repl', 'report']
 
 __version__: str
 
@@ -79,6 +79,10 @@ class _Hold:
     def __enter__(self) -> _Hold: ...
     def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: Any) -> bool: ...
 
+class _Uninterrupted:
+    def __enter__(self) -> _Uninterrupted: ...
+    def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: Any) -> bool: ...
+
 def loop_running() -> bool:
     """`True` when a coroutine of a running event loop is currently executing."""
 
@@ -113,6 +117,9 @@ def stop_all() -> None:
     """Stop every armed timer."""
 
 def timers() -> tuple[Timer, ...]: ...
+
+def uninterrupted() -> _Uninterrupted:
+    """Context manager: the wake source doesn't interrupt native code inside."""
 
 def monotonic() -> float:
     """Return a monotonic clock in seconds."""

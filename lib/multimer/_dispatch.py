@@ -700,6 +700,38 @@ class _Hold:
         return False
 
 
+def uninterrupted():
+    """Context manager: the wake source doesn't interrupt native code inside.
+
+    For a C call that waits with a timeout and starts the whole wait again
+    when a signal interrupts it. The signal source sends its signal every
+    10 ms until the next delivery, so a wait like that, if longer, would
+    never end: SDL's present on Wayland waits for the compositor this way.
+    Inside, the timer signal is held off the calling thread. It lands at the
+    exit, and what came due is delivered then as usual. With any other wake
+    source, or before the first timer is armed, this does nothing.
+
+    Example:
+        with multimer.uninterrupted():
+            usdl2.SDL_RenderPresent(renderer)
+    """
+    return _Uninterrupted()
+
+
+class _Uninterrupted:
+    def __enter__(self):
+        src = _source
+        self._source = src if src is not None and hasattr(src, "block") else None
+        if self._source is not None:
+            self._was_blocked = self._source.block()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if self._source is not None:
+            self._source.unblock(self._was_blocked)
+        return False
+
+
 def _main_idle_through(t):
     """True while the main thread waits inside multimer and cannot be handed
     back to the program's own code before *t* (a `ticks_ms` value), or waits
