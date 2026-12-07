@@ -950,6 +950,19 @@ class AFaultIsASentence(PumpFixture):
             owner.died(),
             "something in the chain was released while it was playing")
 
+    def test_health_says_how_busy_the_pump_is(self):
+        """An app that sheds load needs the pump's busy time, not a guess."""
+        owner = pump_mod.owner()
+        owner.play(object(), FakeSample())
+        owner.status()[12 * 8:13 * 8] = (4000).to_bytes(8, "little")
+        # Half a second of the sample's audio pulled, and nothing on the
+        # pump's own clock: it writes that only when a run ends.
+        frame = FakeSample.bits_per_sample // 8 * CHANNELS
+        owner.status()[1 * 8:2 * 8] = (RATE // 2 * frame).to_bytes(8, "little")
+        owner.status()[16 * 8:17 * 8] = bytes(8)
+        report = owner.health()
+        self.assertEqual((report["busy_us"], report["audio_us"]), (4000, 500000))
+
     def test_an_unknown_reason_still_says_something(self):
         owner = pump_mod.owner()
         owner.play(object(), FakeSample())
@@ -2023,7 +2036,8 @@ class ATickInsideAnyOfThem(PumpFixture):
         engine = pump_mod.owner()
         before = engine.health()
         for key in ("clients", "reentered", "dropped", "starved",
-                    "slowest_us", "cedes", "waited", "waited_us",
+                    "slowest_us", "busy_us", "audio_us", "cedes",
+                    "waited", "waited_us",
                     "blocks", "bytes", "running", "ahead_ms", "fault",
                     "blocked"):
             self.assertIn(key, before, "health() lost " + key)
