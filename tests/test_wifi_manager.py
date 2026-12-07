@@ -199,6 +199,65 @@ class MPRadioJoinTest(_Patched):
         self.assertLess(_clock[0], 10000)
 
 
+class ScanSta:
+    """An esp32 station that can't scan while it is joining: its scan()
+    returns an empty list then, as the port's does."""
+
+    RECORDS = [(b"home", b"", 6, -50, 3, False), (b"cafe", b"", 1, -70, 0, False)]
+
+    def __init__(self, joining=False, linked=False):
+        self.joining = joining
+        self.linked = linked
+        self.disconnects = 0
+
+    def status(self):
+        return 1010 if self.linked else 1001 if self.joining else 1000
+
+    def isconnected(self):
+        return self.linked
+
+    def ifconfig(self):
+        return ("10.0.0.7" if self.linked else "0.0.0.0", "255.255.255.0", "10.0.0.1", "10.0.0.1")
+
+    def disconnect(self):
+        self.disconnects += 1
+        self.joining = self.linked = False
+
+    def scan(self):
+        return [] if self.joining else list(self.RECORDS)
+
+
+class ScanNet(FakeNet):
+    STAT_CONNECTING = 1001
+
+
+class MPRadioScanTest(unittest.TestCase):
+    def _radio(self, sta):
+        radio = wm._MPRadio.__new__(wm._MPRadio)
+        radio._net = ScanNet
+        radio.sta = sta
+        return radio
+
+    def test_a_join_in_the_background_does_not_hide_the_networks(self):
+        sta = ScanSta(joining=True)
+        self.assertEqual(self._radio(sta).scan(), {"home": -50, "cafe": -70})
+        self.assertEqual(sta.disconnects, 1)
+
+    def test_setup_modes_list_sees_past_a_background_join_too(self):
+        sta = ScanSta(joining=True)
+        self.assertEqual(self._radio(sta).survey(), {"home": (-50, True), "cafe": (-70, False)})
+
+    def test_a_board_on_a_network_stays_on_it(self):
+        sta = ScanSta(linked=True)
+        self.assertEqual(len(self._radio(sta).scan()), 2)
+        self.assertEqual(sta.disconnects, 0)
+
+    def test_an_idle_station_is_not_disconnected(self):
+        sta = ScanSta()
+        self.assertEqual(len(self._radio(sta).scan()), 2)
+        self.assertEqual(sta.disconnects, 0)
+
+
 class JoinKnownTest(_Patched):
     def test_in_range_first_strongest_first_then_the_rest(self):
         self.known = [_net("away"), _net("weak"), _net("strong")]
