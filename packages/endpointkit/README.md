@@ -121,8 +121,9 @@ Material Symbols icon, so a picker shows it like the built-in ones;
 computer). `add_kind` takes one as its fifth argument, and `grouped("Sound")`
 lists a group's kinds. A choice that would stop something using the same resource raises
 `Conflict` naming what it stops, so you can ask first and pass
-`confirm=True`. An endpoint in the `NEEDS_PAIRING` state (a Wi-Fi network
-not yet joined, a Bluetooth device) says in `asks` whether pairing wants a
+`confirm=True`. When two endpoints in one choice need the same resource, as
+two Bluetooth speakers do, the later one replaces the earlier. An endpoint
+in the `NEEDS_PAIRING` state (a Wi-Fi network not yet joined, a Bluetooth device) says in `asks` whether pairing wants a
 `PASSWORD` or a `PIN`, and `pair("wlan:cafe", "its password")` hands that to
 its provider, which keeps it; `select` it after. A program can `pin` a kind
 for itself while it runs. Set a
