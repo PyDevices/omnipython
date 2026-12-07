@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Make the board a keyboard, a mouse, a shared folder or a network adapter to a computer, from a picker.
+"""Make the board a keyboard, a mouse, a shared folder, a network adapter or a webcam to a computer, from a picker.
 
 Register once, and what this board can be over its USB port is listed as
 endpointkit endpoints. Each is the computer at the other end, "Computer over
@@ -23,11 +23,14 @@ listed by how they're shared)::
 ``gamepad.out``              a gamepad (``usb_hid``)
 ``storage.out``              the board's files (``usb.device.mtp``), or its SD card as a drive (``usb.device.msc``)
 ``net.out``                  a network adapter (``usb.device.net``)
+``camera.out``               the board's camera, as a webcam (``usb.device.video``)
 ========================  ==================================================
 
 A kind is listed only where its package is installed and the board has what
-it needs: the SD card as a drive needs a card in the board config, and a
-network adapter needs firmware with ``network.USBD_NCM``.
+it needs: the SD card as a drive needs a card in the board config, a
+network adapter needs firmware with ``network.USBD_NCM``, and a webcam needs
+a ``camera`` role in the board config, with cameraif and jpegio in the
+firmware (an ESP32-P4).
 
 Every role chosen runs at once, beside the board's serial port, as one USB
 device: choosing or letting go of one starts the port again with the rest,
@@ -47,6 +50,13 @@ board's programs keep using them: the computer asks for files, never blocks.
 mounts it like a USB stick: choosing it is refused while the board has the
 card mounted, and the endpoint takes the resource ``"sd.0"``, as a board's
 own use of the card does, so a picker asks first.
+
+The webcam sends the camera's picture as MJPEG, 640x480 or 320x240 as the
+computer asks, at up to 30 frames a second. A full-speed USB port carries
+about 500 KB a second, so 320x240 keeps up and a lit 640x480 picture comes
+to about 8 frames a second. The webcam holds the board's camera while it's
+on, so an app that opens the camera is refused until the webcam is turned
+off, and the webcam is refused while an app has the camera.
 
 None of these choices is kept across a restart: a board that came back as a
 keyboard or a drive by itself would surprise the computer it's plugged into.
@@ -71,6 +81,7 @@ way round, ``usb.core.start()`` refuses while a role here is on.
 
 import os
 import sys
+import time
 
 import endpointkit
 from endpointkit import device as devside
@@ -90,7 +101,8 @@ _HID_ORDER = ("KEYBOARD", "MOUSE", "CONSUMER_CONTROL", "GAMEPAD")
 SD = "/sd"
 
 #: What a person calls each function on the port, by its key.
-NAMES = {"hid": "keyboard, mouse or gamepad", "mtp": "shared files", "msc": "drive", "ncm": "network adapter", "midi": "MIDI"}
+NAMES = {"hid": "keyboard, mouse or gamepad", "mtp": "shared files", "msc": "drive", "ncm": "network adapter",
+         "uvc": "webcam", "midi": "MIDI"}
 
 #: Why a role can't start while the USB host has the port.
 HOST_BUSY = ("the USB host is running on this board's one USB port: close the app that uses it "
@@ -546,6 +558,219 @@ class NetOut(DeviceProvider):
         self.itf = None
 
 
+class CameraOut(DeviceProvider):
+    """The board's camera as a webcam to the computer (UVC, MJPEG).
+
+    Its endpoints are the computer, ``"0"``, and ``"off"``: the kind takes
+    one choice at a time, so turning the webcam off is a choice too.
+
+    While it's on, a thread takes the camera's frames, scales each to the
+    size the computer chose on the chip's scaler, encodes it as a JPEG on
+    the chip's encoder and queues it for the port, which sends it from C.
+    The camera opens in its landscape mode nearest 4:3, and the frame is cut
+    to 4:3 from its middle.
+
+    Args:
+        port (Port): the USB device port.
+        camera (callable): opens the camera, taking cameraif's keywords;
+            ``board_peripherals.camera`` when None.
+    """
+
+    ON = "0"
+    OFF = "off"
+    #: The sizes the computer can choose from, the largest first, as it's offered.
+    SIZES = ((640, 480), (320, 240))
+    FPS = 30
+    QUALITY = 80
+
+    def __init__(self, port, camera=None):
+        DeviceProvider.__init__(self, "camera.out", port)
+        self.camera = camera
+        self.cam = None
+        self.itf = None
+        self.encoder = None
+        self.crop = None
+        #: Frames sent since the webcam went on.
+        self.frames = 0
+        self._bufs = {}
+        self._running = False
+        self._alive = False
+
+    def interface(self):
+        return self.itf
+
+    def scan(self):
+        self._seen = self.open()
+        state = endpointkit.CONNECTED if self._seen else endpointkit.AVAILABLE
+        return [self.endpoint(self.ON, devside.USB_LABEL, state, {"role": devside.ROLE, "protocol": "uvc"}),
+                self.endpoint(self.OFF, "Off", endpointkit.AVAILABLE, {"role": devside.ROLE})]
+
+    def off_id(self):
+        return self.name + ":" + self.OFF
+
+    def apply(self, endpoint, chosen):
+        if endpoint.local_id == self.OFF:
+            if chosen and self.on:
+                self.on = False
+                self.turn_off()
+            self._seen = None
+            return
+        DeviceProvider.apply(self, endpoint, chosen)
+
+    def turn_on(self):
+        from usb.device.video import CameraInterface
+        import jpegio
+
+        self.cam = self._open()
+        try:
+            w, h = self.cam.size()[:2]
+            self.crop = _four_three(w, h)
+            name = _product()
+            self.itf = CameraInterface(sizes=self.SIZES, fps=self.FPS, format="mjpeg",
+                                       interface_str=(name + " camera") if name else "Camera")
+            # exact=False hands the scaler's RGB565 to the engine as it is:
+            # a few levels off in red and blue, and five times faster.
+            self.encoder = jpegio.JpegEncoder(self.QUALITY, exact=False)
+            self.port.add("uvc", self.itf)
+        except Exception:
+            self._release()
+            raise
+        self.frames = 0
+        self._running = True
+        self._alive = True
+        self._spawn()
+
+    def _open(self):
+        """The camera, in its landscape mode nearest 4:3: a sensor opens in
+        its first mode, which can be a tall one."""
+        make = self.camera
+        if make is None:
+            import board_peripherals
+
+            make = board_peripherals.camera
+        cam = make()
+        best = _landscape(cam.formats())
+        if best is None or tuple(cam.size()[:2]) == best[1:]:
+            return cam
+        cam.deinit()
+        return make(format=best[0])
+
+    def _spawn(self):
+        import _thread
+
+        # The pump is shallow; on CPython a stack this small would be far too small.
+        if sys.implementation.name != "cpython":
+            try:
+                _thread.stack_size(16 * 1024)
+            except Exception:  # noqa: BLE001 - a port without it keeps its default
+                pass
+        _thread.start_new_thread(self._run, ())
+
+    def _run(self):
+        period = 1000 // self.FPS
+        last = time.ticks_ms()
+        try:
+            while self._running:
+                itf = self.itf
+                if itf is None or not itf.streaming or not itf.wants_frame():
+                    time.sleep_ms(5)
+                    continue
+                # Waiting for a frame holds the interpreter, so sleep through
+                # most of the frame first: the camera's next one is then
+                # ready, or nearly.
+                wait = period - time.ticks_diff(time.ticks_ms(), last)
+                if wait > 0:
+                    time.sleep_ms(wait)
+                last = time.ticks_ms()
+                self.step()
+        except Exception as exc:  # noqa: BLE001 - said, and the webcam stops sending
+            print("usb.device.endpoints: webcam: %s" % exc)
+        finally:
+            self._alive = False
+
+    def step(self):
+        """Send the camera's next frame at the size the computer chose; False
+        when the computer isn't watching, the port has no room, or no frame
+        came."""
+        itf = self.itf
+        if itf is None or not itf.streaming or not itf.wants_frame():
+            return False
+        w, h = itf.width, itf.height
+        buf = self._bufs.get((w, h))
+        if buf is None:
+            buf = self._bufs[(w, h)] = _aligned(w * h * 2)
+        if self.cam.capture_scaled(buf, w, h, src_rect=self.crop, timeout=200) is None:
+            return False
+        jpeg = self.encoder.encode(buf, w, h)
+        # A busy picture can come out over the size the computer was told a
+        # frame can be: that one is left out, rather than stopping the webcam.
+        if len(jpeg) > itf.frame_bytes or not itf.write_frame(jpeg):
+            return False
+        self.frames += 1
+        return True
+
+    def _stop(self):
+        self._running = False
+        for _ in range(100):
+            if not self._alive:
+                break
+            time.sleep_ms(10)
+
+    def turn_off(self):
+        self._stop()
+        try:
+            self.port.remove("uvc")
+        finally:
+            self._release()
+
+    def let_go(self):
+        self._stop()
+        self._release()
+
+    def _release(self):
+        cam, self.cam, self.itf, self.encoder = self.cam, None, None, None
+        self._bufs = {}
+        if cam is not None:
+            cam.deinit()
+
+
+def _landscape(formats):
+    """The ``(name, width, height)`` in *formats* that's wider than tall and
+    nearest 4:3, the larger of two as near; None when none is wider."""
+    best = None
+    for name, w, h in formats:
+        if w <= h:
+            continue
+        key = (abs(w * 3 - h * 4) / h, -w * h)
+        if best is None or key < best[0]:
+            best = (key, (name, w, h))
+    return best[1] if best else None
+
+
+def _four_three(w, h):
+    """The block from the middle of a *w* x *h* frame that's 4:3, as
+    ``capture_scaled``'s ``src_rect``; None when the frame is 4:3 already."""
+    if w * 3 == h * 4:
+        return None
+    if w * 3 > h * 4:
+        cw = (h * 4 // 3) & ~1
+        return ((w - cw) // 2 & ~1, 0, cw, h)
+    ch = (w * 3 // 4) & ~1
+    return (0, (h - ch) // 2 & ~1, w, ch)
+
+
+def _aligned(n):
+    """A writable *n*-byte memoryview that starts on a 64-byte boundary, as
+    the scaler writes by DMA."""
+    raw = bytearray(n + 64)
+    try:
+        import uctypes
+    except ImportError:  # CPython, in the checks: nothing writes by DMA
+        return memoryview(raw)[:n]
+    off = (-uctypes.addressof(raw)) % 64
+    return memoryview(raw)[off : off + n]
+
+
 def _can_be_device():
     try:
         import machine
@@ -570,6 +795,19 @@ def _has_ncm():
     return hasattr(network, "USBD_NCM")
 
 
+def _has_camera():
+    """True when the board config has a camera and the firmware can run it."""
+    try:
+        import cameraif
+        import board_peripherals
+    except ImportError:
+        return False
+    if not hasattr(board_peripherals, "camera"):
+        return False
+    available = getattr(cameraif, "available", None)
+    return available is None or bool(available())
+
+
 def _has(module):
     """True when *module* (a USB function's package) is installed."""
     try:
@@ -582,7 +820,7 @@ def _has(module):
 _registered = []
 
 
-def register(registry=None, card=None):
+def register(registry=None, card=None, camera=None):
     """Register a provider for each thing this board can be over USB.
 
     Args:
@@ -591,6 +829,8 @@ def register(registry=None, card=None):
         card (callable): makes the SD card's block device, for a board config
             without ``sdcard``; the card as a drive is listed only with one
             or the other.
+        camera (callable): opens the camera, for a board config without
+            ``camera``; the webcam is listed only with one or the other.
 
     Returns:
         list: the providers registered; empty when no package for a USB
@@ -616,6 +856,8 @@ def register(registry=None, card=None):
         made.append(StorageOut(port, card, files, drive))
     if _has("usb.device.net") and _has_ncm():
         made.append(NetOut(port))
+    if _has("usb.device.video") and _has("jpegio") and (camera is not None or _has_camera()):
+        made.append(CameraOut(port, camera))
     for provider in made:
         provider.registry = reg
         reg.register(provider)
