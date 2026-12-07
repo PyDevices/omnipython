@@ -12,6 +12,10 @@ MANY: int
 KINDS: dict[str, int]
 NAMES: dict[str, tuple[str, str]]
 OTHER_ICON: str
+GROUPS: tuple[str, ...]
+SETTINGS: str
+OTHER_GROUP: str
+GROUP: dict[str, str]
 AVAILABLE: str
 CONNECTED: str
 NEEDS_PAIRING: str
@@ -26,14 +30,18 @@ ERROR: str
 _Ids = str | Iterable[str] | None
 _Callback = Callable[[str, str], object]
 
-def add_kind(name: str, count: int = ..., title: str | None = None, icon: str | None = None) -> None:
-    """Make a new kind known, choosing `ONE` or `MANY` endpoints at a time, with what it's called and its icon."""
+def add_kind(name: str, count: int = ..., title: str | None = None, icon: str | None = None, group: str | None = None) -> None:
+    """Make a new kind known, choosing `ONE` or `MANY` endpoints at a time, with what it's called, its icon and its group."""
 def kinds() -> list[str]:
     """Every kind known, in the order they became known."""
 def title(kind: str) -> str:
     """What a person calls `kind`, or the kind's own name."""
 def icon(kind: str) -> str:
     """`kind`'s icon, a Material Symbols name; `OTHER_ICON` when it has none."""
+def group(kind: str) -> str:
+    """Where a person finds `kind`: one of `GROUPS`, `SETTINGS`, or `OTHER_GROUP`."""
+def grouped(group_name: str) -> list[str]:
+    """The kinds known in `group_name`, in the order `kinds` lists them."""
 
 class Conflict(Exception):
     """A choice would stop endpoints that are using the same resources."""
