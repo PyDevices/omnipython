@@ -2074,11 +2074,12 @@ class Pump:
         ``slowest_us``
             The longest the pump took to pull one block. Longer than a block
             lasts means the graph is too heavy for this processor.
-        ``busy_us`` / ``wall_us``
-            Microseconds the pump has spent pulling blocks, and since its
-            first block. What ``busy_us`` grows by over a stretch, divided by
-            what ``wall_us`` grows by, is the share of the processor the graph
-            takes: near 1 and the next dense passage will be late.
+        ``busy_us`` / ``audio_us``
+            Microseconds the pump has spent pulling blocks, and the
+            microseconds of audio those blocks hold. What ``busy_us`` grows by
+            over a stretch, divided by what ``audio_us`` grows by, is the share
+            of real time the graph takes to render: near 1 and the next dense
+            passage will be late. A pause adds to neither.
         ``cedes``
             Times a pump that was behind gave its core to the tasks under it,
             so that Bluetooth and Wi-Fi keep running. 0 on a firmware without
@@ -2112,7 +2113,7 @@ class Pump:
             "starved": 0,
             "slowest_us": 0,
             "busy_us": 0,
-            "wall_us": 0,
+            "audio_us": 0,
             "cedes": 0,
             "waited": 0,
             "waited_us": 0,
@@ -2156,12 +2157,26 @@ class Pump:
                 report["bytes"] = w[1]
                 report["slowest_us"] = w[20]
                 report["busy_us"] = w[12]
-                report["wall_us"] = w[16]
+                report["audio_us"] = self._audio_us(w[1])
                 if len(w) > 34:
                     report["cedes"] = w[34]
             except Exception:        # noqa: BLE001
                 pass
         return report
+
+    def _audio_us(self, pulled):
+        """Microseconds of audio in *pulled* bytes of the graph's format.
+
+        From the bytes, not the pump's own clock, which it writes only when a
+        run ends."""
+        if not self._clients:
+            return 0
+        sample = self._clients[0].sample
+        rate = getattr(sample, "sample_rate", 0)
+        frame = getattr(sample, "channel_count", 0) * getattr(sample, "bits_per_sample", 16) // 8
+        if not frame or not rate:
+            return 0
+        return pulled * 1000000 // (frame * rate)
 
     def died(self):
         """The reason the pump stopped by itself, as a sentence, or None."""
