@@ -193,6 +193,29 @@ def t_conflicts():
     del two
 
 
+def t_later_of_one_choice_wins():
+    # Two Bluetooth speakers take the one A2DP link; built-in audio takes none of it.
+    r = Registry()
+    bt = r.register(FakeProvider("audio.out", "a2dp", [("a", "Speaker A"), ("b", "Speaker B")], ("bt.a2dp",)))
+    i2s = r.register(FakeProvider("audio.out", "i2s", [("0", "Built-in")], ("i2s.0",)))
+    r.select("audio.out", "a2dp:a")
+    both = ["a2dp:a", "a2dp:b"]
+    stops, shared = r.conflicts("audio.out", both)
+    check(ids(stops) == ["a2dp:a"] and shared == ["bt.a2dp"], "the earlier speaker is the one that stops")
+    e = raises(endpointkit.Conflict, r.select, "audio.out", both)
+    check(e is not None and ids(e.stops) == ["a2dp:a"], "Conflict names the speaker being replaced")
+    check(r.chosen("audio.out") == ["a2dp:a"] and bt.started == ["a"], "a refused choice keeps the first speaker")
+    r.select("audio.out", both, confirm=True)
+    check(r.chosen("audio.out") == ["a2dp:b"] and bt.started == ["b"], "confirm replaces the first speaker")
+    r.select("audio.out", ["a2dp:b", "i2s:0"])
+    check(r.chosen("audio.out") == ["a2dp:b", "i2s:0"], "built-in audio and a speaker play together")
+    check(bt.started == ["b"] and i2s.started == ["0"], "both outputs start")
+    r.select("audio.out", ["a2dp:b", "i2s:0", "a2dp:a"], confirm=True)
+    check(r.chosen("audio.out") == ["i2s:0", "a2dp:a"] and bt.started == ["a"], "the speaker swaps, built-in stays")
+    r.pin("audio.out", ["a2dp:a", "a2dp:b"], "player", confirm=True)
+    check(r.pinned("audio.out") == ("player", ["a2dp:b"]), "a pin keeps the later speaker too")
+
+
 class _Part(endpointkit.Provider):
     # One kind of a device that serves several, like a keyboard with a touchpad.
     def __init__(self, kind, devices):
