@@ -130,6 +130,7 @@ GROUP = {
     "media": "Sound",
     "midi.in": "MIDI",
     "midi.out": "MIDI",
+    "osc": "MIDI",
     "net": SETTINGS,
     "cast.target": "Screens",
     "camera": "Screens",

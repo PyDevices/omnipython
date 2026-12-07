@@ -249,6 +249,14 @@ the board config has a `midi_uart` role, "MIDI socket". A USB keyboard on the
 board's host port is listed by `usb.host.endpoints` instead. The
 [module docstring](midiports/onboard.py) says when each is listed.
 
+On a board or a computer with a network and an `mdns` module, both kinds also
+list "Find network MIDI sessions". Tapping it looks for RTP-MIDI sessions
+for a moment (a Mac's network session, rtpMIDI on a Windows PC, another
+board) and lists each one that answers by its name. Choosing one joins it,
+once for both directions, and a session chosen before a restart is joined
+again by its name when it's back. The device's own session isn't listed
+there. [`midiports.rtpsessions`](midiports/rtpsessions.py) has the details.
+
 A synth or anything else in the same program can be a port too:
 `endpoints.add_backend(backend)` lists its ports beside the device's, and
 `fan_out()` and `merged_in()` reach them. A board with no MIDI link of its
