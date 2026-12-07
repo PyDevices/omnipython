@@ -286,6 +286,16 @@ any other port (`midiports.webble`). When the link drops, the page connects
 to the same device again without asking. A reload forgets the device, so
 choose it again.
 
+In a page, a computer's own General MIDI synth is listed first under `midi.out`
+as "Board synth" followed by its name: Windows' "General MIDI Synth" or
+"Microsoft GS Wavetable Synth", and FluidSynth or TiMidity where one runs as
+an ALSA sequencer client on Linux. When the page finds no output that makes
+sound, `midi.out` lists "No MIDI output" instead, with how to add a synth or a
+virtual port on that computer (the IAC bus and a softsynth on a Mac, FluidSynth
+on Linux), and a browser with no Web MIDI says which to use instead
+(Chrome, Edge or Firefox). A browser can't play General MIDI by itself, so
+what sounds depends on the computer.
+
 Web MIDI doesn't exist in a Web Worker, so a worker gets its MIDI from the
 page over a `MessagePort`, and a few lines of JavaScript on the page relay
 it. Open the worker's end with `webmidi.relay_ports(port)`. The relay's

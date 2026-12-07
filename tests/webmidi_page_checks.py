@@ -48,7 +48,7 @@ def expect(cond, message="expectation failed"):
 
 
 # A Web MIDI stand-in: two ports a direction, a permission, and an answer.
-_FAKE = """(permission, answer, present) => {
+_FAKE = """(permission, answer, present, ua, outputs) => {
     class Port {
         constructor(type, id, name) {
             Object.assign(this, {type, id, name, state: 'connected', sent: [], opened: 0});
@@ -84,23 +84,23 @@ _FAKE = """(permission, answer, present) => {
     fake.sent = (id) => JSON.stringify(access.outputs.get(id).sent);
     fake.plug('input', 'i1', 'Keys');
     fake.plug('input', 'i2', 'Pads');
-    fake.plug('output', 'o1', 'Synth');
-    fake.plug('output', 'o2', 'Loopback');
+    if (outputs) { fake.plug('output', 'o1', 'Synth'); fake.plug('output', 'o2', 'Loopback'); }
     const nav = present ? {
         requestMIDIAccess: () => {
             fake.asked++;
-            return answer === 'yes' ? Promise.resolve(access) : Promise.reject(new Error('Permission denied'));
+            return answer === 'yes' ? Promise.resolve(access) : Promise.reject(new Error(answer === 'no' ? 'Permission denied' : answer));
         },
         permissions: {query: () => Promise.resolve(status)},
-    } : {};
+        userAgent: ua,
+    } : {userAgent: ua};
     Object.defineProperty(globalThis, 'navigator', {value: nav, configurable: true, writable: true});
     return fake;
 }"""
 
 
-def fresh(permission="prompt", answer="yes", present=True):
+def fresh(permission="prompt", answer="yes", present=True, ua="", outputs=True):
     """A new fake page and a new registry with the page's MIDI registered."""
-    fake = js.eval(_FAKE)(permission, answer, present)
+    fake = js.eval(_FAKE)(permission, answer, present, ua, outputs)
     webmidi._access.clear()
     endpoints._providers.clear()
     reg = endpointkit.Registry()
@@ -131,7 +131,7 @@ async def no_web_midi_says_so(air):
         eps = mine(reg, kind)
         expect(len(eps) == 1, "%s lists %r" % (kind, eps))
         expect(eps[0].state == endpointkit.UNAVAILABLE, "%s is %s" % (kind, eps[0].state))
-        expect(eps[0].caps.get("why") == "This browser has no Web MIDI", "why %r" % eps[0].caps.get("why"))
+        expect(eps[0].caps.get("why").startswith("This browser has no Web MIDI. Use Chrome, Edge or Firefox"), "why %r" % eps[0].caps.get("why"))
     reg.select("midi.in", "webmidi-midi-in:allow")
     expect(reg.find("webmidi-midi-in:allow").error, "choosing it is refused")
 
@@ -227,3 +227,89 @@ async def chosen_outputs_hear_whole_messages(air):
     reg.select("midi.out", "webmidi-midi-out:Synth")
     out.write(b"\x80\x3c\x00")
     expect(fake.sent("o2") == "[[144,60,100]]", "a port let go still hears")
+
+
+MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15"
+LINUX = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36"
+WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Edg/130.0"
+IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1"
+
+
+@check
+async def hosts_are_told_apart(air):
+    for ua, want in ((MAC, "mac"), (LINUX, "linux"), (WINDOWS, "windows"), (IPHONE, "ios"), ("", "other")):
+        fresh(ua=ua)
+        expect(webmidi.host() == want, "%r is %r" % (ua, webmidi.host()))
+
+
+@check
+async def the_computers_synth_is_the_board_synth(air):
+    for name in ("General MIDI Synth", "Microsoft GS Wavetable Synth", "FLUID Synth (1234)", "Synth input port (1234:0)", "TiMidity port 0"):
+        expect(webmidi.synth_name(name), "%s should be recognised" % name)
+    expect(not webmidi.synth_name("Midi Through"), "Midi Through is no synth")
+    fake, reg, ins, outs = fresh(permission="granted")
+    fake.plug("output", "o3", "General MIDI Synth")
+    await settle(reg)
+    got = labels(reg, "midi.out")
+    expect(got[0] == ("Board synth (General MIDI Synth)", "available"), "out: %r" % got)
+    expect([l for l, _ in got[1:]] == ["Synth", "Loopback"], "the rest follow: %r" % got)
+    expect(mine(reg, "midi.out")[0].caps.get("synth") is True, "marked as a synth")
+    reg.select("midi.out", mine(reg, "midi.out")[0].id)
+    endpoints.fan_out().write(b"\x90\x3c\x64")
+    expect(fake.sent("o3") == "[[144,60,100]]", "the synth got %s" % fake.sent("o3"))
+
+
+@check
+async def no_outputs_says_how_to_add_one(air):
+    want = (
+        (MAC, "IAC bus", "softsynth"),
+        (LINUX, "FluidSynth", "SoundFont"),
+        (WINDOWS, "General MIDI Synth", "loopMIDI"),
+    )
+    for ua, first, second in want:
+        fake, reg, ins, outs = fresh(permission="granted", ua=ua, outputs=False)
+        await settle(reg)
+        eps = mine(reg, "midi.out")
+        expect(len(eps) == 1 and eps[0].state == endpointkit.UNAVAILABLE, "out: %r" % labels(reg, "midi.out"))
+        text = eps[0].caps.get("why")
+        expect(first in text and second in text, "%r says %r" % (ua, text))
+        reg.select("midi.out", eps[0].id)
+        expect(eps[0].error, "choosing it is refused")
+        fake.plug("output", "o9", "FLUID Synth (7)")  # the synth is started
+        await settle(reg)
+        got = labels(reg, "midi.out")
+        expect(got == [("Board synth (FLUID Synth (7))", "available")], "after: %r" % got)
+
+
+@check
+async def safari_is_told_to_use_another_browser(air):
+    for ua, words in ((MAC, ("Chrome, Edge or Firefox", "IAC bus")), (IPHONE, ("iPhone", "computer"))):
+        fake, reg, ins, outs = fresh(present=False, ua=ua)
+        await settle(reg)
+        text = mine(reg, "midi.out")[0].caps.get("why")
+        for w in words:
+            expect(w in text, "%r should say %r: %r" % (ua, w, text))
+
+
+@check
+async def only_midi_through_still_says_how_to_add_a_synth(air):
+    fake, reg, ins, outs = fresh(permission="granted", ua=LINUX, outputs=False)
+    fake.plug("output", "t1", "Midi Through:Midi Through Port-0 14:0")
+    await settle(reg)
+    got = labels(reg, "midi.out")
+    expect(len(got) == 2 and got[0][1] == "available", "out: %r" % got)
+    expect(got[1] == ("No MIDI output", "unavailable"), "out: %r" % got)
+    expect("FluidSynth" in mine(reg, "midi.out")[1].caps["why"], "says how")
+    fake.plug("output", "f1", "FLUID Synth (99):Synth input port (99:0) 128:0")
+    await settle(reg)
+    expect(len(mine(reg, "midi.out")) == 2 and mine(reg, "midi.out")[0].caps.get("synth"), "the synth takes its place: %r" % labels(reg, "midi.out"))
+
+
+@check
+async def a_browser_that_cannot_reach_midi_says_what_to_load(air):
+    fake, reg, ins, outs = fresh(answer="Platform dependent initialization failed.", ua=LINUX)
+    await settle(reg)
+    reg.pair("webmidi-midi-out:allow")
+    await settle(reg)
+    why = reg.find("webmidi-midi-out:allow").caps.get("why")
+    expect("snd-seq" in why and "FluidSynth" in why, "why %r" % why)
