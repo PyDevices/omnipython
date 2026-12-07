@@ -87,14 +87,14 @@ def free_port(host: str, start: int, attempts: int = 50) -> int:
     )
 
 
-REQUIRED_SIBLINGS = ("PyDevices.github.io", "gallery", "mip")
+REQUIRED_SIBLINGS = ("PyDevices.github.io", "gallery")
 
 
 def require_workspace_siblings(workspace: Path) -> None:
     """Fail early and clearly if the sibling checkouts this host serves are missing.
 
-    ``start_server`` resolves ``PyDevices.github.io``, ``gallery``,
-    and ``mip`` as siblings of this repository checkout. Nothing enforces that
+    ``start_server`` resolves ``PyDevices.github.io`` and ``gallery`` as
+    siblings of this repository checkout. Nothing enforces that
     layout on its own, so a missing sibling otherwise surfaces as a confusing
     404 deep inside the browser instead of a clear error up front.
     """
@@ -115,10 +115,9 @@ def start_server(
     *,
     staged_files: dict[str, Path] | None = None,
 ) -> threading.Thread:
-    """Serve portal, gallery/PyScript, and MIP paths from the sibling workspace."""
+    """Serve the portal and the gallery's PyScript paths from the sibling workspace."""
     portal = workspace / "PyDevices.github.io"
     examples = workspace / "gallery"
-    mip = workspace / "mip"
     staged = {name: path.resolve() for name, path in (staged_files or {}).items()}
 
     class Handler(SimpleHTTPRequestHandler):
@@ -146,19 +145,13 @@ def start_server(
                 source = staged.get(name.removesuffix(".py"))
                 if source is not None and name == f"{source.stem}.py":
                     return str(source)
-            for prefix, root in (
-                ("/gallery/", examples),
-                ("/mip/", mip),
-            ):
-                if clean.startswith(prefix):
-                    relative = clean.removeprefix(prefix)
-                    site_path = root / ".site" / relative
-                    if root == examples and relative.startswith("gallery/lib/"):
-                        return str(root / relative.removeprefix("gallery/"))
-                    if root == examples and relative.startswith("gallery/packages/"):
-                        return str(root / relative.removeprefix("gallery/"))
-                    source_path = root / relative
-                    return str(site_path if site_path.exists() else source_path)
+            gallery_prefix = "/gallery/"
+            if clean.startswith(gallery_prefix):
+                relative = clean.removeprefix(gallery_prefix)
+                if relative.startswith(("gallery/lib/", "gallery/packages/")):
+                    return str(examples / relative.removeprefix("gallery/"))
+                site_path = examples / ".site" / relative
+                return str(site_path if site_path.exists() else examples / relative)
             return str(portal / clean.lstrip("/"))
 
         def log_message(self, _format: str, *args: Any) -> None:
