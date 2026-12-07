@@ -92,7 +92,7 @@ from castdisplay.endpoints import register_mirror
 register_mirror()
 ```
 
-It lists "Browser on this network" under `cast.target`. Choosing it starts the
+It lists "Mirror to a browser" under `cast.target`. Choosing it starts the
 mirror behind the board's WebREPL password (`PASS` in `webrepl_cfg.py`), and
 the endpoint's `caps["url"]` says where to look. A board with no WebREPL
 password lists it as unavailable, and never mirrors open. The choice isn't

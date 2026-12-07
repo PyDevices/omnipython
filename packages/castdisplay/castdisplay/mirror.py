@@ -15,21 +15,34 @@ DVI), and send what it shows::
 
     from castdisplay.mirror import mirror_cast
 
-    cast = mirror_cast(display_drv, "192.168.1.143", kind="windows")
+    cast = mirror_cast(display_drv, "192.0.2.7", kind="windows")
+
+    from castdisplay.mirror import mirror_scaled
+
+    tv = mirror_scaled(display_drv, "192.0.2.8", kind="roku")
+
+`mirror_scaled` fills the TV: the panel's picture is scaled up to 1280x720 on
+the way to the encoder. The other two send it at the panel's own size.
 
 The panel and the app carry on as before. Each frame the app finishes is
 handed to the stream, which encodes it on its own: on an ESP32-P4 that is the
 firmware's ``castif`` task, on CPython ffmpeg.
 """
 
+import sys
 import time
 
-from multimer import every
+from multimer import every, ticks_diff, ticks_ms
 
 try:
     import castif
 except ImportError:
     castif = None
+
+try:
+    import uctypes
+except ImportError:  # CPython
+    uctypes = None
 
 
 def _frame(display):
@@ -72,6 +85,12 @@ def _watch(display, changed):
     display.blit_rect = blit_rect
     display.fill_rect = fill_rect
     display.flush_rect = flush_rect
+    return blit, fill, flush
+
+
+def _unwatch(display, saved):
+    # Hand the display back the drawing calls `_watch` wrapped.
+    display.blit_rect, display.fill_rect, display.flush_rect = saved
 
 
 def _own_address():
@@ -201,3 +220,228 @@ def mirror_cast(display, sink, kind="windows", **kwargs):
     cast = CastDisplay(sink, display.width, display.height, kind=kind, buffer=bufs[0], **kwargs)
     _watch(display, cast.show)
     return cast
+
+
+def fit(src_w, src_h, out_w, out_h):
+    """Where a ``src_w`` x ``src_h`` picture sits, scaled, on an ``out_w`` x
+    ``out_h`` stream: ``(x, y, w, h)``, centred on black.
+
+    The scale is the largest whole number of sixteenths that fits, the steps
+    the ESP32-P4's scaler takes, and the block's corner and size are even, as
+    a YUV 4:2:0 frame needs.
+    """
+    k = min(out_w * 16 // src_w, out_h * 16 // src_h)
+    if k < 1:
+        raise ValueError("a %dx%d picture can't fit a %dx%d stream" % (src_w, src_h, out_w, out_h))
+    w = (src_w * k // 16) & ~1
+    h = (src_h * k // 16) & ~1
+    return ((out_w - w) // 2) & ~1, ((out_h - h) // 2) & ~1, w, h
+
+
+class ScaledMirror:
+    """What a panel shows, scaled to a TV's size and cast. Made by
+    `mirror_scaled`.
+
+    Each frame the app finishes, the ESP32-P4's scaler turns the panel's
+    picture into a 1280x720 YUV frame, letterboxed on black, and hands it to
+    the encoder. The panel and the app carry on as before.
+
+    Attributes:
+        kind (str): ``"roku"``, ``"windows"`` or ``"rtsp"``.
+        url (str): For ``"rtsp"``, where to point VLC; else None.
+        sessions (int): Miracast sessions joined so far.
+    """
+
+    def __init__(self, display, sink=None, kind="roku", width=1280, height=720, fps=25,
+                 bitrate=4_000_000, port=8554, name=None, audio=None, audio_format=(24000, 2), log=None):
+        if castif is None:
+            raise RuntimeError("mirror_scaled needs an ESP32-P4 with castif")
+        if kind not in ("roku", "windows", "rtsp"):
+            raise ValueError("kind is 'roku', 'windows' or 'rtsp'")
+        if kind != "rtsp" and not sink:
+            raise ValueError("a Miracast mirror needs the sink's address")
+        import ppa
+
+        self._ppa = ppa
+        bufs = display.framebuffers() if hasattr(display, "framebuffers") else None
+        if bufs is None:
+            raise ValueError("this display keeps no frame in memory to cast")
+        self.display = display
+        self.kind = kind
+        self.sink = sink
+        self.name = name
+        self.log = log or (lambda *a: None)
+        self.width, self.height = width, height
+        self._stride = bufs[3] // 2
+        self._src_rect = None if self._stride == display.width else (0, 0, display.width, display.height)
+        self._box = fit(display.width, display.height, width, height)
+        self._black = bytearray(16 * 16 * 2)
+        self._cleared = []
+        self.audio = None
+        self.url = None
+        self.sessions = 0
+        self._session = None
+        self._stop = False
+        self._running = False
+        if kind == "rtsp":
+            self.out = castif.Rtsp(width, height, fps=fps, bitrate=bitrate, port=port, yuv420=True)
+            self.out.start()
+            self.url = "rtsp://%s:%d/" % (_own_address(), port)
+            self.log("RTSP at", self.url)
+        else:
+            from . import castfast
+
+            self._castfast = castfast
+            if audio:
+                try:
+                    self.audio = castfast.TapFeed(rate=audio_format[0], channels=audio_format[1], log=self.log)
+                except Exception as e:  # firmware without the audio pump: a silent cast
+                    self.log("cast sound off:", repr(e))
+            self.out = castif.Cast(width, height, fps=fps, bitrate=bitrate,
+                                   audio=self.audio is not None, yuv420=True)
+            self._start()
+        self._dirty = True
+        self._saved = _watch(display, self._changed)
+        # Scaling waits on the scaler about 25 ms a frame, with the
+        # interpreter free: on a thread of its own, the app runs meanwhile.
+        self._period = max(1, 1000 // fps)
+        self._framing = True
+        _thread_start(self._frames, 8)
+
+    def _changed(self):
+        self._dirty = True
+
+    def _frames(self):
+        try:
+            while not self._stop:
+                t = ticks_ms()
+                try:
+                    self._tick()
+                except Exception as e:  # the stream closed under us
+                    self.log("mirror:", repr(e))
+                    break
+                wait = self._period - ticks_diff(ticks_ms(), t)
+                time.sleep((wait if wait > 1 else 1) / 1000)
+        finally:
+            self._framing = False
+
+    def _tick(self):
+        if not self._dirty:
+            return
+        buf = self.out.buffer()
+        if buf is None:  # the encoder still has the last frame: next tick
+            return
+        ppa = self._ppa
+        W, H = self.width, self.height
+        # The stream's two buffers start out zero, which is green in YUV:
+        # paint each black once. Only the picture's block is drawn after.
+        addr = _address(buf)
+        if addr not in self._cleared:
+            ppa.srm(self._black, 16, 16, buf, W, H, dst_fmt=ppa.YUV420, limited=True)
+            self._cleared.append(addr)
+        x, y, w, h = self._box
+        d = self.display
+        self._dirty = False
+        ppa.srm(_front(d), self._stride, d.height, buf, W, H, dst_fmt=ppa.YUV420,
+                src_rect=self._src_rect, x=x, y=y, w=w, h=h, limited=True, approx=True)
+        self.out.offer()
+
+    def _start(self):
+        self._running = True
+        _thread_start(self._run, 32)
+
+    def _run(self):
+        from .micecast import Session
+
+        castfast = self._castfast
+        try:
+            while not self._stop:
+                if self.kind == "roku":
+                    try:
+                        from .roku_cast import RokuScreen
+
+                        RokuScreen(self.sink, name=self.name, log=self.log).on()
+                    except Exception as e:
+                        self.log("roku power-on:", repr(e))
+                s = Session(self.sink, name=self.name, log=self.log)
+                s.session_request = 0 if self.kind == "roku" else None
+                self.sessions += 1
+                self._session = s
+
+                def make(dst_ip, dst_port, server_port):
+                    return castfast.CastifStreamer(self.out, None, dst_ip, dst_port, server_port,
+                                                   24 * 3600, self.log, audio=self.audio)
+
+                try:
+                    self.log("cast session ended:", s.run(make, seconds=24 * 3600, idle_after_done=2,
+                                                          stop=lambda: self._stop))
+                except Exception as e:
+                    self.log("cast session:", repr(e))
+                self._session = None
+                # the sink went away (closed, asleep, out of range): try again
+                for _ in range(30):
+                    if self._stop:
+                        break
+                    time.sleep(0.1)
+        finally:
+            self._running = False
+
+    def stats(self):
+        """The stream's counters, castif's names: frames, fps (in
+        thousandths), offers, and the rest."""
+        return self.out.stats()
+
+    def close(self):
+        """Stop the cast and give the encoder back. The panel carries on."""
+        self._stop = True
+        for _ in range(60):
+            if not self._running and not self._framing:
+                break
+            time.sleep(0.1)
+        _unwatch(self.display, self._saved)
+        if self.audio is not None:
+            self.audio.close()
+        self.out.close()
+
+
+def _thread_start(fn, kb):
+    import _thread
+
+    # The default thread stack is small for socket work on a board; on
+    # CPython this little would be far too little.
+    if sys.implementation.name != "cpython":
+        try:
+            _thread.stack_size(kb * 1024)
+        except Exception:
+            pass
+    _thread.start_new_thread(fn, ())
+
+
+def _address(buf):
+    return uctypes.addressof(buf) if uctypes is not None else id(buf.obj)
+
+
+def mirror_scaled(display, sink=None, kind="roku", **kwargs):
+    """Cast what ``display`` shows at a TV's size, about a frame behind.
+
+    Unlike `mirror_cast`, the picture is scaled up to fill as much of the
+    stream as it can, so a 720x720 panel is a 720x720 square in the middle of
+    a 1280x720 TV, and an 800x480 one fills 1200x720. Any panel that keeps its
+    frame in memory works, double-buffered or padded too.
+
+    Needs an ESP32-P4: its scaler does the work, and the app hardly slows.
+
+    Args:
+        display: A display whose ``framebuffers()`` names its frame.
+        sink: The TV's or the PC's IP address; None for ``"rtsp"``.
+        kind: ``"roku"``, ``"windows"`` (the Wireless Display app) or
+            ``"rtsp"`` (served from the board, for VLC).
+        **kwargs: ``width`` and ``height`` of the stream (1280x720 by
+            default), ``fps`` (25), ``bitrate``, ``port`` (RTSP, 8554),
+            ``name``, ``audio`` (True carries the board's sound on a
+            Miracast cast) and ``log``.
+
+    Returns:
+        ScaledMirror: The cast. Draw on ``display`` as before.
+    """
+    return ScaledMirror(display, sink, kind=kind, **kwargs)
