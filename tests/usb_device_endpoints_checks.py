@@ -6,7 +6,7 @@
     python tests/usb_device_endpoints_checks.py        # from the repo root, or
     micropython tests/usb_device_endpoints_checks.py
 
-The port, usb_hid, the shared files, the drive and the network function are stand-ins that
+The port, usb_hid, the shared files, the drive, the network function and the webcam are stand-ins that
 record what they were asked, so the checks see which interfaces the port
 runs as roles are chosen and let go. test_usb_device_endpoints.py runs this
 under both interpreters.
@@ -145,6 +145,72 @@ class FakeNet:
             self.nic = Nic()
 
 
+class FakeVideo:
+    made = []
+
+    class CameraInterface(Itf):
+        def __init__(self, sizes=None, fps=10, format="yuy2", interface_str=None, **kwargs):
+            Itf.__init__(self, "uvc")
+            self.sizes, self.fps, self.format, self.interface_str = sizes, fps, format, interface_str
+            self.width, self.height = sizes[0]
+            self.frame_bytes = 60_000
+            self.streaming = False
+            self.room = True
+            self.written = []
+            FakeVideo.made.append(self)
+
+        def wants_frame(self):
+            return self.room
+
+        def write_frame(self, frame):
+            self.written.append(frame)
+            return True
+
+
+class Camera:
+    """``cameraif.Camera`` as the board config opens it: a tall first mode."""
+
+    FORMATS = [("tall", 800, 1280), ("square", 800, 800), ("wide", 1920, 1080), ("binned", 1280, 960)]
+    opened = []
+
+    def __init__(self, format=None):
+        self.format = format or "tall"
+        self.open = True
+        self.scaled = []
+        self.frame = True
+        Camera.opened.append(self)
+
+    def formats(self):
+        return list(self.FORMATS)
+
+    def size(self):
+        for name, w, h in self.FORMATS:
+            if name == self.format:
+                return (w, h, w * h * 2)
+
+    def capture_scaled(self, dst, w, h, src_rect=None, timeout=1000):
+        self.scaled.append((len(dst), w, h, src_rect))
+        return (w, h) if self.frame else None
+
+    def deinit(self):
+        self.open = False
+
+
+class FakeJpegio:
+    class JpegEncoder:
+        def __init__(self, quality=80, exact=True):
+            self.quality, self.exact = quality, exact
+
+        def encode(self, buf, w, h):
+            return b"J" * (w // 10)
+
+
+class FakeCameraif:
+    @staticmethod
+    def available():
+        return True
+
+
 class FakeMachine:
     USBDevice = object
 
@@ -158,6 +224,10 @@ class FakeBoard:
     def sdcard():
         return Card()
 
+    @staticmethod
+    def camera(format=None):
+        return Camera(format)
+
 
 class FakeBoarddev:
     @staticmethod
@@ -168,11 +238,15 @@ class FakeBoarddev:
 FakeUsbDevice.msc = FakeMsc
 FakeUsbDevice.mtp = FakeMtp
 FakeUsbDevice.net = FakeNet
+FakeUsbDevice.video = FakeVideo
 sys.modules["usb"] = FakeUsb
 sys.modules["usb.device"] = FakeUsbDevice
 sys.modules["usb.device.msc"] = FakeMsc
 sys.modules["usb.device.mtp"] = FakeMtp
 sys.modules["usb.device.net"] = FakeNet
+sys.modules["usb.device.video"] = FakeVideo
+sys.modules["jpegio"] = FakeJpegio
+sys.modules["cameraif"] = FakeCameraif
 sys.modules["usb_hid"] = FakeUsbHid
 sys.modules["machine"] = FakeMachine
 sys.modules["network"] = FakeNetwork
@@ -211,7 +285,8 @@ def t_register():
     before = len(FakeUsbd.starts)
     made = endpoints["register"](reg)
     kinds = [p.kind for p in made]
-    check(kinds == ["keys.out", "pointer.out", "gamepad.out", "storage.out", "net.out"], "every role is listed: %r" % kinds)
+    check(kinds == ["keys.out", "pointer.out", "gamepad.out", "storage.out", "net.out", "camera.out"],
+          "every role is listed: %r" % kinds)
     check([p.name for p in made][0] == "usb-device-keys-out", "providers carry the device-side name")
     ep = reg.endpoints("keys.out")[0]
     check(ep.id == "usb-device-keys-out:0" and ep.label == "Computer over USB", "the endpoint is the computer: %r" % ep)
@@ -346,6 +421,86 @@ def t_net():
     check(ep.state == endpointkit.CONNECTED and ep.caps.get("address") == "192.168.7.1", "connected, with the board's address: %r" % ep.caps)
     reg.select("net.out", [])
     check(last() == [], "letting go takes it off")
+    endpoints["unregister"](reg, made)
+
+
+def t_webcam():
+    reg = endpointkit.Registry()
+    made = endpoints["register"](reg)
+    cam_out = [p for p in made if p.kind == "camera.out"][0]
+    spawned = []
+    cam_out._spawn = lambda: spawned.append(1) or setattr(cam_out, "_alive", False)
+    ways = [(ep.local_id, ep.label) for ep in reg.endpoints("camera.out")]
+    check(ways == [("0", "Computer over USB"), ("off", "Off")], "the webcam is on for the computer, or off: %r" % ways)
+    check(endpointkit.title("camera.out") == "Webcam to", "under Webcam to")
+
+    reg.select("keys.out", "usb-device-keys-out:0")
+    reg.select("camera.out", "usb-device-camera-out:0")
+    check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL", "uvc"], "the webcam runs beside the keyboard: %r" % names(last()))
+    itf = FakeVideo.made[-1]
+    check(itf.format == "mjpeg" and itf.sizes == ((640, 480), (320, 240)) and itf.fps == 30,
+          "MJPEG at 640x480 or 320x240, 30 a second")
+    check(itf.interface_str == "Test Board camera", "named for the board: %r" % itf.interface_str)
+    check(spawned == [1], "a thread feeds it")
+    cam = cam_out.cam
+    check([c.format for c in Camera.opened[-2:]] == ["tall", "binned"] and not Camera.opened[-2].open and cam.open,
+          "a tall first mode gives way to the landscape one nearest 4:3")
+    check(cam_out.crop is None, "a 4:3 frame is sent whole")
+
+    check(not cam_out.step(), "nothing is sent before the computer watches")
+    itf.streaming = True
+    check(cam_out.step() and itf.written == [b"J" * 64], "then a frame goes at the size it chose")
+    check(cam.scaled[-1][1:] == (640, 480, None), "scaled to that size: %r" % (cam.scaled[-1],))
+    itf.width, itf.height = 320, 240
+    cam_out.step()
+    check(cam.scaled[-1][:3] == (320 * 240 * 2, 320, 240), "the computer's other size has its own buffer")
+    itf.room = False
+    check(not cam_out.step(), "a full port waits")
+    itf.room = True
+    cam.frame = False
+    check(not cam_out.step(), "no frame from the camera sends nothing")
+    cam.frame = True
+    itf.frame_bytes = 10
+    check(not cam_out.step() and len(itf.written) == 2, "a frame too big for what the computer was told is left out")
+    check(cam_out.frames == 2, "frames are counted: %d" % cam_out.frames)
+
+    itf.opened = True
+    reg.poll()
+    check(reg.find("usb-device-camera-out:0").state == endpointkit.CONNECTED, "connected once the computer opens it")
+
+    reg.select("camera.out", "usb-device-camera-out:off")
+    check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL"], "off takes it off the port: %r" % names(last()))
+    check(not cam.open and cam_out.cam is None, "and lets the camera go")
+    check(reg.selection("camera.out") == ["usb-device-camera-out:off"], "the picker shows it off")
+    reg.select("keys.out", [])
+
+    # A wide frame is cut to 4:3 from its middle.
+    check(endpoints["_four_three"](1920, 1080) == (240, 0, 1440, 1080), "a wide frame loses its sides")
+    check(endpoints["_four_three"](800, 800) == (0, 100, 800, 600), "a square one its top and bottom")
+    check(endpoints["_landscape"]([("t", 480, 640)]) is None, "a sensor with only tall modes keeps its own")
+
+    # A camera that won't open is said in the picker, and the port is left alone.
+    def busy(format=None):
+        raise OSError("only one Camera can exist at a time")
+
+    endpoints["unregister"](reg, made)
+    reg = endpointkit.Registry()
+    made = endpoints["register"](reg, camera=busy)
+    before = len(FakeUsbd.starts)
+    reg.select("camera.out", "usb-device-camera-out:0")
+    err = reg.find("usb-device-camera-out:0").error
+    check(err and "only one Camera" in err, "a camera in use is refused, saying why: %r" % err)
+    check(len(FakeUsbd.starts) == before, "and the port isn't started")
+    endpoints["unregister"](reg, made)
+
+    # A board config without a camera lists no webcam.
+    saved = sys.modules["board_peripherals"]
+    sys.modules["board_peripherals"] = FakeNetwork
+    try:
+        made = endpoints["register"](reg)
+    finally:
+        sys.modules["board_peripherals"] = saved
+    check("camera.out" not in [p.kind for p in made], "no camera, no webcam")
     endpoints["unregister"](reg, made)
 
 
