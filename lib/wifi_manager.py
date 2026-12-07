@@ -758,10 +758,21 @@ class _MPRadio:
     def mac(self):
         return bytes(self.sta.config("mac"))
 
+    def _records(self):
+        # The esp32 port can't scan while the station is joining, and its
+        # scan() then returns an empty list instead of raising. A join left
+        # running in the background, as connect() with a deadline leaves one,
+        # would hide every network, so it stops here: whoever scans is about
+        # to choose a network anyway.
+        connecting = getattr(self._net, "STAT_CONNECTING", None)
+        if connecting is not None and not self.ip() and self.sta.status() == connecting:
+            self._leave()
+        return self.sta.scan()
+
     def scan(self):
         """``{ssid: best rssi}`` for every network in range."""
         best = {}
-        for rec in self.sta.scan():
+        for rec in self._records():
             try:
                 ssid = rec[0].decode()
             except UnicodeError:
@@ -773,7 +784,7 @@ class _MPRadio:
     def survey(self):
         """``{ssid: (best rssi, secured)}`` for every network in range."""
         best = {}
-        for rec in self.sta.scan():
+        for rec in self._records():
             try:
                 ssid = rec[0].decode()
             except UnicodeError:
