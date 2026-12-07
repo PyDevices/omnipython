@@ -34,7 +34,7 @@ class Merged(PortIn):
     """Every chosen input as one port."""
 
     providers: list[HostMidi]
-    provider: HostMidi
+    provider: HostMidi | None
     def __init__(self, providers: HostMidi | list[HostMidi]) -> None: ...
     def any(self) -> int: ...
     def readinto(self, buf: WriteableBuffer, nbytes: int | None = None) -> int | None: ...
@@ -44,12 +44,18 @@ class FanOut(PortOut):
     """Every chosen output at once."""
 
     providers: list[HostMidi]
-    provider: HostMidi
+    provider: HostMidi | None
     def __init__(self, providers: HostMidi | list[HostMidi]) -> None: ...
     def write(self, buf: ReadableBuffer, nbytes: int | None = None) -> int: ...
 
-def register(registry: endpointkit.Registry | None = None, backend: ModuleType | None = None) -> tuple[HostMidi, HostMidi]:
+def register(registry: endpointkit.Registry | None = None, backend: ModuleType | None = None) -> tuple[HostMidi | None, HostMidi | None]:
     """Register the host's MIDI inputs and outputs; returns ``(inputs, outputs)``."""
+
+def add_backend(backend: object, registry: endpointkit.Registry | None = None) -> tuple[HostMidi | None, HostMidi | None]:
+    """List an in-process backend's ports beside the host's, before or after `register`."""
+
+def remove_backend(backend: object, registry: endpointkit.Registry | None = None) -> None:
+    """Take an in-process backend `add_backend` added off the lists, closing its open ports."""
 
 def merged_in() -> Merged:
     """One port reading every chosen MIDI input."""

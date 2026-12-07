@@ -304,6 +304,96 @@ def t_board_midi():
         endpoints._providers.clear()
 
 
+class FakeSynth:
+    """An in-process MIDI output, as a synth in the same program is: `midiports.endpoints.add_backend` takes it."""
+
+    def __init__(self):
+        from midiports import OUT
+
+        self.DIRECTIONS = (OUT,)
+        self.NAMES = {OUT: "synth"}
+        self.LOCAL_IDS = True
+        self.ports = []
+
+    def available(self):
+        from midiports import OUT, PortInfo
+
+        return (PortInfo(id="board", name="Board synth", direction=OUT),)
+
+    def open_port(self, info):
+        port = FakePortOut()
+        self.ports.append(port)
+        return port
+
+
+class FakePortOut:
+    def __init__(self):
+        self.sent = []
+        self.closed = False
+
+    def write(self, buf, nbytes=None):
+        self.sent.append(bytes(buf[:nbytes] if nbytes is not None else buf))
+        return len(self.sent[-1])
+
+    def close(self):
+        self.closed = True
+
+
+def _clear_midi():
+    from midiports import endpoints
+
+    endpoints._providers.clear()
+    del endpoints._backends[:]
+    for direction in endpoints._added:
+        del endpoints._added[direction][:]
+
+
+def t_in_process_midi():
+    from midiports import endpoints
+
+    board = FakeBoard(usb=False, ble=False, uart=False)
+    try:
+        r = Registry()
+        synth = FakeSynth()
+        found = endpoints.add_backend(synth, r)
+        check(found[0] is None and found[1] is not None, "an output-only backend has an output provider alone: %r" % (found,))
+        check(endpoints.add_backend(synth, r) == found, "adding it again returns what it has")
+        check(_board_register(r) == (None, None), "a board with no link but a synth registers without raising")
+        check(ids(r.endpoints("midi.out")) == ["synth:board"], "the synth is listed by the name it gives: %r" % ids(r.endpoints("midi.out")))
+        check(r.endpoints("midi.out")[0].label == "Board synth", "and its label")
+        check(ids(r.endpoints("midi.in")) == [], "with no input")
+        check(synth.ports == [], "listing opens nothing")
+        r.select("midi.out", ["synth:board"])
+        endpoints.fan_out().write(b"\x90\x3c\x40")
+        check(synth.ports and synth.ports[0].sent == [b"\x90\x3c\x40"], "fan_out reaches the synth")
+        check(endpoints.merged_in().read() is None, "merged_in with no inputs reads nothing")
+        endpoints.remove_backend(synth, r)
+        check(ids(r.endpoints("midi.out")) == [], "removing it takes it off the list")
+        check(synth.ports[0].closed, "and closes its port")
+        check(r.chosen("midi.out") == ["synth:board"], "its choice waits for it to come back")
+        endpoints.add_backend(synth, r)
+        check(len(synth.ports) == 2, "and starts again when it does")
+    finally:
+        board.restore()
+        _clear_midi()
+
+    board = FakeBoard(uart=False)
+    try:
+        r = Registry()
+        _board_register(r)
+        synth = FakeSynth()
+        endpoints.add_backend(synth, r)
+        want = ["usb-device-midi-out:0", "ble-device-midi-out:0", "synth:board"]
+        check(ids(r.endpoints("midi.out")) == want, "added after register, it's listed after the links: %r" % ids(r.endpoints("midi.out")))
+        r.select("midi.out", ["usb-device-midi-out:0", "synth:board"])
+        endpoints.fan_out().write(b"\x80\x3c\x00")
+        check(board.opened["usb"].midi_out.sent == [b"\x80\x3c\x00"], "fan_out reaches the link")
+        check(synth.ports[0].sent == [b"\x80\x3c\x00"], "and the synth beside it")
+    finally:
+        board.restore()
+        _clear_midi()
+
+
 # -- audio -----------------------------------------------------------------------
 
 

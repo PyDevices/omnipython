@@ -249,6 +249,12 @@ the board config has a `midi_uart` role, "MIDI socket". A USB keyboard on the
 board's host port is listed by `usb.host.endpoints` instead. The
 [module docstring](midiports/onboard.py) says when each is listed.
 
+A synth or anything else in the same program can be a port too:
+`endpoints.add_backend(backend)` lists its ports beside the device's, and
+`fan_out()` and `merged_in()` reach them. A board with no MIDI link of its
+own then registers without an error. The backend is anything that lists and
+opens ports, as [`endpoints.HostMidi`](midiports/endpoints.py) describes.
+
 ## In a browser
 
 Python running in Pyodide reaches MIDI devices through Web MIDI. The browser
