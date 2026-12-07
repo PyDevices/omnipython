@@ -897,7 +897,7 @@ class CallOutput(PCMOutput):
 class _Role:
     """One hands-free role, ``HandsFree`` or ``AudioGateway``, shared by the
     ``audio.in`` and ``audio.out`` providers that use it, and running while
-    either has an endpoint chosen."""
+    either has an endpoint chosen, or a `share` holds it."""
 
     def __init__(self, module, finder, cls):
         self.bc = module
@@ -908,18 +908,47 @@ class _Role:
         self.started = 0
         self.called = False
 
-    def start(self, kind, local_id):
+    def _make(self, channels):
         if self.unit is None:
-            self.unit = getattr(self.bc, self.cls)(self.finder.radio(), buffer_ms=CALL_BUFFER_MS)
-            if not getattr(self.unit, "call_audio", True):
-                self.unit.deinit()
-                self.unit = None
-                raise OSError("this board's Bluetooth controller can't carry a call's audio")
+            kwargs = {"channels": channels} if channels != 1 else {}
+            self.unit = getattr(self.bc, self.cls)(self.finder.radio(), buffer_ms=CALL_BUFFER_MS, **kwargs)
             self.started = _ticks_ms()
             self.called = False
+        return self.unit
+
+    def start(self, kind, local_id):
+        unit = self._make(1)
+        if not getattr(unit, "call_audio", True):
+            if not self.users:
+                self.unit = None
+                unit.deinit()
+            raise OSError("this board's Bluetooth controller can't carry a call's audio")
         if (kind, local_id) not in self.users:
             self.users.append((kind, local_id))
-        return self.unit
+        return unit
+
+    def share(self, user, channels=2):
+        """The unit for *user* outside Connections, such as appkit's
+        Bluetooth speaker, which takes battery, signal and calls even where
+        the controller can't carry a call's audio. The board has one unit, so
+        sharing it keeps one user's ``deinit`` from stopping it under the
+        other; `stop` with *user* lets it go.
+
+        Args:
+            user (str): the name `stop` takes.
+            channels (int): the unit's channels, if this starts it; a unit
+                already running keeps its own (``channel_count``).
+
+        Returns:
+            The ``HandsFree`` or ``AudioGateway``.
+        """
+        new = self.unit is None
+        unit = self._make(channels)
+        if new:
+            self.called = True  # the user calls the phone itself
+        if (user, None) not in self.users:
+            self.users.append((user, None))
+        return unit
 
     def stop(self, kind, local_id=None):
         self.users = [u for u in self.users if not (u[0] == kind and (local_id is None or u[1] == local_id))]
