@@ -10,6 +10,7 @@ from . import PortIn, PortInfo, PortOut
 USB_LABEL: str
 BLE_LABEL: str
 UART_LABEL: str
+RTP_LABEL: str
 UART_ROLE: str
 USB_KEY: str
 DEVICE: dict[str, str]

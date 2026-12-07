@@ -16,4 +16,4 @@ metadata(
     license="MIT",
 )
 
-package("midiports", files=("__init__.py", "uart.py", "usb_device.py", "usb_host.py", "ble.py", "endpoints.py", "onboard.py"))
+package("midiports", files=("__init__.py", "uart.py", "usb_device.py", "usb_host.py", "ble.py", "rtpmidi.py", "endpoints.py", "onboard.py"))

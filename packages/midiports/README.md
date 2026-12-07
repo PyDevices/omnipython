@@ -34,6 +34,8 @@ To use another transport, change the line that opens the ports:
 | A UART (5-pin DIN, TRS, board to board) | `uart.ports(1, tx=17, rx=18)`; on CircuitPython, `uart.ports(tx=board.TX, rx=board.RX)` |
 | Bluetooth LE, the board as an instrument a controller, phone or computer connects to | `ble.ports("Synth")` |
 | Bluetooth LE, the board connecting to a controller that waits, such as a foot controller | `ble.connect_ports("FootCtrl")` |
+| Network (RTP-MIDI / AppleMIDI), advertising as an instrument | `rtpmidi.ports("Synth")` |
+| Network (RTP-MIDI / AppleMIDI), connecting to a host by name or IP | `rtpmidi.connect_ports(host="192.168.1.50")` |
 | Windows' MIDI ports (a keyboard, loopMIDI, a DAW) | `windows.ports("loopMIDI")` |
 | Windows' loopback, for trying MIDI with no hardware | `windows.ports(midiports.LOOPBACK)` |
 | Linux's MIDI ports (a keyboard, a DAW, a Bluetooth MIDI device BlueZ connected) | `linux.ports("DMK25")` |

@@ -28,8 +28,9 @@ Ports plugged in later are found by `endpointkit.poll`, which rescans every
 
 On a board, the endpoints are the board's own MIDI links (`midiports.onboard`):
 the board as a USB-MIDI device to a computer, BLE-MIDI that a computer or a
-phone connects to, and a MIDI socket on a UART where the board's config names
-one.
+phone connects to, a MIDI socket on a UART where the board's config names
+one, and RTP-MIDI over the network (`"Network (RTP-MIDI)"`) where the board
+has networking.
 
 A browser offers no ports until the person allows MIDI for the page. Until
 then each direction lists one endpoint, "Allow MIDI", that needs pairing:
