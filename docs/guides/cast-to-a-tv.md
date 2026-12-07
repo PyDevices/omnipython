@@ -33,6 +33,7 @@ environment variable.
 | [Miracast to a Roku](#miracast-to-a-roku-tv) | Roku TV | Screen mirroring on, nothing installed | yes, 48 kHz, in sync | no | ESP32-P4 | CPython with ffmpeg |
 | [Miracast to Windows](#miracast-to-a-windows-laptop) | Windows laptop | the Wireless Display app open | yes | the laptop's mouse and keyboard | ESP32-P4 | CPython with ffmpeg, from another PC |
 | [HLS video](#hls-video-to-vlc) | VLC or any HLS player | nothing | no | none | ESP32-P4 | CPython with ffmpeg |
+| [DLNA](#play-on-a-dlna-tv-or-speaker) | a smart TV, speaker or Kodi that's a DLNA renderer | nothing | the file's, or none for a live screen | none | any with Wi-Fi | CPython, MicroPython |
 
 In short: Miracast for a live picture with sound, on a TV or a laptop, with
 nothing installed on either. HLS for one stream that any number of VLC
@@ -108,6 +109,34 @@ display_drv = HlsDisplay()   # prints http://<board>:8090/r.../stream.m3u8
 
 Open the printed address in VLC (Media > Open Network Stream). Every viewer
 gets the same stream. HLS is video only.
+
+## Play on a DLNA TV or speaker
+
+Many smart TVs, networked speakers and Kodi are DLNA renderers: they play
+a link they're handed, fetching the media themselves. `castdisplay.dlna`
+finds them and tells them what to play:
+
+```python
+from castdisplay import dlna
+
+tv = dlna.find()[0]               # the renderers that answer, by name
+tv.play("http://192.0.2.20:8000/clip.mp4", title="Clip")
+tv.set_volume(30)
+print(tv.state())                 # PLAYING
+tv.stop()
+```
+
+The link must be one the renderer can reach, so serve the file from this
+device's address, not `localhost`. A renderer seeks in an MP4 while it starts,
+so serve one from a web server that answers range requests, or write it with
+its index first (`ffmpeg -i in.mp4 -c copy -movflags +faststart out.mp4`).
+
+To put an app's screen on it, hand it an `HlsDisplay`: `tv.show(display)`.
+That runs about ten seconds behind, like any HLS player, and needs a renderer
+that plays HLS. Finding renderers and playing a link take only sockets and
+SSDP, so they run on CPython and MicroPython alike; the live screen needs what
+`HlsDisplay` needs. On a computer the connections picker lists renderers under
+**Cast to** (`castdisplay.endpoints.Renderers`).
 
 ## Cast the screen a board already has
 

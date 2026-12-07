@@ -2,13 +2,15 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Rokus on the network, what an ESP32-P4 casts to, and a browser mirror of
-this board's screen, as endpointkit ``cast.target`` endpoints.
+"""Rokus and DLNA renderers on the network, what an ESP32-P4 casts to, and a
+browser mirror of this board's screen, as endpointkit ``cast.target`` endpoints.
 
 `Mirror` (`register_mirror`) is the browser: choosing it starts the mirror,
 behind the board's WebREPL password. `Receivers` (`register_receivers`) is
 what a P4's castif sends to: Miracast receivers, and the board's own HLS and
-RTSP streams. The rest of this page is the Rokus.
+RTSP streams. `Renderers` (`register_renderers`) is the DLNA renderers:
+TVs and speakers that play a URL they're given, through `castdisplay.dlna`.
+The rest of this page is the Rokus.
 
 Register the provider and keep calling `endpointkit.poll`; each Roku that
 answers appears with its own name::
@@ -38,6 +40,8 @@ import time
 
 import endpointkit
 import ssdp
+
+from . import dlna
 
 #: How often, in milliseconds, the provider asks the network again.
 RESCAN_MS = 10000
@@ -122,13 +126,16 @@ class Rokus(endpointkit.Provider):
         self._sock = sock
         self._q = None
         self._ask = ask
-        self._known = {}  # host -> {serial, name, model, misses, heard}
-        self._order = []  # hosts in the order they answered first; MicroPython's dicts keep none
+        self._known = {}  # key (a Roku's host, a renderer's description URL) -> {serial, name, model, host, misses, heard}
+        self._order = []  # keys in the order they answered first; MicroPython's dicts keep none
         self._last = None
+
+    #: What the provider asks the network for.
+    st = "roku:ecp"
 
     def _question(self):
         if self._q is None:
-            self._q = ssdp.Search("roku:ecp", mx=2, sock=self._sock)
+            self._q = ssdp.Search(self.st, mx=2, sock=self._sock)
         return self._q
 
     def _search(self):
@@ -141,12 +148,18 @@ class Rokus(endpointkit.Provider):
         except OSError as exc:
             print("castdisplay.endpoints: can't search the network: %s" % exc)
 
+    def _entry(self, key, d):
+        label = ("Roku %s" if d["name"].startswith("at ") else "Roku: %s") % d["name"]
+        return self.endpoint(d["serial"], label, caps={"host": key, "model": d["model"], "type": "roku"})
+
+    def _parse(self, answer):
+        return _parse(answer)
+
+    def _host(self, key):
+        return key
+
     def _list(self):
-        return [
-            self.endpoint(d["serial"], ("Roku %s" if d["name"].startswith("at ") else "Roku: %s") % d["name"], caps={"host": h, "model": d["model"], "type": "roku"})
-            for h, d in [(h, self._known[h]) for h in self._order]
-            if d["misses"] < MISSES
-        ]
+        return [self._entry(k, self._known[k]) for k in self._order if self._known[k]["misses"] < MISSES]
 
     def scan(self):
         self._search()
@@ -157,21 +170,22 @@ class Rokus(endpointkit.Provider):
         if self._last is None or _ticks_diff(_ticks_ms(), self._last) >= self.rescan_ms:
             self._search()
         for answer in self._question().read():
-            host, serial = _parse(answer)
-            if host is None:
+            key, serial = self._parse(answer)
+            if key is None:
                 continue
-            d = self._known.get(host)
+            d = self._known.get(key)
             if d is None:
-                d = {"serial": serial or host, "name": "at %s" % host, "model": ""}
+                host = self._host(key)
+                d = {"serial": serial or key, "name": "at %s" % host, "model": "", "host": host}
                 if self._ask is None or self._ask(host):
                     try:
-                        d.update(self._info(host))
-                    except OSError:
+                        d.update(self._info(key))
+                    except (OSError, ValueError):
                         pass
                 if serial:
                     d["serial"] = serial
-                self._known[host] = d
-                self._order.append(host)
+                self._known[key] = d
+                self._order.append(key)
             d["heard"] = True
             d["misses"] = 0
         found = self._list()
@@ -192,6 +206,73 @@ def register(registry=None):
     if not _provider:
         _provider.append((registry or endpointkit.registry).register(Rokus()))
     return _provider[0]
+
+
+# -- DLNA renderers ------------------------------------------------------------
+
+
+def renderer_info(location):
+    """``{serial, name, model}`` of the DLNA renderer described at *location*; raises OSError when it doesn't answer."""
+    r = dlna.Renderer(location)
+    return {"serial": r.udn, "name": r.name, "model": r.model}
+
+
+def _parse_renderer(answer):
+    """``(location, udn)`` from a renderer's SSDP answer; either may be None."""
+    usn = answer.get("usn", "")
+    udn = usn.split("::", 1)[0]
+    return answer.get("location"), (udn[5:] if udn.startswith("uuid:") else None)
+
+
+class Renderers(Rokus):
+    """DLNA renderers that answer SSDP on the local network: TVs, speakers,
+    Kodi, anything that plays a URL it's handed.
+
+    It searches and keeps endpoints as `Rokus` does, and reads each new
+    renderer's description once for its name. An endpoint's id holds the
+    renderer's UDN, so a saved choice finds it again at a new address.
+    ``caps`` hold ``host``, ``model``, ``type`` (``"dlna"``) and
+    ``location``, the description's URL: ``dlna.Renderer(caps["location"])``
+    plays on it. Choosing a target starts nothing: the program that casts
+    reads the choice.
+
+    Args:
+        rescan_ms (int): how often to ask the network again.
+        info (callable): ``info(location)`` returning ``{serial, name,
+            model}``, to stand in for the network in a test.
+        ask (callable): ``ask(host)`` says whether to read that renderer's
+            description; every one is read when None.
+        sock (object): a UDP socket to use instead of making one, for a test.
+    """
+
+    name = "dlna"
+    st = dlna.MEDIA_RENDERER
+
+    def __init__(self, rescan_ms=RESCAN_MS, info=None, sock=None, ask=None):
+        Rokus.__init__(self, rescan_ms, info or renderer_info, sock, ask)
+
+    def _parse(self, answer):
+        return _parse_renderer(answer)
+
+    def _host(self, key):
+        try:
+            return dlna._split(key)[0]
+        except ValueError:
+            return key
+
+    def _entry(self, key, d):
+        label = ("Renderer %s" if d["name"].startswith("at ") else "DLNA: %s") % d["name"]
+        return self.endpoint(d["serial"], label, caps={"host": d["host"], "model": d["model"], "type": "dlna", "location": key})
+
+
+_renderers = []
+
+
+def register_renderers(registry=None):
+    """Register the DLNA renderer finder; registering again returns the one already registered."""
+    if not _renderers:
+        _renderers.append((registry or endpointkit.registry).register(Renderers()))
+    return _renderers[0]
 
 
 # -- what castif sends to ------------------------------------------------------

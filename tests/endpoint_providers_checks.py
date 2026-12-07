@@ -434,6 +434,106 @@ def t_cast():
     del roku
 
 
+DESCRIPTION = b"""<?xml version="1.0"?>
+<root xmlns="urn:schemas-upnp-org:device-1-0"><device>
+<deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>
+<friendlyName>Den &amp; Kitchen TV</friendlyName><manufacturer>Acme</manufacturer><modelName>R1</modelName>
+<UDN>uuid:abc-123</UDN><serviceList>
+<service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType><controlURL>rc/control</controlURL></service>
+<service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>/upnp/avt</controlURL></service>
+</serviceList></device></root>"""
+
+
+def renderer_answer(location, udn):
+    return b"HTTP/1.1 200 OK\r\nST: urn:schemas-upnp-org:device:MediaRenderer:1\r\nUSN: uuid:%s::urn:schemas-upnp-org:device:MediaRenderer:1\r\nLOCATION: %s\r\n\r\n" % (udn.encode(), location.encode())
+
+
+class FakeRenderer:
+    """What a renderer answers over HTTP, and what it was sent."""
+
+    def __init__(self):
+        self.sent = []
+        self.fault = None
+
+    def __call__(self, method, url, body, headers):
+        if method == "GET":
+            return 200, DESCRIPTION
+        self.sent.append((url, headers.get("SOAPAction"), body.decode()))
+        if self.fault:
+            return 500, b"<s:Envelope><s:Body><s:Fault><detail><UPnPError><errorCode>%d</errorCode><errorDescription>Transition not available</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>" % self.fault
+        if b"GetVolume" in body:
+            return 200, b'<s:Envelope><s:Body><u:GetVolumeResponse xmlns:u="x"><CurrentVolume>35</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>'
+        if b"GetTransportInfo" in body:
+            return 200, b'<s:Envelope><s:Body><u:GetTransportInfoResponse xmlns:u="x"><CurrentTransportState>PLAYING</CurrentTransportState><CurrentTransportStatus>OK</CurrentTransportStatus><CurrentSpeed/></u:GetTransportInfoResponse></s:Body></s:Envelope>'
+        if b"GetMediaInfo" in body:
+            return 200, b'<s:Envelope><s:Body><u:GetMediaInfoResponse xmlns:u="x"><NrTracks>1</NrTracks><CurrentURI>http://h/a?x=1&amp;y=2</CurrentURI></u:GetMediaInfoResponse></s:Body></s:Envelope>'
+        return 200, b"<s:Envelope><s:Body><u:OkResponse/></s:Body></s:Envelope>"
+
+
+def t_dlna():
+    from castdisplay import dlna
+    from castdisplay import endpoints as ce
+
+    check(dlna.mime_for("http://h/a.MP3?t=1") == "audio/mpeg" and dlna.mime_for("http://h/s.m3u8") == dlna.HLS, "content types from the extension")
+    meta = dlna.didl("http://h/a?x=1&y=2", "Tom & Jerry <live>", "video/mp4")
+    check("Tom &amp; Jerry &lt;live&gt;" in meta and "http://h/a?x=1&amp;y=2</res>" in meta and "object.item.videoItem" in meta, "DIDL-Lite escapes the title and URL")
+    check(dlna._dechunk(b"4\r\nabcd\r\n3;x\r\nefg\r\n0\r\n\r\n") == b"abcdefg", "a chunked reply is put back together")
+
+    fake = FakeRenderer()
+    tv = dlna.Renderer("http://10.0.0.20:49152/desc/root.xml", request=fake)
+    check(tv.name == "Den & Kitchen TV" and tv.model == "Acme R1" and tv.udn == "abc-123" and tv.host == "10.0.0.20", "the description gives the name, model and id: %r" % ((tv.name, tv.model, tv.udn),))
+    tv.play("http://10.0.0.2:8000/clip.mp4", title="Clip")
+    url, action, body = fake.sent[0]
+    check(url == "http://10.0.0.20:49152/upnp/avt" and action == '"urn:schemas-upnp-org:service:AVTransport:1#SetAVTransportURI"', "SetAVTransportURI goes to AVTransport's control URL")
+    check("<CurrentURI>http://10.0.0.2:8000/clip.mp4</CurrentURI>" in body and "&lt;dc:title&gt;Clip&lt;/dc:title&gt;" in body, "the metadata travels escaped inside the action")
+    check(fake.sent[1][1].endswith('#Play"') and "<Speed>1</Speed>" in fake.sent[1][2], "then Play")
+    check(tv.volume() == 35 and fake.sent[-1][0] == "http://10.0.0.20:49152/desc/rc/control", "volume from a relative control URL")
+    tv.set_volume(250)
+    check("<DesiredVolume>100</DesiredVolume>" in fake.sent[-1][2], "volume is held to 0-100")
+    check(tv.state() == "PLAYING" and tv.playing() == "http://h/a?x=1&y=2", "state and the loaded URL read back, unescaped")
+    fake.fault = 701
+    try:
+        tv.stop()
+        check(False, "a refused action raises")
+    except OSError as exc:
+        check("701" in str(exc) and "Transition not available" in str(exc), "a refusal names its UPnP error: %s" % exc)
+    try:
+        dlna.Renderer("http://10.0.0.21/d.xml", description=DESCRIPTION.replace(b"AVTransport", b"Other"))
+        check(False, "a device with no AVTransport isn't a renderer")
+    except OSError:
+        pass
+
+    infos = {"http://10.0.0.20:49152/desc/root.xml": {"serial": "abc-123", "name": "Den TV", "model": "Acme R1"}}
+    asked = []
+
+    def info(location):
+        asked.append(location)
+        if location not in infos:
+            raise OSError("no answer")
+        return infos[location]
+
+    sock = FakeUdp()
+    r = Registry()
+    p = r.register(ce.Renderers(rescan_ms=0, info=info, sock=sock))
+    check(r.endpoints("cast.target") == [] and sock.sent == 1, "the first scan asks for renderers")
+    sock.inbox = [renderer_answer("http://10.0.0.20:49152/desc/root.xml", "abc-123"), renderer_answer("http://10.0.0.20:49152/desc/root.xml", "abc-123"), b"junk", renderer_answer("http://10.0.0.30:80/d.xml", "def-456")]
+    r.poll()
+    eps = r.endpoints("cast.target")
+    check(ids(eps) == ["dlna:abc-123", "dlna:def-456"] and eps[0].label == "DLNA: Den TV", "renderers appear by UDN, with their names: %r" % [(ep.id, ep.label) for ep in eps])
+    check(eps[1].label == "Renderer at 10.0.0.30", "one whose description won't load is listed by address")
+    check(eps[0].caps == {"host": "10.0.0.20", "model": "Acme R1", "type": "dlna", "location": "http://10.0.0.20:49152/desc/root.xml"}, "caps hold the description's URL: %r" % (eps[0].caps,))
+    check(asked.count("http://10.0.0.20:49152/desc/root.xml") == 1, "each description is read once")
+    r.select("cast.target", "dlna:abc-123")
+    for _ in range(ce.MISSES + 1):
+        r.poll()
+    check(ids(r.endpoints("cast.target")) == [] and r.selection("cast.target") == ["dlna:abc-123"], "a renderer gone too long goes; the choice stays")
+    infos["http://10.0.0.21:49152/desc/root.xml"] = infos["http://10.0.0.20:49152/desc/root.xml"]
+    sock.inbox = [renderer_answer("http://10.0.0.21:49152/desc/root.xml", "abc-123")]
+    r.poll()
+    check(r.selected("cast.target")[0].caps["host"] == "10.0.0.21", "a renderer at a new address is still the chosen one")
+    del p
+
+
 # -- input -----------------------------------------------------------------------
 
 

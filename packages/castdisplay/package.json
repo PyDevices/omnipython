@@ -4,6 +4,7 @@
     ["castdisplay/camcast.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/camcast.py"],
     ["castdisplay/cast_display.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/cast_display.py"],
     ["castdisplay/castfast.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/castfast.py"],
+    ["castdisplay/dlna.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/dlna.py"],
     ["castdisplay/endpoints.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/endpoints.py"],
     ["castdisplay/hls_display.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/hls_display.py"],
     ["castdisplay/micecast.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/micecast.py"],
