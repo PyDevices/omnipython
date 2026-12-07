@@ -54,7 +54,7 @@ jobs:
 
   build:
     needs: resolve
-    uses: PyDevices/.github/.github/workflows/reusable-build-pure-python-distribution.yml@publishing-v32
+    uses: PyDevices/.github/.github/workflows/reusable-build-pure-python-distribution.yml@publishing-v33
     with:
       distribution-name: ${{ needs.resolve.outputs.distribution }}
       import-name: ${{ needs.resolve.outputs.package }}
@@ -107,7 +107,7 @@ jobs:
     # mip index's palettes and pdwidgets profiles are locked to the archived
     # repositories, so these ask the library index alone.
     needs: [resolve, build]
-    uses: PyDevices/.github/.github/workflows/reusable-request-mip-publication.yml@publishing-v32
+    uses: PyDevices/.github/.github/workflows/reusable-request-mip-publication.yml@publishing-v33
     with:
       release-ref: ${{ needs.resolve.outputs.tag }}
       version: ${{ needs.resolve.outputs.version }}
