@@ -6,7 +6,7 @@
     python tests/usb_device_endpoints_checks.py        # from the repo root, or
     micropython tests/usb_device_endpoints_checks.py
 
-The port, usb_hid, the drive and the network function are stand-ins that
+The port, usb_hid, the shared files, the drive and the network function are stand-ins that
 record what they were asked, so the checks see which interfaces the port
 runs as roles are chosen and let go. test_usb_device_endpoints.py runs this
 under both interpreters.
@@ -42,17 +42,22 @@ class Itf:
     def is_open(self):
         return self.opened
 
+    def on_reset(self):
+        self.opened = False
+
     def __repr__(self):
         return "<%s>" % self.name
 
 
 class FakeUsbd:
-    """``usb.device.get()``: records each start of the port."""
+    """``usb.device.get()``: records each start of the port, and like the
+    real one makes a new table of interfaces each time."""
 
     starts = []
 
     def init(self, *itfs, **kwargs):
         FakeUsbd.starts.append((list(itfs), kwargs))
+        self._itfs = {}
 
 
 class FakeUsbDevice:
@@ -106,6 +111,23 @@ class FakeMsc:
             FakeMsc.made.append(self)
 
 
+class FakeMtp:
+    made = []
+
+    class MTPInterface(Itf):
+        def __init__(self, name=None):
+            Itf.__init__(self, "mtp")
+            self.device_name = name
+            self.refreshes = 0
+            self.budgets = []
+            FakeMtp.made.append(self)
+
+        def refresh(self, budget_ms=None):
+            self.refreshes += 1
+            self.budgets.append(budget_ms)
+            return 0
+
+
 class Nic:
     up = False
 
@@ -144,10 +166,12 @@ class FakeBoarddev:
 
 
 FakeUsbDevice.msc = FakeMsc
+FakeUsbDevice.mtp = FakeMtp
 FakeUsbDevice.net = FakeNet
 sys.modules["usb"] = FakeUsb
 sys.modules["usb.device"] = FakeUsbDevice
 sys.modules["usb.device.msc"] = FakeMsc
+sys.modules["usb.device.mtp"] = FakeMtp
 sys.modules["usb.device.net"] = FakeNet
 sys.modules["usb_hid"] = FakeUsbHid
 sys.modules["machine"] = FakeMachine
@@ -178,7 +202,7 @@ def t_names():
     check(device.provider_name("usb", "keys.out") == "usb-device-keys-out", "a device-side provider's name")
     check(device.provider_name("ble", "midi.in") == "ble-device-midi-in", "MIDI keeps its kind, the name says device")
     device.add("storage.out")
-    check(endpointkit.title("storage.out") == "Drive to" and endpointkit.icon("storage.out") == "save",
+    check(endpointkit.title("storage.out") == "Share over USB" and endpointkit.icon("storage.out") == "save",
           "a device-side kind has its title and icon")
 
 
@@ -223,15 +247,16 @@ def t_hid():
 def t_storage():
     reg = endpointkit.Registry()
     made = endpoints["register"](reg)
-    drive = reg.endpoints("storage.out")[0]
-    check(drive.resources == ("sd.0",), "the drive takes the SD card")
+    drive = reg.find("usb-device-storage-out:0")
+    check(drive.label == "SD card, as a drive" and drive.resources == ("sd.0",), "the drive takes the SD card: %r" % drive)
+    deinits = Card.deinits
     reg.select("keys.out", "usb-device-keys-out:0")
     reg.select("storage.out", drive.id)
     check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL", "msc"], "the drive runs beside the keyboard: %r" % names(last()))
     check(isinstance(FakeMsc.made[-1].bdev, Card), "on the board config's card")
     reg.select("storage.out", [])
     check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL"], "letting it go keeps the keyboard")
-    check(Card.deinits == 1, "and lets go of the card")
+    check(Card.deinits == deinits + 1, "and lets go of the card")
     reg.select("keys.out", [])
 
     # A card the board has mounted isn't handed to the computer as well.
@@ -256,6 +281,54 @@ def t_storage():
     except endpointkit.Conflict as exc:
         conflict = exc
     check(conflict is not None and conflict.resources == ["sd.0"], "the card mounted on the board conflicts with the drive")
+    endpoints["unregister"](reg, made)
+
+
+def t_files():
+    reg = endpointkit.Registry()
+    made = endpoints["register"](reg)
+    ways = [(ep.local_id, ep.label, ep.caps.get("protocol")) for ep in reg.endpoints("storage.out")]
+    check(ways == [("files", "Files, as a portable device", "mtp"), ("0", "SD card, as a drive", "msc"),
+                   ("off", "Not shared", None)],
+          "the files are shared two ways, or not: %r" % ways)
+    files = reg.find("usb-device-storage-out:files")
+    check(files.resources == (), "sharing the files takes nothing from the board")
+    reg.select("keys.out", "usb-device-keys-out:0")
+    reg.select("storage.out", files.id)
+    check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL", "mtp"], "the files are shared beside the keyboard: %r" % names(last()))
+    itf = FakeMtp.made[-1]
+    check(itf.device_name == "Test Board", "under the board's name")
+    itf.opened = True
+    reg.poll()
+    check(reg.find(files.id).state == endpointkit.CONNECTED, "connected once the computer opens it")
+    check(reg.find("usb-device-storage-out:0").state == endpointkit.AVAILABLE, "the other way isn't")
+    check(itf.refreshes == 1, "a poll sends the board's changes: %d" % itf.refreshes)
+    check(itf.budgets == [50], "in a slice of time, so the program keeps its pace: %r" % itf.budgets)
+
+    # Switching to the card as a drive takes the files off first.
+    reg.select("storage.out", "usb-device-storage-out:0")
+    check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL", "msc"], "one way at a time: %r" % names(last()))
+
+    # "Not shared" is how the picker stops it, since the kind takes one choice.
+    reg.select("storage.out", "usb-device-storage-out:off")
+    check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL"], "not shared takes it off: %r" % names(last()))
+    reg.select("storage.out", files.id)
+    check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL", "mtp"], "and sharing again puts it back: %r" % names(last()))
+    reg.select("storage.out", [])
+    reg.select("keys.out", [])
+    check(last() == [], "letting both go leaves the serial port alone")
+
+    # Without an SD card the files are still shared.
+    saved = sys.modules["board_peripherals"]
+    sys.modules["board_peripherals"] = object()
+    try:
+        endpoints["unregister"](reg, made)
+        reg = endpointkit.Registry()
+        made = endpoints["register"](reg)
+        ways = [ep.local_id for ep in reg.endpoints("storage.out")]
+    finally:
+        sys.modules["board_peripherals"] = saved
+    check(ways == ["files", "off"], "a board without a card shares its files: %r" % ways)
     endpoints["unregister"](reg, made)
 
 
@@ -364,6 +437,42 @@ def t_host_has_port():
     finally:
         del sys.modules["usb.core"]
         FakeCore.shared, FakeCore.on = True, True
+    endpoints["unregister"](reg, made)
+
+
+def t_program_takes_the_port():
+    port = endpoints["port"]
+    reg = endpointkit.Registry()
+    made = endpoints["register"](reg)
+    reg.select("keys.out", "usb-device-keys-out:0")
+    reg.select("storage.out", "usb-device-storage-out:files")
+    hid, mtp = last()
+    hid.opened = mtp.opened = True
+    reg.poll()
+    refreshes = mtp.refreshes
+
+    # A program starts the port itself, with interfaces of its own.
+    FakeUsbDevice.get().init(Itf("program's own"))
+    reg.poll()
+    check(port.functions == {}, "the port knows a program took it")
+    check(not mtp.opened and not hid.opened, "the interfaces it ran are told the computer went")
+    check(reg.selection("storage.out") == ["usb-device-storage-out:off"], "the picker shows the files not shared: %r"
+          % reg.selection("storage.out"))
+    check(reg.selection("keys.out") == [], "and the keyboard off")
+    check(reg.find("usb-device-storage-out:files").state == endpointkit.AVAILABLE, "nothing shows as connected")
+    starts = len(FakeUsbd.starts)
+    reg.poll()
+    reg.poll()
+    check(mtp.refreshes == refreshes, "the old interface isn't refreshed again")
+    check(len(FakeUsbd.starts) == starts, "and the program keeps the port")
+
+    # Choosing a role again takes the port back for the picker's roles.
+    reg.select("storage.out", "usb-device-storage-out:files")
+    check(names(last()) == ["mtp"], "sharing again starts the port with the picker's roles: %r" % names(last()))
+    reg.poll()
+    check(reg.selection("storage.out") == ["usb-device-storage-out:files"], "and stays chosen")
+    reg.select("storage.out", [])
+    check(last() == [], "letting go leaves the serial port alone")
     endpoints["unregister"](reg, made)
 
 

@@ -37,7 +37,7 @@ KINDS = {
     "keys.out": (endpointkit.MANY, "Keyboard to", "keyboard"),
     "pointer.out": (endpointkit.MANY, "Mouse to", "mouse"),
     "gamepad.out": (endpointkit.MANY, "Gamepad to", "sports_esports"),
-    "storage.out": (endpointkit.ONE, "Drive to", "save"),
+    "storage.out": (endpointkit.ONE, "Share over USB", "save"),
     "net.out": (endpointkit.MANY, "Network to", "lan"),
     "camera.out": (endpointkit.ONE, "Webcam to", "videocam"),
 }
