@@ -21,6 +21,10 @@
       "github:PyDevices/omnipython/packages/midiports/midiports/ble.py"
     ],
     [
+      "midiports/rtpmidi.py",
+      "github:PyDevices/omnipython/packages/midiports/midiports/rtpmidi.py"
+    ],
+    [
       "midiports/windows.py",
       "github:PyDevices/omnipython/packages/midiports/midiports/windows.py"
     ],

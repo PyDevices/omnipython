@@ -25,6 +25,10 @@ the board: what a computer plays into the board is ``midi.in``.
     A 5-pin DIN or TRS socket on a UART (`midiports.uart`). Listed only
     where the board's ``board_peripherals`` has a ``midi_uart`` role saying
     which UART and pins carry it: a UART's pins can't be guessed.
+"Network (RTP-MIDI)" (``rtpmidi-midi-in:0``, ``rtpmidi-midi-out:0``)
+    The board opens AppleMIDI UDP ports and advertises ``_apple-midi._udp``
+    under its name (`midiports.rtpmidi`). Listed where the firmware has
+    networking and UDP sockets.
 
 On the first two the board is the device another one connects to, and their
 endpoints say so with ``caps["role"] == "device"``. Choosing one isn't kept
@@ -47,6 +51,7 @@ from . import IN, OUT, PortIn, PortInfo, PortOut
 USB_LABEL = "Computer over USB"
 BLE_LABEL = "Paired device over Bluetooth"
 UART_LABEL = "MIDI socket"
+RTP_LABEL = "Network (RTP-MIDI)"
 
 #: The ``board_peripherals`` role that opens a MIDI socket's UART.
 UART_ROLE = "midi_uart"
@@ -239,6 +244,36 @@ def _close_input(link):
     link[0].close()
 
 
+# -- RTP-MIDI --------------------------------------------------------------------
+
+
+def _rtp_possible():
+    from . import rtpmidi
+
+    if not rtpmidi.available():
+        return False
+    try:
+        import network  # noqa: F401
+
+        return True
+    except ImportError:
+        pass
+    if sys.implementation.name == "circuitpython":
+        try:
+            import wifi  # noqa: F401
+
+            return True
+        except ImportError:
+            pass
+    return False
+
+
+def _rtp_open():
+    from . import rtpmidi
+
+    return rtpmidi.ports()
+
+
 # -- UART ------------------------------------------------------------------------
 
 
@@ -255,7 +290,7 @@ def _uart_role():
 
 def links():
     """Every MIDI link this board can open, as `Link` backends: USB, then
-    Bluetooth, then a MIDI socket. Empty on a computer or in a browser."""
+    Bluetooth, then a MIDI socket, then RTP-MIDI. Empty on a computer or in a browser."""
     found = []
     if sys.platform in HOSTS:
         return found
@@ -266,4 +301,6 @@ def links():
     role = _uart_role()
     if role is not None:
         found.append(Link("uart", UART_LABEL, role, _close_input))
+    if _rtp_possible():
+        found.append(Link("rtpmidi", RTP_LABEL, _rtp_open, _close_input, {"role": "network"}, pump=True))
     return found

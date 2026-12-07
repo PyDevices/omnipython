@@ -44,7 +44,8 @@ def _deinited():
 
 def _local_ipv4():
     """The address multicast leaves from: the route to the mDNS group's."""
-    for via in ("224.0.0.251", "8.8.8.8"):
+    fallback = None
+    for via in ("224.0.0.251", "8.8.8.8", "192.0.2.1"):
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
             s.connect((via, 5353))
@@ -53,9 +54,11 @@ def _local_ipv4():
             continue
         finally:
             s.close()
-        if addr != "0.0.0.0":
+        if addr and not addr.startswith(("0.", "127.", "169.254.")):
             return addr
-    return "127.0.0.1"
+        if fallback is None and addr and not addr.startswith("0."):
+            fallback = addr
+    return fallback or "127.0.0.1"
 
 
 def _strip(name, suffix):

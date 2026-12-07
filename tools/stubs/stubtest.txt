@@ -90,6 +90,7 @@ midiports.ble
 midiports.endpoints
 midiports.linux
 midiports.loopback
+midiports.rtpmidi
 midiports.uart
 midiports.webble
 midiports.webmidi
