@@ -25,7 +25,7 @@
   "pinned": {
     "pygraphics": {
       "repository": "PyDevices/pygraphics",
-      "ref": "v0.3.0",
+      "ref": "v0.3.1.dev0",
       "description": "Pure-Python pygraphics for MicroPython/CircuitPython/CPython (FrameBuffer, Draw, fonts); import as pygraphics",
       "deps": ["pngio"]
     },
@@ -37,7 +37,7 @@
     },
     "audioinstruments": {
       "repository": "PyDevices/audioinstruments",
-      "ref": "v0.5.5",
+      "ref": "v0.5.6.dev0",
       "description": "Playable synthesizers, organs, electric pianos and drum machines on audiodsp; import as audioinstruments"
     },
     "audioeffects": {
@@ -47,7 +47,7 @@
     },
     "applibs": {
       "repository": "PyDevices/apps",
-      "ref": "v0.2.0",
+      "ref": "v0.2.1.dev0",
       "description": "Every library the apps share; each is a package of its own too",
       "bundle": true,
       "apps": "apps",
