@@ -100,6 +100,18 @@ def mime_for(url):
     return _MIME.get(ext, "video/mp4")
 
 
+def seconds(text):
+    """The seconds in a UPnP time, ``"H:MM:SS"`` or ``"H:MM:SS.fff"``; 0
+    for ``"NOT_IMPLEMENTED"``, an empty one or None."""
+    total = 0
+    try:
+        for part in (text or "").split(":"):
+            total = total * 60 + float(part)
+    except ValueError:
+        return 0
+    return int(total)
+
+
 def didl(url, title="", mime=None):
     """DIDL-Lite metadata for *url*: the title a renderer shows, and what it's about to play."""
     mime = mime or mime_for(url)
@@ -355,6 +367,12 @@ class Renderer:
     def playing(self):
         """The URL it has loaded, or ``""``."""
         return self.action(AV_TRANSPORT, "GetMediaInfo", (("InstanceID", 0),)).get("CurrentURI", "")
+
+    def position(self):
+        """``(seconds in, seconds long)`` of what it plays; either is 0 when
+        it doesn't say, as for a live stream's length."""
+        info = self.action(AV_TRANSPORT, "GetPositionInfo", (("InstanceID", 0),))
+        return seconds(info.get("RelTime")), seconds(info.get("TrackDuration"))
 
     def volume(self):
         """Its volume, 0 to 100. Raises OSError on a renderer with no volume of its own."""

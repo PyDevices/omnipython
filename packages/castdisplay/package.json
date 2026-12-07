@@ -6,6 +6,7 @@
     ["castdisplay/castfast.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/castfast.py"],
     ["castdisplay/dlna.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/dlna.py"],
     ["castdisplay/endpoints.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/endpoints.py"],
+    ["castdisplay/fileserve.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/fileserve.py"],
     ["castdisplay/hls_display.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/hls_display.py"],
     ["castdisplay/micecast.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/micecast.py"],
     ["castdisplay/mirror.py", "github:PyDevices/omnipython/packages/castdisplay/castdisplay/mirror.py"],

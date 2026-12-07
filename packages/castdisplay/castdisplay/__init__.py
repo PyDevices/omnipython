@@ -16,7 +16,8 @@ Each display is an ``FBDisplay``, so a board config can make one its
 - ``castdisplay.mirror``: ``mirror_hls`` and ``mirror_cast`` send what a board's
   own panel shows, beside the panel.
 
-``castdisplay.dlna`` plays a link, or an ``HlsDisplay``, on a DLNA TV or speaker.
+``castdisplay.dlna`` plays a link, or an ``HlsDisplay``, on a DLNA TV or speaker,
+and ``castdisplay.fileserve`` gives this device's own files a link to play.
 
 On an ESP32-P4 the stream is the firmware's ``castif`` task; on CPython,
 ffmpeg encodes. Each module is imported on its own, so this package imports
