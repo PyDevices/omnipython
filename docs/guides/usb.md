@@ -148,8 +148,10 @@ usb.device.get().init(mtp, builtin_driver=True)
 A file the computer sends arrives under a hidden name and takes its own name
 once it's whole, so a program never opens half of it. When a program adds,
 removes or grows a file in a folder the computer is showing, call
-`mtp.refresh()` and the computer's window follows; the picker below does
-that every two seconds. Copies run in USB callbacks a few kilobytes at a
+`mtp.refresh()` and the computer's window follows. Listing a folder on
+flash takes a while, so `mtp.refresh(50)` spends about 50 ms and carries on
+from there on the next call, the folder the computer listed last first; the
+picker below does that once a second. Copies run in USB callbacks a few kilobytes at a
 time: a large one slows the board's program a little and doesn't stop it.
 On an ESP32-S3 at full speed, a copy from the board runs at about 250 KB/s,
 and a copy to it as fast as the board writes its flash, about 40 KB/s.
@@ -174,7 +176,9 @@ endpointkit.select("storage.out", "usb-device-storage-out:off")    # stop sharin
 ```
 
 The card as a drive is refused while the board has the card mounted, and none
-of these choices comes back after a restart.
+of these choices comes back after a restart. A program that calls
+`usb.device.get().init()` itself takes the port over: the roles the picker
+chose let go and show as off, and choosing one again takes the port back.
 
 On an ESP32-S2 or S3 the USB host is the same port, so the board is either a
 USB device or a USB host, never both. While a program runs the host there,

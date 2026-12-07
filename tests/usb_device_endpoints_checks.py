@@ -42,17 +42,22 @@ class Itf:
     def is_open(self):
         return self.opened
 
+    def on_reset(self):
+        self.opened = False
+
     def __repr__(self):
         return "<%s>" % self.name
 
 
 class FakeUsbd:
-    """``usb.device.get()``: records each start of the port."""
+    """``usb.device.get()``: records each start of the port, and like the
+    real one makes a new table of interfaces each time."""
 
     starts = []
 
     def init(self, *itfs, **kwargs):
         FakeUsbd.starts.append((list(itfs), kwargs))
+        self._itfs = {}
 
 
 class FakeUsbDevice:
@@ -114,10 +119,12 @@ class FakeMtp:
             Itf.__init__(self, "mtp")
             self.device_name = name
             self.refreshes = 0
+            self.budgets = []
             FakeMtp.made.append(self)
 
-        def refresh(self):
+        def refresh(self, budget_ms=None):
             self.refreshes += 1
+            self.budgets.append(budget_ms)
             return 0
 
 
@@ -296,8 +303,7 @@ def t_files():
     check(reg.find(files.id).state == endpointkit.CONNECTED, "connected once the computer opens it")
     check(reg.find("usb-device-storage-out:0").state == endpointkit.AVAILABLE, "the other way isn't")
     check(itf.refreshes == 1, "a poll sends the board's changes: %d" % itf.refreshes)
-    reg.poll()
-    check(itf.refreshes == 1, "but not more often than every two seconds")
+    check(itf.budgets == [50], "in a slice of time, so the program keeps its pace: %r" % itf.budgets)
 
     # Switching to the card as a drive takes the files off first.
     reg.select("storage.out", "usb-device-storage-out:0")
@@ -431,6 +437,42 @@ def t_host_has_port():
     finally:
         del sys.modules["usb.core"]
         FakeCore.shared, FakeCore.on = True, True
+    endpoints["unregister"](reg, made)
+
+
+def t_program_takes_the_port():
+    port = endpoints["port"]
+    reg = endpointkit.Registry()
+    made = endpoints["register"](reg)
+    reg.select("keys.out", "usb-device-keys-out:0")
+    reg.select("storage.out", "usb-device-storage-out:files")
+    hid, mtp = last()
+    hid.opened = mtp.opened = True
+    reg.poll()
+    refreshes = mtp.refreshes
+
+    # A program starts the port itself, with interfaces of its own.
+    FakeUsbDevice.get().init(Itf("program's own"))
+    reg.poll()
+    check(port.functions == {}, "the port knows a program took it")
+    check(not mtp.opened and not hid.opened, "the interfaces it ran are told the computer went")
+    check(reg.selection("storage.out") == ["usb-device-storage-out:off"], "the picker shows the files not shared: %r"
+          % reg.selection("storage.out"))
+    check(reg.selection("keys.out") == [], "and the keyboard off")
+    check(reg.find("usb-device-storage-out:files").state == endpointkit.AVAILABLE, "nothing shows as connected")
+    starts = len(FakeUsbd.starts)
+    reg.poll()
+    reg.poll()
+    check(mtp.refreshes == refreshes, "the old interface isn't refreshed again")
+    check(len(FakeUsbd.starts) == starts, "and the program keeps the port")
+
+    # Choosing a role again takes the port back for the picker's roles.
+    reg.select("storage.out", "usb-device-storage-out:files")
+    check(names(last()) == ["mtp"], "sharing again starts the port with the picker's roles: %r" % names(last()))
+    reg.poll()
+    check(reg.selection("storage.out") == ["usb-device-storage-out:files"], "and stays chosen")
+    reg.select("storage.out", [])
+    check(last() == [], "letting go leaves the serial port alone")
     endpoints["unregister"](reg, made)
 
 

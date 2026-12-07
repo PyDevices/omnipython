@@ -384,6 +384,58 @@ class MTPTests(unittest.TestCase):
         self.assertEqual(self.pc.run(0x1008, root["main.py"][0])[0], 0x2009)
         self.assertEqual(self.dev.refresh(), 0)
 
+    def _refresh_in_steps(self):
+        """Refresh with no time to spare: one entry per call. Returns (sent, calls)."""
+        sent = calls = 0
+        while True:
+            sent += self.dev.refresh(budget_ms=0)
+            calls += 1
+            if self.dev._sweep is None:
+                return sent, calls
+            self.assertLess(calls, 100)
+
+    def test_refresh_with_a_budget_carries_on(self):
+        self._open()
+        root = self._names()
+        self._names(root["data"][0])
+        self.pc.drain_events()
+        with open(os.path.join(self.flash, "log.txt"), "w") as f:
+            f.write("one")
+        with open(os.path.join(self.flash, "data", "notes.txt"), "ab") as f:
+            f.write(b"more")
+        sent, calls = self._refresh_in_steps()
+        self.assertEqual(sent, 2)
+        self.assertGreater(calls, 3)
+        self.assertEqual(sorted(e[0] for e in self.pc.drain_events()), [0x4002, 0x4007])
+        self.assertEqual(self._refresh_in_steps()[0], 0)
+
+    def test_refresh_looks_at_the_newest_listing_first(self):
+        self._open()
+        root = self._names()
+        data = root["data"][0]
+        self._names(data)
+        self.pc.drain_events()
+        with open(os.path.join(self.flash, "log.txt"), "w") as f:
+            f.write("one")
+        with open(os.path.join(self.flash, "data", "more.txt"), "w") as f:
+            f.write("two")
+        self.assertEqual(self.dev.refresh(), 2)
+        added = [e[1] for e in self.pc.drain_events()]
+        self.assertEqual([self.dev._objects[h][1] for h in added], [data, 0])
+
+    def test_refresh_drops_a_listing_the_computer_raced(self):
+        self._open()
+        self._names()
+        self.pc.drain_events()
+        self.assertEqual(self.dev.refresh(budget_ms=0), 0)  # root's listing started
+        self.assertIsNotNone(self.dev._scan)
+        sent = self._send("copied.txt", b"abc")
+        self.pc.drain_events()
+        self.assertEqual(self._refresh_in_steps()[0], 0)
+        self.assertEqual(self._refresh_in_steps()[0], 0)
+        self.assertEqual(self.pc.drain_events(), [])
+        self.assertEqual(self.pc.run(0x1008, sent)[0], OK)
+
     def test_read_only_refuses_writes_and_keeps_in_step(self):
         self.dev.readonly = True
         self._open()

@@ -26,7 +26,10 @@ Objects are numbered the first time the computer lists their folder. When
 the board adds, removes or resizes a file in a folder the computer has
 listed, `refresh` tells the computer, which then shows the change; call it
 every second or two while the board writes files (the picker's provider in
-``usb.device.endpoints`` does).
+``usb.device.endpoints`` does). Listing a folder can be slow on a board's
+flash, a few hundred milliseconds for a folder of apps, so a program that
+shouldn't wait gives `refresh` a time budget, and each call carries on
+where the last one stopped.
 
 Copying runs in the board's USB callbacks, a few kilobytes per callback, so
 a large copy slows the program on the board a little rather than stopping it.
@@ -37,6 +40,15 @@ import struct
 import time
 
 from micropython import const
+
+try:
+    from time import ticks_diff, ticks_ms
+except ImportError:  # CPython, in the tests
+    def ticks_ms():
+        return int(time.monotonic() * 1000)
+
+    def ticks_diff(a, b):
+        return a - b
 
 from .core import Interface, split_bmRequestType
 
@@ -109,6 +121,10 @@ _DATA_OUT_OPS = (
     _SEND_OBJECT_INFO, _SEND_OBJECT, _SET_DEVICE_PROP_VALUE, _SET_OBJECT_PROP_VALUE,
     _SET_OBJECT_PROP_LIST, _SEND_OBJECT_PROP_LIST, _SET_OBJECT_REFERENCES,
 )
+
+# Operations that change the board's files.
+_CHANGES = (_DELETE_OBJECT, _SEND_OBJECT_INFO, _SEND_OBJECT, _SET_OBJECT_PROP_VALUE,
+            _SET_OBJECT_PROP_LIST, _SEND_OBJECT_PROP_LIST)
 
 # Responses.
 _OK = const(0x2001)
@@ -258,7 +274,13 @@ class MTPInterface(Interface):
         self._file = None
         self._objects = {}   # handle -> [storage index, parent handle, name, is folder, size]
         self._by_name = {}   # (storage index, parent handle, name) -> handle
-        self._listed = {}    # (storage index, parent handle) -> True, folders the computer listed
+        self._listed = {}    # (storage index, parent handle) -> when the computer last listed it
+        self._stamp = 0
+        self._sweep = None   # the folders `refresh` has yet to look at this round
+        self._scan = None    # [folder key, its entries, the listing so far, (edits, stamp) when it started]
+        self._edits = 0      # changes the computer has made, so a listing it raced is dropped
+        self._present_now = ()
+        self._code = 0
         self._next = 1
         self._incoming = None
         self._seen_storages = None
@@ -294,6 +316,7 @@ class MTPInterface(Interface):
         self._end_transaction()
         self._session = 0
         self._events = []
+        self._sweep = self._scan = None
         self._arm_command()
 
     def on_reset(self):
@@ -301,6 +324,7 @@ class MTPInterface(Interface):
         self._end_transaction()
         self._session = 0
         self._events = []
+        self._sweep = self._scan = None
 
     def on_interface_control_xfer(self, stage, request):
         bmRequestType, bRequest, _, _, _ = struct.unpack("BBHHH", request)
@@ -326,16 +350,64 @@ class MTPInterface(Interface):
 
     # -- what the board tells the computer
 
-    def refresh(self):
+    def refresh(self, budget_ms=None):
         """Tell the computer what changed on the board in the folders it has
         listed: files and folders added or removed, files whose size moved,
         and storages that came or went (a card mounted or unmounted).
+
+        Args:
+            budget_ms (int): stop after about this many milliseconds, having
+                listed at least one entry, and carry on from there on the
+                next call; every folder in one call when None. The folder
+                the computer listed last is looked at first each round.
 
         Returns:
             int: how many changes were sent.
         """
         if not self._session or not self.is_open():
+            self._sweep = self._scan = None
             return 0
+        start = ticks_ms()
+        sent = 0
+        if self._sweep is None:
+            sent += self._storages_changed()
+            # The newest first: what the person is looking at now.
+            order = sorted(self._listed.items(), key=lambda kv: -kv[1])
+            self._sweep = [key for key, _ in order]
+        while True:
+            if self._scan is None:
+                if not self._sweep:
+                    self._sweep = None
+                    return sent
+                key = self._sweep.pop(0)
+                if key not in self._listed:
+                    continue  # its folder went with one handled before it
+                if key[0] not in self._present_now:
+                    del self._listed[key]
+                    continue
+                try:
+                    entries = _entries(self._path(key[0], key[1]))
+                except (OSError, KeyError):
+                    # The folder itself is gone; its parent's listing says so.
+                    self._listed.pop(key, None)
+                    continue
+                self._scan = [key, entries, [], (self._edits, self._listed[key])]
+            key, entries, got, then = self._scan
+            try:
+                got.append(next(entries))
+            except StopIteration:
+                self._scan = None
+                if then == (self._edits, self._listed.get(key)):
+                    sent += self._changed(key, got)
+                # Otherwise the computer changed files, or listed this folder
+                # itself, while it was listed here: the next round looks again.
+            except OSError:
+                self._scan = None
+                self._listed.pop(key, None)
+            if budget_ms is not None and ticks_diff(ticks_ms(), start) >= budget_ms:
+                return sent
+
+    def _storages_changed(self):
         sent = 0
         present = self._present()
         if self._seen_storages is not None:
@@ -350,34 +422,30 @@ class MTPInterface(Interface):
                         self._forget(h)
                     sent += 1
         self._seen_storages = present
-        for key in list(self._listed):
-            if key not in self._listed:
-                continue  # its folder went with one handled before it
-            index, parent = key
-            if index not in present:
-                del self._listed[key]
-                continue
-            before = {}
-            for h, o in self._objects.items():
-                if o[0] == index and o[1] == parent:
-                    before[h] = o[4]
-            try:
-                now = self._children(index, parent)
-            except OSError:
-                # The folder itself is gone; its parent's listing says so.
-                self._listed.pop(key, None)
-                continue
-            for h in now:
-                if h not in before:
-                    self._event(_OBJECT_ADDED, h)
-                    sent += 1
-                elif before[h] != self._objects[h][4]:
-                    self._event(_OBJECT_INFO_CHANGED, h)
-                    sent += 1
-            for h in before:
-                if h not in now and h not in self._objects:
-                    self._event(_OBJECT_REMOVED, h)
-                    sent += 1
+        self._present_now = present
+        return sent
+
+    def _changed(self, key, entries):
+        """Compare the folder *key* as just listed (*entries*) with what the
+        computer was told, and send the differences."""
+        index, parent = key
+        before = {}
+        for h, o in self._objects.items():
+            if o[0] == index and o[1] == parent:
+                before[h] = o[4]
+        now = self._children(index, parent, entries)
+        sent = 0
+        for h in now:
+            if h not in before:
+                self._event(_OBJECT_ADDED, h)
+                sent += 1
+            elif before[h] != self._objects[h][4]:
+                self._event(_OBJECT_INFO_CHANGED, h)
+                sent += 1
+        for h in before:
+            if h not in now and h not in self._objects:
+                self._event(_OBJECT_REMOVED, h)
+                sent += 1
         return sent
 
     def _event(self, code, *params):
@@ -424,6 +492,8 @@ class MTPInterface(Interface):
 
     def _run(self, code, tid, params):
         self.commands += 1
+        if code in _CHANGES:
+            self._edits += 1
         self._code = code
         self._tid = tid
         self._cancelled = False
@@ -561,6 +631,8 @@ class MTPInterface(Interface):
     # -- the response
 
     def _respond(self, code, *params):
+        if self._code in _CHANGES:
+            self._edits += 1
         n = 12 + 4 * len(params)
         struct.pack_into("<IHHI", self._resp, 0, n, _RESPONSE, code, self._tid)
         for i, p in enumerate(params):
@@ -641,14 +713,21 @@ class MTPInterface(Interface):
             path += "/" + names.pop()
         return path or "/"
 
-    def _children(self, index, parent):
+    def _children(self, index, parent, entries=None):
         """List *parent*'s folder on the board, numbering what's new and
-        forgetting what's gone. Returns the handles in it."""
+        forgetting what's gone. Returns the handles in it.
+
+        *entries* is the folder as `refresh` listed it; without them the
+        computer asked, and the folder is listed now."""
         folder = self._path(index, parent)
         prefix = folder.rstrip("/") + "/"
         others = [f.rstrip("/") for i, (f, _) in enumerate(self.storages) if i != index]
         found = []
-        for name, is_dir, size in _list(folder):
+        if entries is None:
+            entries = _list(folder)
+            self._stamp += 1
+            self._listed[(index, parent)] = self._stamp
+        for name, is_dir, size in entries:
             if name.startswith(PART):
                 continue
             if is_dir and (prefix + name) in others:
@@ -669,7 +748,6 @@ class MTPInterface(Interface):
         for h, o in list(self._objects.items()):
             if o[0] == index and o[1] == parent and h not in found and h != incoming:
                 self._forget(h)
-        self._listed[(index, parent)] = True
         return found
 
     def _handles(self, index, parent, fmt):
@@ -1145,19 +1223,22 @@ def _sid(index):
 
 def _list(folder):
     """``(name, is folder, size)`` for each entry in *folder*."""
-    out = []
+    return list(_entries(folder))
+
+
+def _entries(folder):
+    """``(name, is folder, size)`` for each entry in *folder*, one at a time."""
     try:
         entries = os.ilistdir(folder)
     except AttributeError:  # CPython
         for name in os.listdir(folder):
             st = os.stat(folder.rstrip("/") + "/" + name)
             is_dir = bool(st[0] & _DIR)
-            out.append((name, is_dir, 0 if is_dir else st[6]))
-        return out
+            yield (name, is_dir, 0 if is_dir else st[6])
+        return
     for e in entries:
         is_dir = e[1] == _DIR
-        out.append((e[0], is_dir, 0 if is_dir or len(e) < 4 else e[3]))
-    return out
+        yield (e[0], is_dir, 0 if is_dir or len(e) < 4 else e[3])
 
 
 def _is_dir(path):

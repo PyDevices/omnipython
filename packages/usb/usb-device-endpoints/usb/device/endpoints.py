@@ -57,6 +57,11 @@ replacing them::
 
     endpoints.port.add("midi", midi_interface)
 
+A program that starts the port itself instead, with
+``usb.device.get().init()``, takes it over: the roles chosen here let go,
+the picker shows them off (``storage.out`` as "Not shared"), and choosing
+one again starts the port with the picker's roles once more.
+
 On an ESP32-S2 or S3 the board's USB host is the same port. While a program
 runs the host there (``usb.core``, for a keyboard or a MIDI device plugged
 into the board), choosing a role here is refused with the reason: a device
@@ -66,17 +71,6 @@ way round, ``usb.core.start()`` refuses while a role here is on.
 
 import os
 import sys
-
-try:
-    from time import ticks_diff, ticks_ms
-except ImportError:  # CPython, in the tests
-    from time import monotonic
-
-    def ticks_ms():
-        return int(monotonic() * 1000)
-
-    def ticks_diff(a, b):
-        return a - b
 
 import endpointkit
 from endpointkit import device as devside
@@ -137,6 +131,9 @@ class Port:
         self._start = start
         self.functions = {}   # key -> interface
         self.order = []
+        self._itfs = None     # the device's interfaces as this port last started them
+        #: How many times a program has taken the port over (`displaced`).
+        self.lost = 0
 
     def add(self, key, interface):
         """Run *interface* on the port under *key*, beside the others.
@@ -181,8 +178,39 @@ class Port:
         itfs = self.interfaces()
         if self._start is not None:
             self._start(*itfs)
-            return
-        usb.device.get().init(*itfs, builtin_driver=True, product_str=_product())
+        else:
+            usb.device.get().init(*itfs, builtin_driver=True, product_str=_product())
+        self._itfs = _device_itfs()
+
+    def displaced(self):
+        """True when a program has started the USB device itself since this
+        port did, taking it over. The port's interfaces are told the computer
+        has gone, the port forgets them, and `lost` counts up, so each role
+        can let go."""
+        if not self.functions or self._itfs is None:
+            return False
+        now = _device_itfs()
+        if now is None or now is self._itfs:
+            return False
+        for itf in self.interfaces():
+            try:
+                itf.on_reset()
+            except Exception:  # noqa: BLE001 - each one is told, whatever another does
+                pass
+        self.functions = {}
+        self.order = []
+        self._itfs = now
+        self.lost += 1
+        return True
+
+
+def _device_itfs():
+    """The USB device's interfaces as last started, which a new start
+    replaces; None where the device doesn't say."""
+    try:
+        return getattr(usb.device.get(), "_itfs", None)
+    except Exception:  # noqa: BLE001 - a device that can't say is never displaced
+        return None
 
 
 #: The port every provider here shares.
@@ -204,6 +232,9 @@ class DeviceProvider(endpointkit.Provider):
         self.port = port
         self.on = False
         self._seen = None
+        self._epoch = 0
+        #: The registry `register` added this to, told when a program takes the port.
+        self.registry = None
 
     def interface(self):
         """The interface whose ``is_open`` says the computer uses it, or None."""
@@ -225,14 +256,40 @@ class DeviceProvider(endpointkit.Provider):
         return [self.endpoint("0", devside.USB_LABEL, state, {"role": devside.ROLE})]
 
     def poll(self):
+        if self.displaced():
+            return self.scan()
         if self.open() == self._seen:
             return None
         return self.scan()
+
+    def displaced(self):
+        """True, once, when a program has taken the port over since this role
+        went on: the role lets go and the registry's choice goes to `off_id`."""
+        self.port.displaced()
+        if not self.on or self._epoch == self.port.lost:
+            return False
+        self.on = False
+        self.let_go()
+        self._seen = None
+        if self.registry is not None:
+            try:
+                self.registry.select(self.kind, self.off_id())
+            except Exception as exc:  # noqa: BLE001 - the role is off either way
+                print("usb.device.endpoints: %s: %s" % (self.kind, exc))
+        return True
+
+    def off_id(self):
+        """The endpoint chosen when the role is off; None for nothing."""
+        return None
+
+    def let_go(self):
+        """Forget the function, which a program's own start of the port took off it."""
 
     def apply(self, endpoint, chosen):
         if chosen and not self.on:
             self.turn_on()
             self.on = True
+            self._epoch = self.port.lost
         elif not chosen and self.on:
             self.on = False
             self.turn_off()
@@ -295,6 +352,12 @@ class HidOut(DeviceProvider):
     def turn_off(self):
         self.hid.set(self.kind, False)
 
+    def let_go(self):
+        if self.kind in self.hid.kinds:
+            self.hid.kinds.remove(self.kind)
+        if not self.hid.kinds:
+            self.hid.itf = None
+
 
 class StorageOut(DeviceProvider):
     """The board's files on the computer: as a portable device (MTP), or the
@@ -315,9 +378,12 @@ class StorageOut(DeviceProvider):
     DRIVE = "0"
     OFF = "off"
 
-    #: How often, in milliseconds, the board's own changes to its files are
-    #: sent to the computer while it browses them.
-    REFRESH_MS = 2000
+    #: How long, in milliseconds, each poll may spend looking for the board's
+    #: own changes to its files while the computer browses them. Listing a
+    #: folder on flash is slow, so the look carries on over several polls,
+    #: the folder the computer listed last first, and the program on the
+    #: board keeps its pace.
+    REFRESH_MS = 50
 
     def __init__(self, port, card=None, files=True, drive=True):
         DeviceProvider.__init__(self, "storage.out", port)
@@ -327,7 +393,6 @@ class StorageOut(DeviceProvider):
         self.mode = None
         self.bdev = None
         self.itf = None
-        self._refreshed = 0
 
     def interface(self):
         return self.itf
@@ -348,15 +413,21 @@ class StorageOut(DeviceProvider):
         return self.endpoint(local_id, label, state, {"role": devside.ROLE, "protocol": protocol}, resources)
 
     def poll(self):
+        if self.displaced():
+            return self.scan()
         if self.mode == self.FILES and self.itf is not None:
-            now = ticks_ms()
-            if ticks_diff(now, self._refreshed) >= self.REFRESH_MS:
-                self._refreshed = now
-                try:
-                    self.itf.refresh()
-                except OSError:
-                    pass  # a folder that went mid-listing is caught next time
+            try:
+                self.itf.refresh(self.REFRESH_MS)
+            except OSError:
+                pass  # a folder that went mid-listing is caught next time
         return DeviceProvider.poll(self)
+
+    def off_id(self):
+        return self.name + ":" + self.OFF
+
+    def let_go(self):
+        self.mode = None
+        self._release()
 
     def apply(self, endpoint, chosen):
         if endpoint.local_id == self.OFF:
@@ -372,6 +443,7 @@ class StorageOut(DeviceProvider):
                 self._share_card()
             self.mode = endpoint.local_id
             self.on = True
+            self._epoch = self.port.lost
         elif not chosen and self.mode == endpoint.local_id:
             self.on = False
             self.turn_off()
@@ -470,6 +542,9 @@ class NetOut(DeviceProvider):
         self.itf = None
         self.port.remove("ncm")
 
+    def let_go(self):
+        self.itf = None
+
 
 def _can_be_device():
     try:
@@ -542,6 +617,7 @@ def register(registry=None, card=None):
     if _has("usb.device.net") and _has_ncm():
         made.append(NetOut(port))
     for provider in made:
+        provider.registry = reg
         reg.register(provider)
     if registry is None:
         _registered.extend(made)
