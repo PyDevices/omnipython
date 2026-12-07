@@ -86,7 +86,7 @@ class Label(Widget):
         if self._font is not None:
             from .._write_font import write_width
 
-            return write_width(self._font, self.value) > pa.w or self._font.HEIGHT > pa.h
+            return write_width(self._font, self.value) > pa.w or pa.h < self._font.HEIGHT
         return len(self.value) * TEXT_WIDTH * self.scale > pa.w or self.text_height * self.scale > pa.h
 
     def draw(self, _=None):
