@@ -100,6 +100,43 @@ def t_slow_and_waiting():
     check(bt.started == ["spk"], "replug starts again")
 
 
+class Recalling(FakeProvider):
+    """A provider whose devices a scan doesn't find but a call reaches, as a paired Bluetooth speaker."""
+
+    def __init__(self, reachable):
+        FakeProvider.__init__(self, "audio.out", "paired", [], ("radio.bt",))
+        self.reachable = reachable
+        self.asked = []
+
+    def recall(self, local_id):
+        self.asked.append(local_id)
+        if local_id not in self.reachable:
+            return None
+        self.add(local_id, "Speaker")
+        return self.endpoint(local_id, "Speaker")
+
+
+def t_recall():
+    path = tmpfile("recall")
+    Registry(path).select("audio.out", "paired:spk")
+    r = Registry()
+    r.set_store(path)
+    p = r.register(Recalling(["spk"]))
+    check(p.started == ["spk"], "a kept choice a scan can't find starts when its provider recalls it")
+    check(ids(r.endpoints("audio.out")) == ["paired:spk"], "the recalled endpoint is listed")
+    r.poll()
+    check(p.started == ["spk"] and ids(r.endpoints("audio.out")) == ["paired:spk"], "a poll keeps it")
+    r2 = Registry()
+    gone = r2.register(Recalling([]))
+    r2.select("audio.out", "paired:old")
+    check(gone.asked == ["old"] and gone.started == [], "an endpoint the provider can't recall waits")
+    check(r2.selection("audio.out") == ["paired:old"], "and stays chosen")
+    plain = r2.register(FakeProvider("audio.out", "plain", []))
+    r2.select("audio.out", "plain:x")
+    check(plain.started == [], "a provider without recall leaves the choice waiting")
+    os.remove(path)
+
+
 def t_store():
     path = tmpfile("store")
     r = Registry(path)

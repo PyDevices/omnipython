@@ -288,6 +288,17 @@ class Provider:
         """
         raise ValueError("%s can't pair" % self.name)
 
+    def recall(self, local_id):
+        """An endpoint for *local_id*, chosen before, that `scan` hasn't
+        found, or None to leave the choice waiting (the default).
+
+        A provider writes it when a device it can't find may still answer:
+        a Bluetooth speaker paired before connects when called by its
+        address, though a scan only finds it while it's in pairing mode.
+        Whatever `scan` and `poll` return next must list the endpoint too.
+        """
+        return None
+
     def stop(self):
         """Release whatever the provider holds; called by `Registry.unregister`."""
 
@@ -330,6 +341,8 @@ class Registry:
         self._providers.append(provider)
         self._found[provider.name] = []
         self._update(provider, provider.scan())
+        if any(self.find(i) is None and i.split(":", 1)[0] == provider.name for i in self.selection(provider.kind)):
+            self._settle(provider.kind)
         return provider
 
     def unregister(self, provider):
@@ -618,6 +631,9 @@ class Registry:
 
     def _settle(self, kind):
         """Start and stop endpoints so the providers match the selection, then tell subscribers."""
+        for i in self.selection(kind):
+            if self.find(i) is None:
+                self._recall(i)
         want = [i for i in self.selection(kind) if self.find(i) is not None]
         had = self._applied.get(kind, [])
         errors = False
@@ -639,6 +655,22 @@ class Registry:
         self._notify(SELECTION, kind)
         if errors:
             self._notify(ERROR, kind)
+
+    def _recall(self, endpoint_id):
+        """Ask the provider of a chosen id it hasn't found for its endpoint."""
+        name, _, local_id = endpoint_id.partition(":")
+        for provider in self._providers:
+            if provider.name != name:
+                continue
+            try:
+                ep = provider.recall(local_id)
+            except Exception as exc:  # noqa: BLE001 - the choice keeps waiting
+                _report("recall", name, exc)
+                return
+            if ep is not None and ep.id == endpoint_id:
+                self._found[name].append(ep)
+                self._notify(ENDPOINTS, provider.kind)
+            return
 
     def _apply(self, ep, chosen):
         """Have the provider start or stop *ep*; True when it failed."""
