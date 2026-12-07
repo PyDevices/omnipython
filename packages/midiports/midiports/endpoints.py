@@ -32,6 +32,12 @@ phone connects to, a MIDI socket on a UART where the board's config names
 one, and RTP-MIDI over the network (`"Network (RTP-MIDI)"`) where the board
 has networking.
 
+A board or a computer with a network and mDNS also lists "Find network
+MIDI sessions" in each direction (`midiports.rtpsessions`): tapping it
+looks for RTP-MIDI sessions on the network, a Mac's, rtpMIDI's on Windows
+or another board's, and each one found is listed by its name, to join by
+choosing it.
+
 A browser offers no ports until the person allows MIDI for the page. Until
 then each direction lists one endpoint, "Allow MIDI", that needs pairing:
 pairing it (a tap in appkit's picker, or `endpointkit.pair`) has the browser
@@ -111,7 +117,11 @@ class HostMidi(endpointkit.Provider):
             `midiports.webmidi` does. Its ``ASK`` names the endpoint
             that asks (``"Allow MIDI"`` when it has none), and a true
             ``KEEP_ASKING`` keeps that endpoint beside the ports, as
-            `midiports.webble`'s, which adds a device each time. A true
+            `midiports.webble`'s, which adds a device each time, and
+            ``ASKING`` says what it reads under its name, by state, in
+            place of a browser's words. ``recall(local_id)``, where there
+            is one, lists a port chosen before a restart that a scan
+            hasn't found, returning True if it can. A true
             ``LOCAL_IDS`` makes each port's ``id`` its endpoint's local id
             in place of its name, ``CAPS`` gives the endpoints their
             capabilities, a false ``REMEMBER`` keeps a choice from being
@@ -151,7 +161,7 @@ class HostMidi(endpointkit.Provider):
         if state == "granted":
             return None
         label = getattr(self.backend, "ASK", "Allow MIDI")
-        asking = _ASKING.get(state)
+        asking = getattr(self.backend, "ASKING", _ASKING).get(state)
         if asking is not None:
             return self.endpoint(ALLOW, label, endpointkit.NEEDS_PAIRING, caps={"why": asking, "grant": True})
         why = self.backend.why() or "No MIDI here"
@@ -222,6 +232,18 @@ class HostMidi(endpointkit.Provider):
         if endpoint.local_id != ALLOW or request is None:
             endpointkit.Provider.pair(self, endpoint, secret)
         request()
+
+    def recall(self, local_id):
+        """The endpoint of a port chosen before a restart, where the backend
+        can list it before it's found (`midiports.rtpsessions` joins a
+        session by its name); None otherwise."""
+        recall = getattr(self.backend, "recall", None)
+        if recall is None or not recall(local_id):
+            return None
+        for ep in self.scan():
+            if ep.local_id == local_id:
+                return ep
+        return None
 
     def apply(self, endpoint, chosen):
         local = endpoint.local_id
@@ -328,6 +350,12 @@ _added = {IN: [], OUT: []}
 _backends = []
 
 
+def _sessions(registry, sessions):
+    if sessions is not None:
+        _also[IN].append(registry.register(HostMidi(IN, sessions)))
+        _also[OUT].append(registry.register(HostMidi(OUT, sessions)))
+
+
 def register(registry=None, backend=None):
     """Register the host's MIDI inputs and outputs; returns ``(inputs, outputs)``.
 
@@ -336,8 +364,12 @@ def register(registry=None, backend=None):
     person chooses (`midiports.webble`); `merged_in` and `fan_out` cover
     them. On a board it's each of the board's MIDI links
     (`midiports.onboard`), and ``(inputs, outputs)`` are the first link's.
+    On a board or a computer with a network and mDNS, with no *backend*
+    given, network MIDI sessions to join are listed too
+    (`midiports.rtpsessions`).
     A board with no link, where `add_backend` has added an in-process
-    backend, registers nothing more and returns ``(None, None)``.
+    backend or there are sessions to join, registers nothing more and
+    returns ``(None, None)``.
     Registering again returns the providers already registered.
 
     Raises:
@@ -349,22 +381,30 @@ def register(registry=None, backend=None):
         registry = registry or endpointkit.registry
         _also[IN], _also[OUT] = [], []
         links = []
+        sessions = None
+        if backend is None and sys.platform not in ("webassembly", "emscripten"):
+            from . import rtpsessions
+
+            if rtpsessions.possible():
+                sessions = rtpsessions
         if backend is None and _backend() is None:
             from . import onboard
 
             if sys.platform not in onboard.HOSTS:
                 links = onboard.links()
                 if not links:
-                    if _backends:
-                        _providers[IN] = _providers[OUT] = None
-                        return None, None
-                    raise OSError("no MIDI on this board: no USB device, Bluetooth LE or midi_uart role")
+                    if not _backends and sessions is None:
+                        raise OSError("no MIDI on this board: no USB device, Bluetooth LE or midi_uart role")
+                    _providers[IN] = _providers[OUT] = None
+                    _sessions(registry, sessions)
+                    return None, None
                 backend = links.pop(0)
         _providers[IN] = registry.register(HostMidi(IN, backend))
         _providers[OUT] = registry.register(HostMidi(OUT, backend))
         for link in links:
             _also[IN].append(registry.register(HostMidi(IN, link)))
             _also[OUT].append(registry.register(HostMidi(OUT, link)))
+        _sessions(registry, sessions)
         if backend is None and sys.platform in ("webassembly", "emscripten"):
             from . import tabs
 

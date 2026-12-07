@@ -197,9 +197,12 @@ class FakeBoard:
     """Stands in for a board's USB device, Bluetooth LE and board_peripherals, for `midiports.onboard`."""
 
     def __init__(self, usb=True, ble=True, uart=True):
-        from midiports import onboard
+        from midiports import onboard, rtpsessions
 
         self.onboard = onboard
+        self.rtpsessions = rtpsessions
+        self.sessions_possible = rtpsessions.possible
+        rtpsessions.possible = lambda: False  # t_rtp_sessions covers them
         self.opened = {}
         self.closed = []
         self.saved = {n: getattr(onboard, n) for n in ("HOSTS", "_usb_possible", "_usb_open", "_usb_close", "_ble_possible", "_ble_open")}
@@ -223,6 +226,7 @@ class FakeBoard:
     def restore(self):
         for n, v in self.saved.items():
             setattr(self.onboard, n, v)
+        self.rtpsessions.possible = self.sessions_possible
         if self.saved_bp is None:
             sys.modules.pop("board_peripherals", None)
         else:
@@ -302,6 +306,104 @@ def t_board_midi():
     finally:
         board.restore()
         endpoints._providers.clear()
+
+
+def _wait(cond, step):
+    import time
+
+    for _ in range(400):
+        step()
+        if cond():
+            return True
+        time.sleep(0.005)
+    return False
+
+
+def t_rtp_sessions():
+    from midiports import endpoints, rtpmidi, rtpsessions
+
+    if not rtpmidi.available():
+        print("no UDP sockets here: network MIDI sessions not checked")
+        return
+    host = None
+    for port in range(5310, 5370, 2):
+        try:
+            host = rtpmidi.ports("Studio session", port=port, advertise=False)
+            break
+        except OSError:
+            pass
+    check(host is not None, "a session to join opens on localhost")
+    if host is None:
+        return
+    own = rtpmidi._default_name()
+    board = FakeBoard(usb=False, ble=False, uart=False)
+    board.rtpsessions.possible = lambda: True
+    synth = FakeSynth()
+    try:
+        r = Registry()
+        endpoints.add_backend(synth, r)
+        _board_register(r)
+        ask = "rtpsessions-midi-in:allow"
+        check(ids(r.endpoints("midi.in")) == [ask], "a board lists the endpoint that looks for sessions: %r" % ids(r.endpoints("midi.in")))
+        ep = r.endpoints("midi.in")[0]
+        check(ep.label == "Find network MIDI sessions" and ep.caps.get("grant"), "tapping it looks: %r %r" % (ep.label, ep.caps))
+        looked = []
+
+        def look(ms):
+            looked.append(ms)
+            return ((own, "127.0.0.1", 5004), ("Studio session", "127.0.0.1", host[0].port))
+
+        rtpsessions.request(look)
+        r.poll()
+        check(looked == [rtpsessions.LOOK_MS], "a tap looks once")
+        want_in = [ask, "rtpsessions-midi-in:Studio session"]
+        check(ids(r.endpoints("midi.in")) == want_in, "the session is listed under MIDI in, and this device's own is not: %r" % ids(r.endpoints("midi.in")))
+        check(ids(r.endpoints("midi.out")) == ["synth:board", "rtpsessions-midi-out:allow", "rtpsessions-midi-out:Studio session"], "and under MIDI out: %r" % ids(r.endpoints("midi.out")))
+
+        r.select("midi.in", ["rtpsessions-midi-in:Studio session"])
+        r.select("midi.out", ["rtpsessions-midi-out:Studio session"])
+        check(len(rtpsessions._open) == 1, "choosing it both ways joins it once")
+        link = rtpsessions._open["Studio session"].link[0]
+        joined = _wait(lambda: host[0].links == 1 and link.state == "connected", lambda: (host[0].any(), r.poll()))
+        check(joined, "the session takes the join: host links %d, state %s" % (host[0].links, link.state))
+        host[1].write(b"\x90\x3c\x40")
+        got = []
+        _wait(lambda: got, lambda: (host[0].any(), got.append(endpoints.merged_in().read()) if link.any() else None))
+        check(got == [b"\x90\x3c\x40"], "what the session plays reaches merged_in: %r" % got)
+        endpoints.fan_out().write(b"\x80\x3c\x00")
+        heard = []
+        _wait(lambda: heard, lambda: (link.any(), heard.append(host[0].read()) if host[0].any() else None))
+        check(heard == [b"\x80\x3c\x00"], "fan_out reaches the session: %r" % heard)
+        r.select("midi.in", [])
+        check(rtpsessions._open, "letting the input go stays joined for the output")
+        r.select("midi.out", [])
+        check(not rtpsessions._open and link._closed, "letting both go leaves")
+        left = _wait(lambda: not host[0].peers, lambda: host[0].any())
+        check(left, "and the session sees it leave")
+
+        r.select("midi.in", ["rtpsessions-midi-in:Studio session"])
+        rtpsessions.forget()
+        endpoints._providers.clear()
+        r2 = Registry()
+        r2._chosen["midi.in"] = ["rtpsessions-midi-in:Studio session"]
+        _board_register(r2)
+        r2.poll()
+        check("rtpsessions-midi-in:Studio session" in ids(r2.endpoints("midi.in")), "a session chosen before a restart is listed again: %r" % ids(r2.endpoints("midi.in")))
+        check("Studio session" in rtpsessions._open and rtpsessions._found["Studio session"] is None, "and joined by its name: %r" % (rtpsessions._found,))
+        r2.select("midi.in", [])
+
+        rtpsessions.forget()
+        rtpsessions.request(lambda ms: ())
+        r3 = Registry()
+        endpoints._providers.clear()
+        _board_register(r3)
+        ep = r3.endpoints("midi.in")[0]
+        check(ep.caps.get("why") == "None answered: tap to look again", "a look that finds nothing says so: %r" % ep.caps)
+    finally:
+        rtpsessions.forget()
+        board.restore()
+        _clear_midi()
+        host[0].close()
 
 
 class FakeSynth:
