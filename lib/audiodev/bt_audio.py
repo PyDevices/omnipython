@@ -291,7 +291,9 @@ class BluetoothOut(endpointkit.Provider):
 
     Each endpoint's id is ``bt-out:`` and the speaker's address in hex. It
     is connected while its link is up. Every endpoint takes the resource
-    ``"bt.a2dp"``: one speaker plays at a time.
+    ``"bt.a2dp"``: one speaker plays at a time. A speaker chosen before a
+    restart is listed again without a scan while the board is still paired
+    with it, so the choice connects to it by itself.
 
     Args:
         module: what stands for ``btclassic``; btclassic itself when None.
@@ -358,6 +360,20 @@ class BluetoothOut(endpointkit.Provider):
         before = self._seen
         found = self._endpoints()
         return found if self._seen != before else None
+
+    def recall(self, local_id):
+        # A speaker chosen before a restart isn't in pairing mode any more,
+        # so a scan won't find it, but one the board is paired with answers
+        # a call by its address: list it, and the kept choice connects.
+        try:
+            addr = bytes.fromhex(local_id)
+        except ValueError:
+            return None
+        paired = getattr(self._radio(), "paired", None)
+        if paired is None or addr not in [bytes(a) for a in paired()]:
+            return None
+        self.finder.learn(addr, None)
+        return self.endpoint(local_id, self.finder.label(addr), caps={"address": _colons(addr)})
 
     def apply(self, endpoint, chosen):
         if chosen:

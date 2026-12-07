@@ -96,6 +96,8 @@ class Provider:
         """Start using *endpoint* when *chosen* is True, stop when False."""
     def pair(self, endpoint: Endpoint, secret: str | None = None) -> None:
         """Pair with or join *endpoint*; raise to refuse."""
+    def recall(self, local_id: str) -> Endpoint | None:
+        """An endpoint for a choice kept from before that a scan hasn't found, or None."""
     def stop(self) -> None:
         """Release whatever the provider holds."""
 

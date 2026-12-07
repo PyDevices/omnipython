@@ -63,7 +63,9 @@ lists the board's own sound output under `audio.out` and makes its
 `audio_out` play wherever `audio.out` is chosen: a USB speaker that
 `usb.host.endpoints` lists, or Bluetooth headphones or a speaker that
 `audiodev.bt_audio.register()` finds on firmware with btclassic. Until a
-chosen one is connected, the board's own output plays.
+chosen one is connected, the board's own output plays. A speaker chosen
+before a restart connects again without a scan, while the board is still
+paired with it.
 A phone playing to the board is listed too, under `media` ("Now playing"),
 labelled with its track: `bt_audio.open_remote(endpointkit.selected("media")[0])`
 plays, pauses and skips it, reads the track, and sets its volume.
