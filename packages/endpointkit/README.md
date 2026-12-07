@@ -114,7 +114,12 @@ The kinds are `audio.out`, `audio.in`, `midi.in`, `midi.out`, `net`,
 chat server an assistant app talks to). `add_kind("storage", MANY,
 "Storage", "sd_card")` adds another, with what a person calls it and its
 Material Symbols icon, so a picker shows it like the built-in ones;
-`title(kind)` and `icon(kind)` read them back. A choice that would stop something using the same resource raises
+`title(kind)` and `icon(kind)` read them back. Each kind also has a
+`group(kind)`, where a person finds it: Connections' `GROUPS` ("Sound",
+"MIDI", "Screens", "Links"), or `SETTINGS` for what the device keeps set up
+(the network, paired keyboards, storage, the board as a keyboard to a
+computer). `add_kind` takes one as its fifth argument, and `grouped("Sound")`
+lists a group's kinds. A choice that would stop something using the same resource raises
 `Conflict` naming what it stops, so you can ask first and pass
 `confirm=True`. An endpoint in the `NEEDS_PAIRING` state (a Wi-Fi network
 not yet joined, a Bluetooth device) says in `asks` whether pairing wants a

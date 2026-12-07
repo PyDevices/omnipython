@@ -28,8 +28,10 @@ A **kind** names a role: ``audio.out``, ``audio.in``, ``midi.in``,
 ``pointer``, ``assistant``. Each says whether one endpoint is chosen at a time (a camera, a
 cast target, the default network) or many (MIDI inputs merge, audio can fan
 out), and what a person calls it, with an icon, for a picker or a status bar
-to show (`title`, `icon`). `add_kind` adds another without changing anything
-here.
+to show (`title`, `icon`), and where a person finds it (`group`): one of
+Connections' groups (`GROUPS`: sound, MIDI, screens, links), or `SETTINGS`
+for what the device keeps set up, such as its network and the keyboards
+paired with it. `add_kind` adds another without changing anything here.
 
 A **provider** is one transport for one kind: I2S, USB audio or Bluetooth
 for ``audio.out``. The library that owns the transport registers it, so this
@@ -69,7 +71,7 @@ try:
 except ImportError:
     os = None
 
-__version__ = "0.0.3"
+__version__ = "0.0.4"
 
 #: One endpoint of the kind is chosen at a time.
 ONE = 1
@@ -109,6 +111,46 @@ NAMES = {
 #: The icon of a kind added with none.
 OTHER_ICON = "cable"
 
+#: Connections' groups, in the order a picker lists them: where sound, MIDI
+#: and pictures go, and the links to other devices.
+GROUPS = ("Sound", "MIDI", "Screens", "Links")
+#: The group of a kind a person sets up once and leaves, in Settings rather
+#: than Connections: the network, paired keyboards, storage, the assistant.
+SETTINGS = "Settings"
+#: The group of a kind added with none.
+OTHER_GROUP = "Links"
+
+#: Where a person finds each kind: one of `GROUPS`, or `SETTINGS`. It names
+#: the kinds OmniPython's own libraries add too (a phone's media, serial
+#: ports, storage, the board as a keyboard to a computer), so each has its
+#: place whichever loads first. `add_kind` adds to it.
+GROUP = {
+    "audio.out": "Sound",
+    "audio.in": "Sound",
+    "media": "Sound",
+    "midi.in": "MIDI",
+    "midi.out": "MIDI",
+    "net": SETTINGS,
+    "cast.target": "Screens",
+    "camera": "Screens",
+    "gamepad": SETTINGS,
+    "keys": SETTINGS,
+    "pointer": SETTINGS,
+    "assistant": SETTINGS,
+    "storage": SETTINGS,
+    "serial": "Links",
+    "lora.radio": "Links",
+    "espnow.peer": "Links",
+    "thread.net": "Links",
+    "zigbee.net": "Links",
+    "keys.out": SETTINGS,
+    "pointer.out": SETTINGS,
+    "gamepad.out": SETTINGS,
+    "storage.out": SETTINGS,
+    "net.out": SETTINGS,
+    "camera.out": SETTINGS,
+}
+
 # The kinds in the order they became known: a picker lists them this way.
 # Written out, because a MicroPython dict keeps no order.
 _ORDER = [
@@ -136,13 +178,14 @@ SELECTION = "selection"
 ERROR = "error"
 
 
-def add_kind(name, count=ONE, title=None, icon=None):
+def add_kind(name, count=ONE, title=None, icon=None, group=None):
     """Make a new kind known, choosing `ONE` or `MANY` endpoints at a time.
 
     *title* is what a person calls it ("Storage"), and *icon* a Material
     Symbols name ("sd_card"); a picker shows the kind's name and `OTHER_ICON`
-    without them. Adding a kind that exists with the same count changes
-    nothing but a title or icon given.
+    without them. *group* is where a person finds it: one of `GROUPS`, or
+    `SETTINGS`; `OTHER_GROUP` without one. Adding a kind that exists with the
+    same count changes nothing but a title, icon or group given.
 
     Raises:
         ValueError: the kind exists with the other count.
@@ -154,6 +197,8 @@ def add_kind(name, count=ONE, title=None, icon=None):
         _ORDER.append(name)
     old = NAMES.get(name, (name, OTHER_ICON))
     NAMES[name] = (title or old[0], icon or old[1])
+    if group is not None:
+        GROUP[name] = group
 
 
 def kinds():
@@ -169,6 +214,17 @@ def title(kind):
 def icon(kind):
     """*kind*'s icon, a Material Symbols name; `OTHER_ICON` when it has none."""
     return NAMES.get(kind, (kind, OTHER_ICON))[1]
+
+
+def group(kind):
+    """Where a person finds *kind*: one of `GROUPS` ("Sound" for ``audio.out``),
+    `SETTINGS` (``net``), or `OTHER_GROUP` for a kind added with none."""
+    return GROUP.get(kind, OTHER_GROUP)
+
+
+def grouped(group_name):
+    """The kinds known in *group_name*, in the order `kinds` lists them."""
+    return [k for k in _ORDER if group(k) == group_name]
 
 
 class Conflict(Exception):

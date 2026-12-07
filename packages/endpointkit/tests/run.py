@@ -310,6 +310,26 @@ def t_titles_and_icons():
           "kinds() lists the built-in kinds first, then the rest as added: %r" % (order,))
 
 
+def t_groups():
+    check(endpointkit.group("audio.out") == "Sound" and endpointkit.group("midi.out") == "MIDI"
+          and endpointkit.group("cast.target") == "Screens" and endpointkit.group("serial") == "Links",
+          "each Connections kind has its group")
+    check(all(endpointkit.group(k) == endpointkit.SETTINGS
+              for k in ("net", "keys", "pointer", "gamepad", "assistant", "storage", "keys.out", "storage.out")),
+          "what the device keeps set up is in Settings")
+    check(all(endpointkit.group(k) in endpointkit.GROUPS + (endpointkit.SETTINGS,) for k in endpointkit.kinds()),
+          "every built-in kind is in a group or in Settings")
+    check(endpointkit.group("nowhere") == endpointkit.OTHER_GROUP, "an unknown kind goes with the links")
+    endpointkit.add_kind("test.grouped", endpointkit.MANY, "Grouped", "hub", "Screens")
+    check(endpointkit.group("test.grouped") == "Screens", "add_kind takes a group")
+    endpointkit.add_kind("test.grouped", endpointkit.MANY)
+    check(endpointkit.group("test.grouped") == "Screens", "adding it again keeps it")
+    endpointkit.add_kind("test.grouped2", endpointkit.MANY)
+    check(endpointkit.group("test.grouped2") == endpointkit.OTHER_GROUP, "a kind added bare goes with the links")
+    check(endpointkit.grouped("Sound")[:2] == ["audio.out", "audio.in"] and "test.grouped" in endpointkit.grouped("Screens"),
+          "grouped lists a group's kinds in their order: %r" % (endpointkit.grouped("Screens"),))
+
+
 def t_pairing():
     r = Registry()
     fakes = bench(r, delay=0)
