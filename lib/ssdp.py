@@ -152,7 +152,9 @@ def own_address():
             ip = lan().ifconfig()[0]
             return ip if ip != "0.0.0.0" else None
         return None
-    except (ImportError, AttributeError, OSError, ValueError):
+    except (ImportError, AttributeError, OSError, ValueError, TypeError):
+        # TypeError: an ESP32's network.LAN() can't be made without its
+        # PHY settings, as on a board with Wi-Fi off and no Ethernet.
         pass
     if _CP:
         import wifi

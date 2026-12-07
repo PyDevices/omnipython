@@ -99,6 +99,39 @@ class Description(unittest.TestCase):
         self.assertEqual(ssdp.device_type("urn:x:device:y:1"), "urn:x:device:y:1")
 
 
+class OwnAddress(unittest.TestCase):
+    def setUp(self):
+        self._network = sys.modules.get("network")
+        self._routed = ssdp._routed_address
+
+    def tearDown(self):
+        if self._network is None:
+            sys.modules.pop("network", None)
+        else:
+            sys.modules["network"] = self._network
+        ssdp._routed_address = self._routed
+
+    def test_wifi_off_on_an_esp32_without_ethernet_has_no_address(self):
+        # An ESP32's LAN() wants its PHY settings, so making one bare raises.
+        class WLAN:
+            def __init__(self, _iface):
+                pass
+
+            def ifconfig(self):
+                return ("0.0.0.0", "0.0.0.0", "0.0.0.0", "0.0.0.0")
+
+        def LAN():
+            raise TypeError("'phy_addr' argument required")
+
+        network = type(sys)("network")
+        network.STA_IF = 0
+        network.WLAN = WLAN
+        network.LAN = LAN
+        sys.modules["network"] = network
+        ssdp._routed_address = lambda: None
+        self.assertIsNone(ssdp.own_address())
+
+
 class Answers(unittest.TestCase):
     def setUp(self):
         self._own = ssdp.own_address
