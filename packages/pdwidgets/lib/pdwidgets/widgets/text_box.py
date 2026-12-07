@@ -67,6 +67,12 @@ class TextBox(Widget):
         self._font_data = font_data
         super().__init__(parent, x, y, w, h, align, align_to, fg, bg, visible, value, padding)
 
+    def _overflows(self):
+        """Whether the text is wider or taller than the box's padded area."""
+        pa = self.padded_area
+        text = f"{self.value:{self.format}}"
+        return len(text) * TEXT_WIDTH * self.scale + PAD > pa.w or self.text_height * self.scale > pa.h
+
     def draw(self, _=None):
         """
         Draw the label's text on the screen, using absolute coordinates.

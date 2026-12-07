@@ -80,6 +80,15 @@ class Label(Widget):
         bg = bg if bg is not None else parent.color_theme.transparent
         super().__init__(parent, x, y, w, h, align, align_to, fg, bg, visible, value, padding)
 
+    def _overflows(self):
+        """Whether the text is wider or taller than the label's padded area."""
+        pa = self.padded_area
+        if self._font is not None:
+            from .._write_font import write_width
+
+            return write_width(self._font, self.value) > pa.w or self._font.HEIGHT > pa.h
+        return len(self.value) * TEXT_WIDTH * self.scale > pa.w or self.text_height * self.scale > pa.h
+
     def draw(self, _=None):
         """
         Draw the label's text on the screen, using absolute coordinates.
