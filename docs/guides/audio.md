@@ -212,7 +212,8 @@ pump, so a status screen can ask unconditionally:
 from audiodev import pump
 print(pump.health())
 # {'clients': 1, 'reentered': 0, 'dropped': 0, 'starved': 0,
-#  'slowest_us': 1210, 'cedes': 0, 'waited': 0, 'waited_us': 0,
+#  'slowest_us': 1210, 'busy_us': 1210, 'wall_us': 0, 'cedes': 0,
+#  'waited': 0, 'waited_us': 0,
 #  'blocks': 1, 'bytes': 38400, 'running': True, 'ahead_ms': 400.0,
 #  'fault': None, 'blocked': False}
 ```
@@ -221,6 +222,9 @@ print(pump.health())
 `starved` is the one that climbs when your graph is too heavy for the
 processor: the pump falls behind the speaker, which plays silence in the gaps.
 `slowest_us` longer than one block says the same thing before you hear it.
+To see how close the graph runs to that, read `health()` twice: the growth of
+`busy_us` divided by the growth of `wall_us` is the share of the processor it
+takes.
 `reentered` is not bad news:
 it counts service ticks that arrived while something was rearranging who is
 sounding, and a refused tick costs nothing — the buffer under it is hundreds

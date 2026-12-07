@@ -2074,6 +2074,11 @@ class Pump:
         ``slowest_us``
             The longest the pump took to pull one block. Longer than a block
             lasts means the graph is too heavy for this processor.
+        ``busy_us`` / ``wall_us``
+            Microseconds the pump has spent pulling blocks, and since its
+            first block. What ``busy_us`` grows by over a stretch, divided by
+            what ``wall_us`` grows by, is the share of the processor the graph
+            takes: near 1 and the next dense passage will be late.
         ``cedes``
             Times a pump that was behind gave its core to the tasks under it,
             so that Bluetooth and Wi-Fi keep running. 0 on a firmware without
@@ -2106,6 +2111,8 @@ class Pump:
             "dropped": 0,
             "starved": 0,
             "slowest_us": 0,
+            "busy_us": 0,
+            "wall_us": 0,
             "cedes": 0,
             "waited": 0,
             "waited_us": 0,
@@ -2148,6 +2155,8 @@ class Pump:
                 report["blocks"] = w[0]
                 report["bytes"] = w[1]
                 report["slowest_us"] = w[20]
+                report["busy_us"] = w[12]
+                report["wall_us"] = w[16]
                 if len(w) > 34:
                     report["cedes"] = w[34]
             except Exception:        # noqa: BLE001

@@ -950,6 +950,15 @@ class AFaultIsASentence(PumpFixture):
             owner.died(),
             "something in the chain was released while it was playing")
 
+    def test_health_says_how_busy_the_pump_is(self):
+        """An app that sheds load needs the pump's busy time, not a guess."""
+        owner = pump_mod.owner()
+        owner.play(object(), FakeSample())
+        owner.status()[12 * 8:13 * 8] = (4000).to_bytes(8, "little")
+        owner.status()[16 * 8:17 * 8] = (5000).to_bytes(8, "little")
+        report = owner.health()
+        self.assertEqual((report["busy_us"], report["wall_us"]), (4000, 5000))
+
     def test_an_unknown_reason_still_says_something(self):
         owner = pump_mod.owner()
         owner.play(object(), FakeSample())
@@ -2003,7 +2012,8 @@ class ATickInsideAnyOfThem(PumpFixture):
         engine = pump_mod.owner()
         before = engine.health()
         for key in ("clients", "reentered", "dropped", "starved",
-                    "slowest_us", "cedes", "waited", "waited_us",
+                    "slowest_us", "busy_us", "wall_us", "cedes",
+                    "waited", "waited_us",
                     "blocks", "bytes", "running", "ahead_ms", "fault",
                     "blocked"):
             self.assertIn(key, before, "health() lost " + key)
