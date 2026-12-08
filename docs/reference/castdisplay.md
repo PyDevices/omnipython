@@ -12,6 +12,8 @@ displays take, and how each way of casting does on each runtime.
 | `castdisplay.camcast` | `CameraCast`: a camera on a Roku or a Windows PC, its frames straight into the encoder; `SIZES`, `crop`, `turn` | ESP32-P4 with `castif` and `cameraif`; CPython with ffmpeg and `hostcamera` |
 | `castdisplay.roku_cast` | `RokuScreen`: a Roku's power, keys and inputs, and a Miracast cast to it that blocks or runs in the background | ESP32-P4 with `castif` to cast; TV control anywhere with sockets |
 | `castdisplay.dlna` | `Renderer`: play a link on a DLNA TV or speaker, pause, stop, volume, and `show` an `HlsDisplay`; `find`, `didl`, `mime_for` | MicroPython, CPython |
+| `castdisplay.fileserve` | `FileServer`: serve this device's files to a renderer over HTTP, with ranges, from `poll` | MicroPython, CPython |
+| `castdisplay.mediaserver` | `MediaServer`: a DLNA media server for shared folders, which a TV's media player browses and plays from | MicroPython, CPython |
 | `castdisplay.endpoints` | `cast.target` providers: `Rokus`, `Renderers` (DLNA), `Receivers` (what castif sends to) and `Mirror` | MicroPython, CPython |
 | `castdisplay.micecast` | `Session`: the Wi-Fi Display session over MS-MICE and RTSP | MicroPython, CPython |
 | `castdisplay.castfast` | the `castif` task's Python side: `make_caster`, `CastifStreamer`, `PumpFeed`, `TapFeed`, `pump_out` | ESP32-P4 with `castif` |
