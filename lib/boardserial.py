@@ -314,18 +314,18 @@ class BtSerial(endpointkit.Provider):
 # -- Bluetooth LE Nordic UART --------------------------------------------------------
 
 
-async def _yield():
-    await asyncio.sleep(0)
+_bledev = None
 
 
 def _step():
-    """Run asyncio's ready tasks once, unless a running loop already does."""
-    try:
-        asyncio.current_task()
-        return
-    except RuntimeError:
-        pass  # no loop is running: run one pass here
-    asyncio.run(_yield())
+    """Run asyncio's ready tasks once, unless a loop already runs them: `bledev.step`,
+    which every link that pumps shares, so their loops never nest."""
+    global _bledev
+    if _bledev is None:
+        import bledev
+
+        _bledev = bledev
+    _bledev.step()
 
 
 class NusPort(Port):

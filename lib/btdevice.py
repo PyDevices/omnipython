@@ -129,11 +129,18 @@ class BtDeviceProvider(endpointkit.Provider):
             hid.deinit()
 
 
-_stepping = False
+_bledev = None
 
 
-async def _yield():
-    await asyncio.sleep(0)
+def _step():
+    """Run asyncio's ready tasks once, unless a loop already runs them: `bledev.step`,
+    which every link that pumps shares, so their loops never nest."""
+    global _bledev
+    if _bledev is None:
+        import bledev
+
+        _bledev = bledev
+    _bledev.step()
 
 
 _ON_BOARD = sys.implementation.name in ("micropython", "circuitpython")
@@ -234,15 +241,8 @@ class BleHid:
             self.error = str(exc) or exc.__class__.__name__
 
     def _run(self):
-        global _stepping
-        if _stepping or not _ON_BOARD or _loop_running():
-            # A running loop (or a step already under way) runs the tasks itself.
-            return
-        _stepping = True
-        try:
-            asyncio.run(_yield())
-        finally:
-            _stepping = False
+        if _ON_BOARD:
+            _step()
 
     def close(self):
         p, self.peripheral = self.peripheral, None

@@ -108,7 +108,9 @@ class _Driver:
         if self.loop is not None:
             self.loop.run_until_complete(_yield())
         else:
-            asyncio.run(_yield())
+            # bledev's step, which every link that pumps shares: a pump
+            # that lands inside another link's tasks starts no second loop.
+            bledev.step()
 
 
 _driver = None

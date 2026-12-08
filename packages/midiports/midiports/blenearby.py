@@ -40,18 +40,19 @@ SCAN_MS = 5000
 NAMES = {IN: "ble-nearby-midi-in", OUT: "ble-nearby-midi-out"}
 
 _ON_BOARD = sys.implementation.name in ("micropython", "circuitpython")
-_stepping = False
 
-if hasattr(asyncio, "sleep_ms"):
-    _sleep_ms = asyncio.sleep_ms
-else:
-
-    def _sleep_ms(ms):
-        return asyncio.sleep(ms / 1000)
+_bledev = None
 
 
-async def _yield():
-    await _sleep_ms(0)
+def _step():
+    """Run asyncio's ready tasks once, unless a loop already runs them: `bledev.step`,
+    which every link that pumps shares, so their loops never nest."""
+    global _bledev
+    if _bledev is None:
+        import bledev
+
+        _bledev = bledev
+    _bledev.step()
 
 
 def _loop_running():
@@ -238,11 +239,5 @@ class Nearby:
             self._step()
 
     def _step(self):
-        global _stepping
-        if _stepping or not _ON_BOARD or _loop_running():
-            return  # a running loop runs the tasks itself
-        _stepping = True
-        try:
-            asyncio.run(_yield())
-        finally:
-            _stepping = False
+        if _ON_BOARD:
+            _step()

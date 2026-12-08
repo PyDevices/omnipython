@@ -144,10 +144,6 @@ else:
         return asyncio.sleep(ms / 1000)
 
 
-async def _yield():
-    await _sleep_ms(0)
-
-
 class _Held:
     """Which notes are sounding and which channels hold the sustain pedal, from
     the messages handed out, so a dropped link can let them all go."""
@@ -213,6 +209,9 @@ class BleIn(PortIn):
         import bledev.midi
 
         self._midi = bledev.midi
+        # One step for every link that pumps, so a read that lands inside
+        # another link's step never starts a second loop.
+        self._step = bledev.step
         self.name = name
         self.direction = INOUT
         self.state = self._idle
@@ -243,7 +242,7 @@ class BleIn(PortIn):
         self._task = asyncio.create_task(self._keep())
         _links.append(self)
         if self._pump:
-            asyncio.run(_yield())  # starts advertising now, not at the first poll
+            self._step()  # starts advertising now, not at the first poll
 
     # -- the link
 
@@ -335,7 +334,7 @@ class BleIn(PortIn):
             now = _ticks_ms()
             if _ms_since(now, self._pumped) >= self._pump_ms:
                 self._pumped = now
-                asyncio.run(_yield())
+                self._step()
         self._drain()
 
     # -- the port contract
@@ -412,7 +411,7 @@ class BleIn(PortIn):
         self._task.cancel()
         if self._pump:
             try:
-                asyncio.run(_yield())  # lets the cancel and the disconnect run
+                self._step()  # lets the cancel and the disconnect run
             except Exception:  # noqa: BLE001 - closing either way
                 pass
         if self.radio_off:

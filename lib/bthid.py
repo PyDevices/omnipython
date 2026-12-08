@@ -553,13 +553,18 @@ class ClassicLink(Link):
 # -- Bluetooth LE -------------------------------------------------------------------
 
 
-_stepping = False
+_bledev = None
 
 
-async def _yield():
-    import asyncio
+def _step():
+    """Run asyncio's ready tasks once, unless a loop already runs them: `bledev.step`,
+    which every link that pumps shares, so their loops never nest."""
+    global _bledev
+    if _bledev is None:
+        import bledev
 
-    await asyncio.sleep_ms(0)
+        _bledev = bledev
+    _bledev.step()
 
 
 class BleLink(Link):
@@ -606,19 +611,11 @@ class BleLink(Link):
 
     def step(self):
         """Run the loop's ready tasks once, where nothing else runs them."""
-        global _stepping
-        if sys.implementation.name != "micropython" or _BROWSER or _stepping:
-            # A step already running (a display timer that polls the
-            # registry can fire inside one) runs them: a second loop inside
-            # it would take its tasks from under it.
+        if sys.implementation.name != "micropython" or _BROWSER:
             return
-        _stepping = True
-        try:
-            self.asyncio.run(_yield())
-        except RuntimeError:
-            pass  # called from inside a running loop: that loop runs them
-        finally:
-            _stepping = False
+        # A display timer that polls the registry can fire inside a step or
+        # inside another link's task: bledev's step does nothing there.
+        _step()
 
     def look(self):
         if self._scan is None:

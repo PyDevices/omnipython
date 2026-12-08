@@ -173,6 +173,7 @@ class BleMidi(unittest.TestCase):
         result = run([need_micropython(self), BLE_CHECKS, "--adafruit=" + adafruit_dir(self)])
         self.assertPasses(result)
         self.assertIn("PASS pumped", result.stdout)
+        self.assertIn("PASS read_inside_a_task", result.stdout)
 
     def test_every_plant_fails(self):
         expected = {
@@ -187,6 +188,13 @@ class BleMidi(unittest.TestCase):
                 self.assertIn("PLANTED " + plant, result.stdout)
                 self.assertNotEqual(result.returncode, 0, "the plant went unnoticed:\n" + result.stdout)
                 self.assertIn(line, result.stdout)
+
+    def test_a_step_inside_a_task_fails_when_it_nests(self):
+        # MicroPython only: there a port with no loop around it steps the one loop itself.
+        result = run([need_micropython(self), BLE_CHECKS, "--plant=nested-step", "read_inside_a_task"], timeout=120)
+        self.assertIn("PLANTED nested-step", result.stdout)
+        self.assertNotEqual(result.returncode, 0, "the plant went unnoticed:\n" + result.stdout)
+        self.assertIn("FAIL read_inside_a_task", result.stdout)
 
 
 def _make_asound(root, entries):

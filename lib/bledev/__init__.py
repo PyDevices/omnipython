@@ -32,6 +32,7 @@ Nothing here imports a backend, and nothing here imports `bledev.auto`.
 import asyncio
 
 import struct
+import sys
 
 __version__ = "0.1.0"
 
@@ -119,6 +120,53 @@ class GattError(BLEError):
 async def sleep_ms(ms):
     """``asyncio.sleep_ms`` on every interpreter."""
     await asyncio.sleep(ms / 1000)
+
+
+_stepping = False
+
+
+async def _pass():
+    await asyncio.sleep(0)
+
+
+def step():
+    """Run asyncio's ready tasks once, where no event loop is running them.
+
+    A program with no event loop of its own, such as an app's screen that
+    polls a link from a timer, calls this to give bledev's tasks one pass on
+    MicroPython and CircuitPython, which share one loop. It does nothing when
+    a loop is already running, which then runs the tasks itself, or when it's
+    called from inside a step, as a timer's callback can be. A second loop
+    started there would run the first one's tasks from under it, and leave
+    the task it interrupted with no current task when it ends.
+
+    Every link that pumps this way calls this one, so links from different
+    libraries never nest their loops either.
+
+    Returns:
+        bool: whether it ran a pass.
+    """
+    global _stepping
+    if _stepping:
+        return False
+    try:
+        asyncio.current_task()
+        return False  # a loop is running: it runs the tasks
+    except RuntimeError:
+        pass
+    _stepping = True
+    try:
+        asyncio.run(_pass())
+    except BaseException:
+        # A Ctrl-C mid-pass leaves the interrupted task current, and every
+        # later step would take that for a running loop.
+        core = sys.modules.get("asyncio.core")
+        if core is not None:
+            core.cur_task = None
+        raise
+    finally:
+        _stepping = False
+    return True
 
 
 async def wait_ms(awaitable, timeout_ms, what="operation"):

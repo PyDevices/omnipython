@@ -59,6 +59,9 @@ class GattError(BLEError):
 async def sleep_ms(ms: float) -> None:
     """`asyncio.sleep_ms` on every interpreter."""
 
+def step() -> bool:
+    """Run asyncio's ready tasks once, where no event loop is running them; whether it ran."""
+
 async def wait_ms(awaitable: Awaitable[_T], timeout_ms: float | None, what: str = 'operation') -> _T:
     """Await `awaitable`, raising `BLETimeoutError` after `timeout_ms` (`None` waits forever)."""
 
