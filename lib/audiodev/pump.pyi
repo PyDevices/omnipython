@@ -20,6 +20,8 @@ from audiodev import (
 
 GET_BUFFER_DONE: int
 GET_BUFFER_MORE_DATA: int
+STOPPED: str
+OUTPUT_CLOSED: str
 
 class _AudioSample(Protocol):
     """A CircuitPython-shaped audiosample."""

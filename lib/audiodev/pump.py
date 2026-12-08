@@ -149,6 +149,13 @@ _FAULTS = {
 #: which is what a short sample does the moment it has been pulled.
 _ERROR_SOURCE_RAN_OUT = 3
 
+#: What `Pump.died` says when the pump stopped and nothing went wrong: its own
+#: stop was asked for (``audiopump.stop()``), or its block count ran out.
+STOPPED = "the pump was stopped"
+#: What `Pump.died` says when the output the pump wrote to was closed under
+#: it. On a Bluetooth source that means another output was chosen.
+OUTPUT_CLOSED = _ERRORS[6]
+
 
 class StartFailed(RuntimeError):
     """The pump did not take a graph THIS TIME.
@@ -2207,6 +2214,8 @@ class Pump:
             return None
         status = self.status()
         w = struct.unpack("<%dQ" % mod.STATUS_WORDS, status)
+        if not w[5] and not w[24]:
+            return STOPPED
         why = _FAULTS.get(w[24]) or _ERRORS.get(w[5])
         return why or "the pump stopped (error %d, fault %d)" % (w[5], w[24])
 
