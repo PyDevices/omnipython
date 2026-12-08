@@ -6,7 +6,8 @@
 It checks what a board package promises: ``board_config`` imports (or
 ``board_peripherals``, for a board with no display, which ships no
 ``board_config``), the display draws, touch reads, and each peripheral in ``PERIPHERALS`` answers
-(its factory builds one without raising). Roles that would take the board
+(its factory builds one without raising). A microSD card also takes a small
+write and reads it back. Roles that would take the board
 away, such as ``sleep``, are looked up but never called. It prints one line,
 ``SMOKE {json}``, for ``tools/mark_tested.py`` to read.
 
@@ -151,6 +152,56 @@ for _role in sorted(getattr(bc, "PERIPHERALS", ()) if bc is not None else ()):
         return type(obj).__name__
 
     _run(_role + " answers", _answer)
+
+_SD_PROBE = b"board smoke write check\n"
+
+
+def _sd_write_read(folder):
+    import os
+
+    path = folder + "/.smoke"
+    with open(path, "wb") as f:
+        f.write(_SD_PROBE)
+    with open(path, "rb") as f:
+        back = f.read()
+    os.remove(path)
+    if back != _SD_PROBE:
+        raise OSError("read back {} bytes that differ".format(len(back)))
+    return "wrote and read back {} bytes in {}".format(len(back), folder)
+
+
+def _sd_writes():
+    # A card that mounts can still fail every write (a slot's D1-D3 lines),
+    # so write a small file and read it back. A card the board already
+    # mounted on /sd is used where it is; otherwise the factory's card is
+    # mounted on a folder of its own and unmounted after.
+    import os
+
+    try:
+        if os.statvfs("/sd") != os.statvfs("/"):
+            return _sd_write_read("/sd")
+    except OSError:
+        pass
+    card = bc.sdcard
+    if "sdcard" in _factories:
+        card = card()
+    try:
+        import storage
+
+        storage.mount(storage.VfsFat(card), "/smoke_sd")
+        umount = storage.umount
+    except ImportError:
+        os.mount(os.VfsFat(card), "/smoke_sd")
+        umount = os.umount
+    try:
+        return _sd_write_read("/smoke_sd")
+    finally:
+        umount("/smoke_sd")
+        _close(card)
+
+
+if "sdcard" in (getattr(bc, "PERIPHERALS", ()) if bc is not None else ()) and "sdcard" not in _skip:
+    _run("sdcard writes", _sd_writes)
 
 _skipped = sorted(_skip & set(getattr(bc, "PERIPHERALS", ()) if bc is not None else ()))
 gc.collect()
