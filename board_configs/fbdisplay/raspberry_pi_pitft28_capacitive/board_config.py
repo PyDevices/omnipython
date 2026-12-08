@@ -18,7 +18,7 @@ import struct
 import keys
 from displaydev.fbdisplay import FBDisplay
 
-FB_DEVICE = "/dev/fb0"
+FB_NAME = "fb_ili9340"  # the panel's framebuffer driver, as the kernel names it
 TOUCH_NAME = "EP0110M09"  # the FT6206, as the kernel names it
 BUTTON_PREFIX = "button@"  # one input device per gpio-key overlay
 
@@ -30,6 +30,21 @@ _FBIOGET_VSCREENINFO = 0x4600
 _EVENT = struct.Struct("llHHi")  # struct input_event
 _EV_KEY = 1
 _EV_ABS = 3
+
+
+def _framebuffer(name=FB_NAME):
+    """Return the /dev/fbN path of the framebuffer whose driver is *name*.
+
+    The panel isn't always /dev/fb0: with the desktop's KMS driver loaded,
+    the HDMI output takes fb0 and the panel comes after it.
+    """
+    for entry in sorted(os.listdir("/sys/class/graphics")):
+        if not entry.startswith("fb") or not entry[2:].isdigit():
+            continue
+        with open("/sys/class/graphics/%s/name" % entry) as f:
+            if f.read().strip() == name:
+                return "/dev/" + entry
+    raise OSError("no framebuffer named %r: is the PiTFT overlay on?" % name)
 
 
 def _input_devices(match):
@@ -66,8 +81,11 @@ class LinuxFramebuffer(mmap.mmap):
 
     auto_refresh = True  # the kernel flushes changed lines to the panel
 
-    def __new__(cls, path=FB_DEVICE):
+    def __new__(cls, path=None):
         import fcntl
+
+        if path is None:
+            path = _framebuffer()
 
         fd = os.open(path, os.O_RDWR)
         info = fcntl.ioctl(fd, _FBIOGET_VSCREENINFO, bytes(160))

@@ -15,7 +15,7 @@
       "latest"
     ]
   ],
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Raspberry Pi + Adafruit PiTFT Plus 2.8in capacitive: 320x240 framebuffer, touch, 4 buttons - CPython",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }
