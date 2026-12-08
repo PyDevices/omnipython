@@ -241,11 +241,25 @@ def _sdl_format(fmt):
     return value
 
 
+def _init_audio():
+    """Start SDL's audio subsystem; 0 on success, as ``SDL_InitSubSystem``.
+
+    Starting audio starts SDL's events too, and with them SDL catches SIGTERM
+    and SIGINT and turns them into a quit event. Only a display on SDL reads
+    that event. Under any other display (a Linux framebuffer) the program
+    would then never stop for ``kill``, ``systemctl stop`` or Ctrl-C, so when
+    nothing has started SDL's events yet, sound leaves the signals alone.
+    """
+    if not sdl.SDL_WasInit(sdl.SDL_INIT_EVENTS):
+        sdl.SDL_SetHint("SDL_NO_SIGNAL_HANDLERS", "1")
+    return sdl.SDL_InitSubSystem(sdl.SDL_INIT_AUDIO)
+
+
 def list_audio_devices(capture=False):
     """Return SDL playback or capture device names."""
     # SDL counts devices only while its audio subsystem is up; without it the
     # count is -1 and the error empty. It stays up, as it does once an output opens.
-    if sdl.SDL_InitSubSystem(sdl.SDL_INIT_AUDIO) != 0:
+    if _init_audio() != 0:
         raise OSError(sdl.SDL_GetError())
     count = sdl.SDL_GetNumAudioDevices(bool(capture))
     if count < 0:
@@ -368,7 +382,7 @@ class SDLPCMOutput(PCMOutput):
         """
         if self.device:
             return self
-        if sdl.SDL_InitSubSystem(sdl.SDL_INIT_AUDIO) != 0:
+        if _init_audio() != 0:
             raise OSError(sdl.SDL_GetError())
         spec = sdl.SDL_AudioSpec(
             self.format.rate,
@@ -885,7 +899,7 @@ class SDLPCMInput(PCMInput):
     def _open(self):
         if self.device:
             return
-        if sdl.SDL_InitSubSystem(sdl.SDL_INIT_AUDIO) != 0:
+        if _init_audio() != 0:
             raise OSError(sdl.SDL_GetError())
         spec = sdl.SDL_AudioSpec(
             self.format.rate,
