@@ -103,6 +103,12 @@ else:
 
 #: How long a scan looks for speakers, in milliseconds (1280 to 61440, in steps of 1280).
 INQUIRY_MS = 10240
+#: How long a chosen speaker that isn't connected waits before the board
+#: calls it again, in milliseconds. The wait doubles after each call that
+#: fails, up to `RECALL_MAX_MS`.
+RECALL_MS = 5000
+#: The longest wait between two calls to a chosen speaker, in milliseconds.
+RECALL_MAX_MS = 60000
 #: How much of a phone's music the sink holds, in milliseconds. A phone
 #: starting a stream sends about twice as fast for a second or two, and less
 #: than this overflows on a classic ESP32.
@@ -304,6 +310,12 @@ class BluetoothOut(endpointkit.Provider):
     restart is listed again without a scan while the board is still paired
     with it, so the choice connects to it by itself.
 
+    While a chosen speaker isn't connected, `poll` calls it again: after
+    `RECALL_MS`, then twice as long after each call that fails, up to
+    `RECALL_MAX_MS`. A speaker switched on after the board, or one still
+    holding the link from before the board restarted, connects without
+    being chosen again.
+
     Args:
         module: what stands for ``btclassic``; btclassic itself when None.
         inquiry_ms (int): how long a scan looks.
@@ -318,6 +330,9 @@ class BluetoothOut(endpointkit.Provider):
         self.source = None
         self._scans = 0
         self._seen = None
+        self._calling = None     # the chosen speaker's address, while it is chosen
+        self._called_at = 0
+        self._wait_ms = RECALL_MS
 
     @property
     def bt(self):
@@ -366,9 +381,29 @@ class BluetoothOut(endpointkit.Provider):
 
     def poll(self):
         self.finder.poll()
+        self._call_again()
         before = self._seen
         found = self._endpoints()
         return found if self._seen != before else None
+
+    def _call_again(self):
+        # A call to a speaker that doesn't answer fails without a word, so
+        # the chosen one is called again until its link is up.
+        src = self.source
+        if self._calling is None or src is None:
+            return
+        if src.connected:
+            self._wait_ms = RECALL_MS
+            return
+        now = _ticks_ms()
+        if self.finder.looking or _ticks_diff(now, self._called_at) < self._wait_ms:
+            return
+        self._called_at = now
+        self._wait_ms = min(self._wait_ms * 2, RECALL_MAX_MS)
+        try:
+            src.connect(self._calling)
+        except OSError:
+            pass  # the radio is busy; the next poll's wait tries again
 
     def recall(self, local_id):
         # A speaker chosen before a restart isn't in pairing mode any more,
@@ -388,8 +423,12 @@ class BluetoothOut(endpointkit.Provider):
         if chosen:
             if self.source is None:
                 self.source = self.bc.AudioSource(self._radio())
-            self.source.connect(bytes.fromhex(endpoint.local_id))
+            self._calling = bytes.fromhex(endpoint.local_id)
+            self._called_at = _ticks_ms()
+            self._wait_ms = RECALL_MS
+            self.source.connect(self._calling)
             return
+        self._calling = None
         if self.source is not None:
             self.source.deinit()
             self.source = None
@@ -418,6 +457,7 @@ class BluetoothOut(endpointkit.Provider):
         return _player(pcm, latency, kwargs)
 
     def stop(self):
+        self._calling = None
         if self.source is not None:
             self.source.deinit()
             self.source = None

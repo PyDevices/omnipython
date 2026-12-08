@@ -1,12 +1,14 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Check that a Bluetooth speaker chosen before a restart connects again without a scan."""
+"""Check that a Bluetooth speaker chosen before a restart connects again without
+a scan, and that a chosen speaker that doesn't answer is called again."""
 
 from pathlib import Path
 import sys
 import types
 import unittest
+import unittest.mock
 
 _TESTS = Path(__file__).resolve().parent
 if str(_TESTS) not in sys.path:
@@ -20,16 +22,18 @@ if _ENDPOINTKIT not in sys.path:
 sys.modules.setdefault("btclassic", types.ModuleType("btclassic"))
 
 import endpointkit  # noqa: E402
+from audiodev import bt_audio  # noqa: E402
 from audiodev.bt_audio import BluetoothOut  # noqa: E402
 
 SPEAKER = bytes.fromhex("2cfdb4db4863")
 PHONE = bytes.fromhex("704bca25432e")
 
 
-def _module(paired):
+def _module(paired, unanswered=0):
     """A btclassic paired with *paired*, whose scans find nothing and whose
-    source connects to whatever it's called to."""
-    bc = types.SimpleNamespace(calls=[], inquiries=0)
+    source connects to whatever it's called to, after *unanswered* calls
+    that fail without a word."""
+    bc = types.SimpleNamespace(calls=[], inquiries=0, unanswered=unanswered)
 
     class Bluetooth:
         def active(self, on=None):
@@ -57,6 +61,9 @@ def _module(paired):
 
         def connect(self, addr):
             bc.calls.append(bytes(addr))
+            if bc.unanswered:
+                bc.unanswered -= 1
+                return
             self.connected = True
             self.peer = bytes(addr)
             self.peer_name = "JBL GO 2"
@@ -96,6 +103,58 @@ class Recall(unittest.TestCase):
         registry = endpointkit.Registry()
         registry.register(BluetoothOut(module=bc))
         self.assertEqual(registry.endpoints("audio.out"), [])
+
+
+class CallAgain(unittest.TestCase):
+    """A speaker still holding the link from before the board restarted, or
+    switched on after it, doesn't answer the first call."""
+
+    def setUp(self):
+        self.now = 0
+        patcher = unittest.mock.patch.object(bt_audio, "_ticks_ms", lambda: self.now)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _poll_for(self, registry, ms, step=1000):
+        end = self.now + ms
+        while self.now < end:
+            self.now += step
+            registry.poll()
+
+    def test_a_chosen_speaker_is_called_until_it_connects(self):
+        bc = _module([SPEAKER], unanswered=2)
+        registry = _restart(bc, "bt-out:2cfdb4db4863")
+        self.assertEqual(len(bc.calls), 1)
+        self._poll_for(registry, bt_audio.RECALL_MS)
+        self.assertEqual(len(bc.calls), 2, "the speaker wasn't called again")
+        self._poll_for(registry, 2 * bt_audio.RECALL_MS)
+        self.assertEqual(len(bc.calls), 3)
+        ep = registry.find("bt-out:2cfdb4db4863")
+        self.assertEqual(ep.state, endpointkit.CONNECTED)
+        self._poll_for(registry, bt_audio.RECALL_MAX_MS)
+        self.assertEqual(len(bc.calls), 3, "a connected speaker was called again")
+
+    def test_the_wait_doubles_up_to_the_longest(self):
+        bc = _module([SPEAKER], unanswered=100)
+        registry = _restart(bc, "bt-out:2cfdb4db4863")
+        times = []
+        for _ in range(400):
+            self.now += 1000
+            before = len(bc.calls)
+            registry.poll()
+            if len(bc.calls) > before:
+                times.append(self.now)
+        gaps = [b - a for a, b in zip([0] + times, times)]
+        self.assertEqual(gaps[:4], [5000, 10000, 20000, 40000])
+        self.assertEqual(set(gaps[4:]), {bt_audio.RECALL_MAX_MS})
+
+    def test_a_speaker_no_longer_chosen_is_not_called(self):
+        bc = _module([SPEAKER], unanswered=100)
+        registry = _restart(bc, "bt-out:2cfdb4db4863")
+        registry.select("audio.out", None)
+        calls = len(bc.calls)
+        self._poll_for(registry, bt_audio.RECALL_MAX_MS * 2)
+        self.assertEqual(len(bc.calls), calls)
 
 
 if __name__ == "__main__":

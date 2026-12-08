@@ -10,6 +10,8 @@ from audiodev import AudioFormat, PCMInput, PCMOutput
 from audiodev.sample_out import AudioOut
 
 INQUIRY_MS: int
+RECALL_MS: int
+RECALL_MAX_MS: int
 SINK_BUFFER_MS: int
 CALL_BUFFER_MS: int
 LATE_MS: int
