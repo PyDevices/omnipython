@@ -92,7 +92,7 @@ def _gcd(a, b):
 # between buffers. The running values are kept plus _BIAS, so a 64-bit
 # build, where viper reads 32-bit words unsigned, reads them back right.
 _IN, _OUT, _IN_CH, _OUT_CH, _PHASE, _COUNT, _V0, _V1 = range(8)
-_BIAS = 1 << 30
+_BIAS = 1 << 29     # a small int on a 32-bit port, so viper takes it
 
 
 class _Convert:
@@ -198,8 +198,8 @@ try:
         out_ch = st[3]
         ph = st[4]
         n = st[5]
-        a0 = st[6] - 0x40000000
-        a1 = st[7] - 0x40000000
+        a0 = st[6] - 0x20000000
+        a1 = st[7] - 0x20000000
         k = 0
         at = 0
         f = 0
@@ -266,8 +266,8 @@ try:
                 a1 = x1
         st[4] = ph
         st[5] = n
-        st[6] = a0 + 0x40000000
-        st[7] = a1 + 0x40000000
+        st[6] = a0 + 0x20000000
+        st[7] = a1 + 0x20000000
         return k
 
     _convert = _convert_viper
