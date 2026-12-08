@@ -61,10 +61,15 @@ class Peers:
         every_ms (int): how often `refresh` searches again.
         skip (str or None): this device's own name, so it never lists itself.
         make_transport: makes the transport for a link; a UDP socket on any port when None.
+        hello_tries (int): how many times choosing a peer says hello before it
+            gives up. Each try waits the link's ``ack_timeout_ms`` (300 ms) for
+            an answer, and on Wi-Fi a board's first answer after a quiet spell
+            can take longer than that.
     """
 
-    def __init__(self, discovery=None, find_s=1, every_ms=10000, skip=None, make_transport=None):
+    def __init__(self, discovery=None, find_s=1, every_ms=10000, skip=None, make_transport=None, hello_tries=3):
         self.discovery = discovery
+        self.hello_tries = hello_tries
         self._failed = False
         self.find_s = find_s
         self.every_ms = every_ms
@@ -136,7 +141,7 @@ class Peers:
                 raise OSError("no medialink peer called %r here" % name)
             link = Link(self._make_transport())
             try:
-                link.connect(address)
+                link.connect(address, retries=self.hello_tries - 1)
             except PeerUnreachable as exc:
                 link.close()
                 raise OSError("%s didn't answer: %s" % (name, exc)) from None
@@ -323,10 +328,14 @@ class _PeerKind(endpointkit.Provider):
         """The chosen peer as this kind's object: `AudioSink`, `AudioSource` or `PeerCamera`.
 
         Raises:
-            OSError: the peer isn't chosen, so no link is open to it.
+            OSError: the peer isn't chosen, so no link is open to it, or it
+                didn't answer when it was chosen.
         """
         link = self.peers.link(endpoint.local_id) if endpoint.local_id in self.held else None
         if link is None:
+            error = getattr(endpoint, "error", None)
+            if error:
+                raise OSError(error)  # chosen, but it didn't answer then
             raise OSError("%s isn't chosen, so no link is open to it" % endpoint.label)
         return self.opens(link)
 
@@ -376,7 +385,7 @@ def register(registry=None, discovery=None, skip=None, **settings):
         registry (endpointkit.Registry): where to register; endpointkit's own when None.
         discovery: what finds peers; `medialink.Network` when None.
         skip (str or None): this device's own name, left out of the lists; ``boarddev.name()`` when None.
-        **settings: ``find_s``, ``every_ms`` and ``make_transport`` of `Peers`.
+        **settings: ``find_s``, ``every_ms``, ``make_transport`` and ``hello_tries`` of `Peers`.
 
     """
     if _peers and registry is None:
