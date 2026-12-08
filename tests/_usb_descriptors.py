@@ -113,14 +113,31 @@ _C920E = bytes.fromhex(
 )
 
 
+# Captured 2026-12-07 from a USB microphone (08bb:2902), 153 bytes: a 1.0
+# device whose capture path runs microphone -> feature unit 10 (master mute
+# and volume, AGC) -> selector 8 -> the streaming terminal 7. Its second
+# feature unit, 13, is the sidetone to a speaker it doesn't have, off the
+# capture path.
+_USB_MIC = bytes.fromhex(
+    "0902990003010080320904000000010100000924010001370001010c2402020102000101"
+    "00000009240307010100080007240508010a000924060a02014300000924060d020103"
+    "0000090401000001020000090401010101020000072401070101000e2402010102100280"
+    "bb0044ac0009058209640001000007250101000000090402000103000000092100010001"
+    "223c0007058703040002"
+)
+
+
 def _uac2_blob(channels=2, bits=16, ep=0x03, max_packet=196, clock_id=0x04,
-               terminal_link=0x01, name_clock_in_terminal=True):
+               terminal_link=0x01, name_clock_in_terminal=True, feature=None):
     """A realistic USB Audio 2.0 speaker blob, the shape usb-device-audio
     emits: AudioControl with a 2.0 header, a clock source, an input terminal
     naming that clock, an output terminal; then AudioStreaming alt 0 and alt
     1 with the 2.0 AS_GENERAL (channels inside it), the six-byte Type I
     format, and an isochronous OUT endpoint. No rates anywhere, which is the
-    point: they live behind a control request to the clock."""
+    point: they live behind a control request to the clock.
+
+    ``feature``, the master's bmaControls byte, puts a feature unit (id 5)
+    between the input terminal and the output terminal."""
     def itf(number, alt, n_eps, subclass):
         return bytes([9, 0x04, number, alt, n_eps, 0x01, subclass, 0x20, 0x00])
 
@@ -131,7 +148,13 @@ def _uac2_blob(channels=2, bits=16, ep=0x03, max_packet=196, clock_id=0x04,
     csource = clock_id if name_clock_in_terminal else 0
     parts.append(bytes([17, 0x24, 0x02, terminal_link, 0x01, 0x01, 0x00, csource,
                         channels, 0, 0, 0, 0, 0, 0, 0, 0]))     # input terminal
-    parts.append(bytes([12, 0x24, 0x03, 0x03, 0x01, 0x03, 0x00, 0x02, csource, 0, 0, 0]))
+    if feature is None:
+        parts.append(bytes([12, 0x24, 0x03, 0x03, 0x01, 0x03, 0x00, 0x02, csource, 0, 0, 0]))
+    else:
+        fu = bytes([0x24, 0x06, 0x05, terminal_link]) + bytes([feature, 0, 0, 0])
+        fu += bytes(4 * channels) + bytes([0])                 # channels: none; iFeature
+        parts.append(bytes([len(fu) + 1]) + fu)
+        parts.append(bytes([12, 0x24, 0x03, 0x03, 0x01, 0x03, 0x00, 0x05, csource, 0, 0, 0]))
     parts.append(itf(3, 0, 0, 0x02))                            # AS alt 0: silent
     parts.append(itf(3, 1, 2, 0x02))                            # AS alt 1
     parts.append(bytes([16, 0x24, 0x01, terminal_link, 0x00, 0x01, 0x01, 0, 0, 0,

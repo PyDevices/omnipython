@@ -37,6 +37,12 @@
 #
 # pcm_out() and pcm_in() start the host if it isn't running, wait for a
 # device, and take an audiodev.AudioFormat; they need audiodev on the board.
+#
+# A device's own gain and mute, where it has them:
+#
+#     mic.volume_range()              # (0.0, 23.8125, 0.1875) in dB, or None
+#     mic.volume(20)                  # set it; returns what the device took
+#     mic.mute(False)                 # a microphone is unmuted as it starts
 import time
 
 import _usbhost
@@ -46,6 +52,12 @@ from . import _uac
 
 _SET_CUR = 0x01
 _RANGE = 0x02
+# Feature unit requests and controls (USB Audio 1.0 5.2.1, 2.0 5.2.1). 1.0
+# asks for CUR, MIN, MAX and RES apart; 2.0 asks CUR, and RANGE for the rest.
+_GET_CUR, _GET_MIN, _GET_MAX, _GET_RES = 0x81, 0x82, 0x83, 0x84
+_MUTE = 0x01
+_VOLUME = 0x02
+_ENOTSUP = 95
 _SAM_FREQ = 0x0100          # SAMPLING_FREQ_CONTROL << 8, both versions
 _CTRL_MS = 3000
 _MAX_SUBRANGES = 8
@@ -55,6 +67,11 @@ _ENOSPC = 28                # the hub in front of a full-speed device has no bus
 # What the host answers for a stream whose device has gone: ENOENT once the
 # stream is torn down, ENODEV while it is going.
 _GONE = (2, 19)
+
+
+def _int16(buf, at):
+    v = buf[at] | buf[at + 1] << 8
+    return v - 0x10000 if v & 0x8000 else v
 
 
 def _gone(e, what):
@@ -144,6 +161,7 @@ class _Stream:
         self._ring = None
         self._open = False
         self._last = (0, 0, 0, 0, 0, 0)
+        self._unit = None
 
     def _set_rate(self):
         # Advisory: a device with one fixed rate may refuse (stall) it.
@@ -226,6 +244,91 @@ class _Stream:
         st = _usbhost.host_stream_stats(self._id, self.stream.endpoint)
         return tuple(st[:6]) if st else self._last
 
+    # -- the device's own gain and mute -----------------------------------------
+
+    def _feature(self, control):
+        """The feature unit, and the channels to ask, for *control*."""
+        if self._unit is None:
+            self._unit = _uac.feature_unit(self.dev.configuration_descriptor(), self.stream.terminal,
+                                           self._direction) or False
+        unit = self._unit
+        channels = (unit.mute if control == _MUTE else unit.volume) if unit else ()
+        if not channels:
+            raise OSError(_ENOTSUP, "this USB %s has no %s control" % (
+                "microphone" if self._direction == _uac.IN else "speaker",
+                "mute" if control == _MUTE else "volume"))
+        # The master control where there is one; otherwise every channel.
+        return unit, ((0,) if 0 in channels else channels)
+
+    def _get(self, unit, request, control, channel, size, need=None):
+        buf = bytearray(size)
+        n = self.dev.ctrl_transfer(0xA1, request, (control << 8) | channel, (unit.unit << 8) | unit.control,
+                                   buf, _CTRL_MS)
+        if n < (size if need is None else need):
+            raise OSError("short answer from feature unit %d" % unit.unit)
+        return buf
+
+    def _set(self, unit, control, channels, data):
+        for ch in channels:
+            self.dev.ctrl_transfer(0x21, _SET_CUR, (control << 8) | ch, (unit.unit << 8) | unit.control,
+                                   data, _CTRL_MS)
+
+    def _volume_steps(self):
+        """(min, max, res) in the device's 1/256 dB steps."""
+        unit, channels = self._feature(_VOLUME)
+        ch = channels[0]
+        if unit.uac2:
+            n = 2 + 6 * _MAX_SUBRANGES
+            buf = self._get(unit, _RANGE, _VOLUME, ch, n, need=8)    # one subrange at least
+            count = max(1, min(buf[0] | buf[1] << 8, _MAX_SUBRANGES))
+            lo = _int16(buf, 2)
+            hi = _int16(buf, 2 + 6 * (count - 1) + 2)
+            return lo, hi, _int16(buf, 6)
+        return tuple(_int16(self._get(unit, req, _VOLUME, ch, 2), 0) for req in (_GET_MIN, _GET_MAX, _GET_RES))
+
+    def volume_range(self):
+        """``(lowest, highest, step)`` in dB that ``volume()`` takes, or
+        None when the device has no volume control here."""
+        try:
+            lo, hi, res = self._volume_steps()
+        except OSError as e:
+            if e.errno == _ENOTSUP:
+                return None
+            raise
+        return lo / 256, hi / 256, res / 256
+
+    def volume(self, db=None):
+        """The device's own gain in dB, set to *db* first if given.
+
+        *db* is brought inside `volume_range` and onto its steps. Returns
+        what the device then reads back, which may differ by a step.
+
+        Raises:
+            OSError: ``EOPNOTSUPP`` when the device has no volume control
+                on this stream's path.
+        """
+        unit, channels = self._feature(_VOLUME)
+        cur = _GET_CUR if not unit.uac2 else _SET_CUR
+        if db is not None:
+            lo, hi, res = self._volume_steps()
+            want = min(max(round(db * 256), lo), hi)
+            if res > 0:
+                want = lo + (want - lo) // res * res
+            self._set(unit, _VOLUME, channels, (want & 0xFFFF).to_bytes(2, "little"))
+        return _int16(self._get(unit, cur, _VOLUME, channels[0], 2), 0) / 256
+
+    def mute(self, on=None):
+        """Whether the device mutes this stream, set to *on* first if given.
+
+        Raises:
+            OSError: ``EOPNOTSUPP`` when the device has no mute control on
+                this stream's path.
+        """
+        unit, channels = self._feature(_MUTE)
+        if on is not None:
+            self._set(unit, _MUTE, channels, b"\x01" if on else b"\x00")
+        return bool(self._get(unit, _GET_CUR if not unit.uac2 else _SET_CUR, _MUTE, channels[0], 1)[0])
+
     def __enter__(self):
         self.start()
         return self
@@ -277,7 +380,10 @@ class Microphone(_Stream):
 
     ``channels=1`` on a microphone that only offers two (16-bit) gives one
     anyway: each frame arrives as the mean of its two samples, and
-    ``downmix`` is True."""
+    ``downmix`` is True.
+
+    A microphone that arrives muted is unmuted as it starts. Its gain stays
+    where the device keeps it: ``volume()`` sets it."""
 
     _direction = _uac.IN
 
@@ -290,7 +396,18 @@ class Microphone(_Stream):
                 ring = Ring(max(self._ring_bytes, 2 * (self.stream.max_packet & 0x7FF)))
             elif self.bits != 16:
                 raise ValueError("an audiopump.Ring takes 16-bit audio; this stream is %d-bit" % self.bits)
+            self._unmute()
             self._start(ring, 0)
+
+    def _unmute(self):
+        # Some microphones arrive muted, and record silence until asked;
+        # nobody starts one to hear nothing. One with no mute control, or
+        # that refuses the request, records as it is.
+        try:
+            if self.mute():
+                self.mute(False)
+        except OSError:
+            pass
 
     def read(self, buf):
         """Recorded PCM into buf; returns the bytes read, 0 when none yet."""

@@ -20,7 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 
 import _env  # noqa: E402, F401  (lib/ on the path, for audiodev)
-from _usb_descriptors import _C920E, _CODEC, _uac2_blob  # noqa: E402
+from _usb_descriptors import _C920E, _CODEC, _USB_MIC, _uac2_blob  # noqa: E402
 
 if not hasattr(__import__("time"), "sleep_ms"):
     import time as _time
@@ -78,8 +78,11 @@ class FakeHost:
     def __init__(self):
         self.reset(_CODEC)
 
-    def reset(self, blob, ranges=(48000, 48000, 0), probe_payload=944, refuse_claim=False):
+    def reset(self, blob, ranges=(48000, 48000, 0), probe_payload=944, refuse_claim=False, controls=None):
         self.blob = blob
+        # A feature unit's answers, by (request, wValue, wIndex); a SET_CUR
+        # changes what its CUR answers.
+        self.controls = dict(controls or {})
         self.ranges = ranges
         self.probe_payload = probe_payload
         self.refuse_claim = refuse_claim
@@ -151,6 +154,14 @@ class FakeHost:
         value = setup[2] | setup[3] << 8
         index = setup[4] | setup[5] << 8
         self.ctrl.append((rt, req, value, index, bytes(buf) if not rt & 0x80 else len(buf)))
+        if rt == 0xA1 and (req, value, index) in self.controls:
+            ans = self.controls[(req, value, index)]
+            buf[:len(ans)] = ans
+            return len(ans)
+        if rt == 0x21 and req == 0x01:
+            for cur in (0x81, 0x01):
+                if (cur, value, index) in self.controls:
+                    self.controls[(cur, value, index)] = bytes(buf)
         if rt == 0xA1 and req == 0x02:          # UAC2 RANGE
             if self.ranges is None:
                 raise OSError(32, "EPIPE")
@@ -398,6 +409,97 @@ class TestMicrophone(unittest.TestCase):
         self.assertEqual(mic.read(bytearray(16)), 0)
         self.assertEqual(mic.queued(), 0)
         mic.stop()
+
+
+# The USB microphone's feature unit 10 on interface 0, as it answers: unmuted
+# or not, 0 to 23.8 dB in 0.1875 dB steps, and at 0 dB.
+MIC_FU = 0x0A00
+
+
+def mic_controls(muted=False, volume=0):
+    return {
+        (0x81, 0x0100, MIC_FU): bytes([1 if muted else 0]),
+        (0x81, 0x0200, MIC_FU): volume.to_bytes(2, "little"),
+        (0x82, 0x0200, MIC_FU): (0).to_bytes(2, "little"),
+        (0x83, 0x0200, MIC_FU): (6096).to_bytes(2, "little"),
+        (0x84, 0x0200, MIC_FU): (48).to_bytes(2, "little"),
+    }
+
+
+class TestGainAndMute(unittest.TestCase):
+    def test_a_microphone_that_arrives_muted_is_unmuted_before_it_streams(self):
+        host.reset(_USB_MIC, controls=mic_controls(muted=True))
+        mic = Microphone(device(), rate=48000)
+        host.ctrl.clear()
+        mic.start()
+        unmute = host.ctrl.index((0x21, 0x01, 0x0100, MIC_FU, b"\x00"))
+        self.assertLess(unmute, host.ctrl.index(next(c for c in host.ctrl if c[:2] == SET_INTERFACE)))
+        self.assertFalse(mic.mute())
+        mic.stop()
+
+    def test_an_unmuted_microphone_is_only_asked(self):
+        host.reset(_USB_MIC, controls=mic_controls())
+        mic = Microphone(device(), rate=48000)
+        host.ctrl.clear()
+        mic.start()
+        self.assertFalse([c for c in host.ctrl if c[0] == 0x21 and c[3] == MIC_FU])
+        mic.stop()
+
+    def test_volume_reads_and_sets_in_db_on_its_steps(self):
+        host.reset(_USB_MIC, controls=mic_controls(volume=256))
+        mic = Microphone(device(), rate=48000)
+        self.assertEqual(mic.volume_range(), (0.0, 23.8125, 0.1875))
+        self.assertEqual(mic.volume(), 1.0)
+        self.assertEqual(mic.volume(10), 2544 / 256)          # 2560 down to a step
+        self.assertEqual(host.ctrl[-2], (0x21, 0x01, 0x0200, MIC_FU, (2544).to_bytes(2, "little")))
+        self.assertEqual(mic.volume(40), 23.8125)             # no higher than it goes
+        self.assertEqual(mic.volume(-5), 0.0)
+        mic.mute(True)
+        self.assertTrue(mic.mute())
+
+    def test_without_a_control_it_says_so(self):
+        host.reset(_CODEC)
+        mic = Microphone(device(), rate=48000)
+        self.assertIsNone(mic.volume_range())
+        with self.assertRaises(OSError) as raised:
+            mic.volume(3)
+        self.assertEqual(raised.exception.errno, 95)
+        with self.assertRaises(OSError):
+            mic.mute(False)
+        mic.start()                                             # records as it is
+        self.assertIn(mic.stream.endpoint, host.streams)
+        mic.stop()
+
+    def test_a_speaker_sets_each_side_without_a_master_volume(self):
+        host.reset(_CODEC, controls={
+            (0x81, 0x0201, 0x0300): (0).to_bytes(2, "little"),
+            (0x81, 0x0202, 0x0300): (0).to_bytes(2, "little"),
+            (0x82, 0x0201, 0x0300): (-0x2000 & 0xFFFF).to_bytes(2, "little"),
+            (0x83, 0x0201, 0x0300): (0).to_bytes(2, "little"),
+            (0x84, 0x0201, 0x0300): (256).to_bytes(2, "little"),
+        })
+        spk = Speaker(device(), rate=48000)
+        self.assertEqual(spk.volume_range(), (-32.0, 0.0, 1.0))
+        host.ctrl.clear()
+        self.assertEqual(spk.volume(-6), -6.0)
+        sets = [c for c in host.ctrl if c[0] == 0x21]
+        self.assertEqual([c[2] for c in sets], [0x0201, 0x0202])
+        self.assertEqual(sets[0][4], (-6 * 256 & 0xFFFF).to_bytes(2, "little"))
+
+    def test_2_0_asks_cur_and_range(self):
+        unit = 0x0502                                           # unit 5 on interface 2
+        rng = (1).to_bytes(2, "little") + b"".join((v & 0xFFFF).to_bytes(2, "little") for v in (-0x3000, 0, 0x80))
+        host.reset(_uac2_blob(feature=0x0F), controls={
+            (0x01, 0x0200, unit): (-0x600 & 0xFFFF).to_bytes(2, "little"),
+            (0x02, 0x0200, unit): rng,
+            (0x01, 0x0100, unit): b"\x00",
+        })
+        spk = Speaker(device(), rate=48000)
+        self.assertEqual(spk.volume_range(), (-48.0, 0.0, 0.5))
+        self.assertEqual(spk.volume(), -6.0)
+        self.assertEqual(spk.volume(-12.25), -12.5)
+        self.assertEqual(host.ctrl[-2][:4], (0x21, 0x01, 0x0200, unit))
+        self.assertFalse(spk.mute())
 
 
 class Clock:

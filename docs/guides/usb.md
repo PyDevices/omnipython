@@ -426,6 +426,19 @@ up to three seconds for a device, and take an `audiodev.AudioFormat` to
 choose the stream (the device's best offer if you leave it out). Volume and
 gain are in software. They need audiodev, which OmniPython firmware carries.
 
+Many USB microphones and speakers also have a gain and a mute of their own,
+and a quiet microphone often starts at its lowest gain. `volume_range()`
+says what the device takes, in dB, and `volume()` and `mute()` read and set
+it:
+
+```python
+mic = audio.pcm_in()
+print(mic.microphone.volume_range())    # (0.0, 23.8125, 0.1875), or None
+mic.microphone.volume(20)               # returns what the device took
+```
+
+A microphone that arrives muted is unmuted as it starts.
+
 `audio_out()` keeps 80 ms of sound queued, so a note sounds soon after it's
 struck. Nothing is rendered while the interpreter collects garbage, though,
 and on a board with an 8 MB PSRAM heap a collection takes 260 to 300 ms, so
