@@ -43,9 +43,10 @@ class FakeDiscovery:
 class Far(threading.Thread):
     """A peer: answers hellos, counts the sound sent to it, sends its own sound and a picture."""
 
-    def __init__(self, port):
+    def __init__(self, port, deaf_s=0):
         threading.Thread.__init__(self, daemon=True)
         self.link = Link(UDPTransport(port))
+        self.deaf_s = deaf_s  # how long it leaves a hello unanswered, as a slow Wi-Fi link does
         self.heard = 0
         self.floor_taken = False
         self.running = True
@@ -53,6 +54,7 @@ class Far(threading.Thread):
     def run(self):
         video = Video(self.link)
         last = 0
+        time.sleep(self.deaf_s)
         while self.running:
             for frame in self.link.frames(packet.AUDIO):
                 self.heard += len(frame.payload)
@@ -139,6 +141,31 @@ class PeerEndpoints(unittest.TestCase):
         ep = [e for e in self.registry.endpoints("audio.out") if e.local_id == "gone"][0]
         self.assertIn("didn't answer", ep.error)
         self.assertNotEqual(ep.state, endpointkit.CONNECTED)
+
+    def test_a_peer_slow_to_answer_its_first_hello_is_still_chosen(self):
+        slow = Far(0, deaf_s=0.45)  # longer than one hello's 300 ms wait
+        slow.start()
+        try:
+            self.peers.discovery.found.append(("porch", ("127.0.0.1", slow.link.transport._sock.getsockname()[1])))
+            self.peers.look()
+            self.registry.poll()
+            self.registry.select("camera", "medialink-camera:porch")
+            ep = self.registry.selected("camera")[0]
+            self.assertIsNone(ep.error)
+            self.assertEqual(ep.state, endpointkit.CONNECTED)
+            self.registry.select("camera", [])
+        finally:
+            slow.running = False
+            slow.join(2)
+
+    def test_opening_a_chosen_peer_that_did_not_answer_says_so(self):
+        self.peers.discovery.found.append(("gone", ("127.0.0.1", 9)))
+        self.peers.look()
+        self.registry.poll()
+        self.registry.select("camera", "medialink-camera:gone")
+        with self.assertRaises(OSError) as caught:
+            endpoints.open_camera(self.registry)
+        self.assertIn("didn't answer", str(caught.exception))
 
     def test_a_poll_nobody_looked_at_never_searches(self):
         far = Far(0)
