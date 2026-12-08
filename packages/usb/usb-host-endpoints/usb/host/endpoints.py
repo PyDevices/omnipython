@@ -88,6 +88,7 @@ _CDC_ECM = 6
 _CDC_NCM = 0x0D
 _HID = 3
 _STILL_IMAGE = 6   # MTP and PTP
+_VENDOR = 0xFF     # Android's MTP mode: class FF, subclass FF, protocol 0
 _MSC = 8
 _VIDEO = 0x0E
 _VIDEO_STREAMING = 2
@@ -111,7 +112,8 @@ def interfaces(blob):
 
     Returns a list of dicts in interface order, each with ``number``,
     ``cls``, ``subclass``, ``protocol``, ``ins`` and ``outs`` (the data
-    endpoint addresses of every alternate) and ``report_length`` (a HID
+    endpoint addresses of every alternate), ``interrupt_ins`` (those of
+    the ``ins`` that are interrupt endpoints) and ``report_length`` (a HID
     interface's report descriptor length, else 0).
     """
     found = {}
@@ -123,7 +125,8 @@ def interfaces(blob):
             cur = found.get(number)
             if cur is None:
                 cur = {"number": number, "cls": blob[i + 5], "subclass": blob[i + 6],
-                       "protocol": blob[i + 7], "ins": [], "outs": [], "report_length": 0}
+                       "protocol": blob[i + 7], "ins": [], "outs": [], "interrupt_ins": [],
+                       "report_length": 0}
                 found[number] = cur
                 order.append(number)
         elif cur is None:
@@ -137,6 +140,8 @@ def interfaces(blob):
             side = cur["ins"] if address & 0x80 else cur["outs"]
             if address not in side:
                 side.append(address)
+            if attributes & 3 == 3 and address & 0x80 and address not in cur["interrupt_ins"]:
+                cur["interrupt_ins"].append(address)
         elif kind == _HID_DESC and length >= 9:
             cur["report_length"] = blob[i + 7] | blob[i + 8] << 8
     return [found[n] for n in order]
@@ -154,6 +159,15 @@ def _hid_report(dev, itf):
         return bytes(dev.ctrl_transfer(0x81, 6, 0x2200, itf["number"], length, 1000))
     except (OSError, usb.core.USBError):
         return None
+
+
+def _android_mtp(itf):
+    """A phone in Android's MTP mode: a vendor interface (FF/FF/00) with a
+    bulk pair and an interrupt IN, which adb's (FF/42/01) isn't."""
+    if (itf["cls"], itf["subclass"], itf["protocol"]) != (_VENDOR, _VENDOR, 0):
+        return False
+    bulk_ins = [a for a in itf["ins"] if a not in itf["interrupt_ins"]]
+    return bool(itf["outs"] and bulk_ins and itf["interrupt_ins"])
 
 
 def kinds_of(dev, blob):
@@ -191,7 +205,7 @@ def kinds_of(dev, blob):
             # One camera per device, however many streams it offers.
             if not any(k == "camera" for k, _ in out):
                 add("camera", number)
-        elif cls == _MSC or (cls == _STILL_IMAGE and sub == 1):
+        elif cls == _MSC or (cls == _STILL_IMAGE and sub == 1) or _android_mtp(itf):
             add("storage", number)
         elif cls == _CDC and sub == _CDC_ACM:
             add("serial", number)

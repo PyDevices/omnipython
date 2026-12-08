@@ -471,8 +471,9 @@ while True:
 ```
 
 A headset shows up under `audio.out` and `audio.in`, a keyboard with a
-touchpad under `keys` and `pointer`, a flash drive under `storage`, a phone
-sharing its connection under `net`. Choosing the phone brings its tethering up
+touchpad under `keys` and `pointer`, a flash drive, or a phone or camera
+sharing its photos, under `storage`, and a phone sharing its connection under
+`net`. Choosing the phone brings its tethering up
 and moves the board's traffic onto it. Each poll
 reads only the host's plug and unplug counters, so it's cheap to call from a
 timer: about 0.2 ms of an idle poll on an ESP32-S31 is USB's. Choosing an endpoint doesn't open the device: read the
