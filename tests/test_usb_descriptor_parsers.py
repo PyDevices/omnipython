@@ -21,7 +21,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 
-from _usb_descriptors import _C920E, _CODEC, _uac2_blob  # noqa: E402
+from _usb_descriptors import _C920E, _CODEC, _USB_MIC, _uac2_blob  # noqa: E402
 
 
 def _load(name, path):
@@ -343,6 +343,46 @@ def _uvc_blob():
         endpoint(0x81, 0x05, 1023, 1),
     ]
     return b"".join(parts)
+
+
+class TestFeatureUnits(unittest.TestCase):
+    """Finding the feature unit that sets a stream's gain and mute, by
+    walking the AudioControl topology from the stream's terminal."""
+
+    def test_a_microphone_walks_back_through_a_selector(self):
+        (stream,) = uac.streams(_USB_MIC)
+        self.assertEqual(stream.terminal, 7)
+        unit = uac.feature_unit(_USB_MIC, stream.terminal, uac.IN)
+        # Feature unit 10, behind selector 8; not 13, the sidetone.
+        self.assertEqual(unit, uac.FeatureUnit(10, 0, False, (0,), (0,)))
+
+    def test_a_speaker_walks_forward_and_keeps_each_channel(self):
+        out = [s for s in uac.streams(_CODEC) if s.direction == uac.OUT][0]
+        unit = uac.feature_unit(_CODEC, out.terminal, uac.OUT)
+        # The codec's feature unit 3: a master mute, a volume on each side.
+        self.assertEqual(unit, uac.FeatureUnit(3, 0, False, (0,), (1, 2)))
+
+    def test_a_path_without_one_has_none(self):
+        mic = [s for s in uac.streams(_CODEC) if s.direction == uac.IN][0]
+        self.assertIsNone(uac.feature_unit(_CODEC, mic.terminal, uac.IN))
+        self.assertIsNone(uac.feature_unit(_uac2_blob(), 1, uac.OUT))
+
+    def test_the_string_index_is_not_a_channel(self):
+        # The microphone's feature unit with iFeature 3: bits 0 and 1 set in
+        # the last byte must not read as a third channel's mute and volume.
+        blob = _USB_MIC.replace(bytes.fromhex("0924060a0201430000"), bytes.fromhex("0924060a0201430003"))
+        self.assertNotEqual(blob, _USB_MIC)
+        unit = uac.feature_unit(blob, 7, uac.IN)
+        self.assertEqual((unit.mute, unit.volume), ((0,), (0,)))
+
+    def test_2_0_lists_only_controls_the_host_may_set(self):
+        (stream,) = uac.streams(_uac2_blob(feature=0x0F))
+        unit = uac.feature_unit(_uac2_blob(feature=0x0F), stream.terminal, uac.OUT)
+        self.assertEqual(unit, uac.FeatureUnit(5, 2, True, (0,), (0,)))
+        # Mute the host may set, volume it may only read.
+        unit = uac.feature_unit(_uac2_blob(feature=0x07), stream.terminal, uac.OUT)
+        self.assertEqual((unit.mute, unit.volume), ((0,), ()))
+        self.assertIsNone(uac.feature_unit(_uac2_blob(feature=0x05), stream.terminal, uac.OUT))
 
 
 class TestUvcDescriptors(unittest.TestCase):
