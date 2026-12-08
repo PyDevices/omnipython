@@ -37,6 +37,8 @@
 #
 # pcm_out() and pcm_in() start the host if it isn't running, wait for a
 # device, and take an audiodev.AudioFormat; they need audiodev on the board.
+# A rate or channel count the device doesn't take is converted as it passes:
+# 22.05 kHz mono on a 48 kHz stereo headset, 16 kHz from a 44.1 kHz mic.
 #
 # A device's own gain and mute, where it has them:
 #
@@ -47,6 +49,11 @@ import time
 
 import _usbhost
 from _usbhost import Ring
+
+try:
+    import micropython
+except ImportError:  # CPython, where the tests run
+    micropython = None
 
 from . import _uac
 
@@ -72,6 +79,200 @@ _GONE = (2, 19)
 def _int16(buf, at):
     v = buf[at] | buf[at + 1] << 8
     return v - 0x10000 if v & 0x8000 else v
+
+
+def _gcd(a, b):
+    while b:
+        a, b = b, a % b
+    return a
+
+
+# The converter's state, in an array('i') its viper loop reads: the two
+# rates over their common factor, the channels each side, then where it is
+# between buffers. The running values are kept plus _BIAS, so a 64-bit
+# build, where viper reads 32-bit words unsigned, reads them back right.
+_IN, _OUT, _IN_CH, _OUT_CH, _PHASE, _COUNT, _V0, _V1 = range(8)
+_BIAS = 1 << 29     # a small int on a 32-bit port, so viper takes it
+
+
+class _Convert:
+    """16-bit PCM from one rate and channel count to another, carried on
+    from one buffer to the next. Going down a rate, each frame out is the
+    average of the frames in its span, which keeps most of what would fold
+    back as noise; going up, it's drawn on a straight line between the
+    frames either side. Stereo to mono averages the two; mono to stereo
+    copies the one to both. The microphone uses it one way and the speaker
+    the other."""
+
+    def __init__(self, in_rate, in_channels, out_rate, out_channels):
+        import array
+
+        g = _gcd(in_rate, out_rate)
+        self.i = in_rate // g
+        self.o = out_rate // g
+        self.in_frame = 2 * in_channels
+        self.out_frame = 2 * out_channels
+        self.state = array.array("i", (self.i, self.o, in_channels, out_channels, 0, 0, _BIAS, _BIAS))
+        self._run = _convert
+        if self.o > 32767:  # its line, worked in 32 bits, would overflow
+            self._run = _convert_py
+
+    def outputs(self, frames):
+        """How many frames *frames* coming in make, from where it is now."""
+        i, o, ph = self.i, self.o, self.state[_PHASE]
+        if i == o:
+            return frames
+        if i > o:
+            return (ph + frames * o) // i
+        return max(0, (frames * o - ph + i - 1) // i)
+
+    def inputs(self, outputs):
+        """The most frames coming in that make no more than *outputs*."""
+        i, o, ph = self.i, self.o, self.state[_PHASE]
+        if i == o:
+            return outputs
+        if i > o:
+            return ((outputs + 1) * i - 1 - ph) // o
+        return (outputs * i + ph) // o
+
+    def __call__(self, src, dst, frames):
+        """Convert *frames* frames of *src* into *dst*, which has room for
+        ``outputs(frames)``; returns the frames written."""
+        return self._run(src, dst, frames, self.state)
+
+
+def _convert_py(src, dst, frames, st):
+    i, o, in_ch, out_ch = st[_IN], st[_OUT], st[_IN_CH], st[_OUT_CH]
+    ph, n, a0, a1 = st[_PHASE], st[_COUNT], st[_V0] - _BIAS, st[_V1] - _BIAS
+    stereo = in_ch == 2 and out_ch == 2
+    k = 0
+    for f in range(frames):
+        x0 = _int16(src, 2 * in_ch * f)
+        x1 = x0
+        if in_ch == 2:
+            x1 = _int16(src, 2 * in_ch * f + 2)
+            if not stereo:
+                x0 = x1 = (x0 + x1) >> 1
+        ys = ()
+        if i == o:
+            ys = ((x0, x1),)
+        elif i > o:
+            a0 += x0
+            a1 += x1
+            n += 1
+            ph += o
+            if ph >= i:
+                ph -= i
+                ys = ((a0 // n, a1 // n),)
+                a0 = a1 = n = 0
+        else:
+            out = []
+            while ph < o:
+                out.append(((a0 * (o - ph) + x0 * ph) // o, (a1 * (o - ph) + x1 * ph) // o))
+                ph += i
+            ph -= o
+            a0, a1 = x0, x1
+            ys = out
+        for y0, y1 in ys:
+            at = 2 * out_ch * k
+            dst[at] = y0 & 0xFF
+            dst[at + 1] = (y0 >> 8) & 0xFF
+            if out_ch == 2:
+                dst[at + 2] = y1 & 0xFF
+                dst[at + 3] = (y1 >> 8) & 0xFF
+            k += 1
+    st[_PHASE], st[_COUNT], st[_V0], st[_V1] = ph, n, a0 + _BIAS, a1 + _BIAS
+    return k
+
+
+_convert = _convert_py
+try:
+    @micropython.viper
+    def _convert_viper(src: ptr16, dst: ptr16, frames: int, st: ptr32) -> int:  # noqa: F821
+        # The same, ten times faster: about 1.5 ms for 20 ms of 48 kHz
+        # microphone on an ESP32-S3, which a 48 to 16 kHz microphone spends
+        # every 20 ms. Floors by hand: native division isn't sure to.
+        i = st[0]
+        o = st[1]
+        in_ch = st[2]
+        out_ch = st[3]
+        ph = st[4]
+        n = st[5]
+        a0 = st[6] - 0x20000000
+        a1 = st[7] - 0x20000000
+        k = 0
+        at = 0
+        f = 0
+        while f < frames:
+            x0 = int(src[at])
+            if x0 & 0x8000:
+                x0 -= 0x10000
+            x1 = x0
+            if in_ch == 2:
+                x1 = int(src[at + 1])
+                if x1 & 0x8000:
+                    x1 -= 0x10000
+                if out_ch == 1:
+                    x0 = (x0 + x1) >> 1
+                    x1 = x0
+            at += in_ch
+            f += 1
+            if i == o:
+                dst[k * out_ch] = x0 & 0xFFFF
+                if out_ch == 2:
+                    dst[k * out_ch + 1] = x1 & 0xFFFF
+                k += 1
+            elif i > o:
+                a0 += x0
+                a1 += x1
+                n += 1
+                ph += o
+                if ph >= i:
+                    ph -= i
+                    if a0 < 0:
+                        y0 = 0 - ((n - 1 - a0) // n)
+                    else:
+                        y0 = a0 // n
+                    if a1 < 0:
+                        y1 = 0 - ((n - 1 - a1) // n)
+                    else:
+                        y1 = a1 // n
+                    dst[k * out_ch] = y0 & 0xFFFF
+                    if out_ch == 2:
+                        dst[k * out_ch + 1] = y1 & 0xFFFF
+                    k += 1
+                    a0 = 0
+                    a1 = 0
+                    n = 0
+            else:
+                while ph < o:
+                    t0 = a0 * (o - ph) + x0 * ph
+                    if t0 < 0:
+                        y0 = 0 - ((o - 1 - t0) // o)
+                    else:
+                        y0 = t0 // o
+                    t1 = a1 * (o - ph) + x1 * ph
+                    if t1 < 0:
+                        y1 = 0 - ((o - 1 - t1) // o)
+                    else:
+                        y1 = t1 // o
+                    dst[k * out_ch] = y0 & 0xFFFF
+                    if out_ch == 2:
+                        dst[k * out_ch + 1] = y1 & 0xFFFF
+                    k += 1
+                    ph += i
+                ph -= o
+                a0 = x0
+                a1 = x1
+        st[4] = ph
+        st[5] = n
+        st[6] = a0 + 0x20000000
+        st[7] = a1 + 0x20000000
+        return k
+
+    _convert = _convert_viper
+except (AttributeError, NameError):  # no viper: CircuitPython, or CPython, even with a
+    pass                               # stand-in micropython module
 
 
 def _gone(e, what):
@@ -120,6 +321,30 @@ def _streams(dev):
     return out
 
 
+def _nearest(found, direction, rate, channels):
+    """The 16-bit stream, and its rate, nearest *rate* and *channels*: the
+    rate itself, else its smallest whole multiple (an even average down),
+    else the next rate up, else the highest below; the channels asked for
+    before the other count."""
+    best = None
+    for s in found:
+        if s.direction != direction or s.bits != 16 or s.channels not in (1, 2):
+            continue
+        for r in s.rates:      # none known: a clock that wouldn't say
+            if not rate or r == rate:
+                fit = (0, 0)
+            elif r > rate and r % rate == 0:
+                fit = (1, r)
+            elif r > rate:
+                fit = (2, r)
+            else:
+                fit = (3, -r)
+            key = fit + (s.channels != (channels or s.channels),)
+            if best is None or key < best[0]:
+                best = (key, s, r)
+    return (best[1], best[2]) if best else (None, None)
+
+
 class _Stream:
     _direction = None
 
@@ -141,38 +366,66 @@ class _Stream:
         found = _streams(dev)
         s = _uac.choose(found, self._direction, rate, channels, bits)
         self.downmix = False
+        self.stream_rate = rate
+        ring_channels = channels
         if s is None and channels == 1 and self._direction == _uac.IN and bits in (None, 16):
             # A stereo-only microphone (a webcam's, often) for a mono
             # consumer: take its 16-bit stereo, and C averages each frame to
             # one sample as the packets land.
             s = _uac.choose(found, self._direction, rate, 2, 16)
             self.downmix = s is not None
+        if s is None and bits in (None, 16) and (rate or channels):
+            # Nothing at that rate and channel count: the nearest 16-bit
+            # stream, and _Convert between the two as the PCM passes.
+            s, self.stream_rate = _nearest(found, self._direction, rate, channels)
+            if s is not None:
+                self.downmix = self._direction == _uac.IN and channels == 1 and s.channels == 2
         if s is None:
             raise ValueError("no %s stream matching rate=%s channels=%s bits=%s; it offers: %s" % (
                 self._direction, rate, channels, bits, ", ".join(_uac.describe(x) for x in found)))
         self.stream = s
-        self.rate = rate or (max(s.rates) if s.rates else 48000)
-        self.channels = 1 if self.downmix else s.channels
+        if not self.stream_rate:
+            self.stream_rate = max(s.rates) if s.rates else 48000
+        ring_channels = 1 if self.downmix else s.channels
+        self.rate = rate or self.stream_rate
+        self.channels = channels or ring_channels
         self.bits = s.bits
         self.frame_bytes = self.channels * s.frame_bytes
+        self._ring_frame = ring_channels * s.frame_bytes
+        #: None, or the `_Convert` between what's read or written here and
+        #: the device's own rate and channels.
+        self._convert = None
+        if self.rate != self.stream_rate or self.channels != ring_channels:
+            if self._direction == _uac.IN:
+                self._convert = _Convert(self.stream_rate, ring_channels, self.rate, self.channels)
+            else:
+                self._convert = _Convert(self.rate, self.channels, self.stream_rate, ring_channels)
+        self._scratch = None
         self._ring_bytes = _DEFAULT_RING
         if ring_ms:
-            self._ring_bytes = max(1, (self.rate * ring_ms + 999) // 1000) * self.frame_bytes
+            self._ring_bytes = max(1, (self.stream_rate * ring_ms + 999) // 1000) * self._ring_frame
         self._ring = None
         self._open = False
         self._last = (0, 0, 0, 0, 0, 0)
         self._unit = None
 
+    @property
+    def converts(self):
+        """True when the device runs at another rate or channel count than
+        the PCM read or written here, which is converted as it passes."""
+        return self._convert is not None
+
     def _set_rate(self):
         # Advisory: a device with one fixed rate may refuse (stall) it.
         s = self.stream
+        rate = self.stream_rate
         try:
             if s.clock:     # 2.0: CUR on the clock source, four bytes
                 self.dev.ctrl_transfer(0x21, _SET_CUR, _SAM_FREQ, (s.clock << 8) | s.control,
-                                       self.rate.to_bytes(4, "little"), _CTRL_MS)
+                                       rate.to_bytes(4, "little"), _CTRL_MS)
             else:           # 1.0: an endpoint control, three bytes
                 self.dev.ctrl_transfer(0x22, _SET_CUR, _SAM_FREQ, s.endpoint,
-                                       self.rate.to_bytes(3, "little"), _CTRL_MS)
+                                       rate.to_bytes(3, "little"), _CTRL_MS)
         except OSError:
             pass
 
@@ -208,10 +461,10 @@ class _Stream:
         try:
             if self.downmix:
                 _usbhost.host_stream(self._id, s.endpoint, ring, s.max_packet & 0x7FF, rate=rate,
-                                   frame=self.frame_bytes, downmix=True)
+                                   frame=self._ring_frame, downmix=True)
             else:
                 _usbhost.host_stream(self._id, s.endpoint, ring, s.max_packet & 0x7FF, rate=rate,
-                                   frame=self.frame_bytes)
+                                   frame=self._ring_frame)
         except BaseException:
             self._park()
             raise
@@ -338,19 +591,37 @@ class _Stream:
 
 
 class Speaker(_Stream):
-    """A USB speaker, headset or DAC: PCM written here plays."""
+    """A USB speaker, headset or DAC: PCM written here plays.
+
+    A rate or channel count the speaker doesn't take is played anyway: mono
+    or 22.05 kHz on a 44.1 or 48 kHz stereo speaker. It opens at the nearest
+    16-bit stream it offers, ``stream_rate``, and what's written is
+    converted as it goes (``converts`` is True). An audio pump can't write
+    to a converted stream, so ``c_sink()`` then raises."""
 
     _direction = _uac.OUT
 
     def start(self):
         if not self._open:
-            self._start(Ring(max(self._ring_bytes, 2 * (self.stream.max_packet & 0x7FF))), self.rate)
+            self._start(Ring(max(self._ring_bytes, 2 * (self.stream.max_packet & 0x7FF))), self.stream_rate)
 
     def write(self, buf):
         """Queue PCM; returns the bytes taken, whole frames, maybe fewer
         than given when the ring is full."""
         try:
-            return _usbhost.host_stream_write(self._id, self.stream.endpoint, buf)
+            c = self._convert
+            if c is None:
+                return _usbhost.host_stream_write(self._id, self.stream.endpoint, buf)
+            room = _usbhost.host_stream_space(self._id, self.stream.endpoint) // self._ring_frame
+            frames = min(len(buf) // self.frame_bytes, c.inputs(room))
+            if frames <= 0:
+                return 0
+            need = c.outputs(frames) * self._ring_frame
+            if self._scratch is None or len(self._scratch) < need:
+                self._scratch = bytearray(need)
+            made = c(buf, self._scratch, frames) * self._ring_frame
+            _usbhost.host_stream_write(self._id, self.stream.endpoint, memoryview(self._scratch)[:made])
+            return frames * self.frame_bytes
         except OSError as e:
             _gone(e, "speaker")
 
@@ -358,19 +629,27 @@ class Speaker(_Stream):
         """Bytes a write can take right now. Both raise ``OSError``, with
         the host's errno, once the speaker is unplugged."""
         try:
-            return _usbhost.host_stream_space(self._id, self.stream.endpoint)
+            room = _usbhost.host_stream_space(self._id, self.stream.endpoint)
         except OSError as e:
             _gone(e, "speaker")
+        c = self._convert
+        return room if c is None else c.inputs(room // self._ring_frame) * self.frame_bytes
 
     def queued(self):
         """Bytes written and not yet sent."""
-        return self._ring.any() if self._open else 0
+        if not self._open:
+            return 0
+        return self._ring.any() // self._ring_frame * self.rate // self.stream_rate * self.frame_bytes
 
     def c_sink(self):
         """The playing stream as a C sink (pcm_c_sink.h), by value: for
         another native module to write PCM from its own task, the
         interpreter out of the path. Starts the stream if it isn't running.
         The sink dies when the stream stops; ask again after a restart."""
+        if self._convert is not None:
+            raise ValueError("the speaker plays %d Hz, %d channels, and a C sink would skip the conversion "
+                             "from %d Hz, %d channels" % (self.stream_rate, self._ring_frame // 2,
+                                                          self.rate, self.channels))
         self.start()
         return _usbhost.host_stream_c_sink(self._id, self.stream.endpoint, self.channels, self.bits)
 
@@ -383,7 +662,13 @@ class Microphone(_Stream):
     ``downmix`` is True.
 
     A microphone that arrives muted is unmuted as it starts. Its gain stays
-    where the device keeps it: ``volume()`` sets it."""
+    where the device keeps it: ``volume()`` sets it.
+
+    A rate the microphone doesn't offer is recorded anyway: 16 kHz from a
+    44.1 or 48 kHz microphone. It records at the nearest rate it offers,
+    ``stream_rate``, a whole multiple first, and what's read is converted
+    (``converts`` is True). Going down, each frame read is the plain
+    average of the microphone's frames in its span, which suits voice."""
 
     _direction = _uac.IN
 
@@ -396,6 +681,9 @@ class Microphone(_Stream):
                 ring = Ring(max(self._ring_bytes, 2 * (self.stream.max_packet & 0x7FF)))
             elif self.bits != 16:
                 raise ValueError("an audiopump.Ring takes 16-bit audio; this stream is %d-bit" % self.bits)
+            elif self._convert is not None:
+                raise ValueError("an audiopump.Ring takes the microphone's own rate and channels, "
+                                 "%d Hz" % self.stream_rate)
             self._unmute()
             self._start(ring, 0)
 
@@ -414,14 +702,29 @@ class Microphone(_Stream):
         r = self._ring
         if not self._open or not isinstance(r, Ring):
             return 0
-        n = min(len(buf), r.any())
-        n -= n % self.frame_bytes
-        return r.readinto(buf, n) if n else 0
+        c = self._convert
+        if c is None:
+            n = min(len(buf), r.any())
+            n -= n % self.frame_bytes
+            return r.readinto(buf, n) if n else 0
+        frames = min(c.inputs(len(buf) // self.frame_bytes), r.any() // self._ring_frame)
+        if frames <= 0:
+            return 0
+        need = frames * self._ring_frame
+        if self._scratch is None or len(self._scratch) < need:
+            self._scratch = bytearray(need)
+        r.readinto(self._scratch, need)
+        return c(self._scratch, buf, frames) * self.frame_bytes
 
     def queued(self):
-        """Bytes recorded and not yet read."""
+        """Bytes recorded and not yet read, at the rate read."""
         r = self._ring
-        return r.any() if self._open and isinstance(r, Ring) else 0
+        if not self._open or not isinstance(r, Ring):
+            return 0
+        c = self._convert
+        if c is None:
+            return r.any()
+        return c.outputs(r.any() // self._ring_frame) * self.frame_bytes
 
 
 _WAIT_MS = 3000             # how long pcm_out() and pcm_in() wait for a device
@@ -526,5 +829,8 @@ def audio_out(format=None, *, latency=None, pump=True, **kwargs):
     lookahead_chunks = kwargs.pop("lookahead_chunks", max(1, -(-_LOOKAHEAD_MS[latency] // chunk_ms)))
     max_catchup_chunks = kwargs.pop("max_catchup_chunks", 5)
     kwargs.setdefault("ring_ms", max(_PCM_RING_MS, chunk_ms * (lookahead_chunks + max_catchup_chunks + 2)))
-    return AudioOut(pcm_out(format, **kwargs), pump=pump, chunk_ms=chunk_ms,
+    out = pcm_out(format, **kwargs)
+    if out.speaker.converts:
+        pump = False    # the pump writes the graph as it is, unconverted
+    return AudioOut(out, pump=pump, chunk_ms=chunk_ms,
                     lookahead_chunks=lookahead_chunks, max_catchup_chunks=max_catchup_chunks)

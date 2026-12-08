@@ -502,6 +502,166 @@ class TestGainAndMute(unittest.TestCase):
         self.assertFalse(spk.mute())
 
 
+def _usb_mic_rates(*rates):
+    # The USB microphone offering *rates* (two of them) in place of its 48 and 44.1 kHz.
+    return _USB_MIC.replace(bytes.fromhex("0e2402010102100280bb0044ac00"),
+                            bytes.fromhex("0e24020101021002") + b"".join(r.to_bytes(3, "little") for r in rates))
+
+
+def _pcm16(*values):
+    return b"".join((v & 0xFFFF).to_bytes(2, "little") for v in values)
+
+
+def _values(buf):
+    return [int.from_bytes(buf[i:i + 2], "little", signed=True) for i in range(0, len(buf), 2)]
+
+
+class TestRatesTheMicDoesntOffer(unittest.TestCase):
+    def test_16_khz_from_a_48_khz_mic_averages_each_three(self):
+        host.reset(_USB_MIC)
+        mic = Microphone(device(), rate=16000, channels=1, bits=16)
+        self.assertEqual((mic.rate, mic.stream_rate, mic.converts), (16000, 48000, True))
+        mic.start()
+        self.assertIn((0x22, 0x01, 0x0100, mic.stream.endpoint, (48000).to_bytes(3, "little")), host.ctrl)
+        ring = host.streams[mic.stream.endpoint]
+        ring.write(_pcm16(3, 6, 9, -1, -2, -4, 100, 200, 300, 7))     # three runs and a frame
+        self.assertEqual(mic.queued(), 6)
+        buf = bytearray(8)
+        self.assertEqual(mic.read(buf), 6)
+        self.assertEqual(_values(buf[:6]), [6, -3, 200])               # -7 / 3 rounds down
+        ring.write(_pcm16(8, 9))                                        # the odd frame's run, finished
+        self.assertEqual(mic.read(buf), 2)
+        self.assertEqual(_values(buf[:2]), [8])
+        mic.stop()
+
+    def test_a_short_buffer_takes_whole_frames_only(self):
+        host.reset(_USB_MIC)
+        mic = Microphone(device(), rate=16000, channels=1, bits=16)
+        mic.start()
+        host.streams[mic.stream.endpoint].write(_pcm16(*range(12)))
+        buf = bytearray(3)
+        self.assertEqual(mic.read(buf), 2)
+        self.assertEqual(_values(buf[:2]), [1])
+        mic.stop()
+
+    def test_16_khz_from_a_44_1_khz_mic_averages_uneven_spans(self):
+        host.reset(_usb_mic_rates(44100, 44100))
+        mic = Microphone(device(), rate=16000, channels=1, bits=16)
+        self.assertEqual((mic.stream_rate, mic.converts), (44100, True))
+        mic.start()
+        host.streams[mic.stream.endpoint].write(_pcm16(*([-1000] * 441)))   # 10 ms
+        buf = bytearray(400)
+        self.assertEqual(mic.read(buf), 320)                           # 160 frames: 10 ms at 16 kHz
+        self.assertEqual(set(_values(buf[:320])), {-1000})
+        mic.stop()
+
+    def test_stereo_keeps_each_channel_apart(self):
+        host.reset(_uac2_blob(ep=0x83))                              # 48 kHz stereo only
+        mic = Microphone(device(), rate=24000, channels=2)
+        self.assertEqual((mic.stream_rate, mic.downmix, mic.channels), (48000, False, 2))
+        mic.start()
+        host.streams[mic.stream.endpoint].write(_pcm16(10, -10, 20, -20))
+        buf = bytearray(4)
+        self.assertEqual(mic.read(buf), 4)
+        self.assertEqual(_values(buf), [15, -15])
+        mic.stop()
+
+    def test_mono_from_a_stereo_mic_is_mixed_down_in_c_then_averaged(self):
+        host.reset(_uac2_blob(ep=0x83))
+        mic = Microphone(device(), rate=16000, channels=1)
+        self.assertEqual((mic.stream_rate, mic.downmix, mic.frame_bytes), (48000, True, 2))
+        mic.start()
+        stream = [c for c in host.calls if c[0] == "stream"][0]
+        self.assertEqual(stream[3], {"rate": 0, "frame": 2, "downmix": True})
+        mic.stop()
+
+    def test_the_ring_holds_ring_ms_at_the_mic_s_own_rate(self):
+        host.reset(_USB_MIC)
+        mic = Microphone(device(), rate=16000, channels=1, bits=16, ring_ms=1000)
+        self.assertEqual(mic._ring_bytes, 48000 * 2)
+
+    def test_a_mic_with_no_16_bit_stream_still_says_what_it_offers(self):
+        host.reset(_uac2_blob(ep=0x83, bits=24))
+        with self.assertRaises(ValueError) as raised:
+            Microphone(device(), rate=16000, channels=1)
+        self.assertIn("24bit", str(raised.exception))
+
+    def test_an_audiopump_ring_needs_the_mic_s_own_rate(self):
+        host.reset(_USB_MIC)
+        mic = Microphone(device(), rate=16000, channels=1, bits=16)
+        with self.assertRaises(ValueError):
+            mic.start(PumpRing())
+
+    def test_pcm_in_reports_the_rate_asked_for(self):
+        from audiodev import AudioFormat
+
+        host.reset(_usb_mic_rates(48000, 48000))
+        pcm = audio.pcm_in(AudioFormat(16000, 1, 16), dev=device())
+        self.assertEqual((pcm.format.rate, pcm.microphone.stream_rate), (16000, 48000))
+
+
+class TestRatesTheSpeakerDoesntTake(unittest.TestCase):
+    def test_22050_mono_on_a_stereo_speaker_plays_at_44_1_khz_on_both_sides(self):
+        host.reset(_uac2_blob(), ranges=(44100, 44100, 0, 48000, 48000, 0))
+        spk = Speaker(device(), rate=22050, channels=1, bits=16)
+        self.assertEqual((spk.rate, spk.channels, spk.stream_rate, spk.converts), (22050, 1, 44100, True))
+        spk.start()
+        (stream,) = [c for c in host.calls if c[0] == "stream"]
+        self.assertEqual(stream[3], {"rate": 44100, "frame": 4})
+        self.assertIn((0x21, 0x01, 0x0100, 0x0402, (44100).to_bytes(4, "little")), host.ctrl)
+        self.assertEqual(spk.write(_pcm16(100, 200, -300) + b"x"), 6)    # whole frames
+        # Each frame, and one on the line halfway from the frame before it.
+        self.assertEqual(_values(host.streams[0x03].data),
+                         [0, 0, 50, 50, 100, 100, 150, 150, 200, 200, -50, -50])
+        self.assertEqual(spk.queued(), 6)
+        spk.stop()
+
+    def test_space_and_a_full_ring_count_what_the_caller_writes(self):
+        host.reset(_uac2_blob(), ranges=(48000, 48000, 0))
+        spk = Speaker(device(), rate=24000, channels=2, bits=16)
+        spk.start()
+        room = host.streams[0x03].size
+        self.assertEqual(spk.space(), room // 2)                      # half the frames, the same size
+        took = spk.write(bytes(room))
+        self.assertEqual(took, room // 2)
+        self.assertEqual(host.streams[0x03].any(), room)
+        self.assertEqual(spk.write(bytes(8)), 0)
+        spk.stop()
+
+    def test_a_rate_with_no_multiple_goes_up_to_the_next(self):
+        host.reset(_uac2_blob(), ranges=(48000, 48000, 0))
+        spk = Speaker(device(), rate=22050, channels=1, bits=16, ring_ms=200)
+        self.assertEqual(spk.stream_rate, 48000)
+        spk.start()
+        took = spk.write(_pcm16(*([1000] * 2205)))                     # 100 ms
+        self.assertEqual(took, 4410)
+        played = _values(host.streams[0x03].data)
+        self.assertEqual(len(played), 2 * 4800)                       # 100 ms at 48 kHz, stereo
+        self.assertEqual(set(played[8:]), {1000})                     # after the first frame's ramp
+        spk.stop()
+
+    def test_the_audio_pump_isnt_used_on_a_converted_stream(self):
+        from audiodev import AudioFormat
+
+        host.reset(_uac2_blob(), ranges=(44100, 44100, 0))
+        spk = Speaker(device(), rate=22050, channels=1, bits=16)
+        with self.assertRaises(ValueError):
+            spk.c_sink()
+        saved = sys.modules.get("audiocore")
+        sys.modules["audiocore"] = types.ModuleType("audiocore")
+        try:
+            converted = audio.audio_out(AudioFormat(22050, 1, 16), dev=device())
+            as_it_is = audio.audio_out(AudioFormat(44100, 2, 16), dev=device())
+        finally:
+            if saved is None:
+                del sys.modules["audiocore"]
+            else:
+                sys.modules["audiocore"] = saved
+        self.assertEqual(converted.format.rate, 22050)
+        self.assertFalse(converted._want_pump)
+        self.assertTrue(as_it_is._want_pump)
+
+
 class Clock:
     """ticks_ms that moves on each sleep, so a wait with a deadline ends."""
 
