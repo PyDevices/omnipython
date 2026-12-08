@@ -102,7 +102,7 @@ seen from the board. What the board's programs read or play keeps its usual
 kind: MIDI from the computer is `midi.in`. What the board offers itself as
 gets `.out`, since the plain kind is what the board reads: `keys.out`,
 `pointer.out` and `gamepad.out` ("Keyboard to", "Mouse to", "Gamepad to"),
-`storage.out`, `net.out` and `camera.out`. Their providers are named
+`storage.out`, `net.out`, `camera.out` and `soundcard.out`. Their providers are named
 `<transport>-device-<kind>`, as `usb-device-keys-out`, so they never meet a
 host-side `usb-keys` ([endpointkit.device](endpointkit/device.py)).
 `from usb.device import endpoints; endpoints.register()` lists what the board

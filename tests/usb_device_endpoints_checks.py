@@ -6,7 +6,7 @@
     python tests/usb_device_endpoints_checks.py        # from the repo root, or
     micropython tests/usb_device_endpoints_checks.py
 
-The port, usb_hid, the shared files, the drive, the network function and the webcam are stand-ins that
+The port, usb_hid, the shared files, the drive, the network function, the webcam and the sound card are stand-ins that
 record what they were asked, so the checks see which interfaces the port
 runs as roles are chosen and let go. test_usb_device_endpoints.py runs this
 under both interpreters.
@@ -211,6 +211,133 @@ class FakeCameraif:
         return True
 
 
+class Format:
+    def __init__(self, rate, channels, bits):
+        self.rate, self.channels, self.bits = rate, channels, bits
+
+
+class FakeAudiodev:
+    AudioFormat = Format
+
+
+class PumpRing:
+    """``audiopump.Ring``: what the computer plays lands here."""
+
+    def __init__(self, sample_rate=0, channel_count=0, frames=0, capacity=0):
+        self.rate, self.channels = sample_rate, channel_count
+
+
+class FakeAudiopump:
+    Ring = PumpRing
+
+
+class MicRing:
+    """``machine.USBDevice.Ring``: takes all of a write or none."""
+
+    def __init__(self, size):
+        self.size = size
+        self.data = bytearray()
+
+    def any(self):
+        return len(self.data)
+
+    def readinto(self, buf):
+        n = min(len(buf), len(self.data))
+        buf[:n] = self.data[:n]
+        self.data = self.data[n:]
+        return n
+
+    def write(self, buf):
+        if len(self.data) + len(buf) > self.size:
+            return 0
+        self.data += bytes(buf)
+        return len(buf)
+
+
+class FakeAudio:
+    made = []
+
+    class SpeakerInterface(Itf):
+        def __init__(self, sink=None, interface_str=None, **kwargs):
+            Itf.__init__(self, "uac:" + type(self).__name__[:-9].lower())
+            self.sink, self.interface_str = sink, interface_str
+            self.mute, self.volume = False, 0
+            self.serviced = 0
+            FakeAudio.made.append(self)
+
+        def service(self):
+            self.serviced += 1
+
+    class HeadsetInterface(SpeakerInterface):
+        def __init__(self, mic_ring_bytes=4096, **kwargs):
+            FakeAudio.SpeakerInterface.__init__(self, **kwargs)
+            self.mic = MicRing(mic_ring_bytes)
+            self.mic_mute, self.mic_volume = False, 0
+            self.recording = False
+
+    class MicrophoneInterface(HeadsetInterface):
+        pass
+
+
+class Output:
+    """The board's ``audio_out``: an AudioOut over the pump."""
+
+    opened = []
+
+    def __init__(self, fmt):
+        self.fmt = fmt
+        self.playing = None
+        self.volumes = []
+        self.closed = False
+        Output.opened.append(self)
+
+    def play(self, sample):
+        self.playing = sample
+
+    def set_volume(self, percent):
+        self.volumes.append(percent)
+
+    def service(self):
+        pass
+
+    def stop(self):
+        self.playing = None
+
+    def close(self):
+        self.closed = True
+
+
+class Input:
+    """The board's ``pcm_in``: the microphone, a counting ramp of bytes."""
+
+    opened = []
+
+    def __init__(self, fmt):
+        self.fmt = fmt
+        self.gain = 70
+        self.gains = []
+        self.is_open = False
+        self.read = 0
+        Input.opened.append(self)
+
+    def open(self):
+        self.is_open = True
+        return self
+
+    def set_gain(self, percent):
+        self.gains.append(percent)
+        self.gain = percent
+
+    def readinto(self, buf):
+        for i in range(len(buf)):
+            buf[i] = (self.read + i) & 0xFF
+        self.read += len(buf)
+        return len(buf)
+
+    def close(self):
+        self.is_open = False
+
+
 class FakeMachine:
     USBDevice = object
 
@@ -228,6 +355,9 @@ class FakeBoard:
     def camera(format=None):
         return Camera(format)
 
+    audio_out = Output
+    pcm_in = Input
+
 
 class FakeBoarddev:
     @staticmethod
@@ -239,12 +369,16 @@ FakeUsbDevice.msc = FakeMsc
 FakeUsbDevice.mtp = FakeMtp
 FakeUsbDevice.net = FakeNet
 FakeUsbDevice.video = FakeVideo
+FakeUsbDevice.audio = FakeAudio
 sys.modules["usb"] = FakeUsb
 sys.modules["usb.device"] = FakeUsbDevice
 sys.modules["usb.device.msc"] = FakeMsc
 sys.modules["usb.device.mtp"] = FakeMtp
 sys.modules["usb.device.net"] = FakeNet
 sys.modules["usb.device.video"] = FakeVideo
+sys.modules["usb.device.audio"] = FakeAudio
+sys.modules["audiodev"] = FakeAudiodev
+sys.modules["audiopump"] = FakeAudiopump
 sys.modules["jpegio"] = FakeJpegio
 sys.modules["cameraif"] = FakeCameraif
 sys.modules["usb_hid"] = FakeUsbHid
@@ -285,7 +419,8 @@ def t_register():
     before = len(FakeUsbd.starts)
     made = endpoints["register"](reg)
     kinds = [p.kind for p in made]
-    check(kinds == ["keys.out", "pointer.out", "gamepad.out", "storage.out", "net.out", "camera.out"],
+    check(kinds == ["keys.out", "pointer.out", "gamepad.out", "storage.out", "net.out", "camera.out",
+                     "soundcard.out"],
           "every role is listed: %r" % kinds)
     check([p.name for p in made][0] == "usb-device-keys-out", "providers carry the device-side name")
     ep = reg.endpoints("keys.out")[0]
@@ -592,6 +727,139 @@ def t_host_has_port():
     finally:
         del sys.modules["usb.core"]
         FakeCore.shared, FakeCore.on = True, True
+    endpoints["unregister"](reg, made)
+
+
+class Clock:
+    """``time`` with MicroPython's sleep_ms, which the sound card's loop sleeps in."""
+
+    @staticmethod
+    def sleep_ms(ms):
+        pass
+
+
+def t_soundcard():
+    reg = endpointkit.Registry()
+    made = endpoints["register"](reg)
+    card = [p for p in made if p.kind == "soundcard.out"][0]
+    spawned = []
+    card._spawn = lambda: spawned.append(1) or setattr(card, "_alive", False)
+    ways = [(ep.local_id, ep.label) for ep in reg.endpoints("soundcard.out")]
+    check(ways == [("speaker", "Speaker"), ("mic", "Microphone"), ("headset", "Headset"), ("off", "Off")],
+          "a speaker, a microphone, a headset or off: %r" % ways)
+    check(endpointkit.title("soundcard.out") == "Sound card to" and endpointkit.group("soundcard.out") == "Settings",
+          "under Sound card to, on the Settings side")
+    check(reg.endpoints("soundcard.out")[0].caps.get("protocol") == "uac", "it says it's USB audio")
+
+    saved_time = endpoints["time"]
+    endpoints["time"] = Clock
+    try:
+        # The speaker: the computer's sound goes to the pump's ring, played on the board's output.
+        reg.select("keys.out", "usb-device-keys-out:0")
+        reg.select("soundcard.out", "usb-device-soundcard-out:speaker")
+        check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL", "uac:speaker"],
+              "the speaker runs beside the keyboard: %r" % names(last()))
+        spk = FakeAudio.made[-1]
+        out = Output.opened[-1]
+        check(isinstance(spk.sink, PumpRing) and out.playing is spk.sink, "the output plays the ring the computer fills")
+        check(out.fmt.rate == 48000 and out.fmt.channels == 2 and out.fmt.bits == 16, "48 kHz stereo, 16-bit")
+        check(spk.interface_str == "Test Board sound card", "named for the board: %r" % spk.interface_str)
+        check(card.pcm is None and spawned == [1], "no microphone opened, and a thread keeps the clock")
+        check(out.volumes == [85], "at the board's listening level: %r" % out.volumes)
+        card.step()
+        check(spk.serviced == 1, "the thread steers the computer's clock")
+        spk.volume = -20 * 256
+        spk.opened = True
+        reg.poll()
+        check(out.volumes[-1] == 51, "the computer's volume follows: %r" % out.volumes)
+        check(reg.find("usb-device-soundcard-out:speaker").state == endpointkit.CONNECTED,
+              "connected once the computer opens it")
+        spk.mute = True
+        reg.poll()
+        check(out.volumes[-1] == 0, "and its mute")
+
+        # The headset: both ways at once, as one device.
+        reg.select("soundcard.out", "usb-device-soundcard-out:headset")
+        check(out.closed and out.playing is None, "the speaker lets the output go")
+        check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL", "uac:headset"],
+              "the headset replaces it on the port: %r" % names(last()))
+        hs = FakeAudio.made[-1]
+        mic = Input.opened[-1]
+        check(mic.is_open and mic.fmt.channels == 2, "the board's microphone opens, in stereo")
+        check(Output.opened[-1].playing is hs.sink, "and the output plays what the computer sends")
+        check(hs.interface_str == "Test Board sound card", "named for the board: %r" % hs.interface_str)
+        card.step()
+        check(hs.mic.any() == 0 and mic.read == 768, "the microphone drains while nothing records")
+        hs.recording = True
+        card.step()
+        check(hs.mic.any() == card._queue and not any(hs.mic.data[:card._queue - 768]),
+              "a recording starts with the queue's worth of silence: %d" % hs.mic.any())
+        check(hs.mic.data[-768] == (mic.read - 768) & 0xFF and card.dropped == 0,
+              "then the microphone goes to the computer")
+        while hs.mic.any() < card._queue:
+            card.step()
+        waiting = hs.mic.any()
+        card.step()
+        check(hs.mic.any() == waiting and card.dropped == 768 and hs.serviced > 2,
+              "a full queue drops the chunk and counts it, and the clock still moves")
+        hs.recording = False
+        card.step()
+        check(hs.mic.any() == 0, "what waited is dropped once the computer stops recording")
+        hs.mic_volume = -50 * 256
+        reg.poll()
+        check(mic.gains[-1] == 0, "the computer's input level sets the board's gain: %r" % mic.gains)
+        hs.mic_volume = 0
+        hs.mic_mute = True
+        reg.poll()
+        check(mic.gains[-1] == 0, "and its mute")
+        hs.mic_mute = False
+        reg.poll()
+        check(mic.gains[-1] == 70, "unmuted, back to the board's own gain")
+
+        # The microphone alone.
+        reg.select("soundcard.out", "usb-device-soundcard-out:mic")
+        check(not mic.is_open, "the headset lets the microphone go")
+        check(names(last())[-1] == "uac:microphone", "a microphone alone: %r" % names(last()))
+        check(card.out is None and card.ring is None, "with no output opened")
+
+        reg.select("soundcard.out", "usb-device-soundcard-out:off")
+        check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL"], "off takes it off the port: %r" % names(last()))
+        check(not Input.opened[-1].is_open, "and lets the microphone go")
+        check(reg.selection("soundcard.out") == ["usb-device-soundcard-out:off"], "the picker shows it off")
+        reg.select("keys.out", [])
+    finally:
+        endpoints["time"] = saved_time
+    endpoints["unregister"](reg, made)
+
+    # An output that won't open is said in the picker, and the port is left alone.
+    def busy(fmt):
+        raise OSError("the codec is in use")
+
+    reg = endpointkit.Registry()
+    made = endpoints["register"](reg, audio_out=busy)
+    before = len(FakeUsbd.starts)
+    reg.select("soundcard.out", "usb-device-soundcard-out:speaker")
+    err = reg.find("usb-device-soundcard-out:speaker").error
+    check(err and "in use" in err, "an output in use is refused, saying why: %r" % err)
+    check(len(FakeUsbd.starts) == before, "and the port isn't started")
+    endpoints["unregister"](reg, made)
+
+    # A board with a microphone and no output is a microphone only.
+    class MicOnly:
+        pcm_in = Input
+
+    saved = sys.modules["board_peripherals"]
+    sys.modules["board_peripherals"] = MicOnly
+    try:
+        made = endpoints["register"](reg)
+        ways = [ep.local_id for ep in reg.endpoints("soundcard.out")]
+        check(ways == ["mic", "off"], "a microphone and no output: %r" % ways)
+        endpoints["unregister"](reg, made)
+        sys.modules["board_peripherals"] = FakeNetwork
+        made = endpoints["register"](reg)
+    finally:
+        sys.modules["board_peripherals"] = saved
+    check("soundcard.out" not in [p.kind for p in made], "neither, no sound card")
     endpoints["unregister"](reg, made)
 
 

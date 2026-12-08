@@ -175,6 +175,12 @@ endpointkit.select("storage.out", "usb-device-storage-out:0")      # or the SD c
 endpointkit.select("storage.out", "usb-device-storage-out:off")    # stop sharing
 ```
 
+A board whose config has an `audio_out` or a `pcm_in` is also listed under
+`soundcard.out`: "Speaker", "Microphone", or "Headset" for both as one
+device, the way a call app on the computer expects them. One is on at a time,
+and the computer's volume and mute set the board's volume and its
+microphone's gain.
+
 The card as a drive is refused while the board has the card mounted, and none
 of these choices comes back after a restart. A program that calls
 `usb.device.get().init()` itself takes the port over: the roles the picker
