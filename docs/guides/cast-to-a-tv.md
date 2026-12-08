@@ -34,6 +34,7 @@ environment variable.
 | [Miracast to Windows](#miracast-to-a-windows-laptop) | Windows laptop | the Wireless Display app open | yes | the laptop's mouse and keyboard | ESP32-P4 | CPython with ffmpeg, from another PC |
 | [HLS video](#hls-video-to-vlc) | VLC or any HLS player | nothing | no | none | ESP32-P4 | CPython with ffmpeg |
 | [DLNA](#play-on-a-dlna-tv-or-speaker) | a smart TV, speaker or Kodi that's a DLNA renderer | nothing | the file's, or none for a live screen | none | any with Wi-Fi | CPython, MicroPython |
+| [A media server](#offer-files-to-a-tvs-media-player) | Roku Media Player, or any TV or player that browses DLNA servers | nothing | the file's | the TV's own remote | any with Wi-Fi | CPython, MicroPython |
 
 In short: Miracast for a live picture with sound, on a TV or a laptop, with
 nothing installed on either. HLS for one stream that any number of VLC
@@ -137,6 +138,30 @@ that plays HLS. Finding renderers and playing a link take only sockets and
 SSDP, so they run on CPython and MicroPython alike; the live screen needs what
 `HlsDisplay` needs. On a computer the connections picker lists renderers under
 **Cast to** (`castdisplay.endpoints.Renderers`).
+
+## Offer files to a TV's media player
+
+A Roku's Roku Media Player, and the media player built into many TVs, list
+the DLNA media servers on the network and play from them. With
+`castdisplay.mediaserver` this device is one: share folders, and the TV lists
+them under the device's name. Whoever holds the TV's remote picks what plays
+and controls it there.
+
+```python
+from castdisplay import mediaserver
+
+server = mediaserver.MediaServer()       # listed under boarddev.name()
+server.share_folder("/music", "Music")
+server.share_folder("/videos", "Videos")
+entry = server.advertise()               # every TV and player can list it
+while True:
+    server.poll()                        # or from a timer, every 20 ms
+```
+
+On a Roku, open Roku Media Player, choose **All**, then the device's name.
+Only files with a media type the server knows are listed, and only from the
+folders and files you share. `entry.withdraw()` and `server.close()` take it
+off the network.
 
 ## Cast the screen a board already has
 

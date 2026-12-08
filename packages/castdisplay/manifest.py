@@ -15,5 +15,5 @@ metadata(
 
 package(
     "castdisplay",
-    files=("__init__.py", "camcast.py", "cast_display.py", "castfast.py", "dlna.py", "endpoints.py", "fileserve.py", "hls_display.py", "micecast.py", "mirror.py", "pycast.py", "roku_cast.py", "rtsp_display.py", "uibcinput.py"),
+    files=("__init__.py", "camcast.py", "cast_display.py", "castfast.py", "dlna.py", "endpoints.py", "fileserve.py", "hls_display.py", "mediaserver.py", "micecast.py", "mirror.py", "pycast.py", "roku_cast.py", "rtsp_display.py", "uibcinput.py"),
 )
