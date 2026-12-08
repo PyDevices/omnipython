@@ -512,6 +512,41 @@ def _clamp_percent(value):
     return value
 
 
+# Scaling 16-bit PCM a sample at a time in Python is too slow to play by: on
+# an ESP32-S31 it took 150 ms for 26 ms of 44.1 kHz stereo. A viper loop does
+# signed little-endian 16-bit, the format nearly everything plays, within one
+# step of the Python loop's rounding. It's compiled from source here because
+# this module is often installed as a portable .mpy, which can't hold viper
+# code, and a port without the viper emitter rejects it at compile time.
+_VIPER_SCALE16 = """
+@micropython.viper
+def scale16(src: ptr16, dst: ptr16, n: int, gain: int):
+    i = 0
+    while i < n:
+        s = int(src[i])
+        if s & 0x8000:
+            s -= 0x10000
+        dst[i] = (s * gain) >> 15
+        i += 1
+"""
+
+
+def _install_scale16():
+    try:
+        import micropython
+    except ImportError:
+        return None
+    scope = {"micropython": micropython}
+    try:
+        exec(_VIPER_SCALE16, scope)  # noqa: S102 (fixed source above)
+    except (SyntaxError, ValueError, NameError, AttributeError):
+        return None  # no viper emitter: CPython, CircuitPython, the browser
+    return scope["scale16"]
+
+
+_scale16 = _install_scale16()
+
+
 def _scale_pcm(source, target, fmt, percent):
     """Scale PCM into target without allocating per sample."""
     src = memoryview(source)
@@ -524,6 +559,9 @@ def _scale_pcm(source, target, fmt, percent):
         return length
     if percent == 0:
         dst[:length] = bytes(length)
+        return length
+    if _scale16 is not None and fmt.bits == 16 and fmt.signed and fmt.byteorder == "little" and not length & 1:
+        _scale16(src, dst, length >> 1, (percent << 15) // 100)
         return length
 
     width = fmt.bits // 8
