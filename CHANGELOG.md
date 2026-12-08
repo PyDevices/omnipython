@@ -1,3 +1,7 @@
+## v0.9.1.dev4 (2026-12-08)
+
+- usb.host.audio: freezes into the desktop interpreters again (#1177)
+
 ## v0.9.1.dev3 (2026-12-08)
 
 - Library lock: applibs 0.2.1.dev1 (#1175)
