@@ -39,8 +39,10 @@ ASKING = {
     "idle": "Tap to look on the network",
     "none": "None answered: tap to look again",
 }
-#: How long, in milliseconds, a tap looks for sessions.
-LOOK_MS = 1500
+#: How long, in milliseconds, a tap looks for sessions. Answers come back
+#: as multicast, which a board on Wi-Fi often misses: an ESP32-P4 heard a
+#: session in two looks of three at 1.5 s and in every one at 3 s.
+LOOK_MS = 3000
 #: How often, in milliseconds, a session recalled by name is looked for
 #: until it answers. Each look holds the program for a moment.
 RECALL_LOOK_MS = 10000
