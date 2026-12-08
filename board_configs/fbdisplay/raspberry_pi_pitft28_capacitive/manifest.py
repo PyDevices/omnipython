@@ -6,7 +6,7 @@
 # program keeps beside itself (see README.md).
 metadata(
     description="Raspberry Pi + Adafruit PiTFT Plus 2.8in capacitive: 320x240 framebuffer, touch, 4 buttons - CPython",
-    version="0.1.0",
+    version="0.1.1",
 )
 
 require("omnipython-desktop")

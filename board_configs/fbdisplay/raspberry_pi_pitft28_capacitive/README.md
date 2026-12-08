@@ -19,9 +19,11 @@ dtoverlay=gpio-key,gpio=23,active_low=1,gpio_pull=up,keycode=46,label="PiTFT C"
 dtoverlay=gpio-key,gpio=27,active_low=1,gpio_pull=up,keycode=32,label="PiTFT D"
 ```
 
-The panel then appears as `/dev/fb0`, touch as an input device named
-`EP0110M09`, and each button as a `button@…` input device. Your user needs
-to be in the `video` and `input` groups, as the Pi's default user is.
+The panel then appears as a framebuffer named `fb_ili9340` (`/dev/fb1` while
+the desktop runs, since HDMI takes `/dev/fb0`; the config finds it by name),
+touch as an input device named `EP0110M09`, and each button as a `button@…`
+input device. Your user needs to be in the `video` and `input` groups, as the
+Pi's default user is.
 
 ## Install and run
 
