@@ -54,7 +54,7 @@ NAME = "synth"
 PEDAL = "footctrl"
 
 #: Faults the checks must catch.
-PLANTS = ("no-release", "flat-stamps", "split-message", "radio-left-on", "accept-ignored")
+PLANTS = ("no-release", "flat-stamps", "split-message", "radio-left-on", "accept-ignored", "nested-step")
 
 TESTS = []
 
@@ -95,6 +95,11 @@ def _plant(name):
         ble._radio_stop = lambda adapter: None
     elif name == "accept-ignored":
         ble._address = lambda device: "00:00:00:00:00:01"
+    elif name == "nested-step":
+        async def one_pass():
+            await asyncio.sleep(0)
+
+        bledev.step = lambda: asyncio.run(one_pass())
     else:
         raise SystemExit("no plant %r" % name)
 
@@ -589,6 +594,84 @@ def pumped_central(air):
     midi_in.close()
 
 
+def read_inside_a_task(air):
+    """A read from inside a running task, which is where a timer's callback
+    lands while one port's tasks run, leaves that task able to wait, and both
+    links still carry notes. Two loops nested there once ended with the outer
+    task having no current task: ``'NoneType' object has no attribute 'data'``
+    at its next wait, and a central whose scan died that way."""
+    board = FakeBLE(air=air)
+    controller = FakeBLE(air=air, peripheral=False)
+    pedal = FakeBLE(air=air)
+    scanner = FakeBLE(air=air, peripheral=False)
+    midi_in, _ = ble.ports(NAME, adapter=board, pump_ms=0)
+    pedal_in, _ = ble.connect_ports(PEDAL, adapter=scanner, pump_ms=0, scan_ms=300, retry_ms=5)
+    box = {"waits": 0}
+    turn = asyncio.Event()
+
+    async def ticker():
+        while "done" not in box:
+            turn.set()
+            await asyncio.sleep_ms(1)
+
+    async def reader():
+        # What a timer callback does when it lands here: read both ports.
+        try:
+            me = asyncio.current_task()
+            for _ in range(200):
+                midi_in.any()
+                pedal_in.any()
+                # Checked before the wait: with no current task, MicroPython's
+                # wait crashes the unix build outright.
+                if asyncio.current_task() is not me:
+                    raise Failed("another task is current")
+                turn.clear()
+                await turn.wait()
+                box["waits"] += 1
+        except Exception as e:  # noqa: BLE001 - reported here, as nothing else can
+            # Nested loops there also take the outer step's own task, so it
+            # never returns: report and stop the run instead of hanging.
+            print("FAIL read_inside_a_task -", type(e).__name__, e)
+            raise SystemExit(1)
+        box["done"] = True
+
+    async def play():
+        client = await midi.connect(controller, name=NAME, timeout_ms=2000)
+        client.write(b"\x90\x3c\x64")
+        await client.drain()
+        box["client"] = client
+
+    async def pedal_side():
+        port = await midi.serve(pedal, name=PEDAL, timeout_ms=3000)
+        port.write(b"\x90\x40\x64")
+        await port.drain()
+        box["pedal"] = port
+
+    tasks = [asyncio.create_task(f()) for f in (ticker, reader, play, pedal_side)]
+    got = []
+    heard = []
+    buf = bytearray(16)
+    for _ in range(50000):
+        k = midi_in.readinto(buf)
+        if k:
+            got.extend(split(bytes(buf[:k])))
+        k = pedal_in.readinto(buf)
+        if k:
+            heard.extend(split(bytes(buf[:k])))
+        if "done" in box and got and heard:
+            break
+    for task in tasks:
+        task.cancel()
+    try:
+        equal(box["waits"], 200, "waits after a read inside the task")
+        equal(pedal_in.error, None, "the central's link")
+        equal(got, [b"\x90\x3c\x64"], "the controller's note")
+        equal(heard, [b"\x90\x40\x64"], "the pedal's note, through the central")
+    finally:
+        midi_in.close()
+        pedal_in.close()
+
+
 def run(only=None):
     failed = 0
     count = 0
@@ -625,6 +708,16 @@ def run(only=None):
             print("FAIL pumped_central -", type(e).__name__, e)
         else:
             print("PASS pumped_central")
+    if MICROPYTHON and (not only or "read_inside_a_task" in only):
+        count += 1
+        asyncio.new_event_loop()
+        try:
+            read_inside_a_task(Air())
+        except Exception as e:
+            failed += 1
+            print("FAIL read_inside_a_task -", type(e).__name__, e)
+        else:
+            print("PASS read_inside_a_task")
     print("%d checks, %d failed (%s)" % (count, failed, sys.implementation.name))
     return failed
 

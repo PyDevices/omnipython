@@ -98,13 +98,6 @@ class UsbKeyboard:
         self._core.stop()
 
 
-async def _yield():
-    # asyncio.sleep_ms(0) itself isn't a coroutine, so run() refuses it.
-    import asyncio
-
-    await asyncio.sleep_ms(0)
-
-
 class BleKeyboard:
     """The first BLE keyboard advertising the HID service, as a host.
 
@@ -115,9 +108,13 @@ class BleKeyboard:
     def __init__(self, timeout_ms=8000):
         import asyncio
 
+        import bledev
         import bledev.auto
 
         self._asyncio = asyncio
+        # bledev's step, which every link that pumps shares: a poll that lands
+        # inside another link's tasks starts no second loop.
+        self._step = bledev.step
         self.ble = bledev.auto.adapter()
         self.host = None
         self.status = "BLE: looking for a keyboard"
@@ -150,7 +147,7 @@ class BleKeyboard:
                 self.status = "BLE: keyboard gone"
 
     def _pump(self):
-        self._asyncio.run(_yield())
+        self._step()
 
     def poll(self):
         self._pump()
