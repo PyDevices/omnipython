@@ -185,94 +185,106 @@ def _convert_py(src, dst, frames, st):
     return k
 
 
+# The same, ten times faster, where the build has viper: about 1.5 ms for 20 ms
+# of 48 kHz microphone on an ESP32-S3, which a 48 to 16 kHz microphone spends
+# every 20 ms. It is compiled from source on import, as
+# displaydev._remotefast is, so this module freezes into any firmware: frozen
+# viper compiles for one architecture only, and a port with no native emitter
+# can't freeze it at all.
+_VIPER_SRC = """
+import micropython
+
+
+@micropython.viper
+def _convert_viper(src: ptr16, dst: ptr16, frames: int, st: ptr32) -> int:
+    # Floors by hand: native division isn't sure to.
+    i = st[0]
+    o = st[1]
+    in_ch = st[2]
+    out_ch = st[3]
+    ph = st[4]
+    n = st[5]
+    a0 = st[6] - 0x20000000
+    a1 = st[7] - 0x20000000
+    k = 0
+    at = 0
+    f = 0
+    while f < frames:
+        x0 = int(src[at])
+        if x0 & 0x8000:
+            x0 -= 0x10000
+        x1 = x0
+        if in_ch == 2:
+            x1 = int(src[at + 1])
+            if x1 & 0x8000:
+                x1 -= 0x10000
+            if out_ch == 1:
+                x0 = (x0 + x1) >> 1
+                x1 = x0
+        at += in_ch
+        f += 1
+        if i == o:
+            dst[k * out_ch] = x0 & 0xFFFF
+            if out_ch == 2:
+                dst[k * out_ch + 1] = x1 & 0xFFFF
+            k += 1
+        elif i > o:
+            a0 += x0
+            a1 += x1
+            n += 1
+            ph += o
+            if ph >= i:
+                ph -= i
+                if a0 < 0:
+                    y0 = 0 - ((n - 1 - a0) // n)
+                else:
+                    y0 = a0 // n
+                if a1 < 0:
+                    y1 = 0 - ((n - 1 - a1) // n)
+                else:
+                    y1 = a1 // n
+                dst[k * out_ch] = y0 & 0xFFFF
+                if out_ch == 2:
+                    dst[k * out_ch + 1] = y1 & 0xFFFF
+                k += 1
+                a0 = 0
+                a1 = 0
+                n = 0
+        else:
+            while ph < o:
+                t0 = a0 * (o - ph) + x0 * ph
+                if t0 < 0:
+                    y0 = 0 - ((o - 1 - t0) // o)
+                else:
+                    y0 = t0 // o
+                t1 = a1 * (o - ph) + x1 * ph
+                if t1 < 0:
+                    y1 = 0 - ((o - 1 - t1) // o)
+                else:
+                    y1 = t1 // o
+                dst[k * out_ch] = y0 & 0xFFFF
+                if out_ch == 2:
+                    dst[k * out_ch + 1] = y1 & 0xFFFF
+                k += 1
+                ph += i
+            ph -= o
+            a0 = x0
+            a1 = x1
+    st[4] = ph
+    st[5] = n
+    st[6] = a0 + 0x20000000
+    st[7] = a1 + 0x20000000
+    return k
+"""
+
 _convert = _convert_py
 try:
-    @micropython.viper
-    def _convert_viper(src: ptr16, dst: ptr16, frames: int, st: ptr32) -> int:  # noqa: F821
-        # The same, ten times faster: about 1.5 ms for 20 ms of 48 kHz
-        # microphone on an ESP32-S3, which a 48 to 16 kHz microphone spends
-        # every 20 ms. Floors by hand: native division isn't sure to.
-        i = st[0]
-        o = st[1]
-        in_ch = st[2]
-        out_ch = st[3]
-        ph = st[4]
-        n = st[5]
-        a0 = st[6] - 0x20000000
-        a1 = st[7] - 0x20000000
-        k = 0
-        at = 0
-        f = 0
-        while f < frames:
-            x0 = int(src[at])
-            if x0 & 0x8000:
-                x0 -= 0x10000
-            x1 = x0
-            if in_ch == 2:
-                x1 = int(src[at + 1])
-                if x1 & 0x8000:
-                    x1 -= 0x10000
-                if out_ch == 1:
-                    x0 = (x0 + x1) >> 1
-                    x1 = x0
-            at += in_ch
-            f += 1
-            if i == o:
-                dst[k * out_ch] = x0 & 0xFFFF
-                if out_ch == 2:
-                    dst[k * out_ch + 1] = x1 & 0xFFFF
-                k += 1
-            elif i > o:
-                a0 += x0
-                a1 += x1
-                n += 1
-                ph += o
-                if ph >= i:
-                    ph -= i
-                    if a0 < 0:
-                        y0 = 0 - ((n - 1 - a0) // n)
-                    else:
-                        y0 = a0 // n
-                    if a1 < 0:
-                        y1 = 0 - ((n - 1 - a1) // n)
-                    else:
-                        y1 = a1 // n
-                    dst[k * out_ch] = y0 & 0xFFFF
-                    if out_ch == 2:
-                        dst[k * out_ch + 1] = y1 & 0xFFFF
-                    k += 1
-                    a0 = 0
-                    a1 = 0
-                    n = 0
-            else:
-                while ph < o:
-                    t0 = a0 * (o - ph) + x0 * ph
-                    if t0 < 0:
-                        y0 = 0 - ((o - 1 - t0) // o)
-                    else:
-                        y0 = t0 // o
-                    t1 = a1 * (o - ph) + x1 * ph
-                    if t1 < 0:
-                        y1 = 0 - ((o - 1 - t1) // o)
-                    else:
-                        y1 = t1 // o
-                    dst[k * out_ch] = y0 & 0xFFFF
-                    if out_ch == 2:
-                        dst[k * out_ch + 1] = y1 & 0xFFFF
-                    k += 1
-                    ph += i
-                ph -= o
-                a0 = x0
-                a1 = x1
-        st[4] = ph
-        st[5] = n
-        st[6] = a0 + 0x20000000
-        st[7] = a1 + 0x20000000
-        return k
-
-    _convert = _convert_viper
-except (AttributeError, NameError):  # no viper: CircuitPython, or CPython, even with a
-    pass                               # stand-in micropython module
+    _ns = {}
+    exec(_VIPER_SRC, _ns)
+    _convert = _ns["_convert_viper"]
+    del _ns
+except (ImportError, AttributeError, NameError, SyntaxError, ValueError):
+    pass  # no viper: CircuitPython, CPython, or a build without the native emitter
 
 
 def _gone(e, what):
