@@ -45,6 +45,51 @@ def pcm_out():
 battery = object()
 '''
 
+# A card in RAM, FAT-formatted. WRITES_LAND = False is a slot whose card
+# mounts and reads but loses every write, as one with a bad D1-D3 line does.
+SD_PERIPHERALS = '''
+import os
+
+PERIPHERALS = frozenset({"sdcard"})
+FACTORY_ROLES = frozenset()
+WRITES_LAND = %s
+
+
+class _Card:
+    def __init__(self):
+        self.data = bytearray(512 * 128)
+        self.landing = True
+
+    def readblocks(self, n, buf):
+        buf[:] = self.data[n * 512 : n * 512 + len(buf)]
+
+    def writeblocks(self, n, buf):
+        if self.landing:
+            self.data[n * 512 : n * 512 + len(buf)] = buf
+
+    def ioctl(self, op, arg):
+        if op == 4:
+            return 128
+        if op == 5:
+            return 512
+        return 0
+
+
+def sdcard():
+    card = _Card()
+    os.VfsFat.mkfs(card)
+    card.landing = WRITES_LAND
+    return card
+'''
+
+SD_BOARD_CONFIG = '''
+import board_peripherals as _p
+
+PERIPHERALS = _p.PERIPHERALS
+display_drv = None
+sdcard = _p.sdcard()
+'''
+
 BOARD_CONFIG = '''
 import board_peripherals as _p
 
@@ -58,14 +103,14 @@ battery = _p.battery
 
 
 class TestBoardSmoke(unittest.TestCase):
-    def _smoke(self, skip=(), board_config=True):
+    def _smoke(self, skip=(), board_config=True, peripherals=PERIPHERALS, config=BOARD_CONFIG):
         interpreter = need_micropython(self)
         with tempfile.TemporaryDirectory(prefix="smoke-test-") as tmp:
             pkg = Path(tmp) / "pkg"
             pkg.mkdir()
-            (pkg / "board_peripherals.py").write_text(PERIPHERALS, encoding="utf-8")
+            (pkg / "board_peripherals.py").write_text(peripherals, encoding="utf-8")
             if board_config:
-                (pkg / "board_config.py").write_text(BOARD_CONFIG, encoding="utf-8")
+                (pkg / "board_config.py").write_text(config, encoding="utf-8")
             script = Path(tmp) / "smoke.py"
             text = mark_tested.smoke_script(list(skip), str(pkg))
             if not board_config:
@@ -112,6 +157,25 @@ class TestBoardSmoke(unittest.TestCase):
         self.assertEqual(details["sleep answers"], "present, not called")
         self.assertEqual(details["pcm_out answers"], "object")
         self.assertEqual(details["battery answers"], "object")
+
+
+    def test_a_card_that_takes_writes_passes(self):
+        result = self._smoke(peripherals=SD_PERIPHERALS % "True", config=SD_BOARD_CONFIG)
+        details = {c["check"]: c for c in result["checks"]}
+        self.assertTrue(details["sdcard writes"]["ok"], result)
+        self.assertIn("wrote and read back", details["sdcard writes"]["detail"])
+
+    def test_a_card_that_mounts_but_loses_writes_fails(self):
+        result = self._smoke(peripherals=SD_PERIPHERALS % "False", config=SD_BOARD_CONFIG)
+        details = {c["check"]: c for c in result["checks"]}
+        self.assertTrue(details["sdcard answers"]["ok"], result)
+        self.assertFalse(details["sdcard writes"]["ok"], result)
+        self.assertFalse(result["board_ok"])
+
+    def test_a_skipped_sdcard_is_not_written(self):
+        result = self._smoke(skip=["sdcard"], peripherals=SD_PERIPHERALS % "True", config=SD_BOARD_CONFIG)
+        checks = [c["check"] for c in result["checks"]]
+        self.assertNotIn("sdcard writes", checks)
 
 
 class TestCircuitPython(unittest.TestCase):

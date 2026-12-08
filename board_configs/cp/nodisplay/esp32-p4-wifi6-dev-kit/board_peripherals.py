@@ -137,14 +137,20 @@ def audio_in(sample_rate=16000):
     )
 
 
-def sdcard():
-    """The microSD slot over 4-bit SDIO (``sdioio.SDCard``)."""
+def sdcard(width=4):
+    """The microSD slot over SDIO (``sdioio.SDCard``).
+
+    Args:
+        width: 4 data lines, or 1 to use D0 alone. On a slot whose card
+            mounts and reads but fails every write in 4-bit mode,
+            ``sdcard(width=1)`` writes.
+    """
     import sdioio
 
     return sdioio.SDCard(
         clock=board.IO43,
         command=board.IO44,
-        data=[board.IO39, board.IO40, board.IO41, board.IO42],
+        data=[board.IO39, board.IO40, board.IO41, board.IO42][:width],
         frequency=40_000_000,
     )
 

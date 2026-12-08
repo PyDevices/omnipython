@@ -455,16 +455,21 @@ audio_out = AudioFactory(_audio_out, AUDIO_OUT)
 audio_power = _audio_power
 
 
-def sdcard():
-    """The microSD slot over 4-bit SDMMC (``machine.SDCard``).
+def sdcard(width=4):
+    """The microSD slot over SDMMC (``machine.SDCard``).
 
     The P4 routes SDMMC through the GPIO matrix, so the pins are named; a
     bare ``SDCard()`` doesn't find this slot. MicroPython's P4 build powers
     the card from LDO channel 4, which is how this board wires it.
+
+    Args:
+        width: 4 data lines, or 1 to use D0 alone. On a slot whose card
+            mounts and reads but fails every write in 4-bit mode,
+            ``sdcard(width=1)`` writes.
     """
     from machine import SDCard
 
-    return SDCard(slot=0, width=4, sck=43, cmd=44, data=(39, 40, 41, 42))
+    return SDCard(slot=0, width=width, sck=43, cmd=44, data=(39, 40, 41, 42)[:width])
 
 
 def camera(**kwargs):
