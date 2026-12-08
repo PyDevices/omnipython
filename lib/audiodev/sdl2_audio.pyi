@@ -17,6 +17,7 @@ STALL_RATIO: float
 STALL_SAMPLE_MS: int
 RECOVER_GRACE_MS: int
 RECOVER_SETTLE_MS: int
+LOST_RETRY_MS: int
 
 def list_audio_devices(capture: bool = False) -> tuple[str, ...]:
     """Return SDL playback or capture device names."""

@@ -16,6 +16,7 @@ STALL_RATIO: float
 STALL_SAMPLE_MS: int
 RECOVER_GRACE_MS: int
 RECOVER_SETTLE_MS: int
+LOST_RETRY_MS: int
 
 class PygamePCMOutput(PCMOutput):
     """PCM playback via pygame's SDL `QueueAudio` (no mixer, no Python callback)."""
