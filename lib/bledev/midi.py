@@ -74,6 +74,11 @@ MTU = 247
 #: Received messages a port keeps for a reader that isn't reading.
 QUEUE_LIMIT = 1024
 
+#: The connection interval `connect` asks for, in microseconds. The BLE-MIDI
+#: spec wants 15 ms or less; a note waits for the next interval to go out.
+MIN_CONN_INTERVAL_US = 7500
+MAX_CONN_INTERVAL_US = 15000
+
 _POLL_MS = 50
 _BUSY_WAIT_MS = 1
 _INSUFFICIENT_AUTHORIZATION = 0x08
@@ -567,10 +572,14 @@ async def connect(
     """Find a BLE-MIDI device (by ``name``, or the first one advertising the
     service), connect, subscribe, and return a `Port`.
 
-    ``connect_options`` go to ``device.connect()``: on a board,
-    ``min_conn_interval_us=7500, max_conn_interval_us=7500`` asks for the
-    shortest connection interval, which is what a MIDI link wants.
+    ``connect_options`` go to ``device.connect()``. A link asks for a
+    connection interval between ``MIN_CONN_INTERVAL_US`` and
+    ``MAX_CONN_INTERVAL_US`` unless you give ``min_conn_interval_us`` and
+    ``max_conn_interval_us`` yourself: MIDI wants 15 ms or less, and a board
+    left to its own default waits up to 50 ms between packets.
     """
+    connect_options.setdefault("min_conn_interval_us", MIN_CONN_INTERVAL_US)
+    connect_options.setdefault("max_conn_interval_us", MAX_CONN_INTERVAL_US)
     ble = _adapter(ble)
     _set_mtu(ble, mtu)
 
