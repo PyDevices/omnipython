@@ -296,7 +296,8 @@ class Provider:
     must be paired or joined first (Bluetooth, a Wi-Fi network) reports
     them as `NEEDS_PAIRING` and writes `pair`. One whose choice must not
     come back after a restart (it opens the device to the network, say)
-    sets ``remember`` False, and the store never holds its endpoints.
+    sets ``remember`` False, and the store never holds its endpoints; one
+    that keeps some of its endpoints and not others writes `keeps`.
     """
 
     kind = None
@@ -315,6 +316,11 @@ class Provider:
             raise ValueError("a provider needs a kind and a name")
         if ":" in self.name:
             raise ValueError("a provider's name can't hold ':': %r" % self.name)
+
+    def keeps(self, local_id):
+        """True when the store keeps the endpoint *local_id* chosen across a
+        restart; ``remember`` for every endpoint unless a provider says."""
+        return self.remember
 
     def endpoint(self, local_id, label, state=AVAILABLE, caps=None, resources=None, asks=None, device=None):
         """An `Endpoint` of this provider, for `scan` and `poll` to return."""
@@ -794,11 +800,18 @@ class Registry:
 
     def _save(self):
         if self._store:
-            forget = [p.name + ":" for p in self._providers if not p.remember]
+            by_name = {p.name: p for p in self._providers}
             keep = {}
             for kind, ids in self._chosen.items():
-                keep[kind] = [i for i in ids if not any(i.startswith(f) for f in forget)]
+                keep[kind] = [i for i in ids if _kept(by_name, i)]
             _dump(self._store, {"selection": keep})
+
+
+def _kept(by_name, endpoint_id):
+    # An id whose provider isn't registered yet is kept, as it was saved.
+    name, _, local = endpoint_id.partition(":")
+    provider = by_name.get(name)
+    return provider is None or provider.keeps(local)
 
 
 def _known(kind):

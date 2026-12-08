@@ -85,6 +85,7 @@ class Provider:
     resources: tuple[str, ...]
     remember: bool
     def __init__(self, kind: str | None = None, name: str | None = None, resources: Iterable[str] | None = None) -> None: ...
+    def keeps(self, local_id: str) -> bool: ...
     def endpoint(
         self,
         local_id: str,
