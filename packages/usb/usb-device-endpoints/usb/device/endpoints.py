@@ -1072,11 +1072,12 @@ class SoundCardOut(DeviceProvider):
             self._fill(mic, self._target)
             return
         elif not self._taking:
-            # It started taking packets: begin at the queue's depth.
+            # It started taking packets from a queue at its depth. What it
+            # took since the last chunk is made up by the sound read from
+            # now on, so there's nothing to top up: silence added here would
+            # stay in the queue as extra depth.
             self._taking = True
-            self._fill(mic, self._target - n)
-            waiting = mic.any()
-            self._level = waiting + n
+            self._level = self._target
         if waiting + n > self.QUEUE_MAX_MS * ms:
             self.dropped += n
             return

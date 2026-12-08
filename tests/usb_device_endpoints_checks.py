@@ -847,8 +847,14 @@ def t_soundcard():
               "while the computer takes nothing, the queue waits in silence: %d" % hs.mic.any())
         check(card.skipped == 10 * 768 and card.dropped == 0, "the sound it wasn't taking is skipped, not dropped")
 
-        # It starts taking: the queue's silence, then the sound, unbroken.
-        got = run(200)
+        # It starts taking while the board is held up: the sound read once
+        # the board is back makes up what it took. The queue's silence, then
+        # the sound, unbroken, at the queue's depth.
+        Clock.now += 40
+        got = hs.take(40)
+        for _ in range(10):
+            card.step()
+        got += run(200)
         check(card.dropped == card.underruns == card.slipped == 0, "nothing lost, short or stepped")
         check(not any(got[: queue - 768]) and unbroken(got), "silence, then the microphone, unbroken")
         check(abs(hs.mic.any() - queue) <= 768, "the queue holds its depth: %d" % hs.mic.any())
