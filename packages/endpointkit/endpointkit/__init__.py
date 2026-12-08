@@ -150,6 +150,7 @@ GROUP = {
     "storage.out": SETTINGS,
     "net.out": SETTINGS,
     "camera.out": SETTINGS,
+    "soundcard.out": SETTINGS,
 }
 
 # The kinds in the order they became known: a picker lists them this way.

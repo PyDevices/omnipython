@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Make the board a keyboard, a mouse, a shared folder, a network adapter or a webcam to a computer, from a picker.
+"""Make the board a keyboard, a mouse, a shared folder, a network adapter, a webcam or a sound card to a computer, from a picker.
 
 Register once, and what this board can be over its USB port is listed as
 endpointkit endpoints. Each is the computer at the other end, "Computer over
@@ -24,13 +24,16 @@ listed by how they're shared)::
 ``storage.out``              the board's files (``usb.device.mtp``), or its SD card as a drive (``usb.device.msc``)
 ``net.out``                  a network adapter (``usb.device.net``)
 ``camera.out``               the board's camera, as a webcam (``usb.device.video``)
+``soundcard.out``            a speaker, a microphone or a headset (``usb.device.audio``)
 ========================  ==================================================
 
 A kind is listed only where its package is installed and the board has what
 it needs: the SD card as a drive needs a card in the board config, a
 network adapter needs firmware with ``network.USBD_NCM``, and a webcam needs
 a ``camera`` role in the board config, with cameraif and jpegio in the
-firmware (an ESP32-P4).
+firmware (an ESP32-P4). The sound card offers a speaker where the board
+config has an ``audio_out`` and the firmware has audiodsp's pump, a
+microphone where it has a ``pcm_in``, and a headset where it has both.
 
 Every role chosen runs at once, beside the board's serial port, as one USB
 device: choosing or letting go of one starts the port again with the rest,
@@ -57,6 +60,12 @@ about 500 KB a second, so 320x240 keeps up and a lit 640x480 picture comes
 to about 8 frames a second. The webcam holds the board's camera while it's
 on, so an app that opens the camera is refused until the webcam is turned
 off, and the webcam is refused while an app has the camera.
+
+The sound card is one of three at a time: "Speaker", "Microphone", or
+"Headset", which is both as one device, so a call app on the computer finds
+the pair together. What the computer plays is mixed with whatever else the
+board plays, and the computer's volume and mute set the board's volume and
+its microphone's gain. 48 kHz stereo, 16-bit, both ways.
 
 None of these choices is kept across a restart: a board that came back as a
 keyboard or a drive by itself would surprise the computer it's plugged into.
@@ -102,7 +111,7 @@ SD = "/sd"
 
 #: What a person calls each function on the port, by its key.
 NAMES = {"hid": "keyboard, mouse or gamepad", "mtp": "shared files", "msc": "drive", "ncm": "network adapter",
-         "uvc": "webcam", "midi": "MIDI"}
+         "uvc": "webcam", "uac": "sound card", "midi": "MIDI"}
 
 #: Why a role can't start while the USB host has the port.
 HOST_BUSY = ("the USB host is running on this board's one USB port: close the app that uses it "
@@ -771,6 +780,284 @@ def _aligned(n):
     return memoryview(raw)[off : off + n]
 
 
+class SoundCardOut(DeviceProvider):
+    """The board as a sound card to the computer (UAC2): a speaker it plays
+    to, a microphone it records from, or a headset that is both at once.
+
+    Its endpoints are the three, ``"speaker"``, ``"mic"`` and ``"headset"``,
+    each listed where the board has what it needs, and ``"off"``. One is
+    chosen at a time: a headset is the speaker and the microphone as one
+    device, which is how a call app on the computer finds the pair, and the
+    board has one output and one microphone to give.
+
+    What the computer plays goes from the USB interrupt into a ring that the
+    board's audio pump plays through ``audio_out``, mixed with whatever else
+    the board is playing. What the computer records comes from ``pcm_in``: a
+    thread keeps `QUEUE_MS` of it waiting in the port's ring, enough to ride
+    out a garbage collection. The computer's volume and mute set the board's
+    output volume and its microphone's gain, at each poll.
+
+    Args:
+        port (Port): the USB device port.
+        audio_out (callable): opens the board's output, taking an
+            ``AudioFormat``; ``board_peripherals.audio_out`` when None.
+        pcm_in (callable): opens the board's microphone, taking an
+            ``AudioFormat``; ``board_peripherals.pcm_in`` when None.
+        speaker (bool): offer the speaker.
+        microphone (bool): offer the microphone; with both, the headset too.
+    """
+
+    SPEAKER = "speaker"
+    MIC = "mic"
+    HEADSET = "headset"
+    OFF = "off"
+    LABELS = {SPEAKER: "Speaker", MIC: "Microphone", HEADSET: "Headset"}
+    RATE = 48000
+    CHANNELS = 2
+    #: The board's output volume, 0 to 100, at the computer's full volume.
+    VOLUME = 85
+    #: How much of the microphone's sound waits for the computer, in milliseconds.
+    QUEUE_MS = 60
+    #: How often, in milliseconds, the computer's clock is steered to the speaker's ring.
+    SERVICE_MS = 5
+    #: How much of the microphone's sound moves at a time, in milliseconds.
+    CHUNK_MS = 4
+
+    def __init__(self, port, audio_out=None, pcm_in=None, speaker=True, microphone=True):
+        DeviceProvider.__init__(self, "soundcard.out", port)
+        self.audio_out = audio_out
+        self.pcm_in = pcm_in
+        self.speaker = speaker
+        self.microphone = microphone
+        self.mode = None
+        self.itf = None
+        self.out = None
+        self.pcm = None
+        self.ring = None
+        self._gain = None
+        self._levels = (None, None)
+        self._chunk = None
+        self._queue = 0
+        #: Bytes of the microphone's sound dropped while `QUEUE_MS` was waiting.
+        self.dropped = 0
+        self._recording = False
+        self._running = False
+        self._alive = False
+
+    def interface(self):
+        return self.itf
+
+    def ways(self):
+        """The local ids of what this board can be, in the order they're listed."""
+        found = []
+        if self.speaker:
+            found.append(self.SPEAKER)
+        if self.microphone:
+            found.append(self.MIC)
+        if self.speaker and self.microphone:
+            found.append(self.HEADSET)
+        return found
+
+    def scan(self):
+        self._seen = self.open()
+        found = []
+        for way in self.ways():
+            state = endpointkit.CONNECTED if self._seen and self.mode == way else endpointkit.AVAILABLE
+            found.append(self.endpoint(way, self.LABELS[way], state, {"role": devside.ROLE, "protocol": "uac"}))
+        found.append(self.endpoint(self.OFF, "Off", endpointkit.AVAILABLE, {"role": devside.ROLE}))
+        return found
+
+    def off_id(self):
+        return self.name + ":" + self.OFF
+
+    def poll(self):
+        if self.on and self.itf is not None:
+            self._follow()
+            if self.out is not None:
+                self.out.service()
+        return DeviceProvider.poll(self)
+
+    def apply(self, endpoint, chosen):
+        way = endpoint.local_id
+        if way == self.OFF:
+            if chosen and self.on:
+                self.on = False
+                self.turn_off()
+        elif chosen and self.mode != way:
+            if self.on:
+                self.on = False
+                self.turn_off()
+            self._start(way)
+            self.on = True
+            self._epoch = self.port.lost
+        elif not chosen and self.mode == way and self.on:
+            self.on = False
+            self.turn_off()
+        self._seen = None  # the next poll shows the state
+
+    def _start(self, way):
+        from audiodev import AudioFormat
+        from usb.device import audio
+
+        fmt = AudioFormat(self.RATE, self.CHANNELS, 16)
+        ms_bytes = self.RATE // 1000 * self.CHANNELS * 2
+        plays = way != self.MIC
+        records = way != self.SPEAKER
+        try:
+            if plays:
+                import audiopump
+
+                self.ring = audiopump.Ring(sample_rate=self.RATE, channel_count=self.CHANNELS, frames=480, capacity=8)
+                self.out = _role("audio_out", self.audio_out)(fmt)
+            if records:
+                self.pcm = _role("pcm_in", self.pcm_in)(fmt)
+                self.pcm.open()
+                self._gain = getattr(self.pcm, "gain", None)
+            # One name for all three: a computer keeps the first name it
+            # sees for a device, whichever it's chosen as later.
+            name = _product()
+            label = (name + " sound card") if name else "Sound card"
+            mic_bytes = 2 * self.QUEUE_MS * ms_bytes
+            if way == self.HEADSET:
+                itf = audio.HeadsetInterface(sink=self.ring, mic_ring_bytes=mic_bytes, interface_str=label)
+            elif plays:
+                itf = audio.SpeakerInterface(sink=self.ring, interface_str=label)
+            else:
+                itf = audio.MicrophoneInterface(mic_ring_bytes=mic_bytes, interface_str=label)
+            self.itf = itf
+            self.port.add("uac", itf)
+            if plays:
+                self.out.play(self.ring)
+        except Exception:
+            self._release()
+            raise
+        self.mode = way
+        self._levels = (None, None)
+        self._follow()
+        self._chunk = bytearray(self.CHUNK_MS * ms_bytes)
+        self._queue = self.QUEUE_MS * ms_bytes
+        self.dropped = 0
+        self._recording = False
+        self._running = True
+        self._alive = True
+        self._spawn()
+
+    def _follow(self):
+        """Set the board's volume and gain to what the computer chose."""
+        itf = self.itf
+        out = mic = None
+        if self.out is not None:
+            out = _level(itf.mute, itf.volume, self.VOLUME)
+        if self.pcm is not None and self._gain is not None:
+            mic = _level(itf.mic_mute, itf.mic_volume, self._gain)
+        if out is not None and out != self._levels[0]:
+            self.out.set_volume(out)
+        if mic is not None and mic != self._levels[1]:
+            self.pcm.set_gain(mic)
+        self._levels = (out, mic)
+
+    def _spawn(self):
+        import _thread
+
+        # The loop is shallow; on CPython a stack this small would be far too small.
+        if sys.implementation.name != "cpython":
+            try:
+                _thread.stack_size(16 * 1024)
+            except Exception:  # noqa: BLE001 - a port without it keeps its default
+                pass
+        _thread.start_new_thread(self._run, ())
+
+    def _run(self):
+        try:
+            while self._running:
+                self.step()
+        except Exception as exc:  # noqa: BLE001 - said, and the sound card stops moving sound
+            print("usb.device.endpoints: sound card: %s" % exc)
+        finally:
+            self._alive = False
+
+    def step(self):
+        """Steer the computer's clock to the speaker's ring, then move the
+        microphone's next chunk to the computer.
+
+        The microphone is read all the time, which paces the loop. While
+        the computer isn't recording, the chunk and anything left waiting
+        are dropped, so a recording starts with now. A recording starts
+        with `QUEUE_MS` of silence, so the computer never finds the queue
+        empty while it fills. While `QUEUE_MS` is already waiting (the
+        computer is slow to start or to stop reading), the chunk is
+        dropped and counted in `dropped`."""
+        itf = self.itf
+        if self.ring is not None:
+            itf.service()
+        if self.pcm is None:
+            time.sleep_ms(self.SERVICE_MS)
+            return
+        n = self.pcm.readinto(self._chunk)
+        mic = itf.mic
+        if not itf.recording:
+            self._recording = False
+            while mic.any():
+                mic.readinto(self._chunk)
+            return
+        if not self._recording:
+            self._recording = True
+            silence = bytes(len(self._chunk))
+            while mic.any() + len(silence) < self._queue and mic.write(silence):
+                pass
+        if mic.any() < self._queue:
+            mic.write(memoryview(self._chunk)[:n])
+        else:
+            self.dropped += n
+
+    def _stop(self):
+        self._running = False
+        for _ in range(100):
+            if not self._alive:
+                break
+            time.sleep_ms(10)
+
+    def turn_off(self):
+        self._stop()
+        try:
+            self.port.remove("uac")
+        finally:
+            self._release()
+
+    def let_go(self):
+        self._stop()
+        self._release()
+
+    def _release(self):
+        out, pcm = self.out, self.pcm
+        self.out = self.pcm = self.ring = self.itf = self.mode = None
+        try:
+            if out is not None:
+                out.stop()
+                out.close()
+        finally:
+            if pcm is not None:
+                pcm.close()
+
+
+def _role(name, given):
+    """*given*, or the board config's *name* when it's None."""
+    if given is not None:
+        return given
+    import board_peripherals
+
+    return getattr(board_peripherals, name)
+
+
+def _level(mute, volume, top):
+    """*top* scaled by the computer's *volume* (1/256 dB, -50 dB to 0) and
+    *mute*: a 0 to 100 level for the board's output or microphone."""
+    if mute:
+        return 0
+    db = max(-50 * 256, min(0, volume))
+    return round(top * (1 + db / (50 * 256)))
+
+
 def _can_be_device():
     try:
         import machine
@@ -808,6 +1095,15 @@ def _has_camera():
     return available is None or bool(available())
 
 
+def _has_role(name):
+    """True when the board config has *name*."""
+    try:
+        import board_peripherals
+    except ImportError:
+        return False
+    return hasattr(board_peripherals, name)
+
+
 def _has(module):
     """True when *module* (a USB function's package) is installed."""
     try:
@@ -820,7 +1116,7 @@ def _has(module):
 _registered = []
 
 
-def register(registry=None, card=None, camera=None):
+def register(registry=None, card=None, camera=None, audio_out=None, pcm_in=None):
     """Register a provider for each thing this board can be over USB.
 
     Args:
@@ -831,6 +1127,12 @@ def register(registry=None, card=None, camera=None):
             or the other.
         camera (callable): opens the camera, for a board config without
             ``camera``; the webcam is listed only with one or the other.
+        audio_out (callable): opens the board's output, for a board config
+            without ``audio_out``; the speaker is listed only with one or
+            the other.
+        pcm_in (callable): opens the board's microphone, for a board config
+            without ``pcm_in``; the microphone is listed only with one or
+            the other.
 
     Returns:
         list: the providers registered; empty when no package for a USB
@@ -858,6 +1160,11 @@ def register(registry=None, card=None, camera=None):
         made.append(NetOut(port))
     if _has("usb.device.video") and _has("jpegio") and (camera is not None or _has_camera()):
         made.append(CameraOut(port, camera))
+    if _has("usb.device.audio") and _has("audiodev"):
+        speaker = _has("audiopump") and (audio_out is not None or _has_role("audio_out"))
+        microphone = pcm_in is not None or _has_role("pcm_in")
+        if speaker or microphone:
+            made.append(SoundCardOut(port, audio_out, pcm_in, speaker, microphone))
     for provider in made:
         provider.registry = reg
         reg.register(provider)
