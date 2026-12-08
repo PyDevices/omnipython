@@ -171,6 +171,11 @@ RECOVER_GRACE_MS = 1500
 # caller's thread, so this delay costs only silence, not responsiveness.
 RECOVER_SETTLE_MS = 800
 
+# How often a device that went away is tried again. Until one opens, PCM written
+# to the output is dropped and counted in ``lost_bytes``, so the caller's
+# timeline keeps moving and the next open plays what is current, not a backlog.
+LOST_RETRY_MS = 1000
+
 
 def _android_session():
     """Attach Android media focus/FGS session on first PCM open (lazy).
@@ -339,6 +344,12 @@ class SDLPCMOutput(PCMOutput):
         self.recycles = 0
         self.lost_bytes = 0
         self.requeued_bytes = 0
+        # Times the device went away under us (SDL refused its ID, or a rebuild
+        # could not open one). While ``_lost`` holds the reason, nothing is
+        # queued and `_reopen_lost` tries again every ``LOST_RETRY_MS``.
+        self.losses = 0
+        self._lost = None
+        self._retry_at = 0
         self.channel = None  # no mixer; kept for callers that probe for one
         self.mode = "queue"
 
@@ -395,6 +406,7 @@ class SDLPCMOutput(PCMOutput):
         """
         self._wait_rebuild()
         self._close_device()
+        self._lost = None
         self._coalesce.clear()
         self._shadow.clear()
         self._queued_total = 0
@@ -471,8 +483,13 @@ class SDLPCMOutput(PCMOutput):
         it -- `_flush_coalesce` simply stops early, and `awrite` awaits
         instead of sleeping. A wait here would block whichever thread or event
         loop happened to be flushing.
+
+        Returns False when SDL refused the device: the device went away, and
+        `_device_lost` has taken over. Raising instead would throw from the
+        caller's timer on every tick until something closed the output.
         """
         data = bytes(buf)
+        error = None
         if self._lock is not None:
             self._lock.acquire()
         try:
@@ -482,11 +499,61 @@ class SDLPCMOutput(PCMOutput):
             if rc == 0:
                 self._queued_total += len(data)
                 self._shadow.push(data)
+            else:
+                error = sdl.SDL_GetError()
         finally:
             if self._lock is not None:
                 self._lock.release()
-        if rc != 0:
-            raise OSError(sdl.SDL_GetError())
+        if error is not None:
+            self.lost_bytes += len(data)
+            self._device_lost(error)
+            return False
+        return True
+
+    def _device_lost(self, error):
+        """Forget a device SDL no longer accepts, and drop what was waiting for it.
+
+        The handle is dropped, not closed. SDL refuses it because it is already
+        closed -- an ``SDL_Quit`` or ``SDL_QuitSubSystem`` elsewhere in the
+        program closes every device -- and SDL hands a freed ID to the next
+        device anyone opens, so closing it here could stop somebody else's.
+
+        What SDL held is gone with it, and what is buffered here is dropped and
+        counted rather than kept: by the time a device opens again it is stale,
+        and playing it would put the output that far behind for good. Says so
+        once; `_reopen_lost` says when the device is back.
+        """
+        self.device = 0
+        self.losses += 1
+        self._lost = str(error) or "no reason given"
+        self._retry_at = _deadline_ms(LOST_RETRY_MS)
+        self.lost_bytes += len(self._coalesce)
+        self._coalesce.clear()
+        self._shadow.clear()
+        self._queued_total = 0
+        self._prime_pause = True
+        print("[sdl2_audio] the output device went away (%s); trying it again every %d ms"
+              % (self._lost, LOST_RETRY_MS))
+
+    def _reopen_lost(self, now=False):
+        """Try to open a lost device again. True when the output has a device.
+
+        At most once every ``LOST_RETRY_MS`` unless ``now``, because an open
+        that fails can take a while and the caller is usually a UI tick.
+        """
+        if self._lost is None:
+            return True
+        if not now and _elapsed_ms(self._retry_at) < 0:
+            return False
+        self._retry_at = _deadline_ms(LOST_RETRY_MS)
+        try:
+            self._open_device()
+        except OSError:
+            return False
+        print("[sdl2_audio] the output device is back")
+        self._lost = None
+        self._grace_until = _deadline_ms(RECOVER_GRACE_MS)
+        return True
 
     def _flush_coalesce(self, force=False):
         """Move buffered PCM into SDL in period-sized pieces.
@@ -515,7 +582,8 @@ class SDLPCMOutput(PCMOutput):
                 # Full: keep the rest buffered rather than blocking the caller,
                 # which may be the UI thread.
                 break
-            self._queue_bytes(self._coalesce.take(take))
+            if not self._queue_bytes(self._coalesce.take(take)):
+                return
         # Start (or not) once, after everything that fits has been queued, so the
         # device never begins on the first small chunk of a large flush.
         self._unpause_if_primed(force=force)
@@ -527,11 +595,17 @@ class SDLPCMOutput(PCMOutput):
         behind the re-queued tail once the device is back, so a caller does not
         have to know a recovery is in progress. ``_max_pending`` is only a
         backstop against callers that ignore `queued_size` entirely.
+
+        While the device is lost (see `_device_lost`) the PCM is dropped and
+        counted, so the caller's schedule carries on as if it had played.
         """
-        if not self._recycling:
-            self._open_device()
         if not buf:
             return 0
+        if not self._reopen_lost():
+            self.lost_bytes += len(buf)
+            return len(buf)
+        if not self._recycling:
+            self._open_device()
         waited = 0
         while len(self._coalesce) >= self._max_pending and waited < 500:
             _sleep_ms(self.poll_ms)
@@ -555,6 +629,9 @@ class SDLPCMOutput(PCMOutput):
         if not buf:
             return 0
         await _asleep_ms(0)
+        if not self._reopen_lost():
+            self.lost_bytes += len(buf)
+            return len(buf)
         if not self._recycling:
             self._open_device()
         waited = 0
@@ -598,7 +675,13 @@ class SDLPCMOutput(PCMOutput):
         while we are mid-``_check_stall``. Both would mutate ``self._samples``
         and the inner one leaves the outer indexing an emptied list. The guard
         makes the nested call a no-op; the outer call finishes the tick.
+
+        A device that went away is tried again from here, so an output whose
+        caller has stopped writing still notices when it can play again.
         """
+        if self._lost is not None:
+            self._reopen_lost()
+            return
         if self._recycling or not self.device or self._servicing:
             return
         self._servicing = True
@@ -700,7 +783,8 @@ class SDLPCMOutput(PCMOutput):
         rebuild is worse than a reported failure: with no device, `service`
         does nothing, so any PCM left buffered would keep `is_active` true
         forever and hang callers waiting for playback to end. If no device can be
-        had, that audio is dropped and counted.
+        had, the output counts as lost (`_device_lost`): that audio is dropped
+        and counted, and the device is tried again from the caller's tick.
         """
         error = None
         try:
@@ -712,10 +796,7 @@ class SDLPCMOutput(PCMOutput):
                     return
                 except Exception as exc:
                     error = exc
-            self.lost_bytes += len(self._coalesce)
-            self._coalesce.clear()
-            self._shadow.clear()
-            print("[sdl2_audio] reopen after stall failed: %s" % (error,))
+            self._device_lost(error)
         finally:
             self._grace_until = _deadline_ms(RECOVER_GRACE_MS)
             self._recycling = False
@@ -740,6 +821,8 @@ class SDLPCMOutput(PCMOutput):
         """
         self.open()
         self._wait_rebuild()
+        if not self._reopen_lost(now=True):
+            return False
         self._open_device()
         self._flush_coalesce(force=True)
         self._unpause_if_primed(force=True)
@@ -756,12 +839,16 @@ class SDLPCMOutput(PCMOutput):
                 # A rebuild re-queued audio: allow it its own playout time.
                 seen = self.recycles
                 timeout_ms = waited + self._drain_timeout_ms()
-        return self.queued_size() == 0
+        # A device lost mid-drain empties the queue by dropping it, which is
+        # not playing it out.
+        return self.queued_size() == 0 and self._lost is None
 
     async def adrain(self, timeout_ms=None):
         """Async `drain`; identical rules, yields instead of sleeping."""
         self.open()
         self._wait_rebuild()
+        if not self._reopen_lost(now=True):
+            return False
         self._open_device()
         self._flush_coalesce(force=True)
         self._unpause_if_primed(force=True)
@@ -777,7 +864,9 @@ class SDLPCMOutput(PCMOutput):
             if self.recycles != seen:
                 seen = self.recycles
                 timeout_ms = waited + self._drain_timeout_ms()
-        return self.queued_size() == 0
+        # A device lost mid-drain empties the queue by dropping it, which is
+        # not playing it out.
+        return self.queued_size() == 0 and self._lost is None
 
 
 class SDLPCMInput(PCMInput):

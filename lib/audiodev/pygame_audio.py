@@ -169,6 +169,9 @@ RECOVER_GRACE_MS = 1500
 # caller's thread, so this delay costs only silence, not responsiveness.
 RECOVER_SETTLE_MS = 800
 
+# How often a device that went away is tried again; see sdl2_audio.
+LOST_RETRY_MS = 1000
+
 
 def _sdl_format_int(fmt):
     """Map `AudioFormat` to an ``SDL_AudioFormat`` integer.
@@ -364,6 +367,10 @@ class PygamePCMOutput(PCMOutput):
         self.recycles = 0
         self.lost_bytes = 0
         self.requeued_bytes = 0
+        # Times the device went away under us; see `_device_lost`.
+        self.losses = 0
+        self._lost = None
+        self._retry_at = 0.0
 
     def _open(self):
         self._open_device()
@@ -473,6 +480,7 @@ class PygamePCMOutput(PCMOutput):
         """
         sdl = _pygame_sdl()
         data = bytes(buf)
+        error = None
         with self._lock:
             if not self.device:
                 self._open_device()
@@ -483,9 +491,49 @@ class PygamePCMOutput(PCMOutput):
                 if len(self._shadow) > self._shadow_limit:
                     # Slice assignment: MP/CP bytearrays cannot ``del``.
                     self._shadow[: len(self._shadow) - self._shadow_limit] = b""
-        if rc != 0:
-            err = sdl.SDL_GetError()
-            raise OSError(err.decode() if err else "SDL_QueueAudio failed")
+            else:
+                err = sdl.SDL_GetError()
+                error = err.decode() if err else "SDL_QueueAudio failed"
+        if error is not None:
+            self.lost_bytes += len(data)
+            self._device_lost(error)
+            return False
+        return True
+
+    def _device_lost(self, error):
+        """Forget a device SDL no longer accepts, and drop what was waiting for it.
+
+        Dropped, not closed: SDL refuses the ID because it is already closed,
+        and it hands a freed ID to the next device anyone opens. Says so once.
+        The same rules as ``sdl2_audio.SDLPCMOutput._device_lost``.
+        """
+        self.device = 0
+        self.losses += 1
+        self._lost = str(error) or "no reason given"
+        self._retry_at = time.time() + LOST_RETRY_MS / 1000.0
+        self.lost_bytes += len(self._coalesce)
+        self._coalesce = bytearray()
+        self._shadow = bytearray()
+        self._queued_total = 0
+        self._prime_pause = True
+        print("[pygame_audio] the output device went away (%s); trying it again every %d ms"
+              % (self._lost, LOST_RETRY_MS))
+
+    def _reopen_lost(self, now=False):
+        """Try to open a lost device again. True when the output has a device."""
+        if self._lost is None:
+            return True
+        if not now and time.time() < self._retry_at:
+            return False
+        self._retry_at = time.time() + LOST_RETRY_MS / 1000.0
+        try:
+            self._open_device()
+        except OSError:
+            return False
+        print("[pygame_audio] the output device is back")
+        self._lost = None
+        self._grace_until = time.time() + RECOVER_GRACE_MS / 1000.0
+        return True
 
     def _flush_coalesce(self, force=False):
         """Move buffered PCM into SDL in period-sized pieces.
@@ -515,7 +563,8 @@ class PygamePCMOutput(PCMOutput):
             piece = bytes(self._coalesce[:take])
             # Slice assignment: MP/CP bytearrays cannot ``del``.
             self._coalesce[:take] = b""
-            self._queue_bytes(piece)
+            if not self._queue_bytes(piece):
+                return
         # Start (or not) once, after everything that fits has been queued, so the
         # device never begins on the first small chunk of a large flush.
         self._unpause_if_primed(force=force)
@@ -527,11 +576,16 @@ class PygamePCMOutput(PCMOutput):
         behind the re-queued tail once the device is back, so a caller does not
         have to know a recovery is in progress. ``_max_pending`` is only a
         backstop against callers that ignore `queued_size` entirely.
+
+        While the device is lost the PCM is dropped and counted.
         """
-        if not self._recycling:
-            self._open_device()
         if not buf:
             return 0
+        if not self._reopen_lost():
+            self.lost_bytes += len(buf)
+            return len(buf)
+        if not self._recycling:
+            self._open_device()
         waited = 0
         while len(self._coalesce) >= self._max_pending and waited < 500:
             _sleep_ms(self.poll_ms)
@@ -555,6 +609,9 @@ class PygamePCMOutput(PCMOutput):
         if not buf:
             return 0
         await _asleep_ms(0)
+        if not self._reopen_lost():
+            self.lost_bytes += len(buf)
+            return len(buf)
         if not self._recycling:
             self._open_device()
         waited = 0
@@ -650,10 +707,7 @@ class PygamePCMOutput(PCMOutput):
                     return
                 except Exception as exc:
                     error = exc
-            self.lost_bytes += len(self._coalesce)
-            self._coalesce[:] = b""
-            self._shadow = bytearray()
-            print("[pygame_audio] reopen after stall failed: %s" % (error,))
+            self._device_lost(error)
         finally:
             self._grace_until = time.time() + RECOVER_GRACE_MS / 1000.0
             self._recycling = False
@@ -663,8 +717,12 @@ class PygamePCMOutput(PCMOutput):
 
         Required, not optional -- stall recovery only happens here and in
         `drain`. A no-op during a rebuild, since the worker owns the device
-        and the pending PCM is queued on the next tick.
+        and the pending PCM is queued on the next tick. A device that went
+        away is tried again from here.
         """
+        if self._lost is not None:
+            self._reopen_lost()
+            return
         if self._recycling or not self.device:
             return
         if self._coalesce:
@@ -699,6 +757,8 @@ class PygamePCMOutput(PCMOutput):
         """
         self.open()
         self._wait_rebuild()
+        if not self._reopen_lost(now=True):
+            return False
         self._open_device()
         self._flush_coalesce(force=True)
         if timeout_ms is None:
@@ -714,12 +774,14 @@ class PygamePCMOutput(PCMOutput):
                 # A rebuild re-queued audio: allow it its own playout time.
                 seen = self.recycles
                 timeout_ms = waited + self._drain_timeout_ms()
-        return self.queued_size() == 0
+        return self.queued_size() == 0 and self._lost is None
 
     async def adrain(self, timeout_ms=None):
         """Async `drain`; identical rules, yields instead of sleeping."""
         self.open()
         self._wait_rebuild()
+        if not self._reopen_lost(now=True):
+            return False
         self._open_device()
         self._flush_coalesce(force=True)
         if timeout_ms is None:
@@ -734,7 +796,7 @@ class PygamePCMOutput(PCMOutput):
             if self.recycles != seen:
                 seen = self.recycles
                 timeout_ms = waited + self._drain_timeout_ms()
-        return self.queued_size() == 0
+        return self.queued_size() == 0 and self._lost is None
 
     def clear(self):
         """Drop queued PCM now (abort); keep the device and re-prime on next write."""
@@ -770,6 +832,7 @@ class PygamePCMOutput(PCMOutput):
         """
         self._wait_rebuild()
         self._close_device()
+        self._lost = None
         self._coalesce = bytearray()
         self._shadow = bytearray()
         self._queued_total = 0
