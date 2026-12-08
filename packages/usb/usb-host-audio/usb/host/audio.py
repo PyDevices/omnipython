@@ -271,8 +271,8 @@ try:
         return k
 
     _convert = _convert_viper
-except AttributeError:  # no viper: CPython, CircuitPython
-    pass
+except (AttributeError, NameError):  # no viper: CircuitPython, or CPython, even with a
+    pass                               # stand-in micropython module
 
 
 def _gone(e, what):
