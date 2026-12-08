@@ -439,6 +439,13 @@ mic.microphone.volume(20)               # returns what the device took
 
 A microphone that arrives muted is unmuted as it starts.
 
+A microphone that doesn't offer the rate you ask for, but offers two to six
+times it, records at its own rate and averages each run of samples down:
+`pcm_in(AudioFormat(16000, 1, 16))` on a 48 kHz microphone records at 48 kHz
+and hands you 16 kHz. A rate with no whole multiple on offer, such as 16 kHz
+from a microphone that only does 44.1 kHz, still raises a `ValueError` that
+lists what it offers.
+
 `audio_out()` keeps 80 ms of sound queued, so a note sounds soon after it's
 struck. Nothing is rendered while the interpreter collects garbage, though,
 and on a board with an 8 MB PSRAM heap a collection takes 260 to 300 ms, so
@@ -452,7 +459,8 @@ talks to the network, open it with `Speaker(dev, ring_ms=2000)` and write
 what `space()` says fits. Audio made in C by another native module can skip
 the interpreter: `Speaker.c_sink()` hands that module a sink it writes from
 its own task. A microphone can too: `Microphone.start(ring)` with an
-audiodsp `audiopump.Ring` feeds the pump straight from the bus.
+audiodsp `audiopump.Ring` feeds the pump straight from the bus. The pump takes
+the microphone's own rate, so open it at a rate it offers.
 
 The ESP32-P4's and the ESP32-S31's host ports are high speed, and their hosts
 do split transactions, so a keyboard or MIDI controller works behind a
