@@ -19,11 +19,13 @@ joined when chosen; a new secured one needs its password first::
 The networks it joins are remembered the way `wifi_manager` remembers them,
 so `wifi_manager.connect()` joins them again at the next boot.
 
-A scan holds the interpreter for a second or two, so the provider doesn't
-scan on its own: `scan` (a picker's Scan button, through
-`endpointkit.refresh`) asks for one, and the next `endpointkit.poll` does
-it. Between scans, `poll` looks every ``rescan_ms`` at which network the
-board is on, which costs nothing. Joining waits for the network, up to
+A scan holds the interpreter for a second or two (more on an ESP32), so
+the provider doesn't scan on its own: `scan` (a picker's Scan button,
+through `endpointkit.refresh`) asks for one, and the next
+`endpointkit.poll` does it. Registering lists only the network the board
+is on, so a board's start doesn't wait for a scan. Between scans, `poll`
+looks every ``rescan_ms`` at which network the board is on, which costs
+nothing. Joining waits for the network, up to
 `wifi_manager.JOIN_TIMEOUT_S` seconds.
 
 When a join fails and so does the way back to the network the board was
@@ -70,13 +72,17 @@ class WifiNet(endpointkit.Provider):
         self.timeout = timeout
         self.module = module
         self._seen = {}  # ssid -> (rssi, secured), from the last scan
-        self._wanted = True
+        self._wanted = False  # a scan was asked for: the next poll does it
+        self._listed = False  # the registry has had the first list
         self._last = _ticks_ms()
         self._on = None  # (ssid, address) at the last look
         self._rejoin = None  # [saved networks, index, ticks_ms started] while offline
 
     def scan(self):
-        self._wanted = True
+        # The first call is the registry listing what's known as the
+        # provider registers, not someone asking to look.
+        self._wanted = self._listed
+        self._listed = True
         return self._list()
 
     def poll(self):

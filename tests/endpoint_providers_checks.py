@@ -1131,6 +1131,9 @@ def t_wifi():
         check(radio.surveys == 0, "registering doesn't scan: it holds the interpreter")
         check(ids(r.endpoints("net")) == ["wifi:Home"], "before a scan only the joined network shows")
         r.poll()
+        check(radio.surveys == 0, "polling after registering doesn't scan: a board's start would wait for it")
+        r.refresh("net")
+        r.poll()
         check(radio.surveys == 1, "the first poll after a scan was asked for scans")
         check(ids(r.endpoints("net")) == ["wifi:Office", "wifi:Home", "wifi:Library", "wifi:Cafe"], "networks list strongest first")
         states = dict((ep.local_id, ep.state) for ep in r.endpoints("net"))
@@ -1231,6 +1234,7 @@ def t_wifi_rejoin():
         net = wifinet.register(r, radio)
         net.rescan_ms = 600000
         net.timeout = 20
+        r.refresh("net")
         r.poll()  # the first scan
         radio.passwords["Home"] = "refusing"  # the way back fails too
         try:
