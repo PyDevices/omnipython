@@ -67,8 +67,13 @@ the pair together. What the computer plays is mixed with whatever else the
 board plays, and the computer's volume and mute set the board's volume and
 its microphone's gain. 48 kHz stereo, 16-bit, both ways.
 
-None of these choices is kept across a restart: a board that came back as a
-keyboard or a drive by itself would surprise the computer it's plugged into.
+One choice is kept across a restart: "SD card, as a drive", while it's the
+choice when the board goes down. A board plugged into a TV's USB port is
+often powered by it, and restarts each time the TV turns on; the card comes
+back as the drive the TV was reading, unless the board has it mounted by
+then, when choosing it is refused as usual. The others aren't kept: a board
+that came back as a keyboard, a mouse or a network adapter by itself would
+surprise the computer it's plugged into.
 
 Another USB function can join the port with `Port.add` and leave with
 `Port.remove`, under a key of its own, so it runs beside these rather than
@@ -445,6 +450,9 @@ class StorageOut(DeviceProvider):
 
     def off_id(self):
         return self.name + ":" + self.OFF
+
+    def keeps(self, local_id):
+        return local_id == self.DRIVE
 
     def let_go(self):
         self.mode = None

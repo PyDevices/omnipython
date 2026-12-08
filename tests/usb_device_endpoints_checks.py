@@ -441,7 +441,8 @@ def t_register():
     check(ep.id == "usb-device-keys-out:0" and ep.label == "Computer over USB", "the endpoint is the computer: %r" % ep)
     check(ep.caps.get("role") == "device" and ep.state == endpointkit.AVAILABLE, "a device role, not on yet")
     check(len(FakeUsbd.starts) == before, "registering leaves the port alone")
-    check(not [p for p in made if p.remember], "no device-side choice is kept across a restart")
+    kept = [ep.id for p in made for ep in reg.endpoints(p.kind) if p.keeps(ep.local_id)]
+    check(kept == ["usb-device-storage-out:0"], "only the card as a drive is kept across a restart: %r" % kept)
     endpoints["unregister"](reg, made)
 
 
@@ -506,6 +507,51 @@ def t_storage():
         conflict = exc
     check(conflict is not None and conflict.resources == ["sd.0"], "the card mounted on the board conflicts with the drive")
     endpoints["unregister"](reg, made)
+
+
+def t_drive_kept_across_a_restart():
+    import json
+
+    store = _root + "/.usb-endpoints-checks.json"
+
+    def saved():
+        with open(store) as f:
+            return json.load(f)["selection"]
+
+    try:
+        reg = endpointkit.Registry()
+        reg.set_store(store)
+        made = endpoints["register"](reg)
+        reg.select("keys.out", "usb-device-keys-out:0")
+        reg.select("storage.out", "usb-device-storage-out:0")
+        check(saved().get("storage.out") == ["usb-device-storage-out:0"], "the drive is saved: %r" % saved())
+        check(saved().get("keys.out") == [], "the keyboard isn't: %r" % saved())
+        endpoints["unregister"](reg, made)
+        endpoints["port"].remove("hid")
+
+        # The board comes back: the drive starts again by itself, the keyboard doesn't.
+        made_before = len(FakeMsc.made)
+        reg = endpointkit.Registry()
+        reg.set_store(store)
+        made = endpoints["register"](reg)
+        reg.poll()
+        check(len(FakeMsc.made) == made_before + 1 and names(last()) == ["msc"],
+              "after a restart the card is the drive again: %r" % names(last()))
+        check(reg.selection("keys.out") == [], "and the keyboard stays off")
+
+        # Sharing the files instead, or nothing, isn't kept.
+        reg.select("storage.out", "usb-device-storage-out:files")
+        check(saved().get("storage.out") == [], "files as a portable device aren't kept: %r" % saved())
+        reg.select("storage.out", "usb-device-storage-out:0")
+        reg.select("storage.out", "usb-device-storage-out:off")
+        check(saved().get("storage.out") == [], "turning sharing off clears it: %r" % saved())
+        endpoints["unregister"](reg, made)
+    finally:
+        for path in (store, store + ".tmp"):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
 
 
 def t_files():
