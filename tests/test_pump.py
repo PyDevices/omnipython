@@ -1344,6 +1344,45 @@ class TheBoardPlaysThroughAudiobusio(PumpFixture):
             "something in the chain was released while it was playing",
             "the player fell back and nothing an app can read says why")
 
+    def _died_with(self, error):
+        out, transport = self.board()
+        i2s = FakeI2SOut.built[0]
+        self.engine.alive = False
+        i2s.status[5 * 8] = error
+        before = len(transport.data)
+        said = io.StringIO()
+        with mock.patch("sys.stdout", said):
+            out.service()
+            out.service()
+        return out, transport, said.getvalue(), before
+
+    def test_a_pump_whose_output_closed_ends_the_sample(self):
+        """On a Bluetooth source this is another output being chosen. What is
+        written to the stopped source is dropped, and writing it from the
+        interpreter thread starved a classic ESP32 for half a minute."""
+        out, transport, said, before = self._died_with(6)
+        self.assertFalse(out.playing, "it carried on into a closed output")
+        self.assertFalse(out.pumped)
+        self.assertEqual(len(transport.data), before,
+                         "the interpreter thread wrote to the closed output")
+        self.assertNotIn("interpreter thread", said)
+        self.assertEqual(out.pump_refused, pump_mod.OUTPUT_CLOSED)
+
+    def test_a_pump_stopped_on_purpose_ends_the_sample(self):
+        """omnipython#1153: ``audiopump.stop()`` is not a crash, and the
+        interpreter thread carried on at the app's volume after it."""
+        out, transport, said, before = self._died_with(0)
+        self.assertFalse(out.playing, "it played on after the stop")
+        self.assertEqual(len(transport.data), before)
+        self.assertNotIn("interpreter thread", said)
+        self.assertEqual(out.pump_refused, pump_mod.STOPPED)
+
+    def test_a_pump_that_failed_still_falls_back(self):
+        out, transport, said, before = self._died_with(5)
+        self.assertTrue(out.playing, "a real failure stopped the speaker")
+        self.assertIn("interpreter thread", said)
+        self.assertEqual(out.pump_refused, "a node in the graph faulted")
+
     def test_a_driver_that_fails_before_the_pump_leaves_the_reason(self):
         """A failure on the way to the pump, not inside it, is kept too."""
         def broken(*args, **kwargs):

@@ -820,6 +820,22 @@ class AudioOut:
             self._detach_pump()
             self._sample = None
             return
+        if why in (_pump_module().STOPPED, _pump_module().OUTPUT_CLOSED):
+            # Nothing broke, so there is nothing to carry on from. The pump
+            # was stopped on purpose, or its output was closed under it --
+            # on a Bluetooth source, because another output was chosen, and
+            # what is written to a stopped source is dropped. Carrying on
+            # from the interpreter thread there heard nothing and took most
+            # of the CPU: decoding and writing into the dropped stream left
+            # the rest of a classic ESP32 so little that the selection's own
+            # notifications took 30 s, and the app never got to move to the
+            # output that was chosen.
+            engine = self._engine
+            self._detach_pump()
+            engine.shutdown()
+            self._pump_refused = why
+            self._sample = None
+            return
         sample = self._sample
         released = "released" in why
         self._pump_died(why)
