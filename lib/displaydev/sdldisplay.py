@@ -522,6 +522,7 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         self._scale = scale
         self.touch_scale = 1.0
         self._buffer = None
+        self._rotating = False
         self._render_dirty = False
         self._show_pending = False
         self._requires_byteswap = False
@@ -769,39 +770,50 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         """
 
         if (angle := (value % 360) - (self._rotation % 360)) != 0:
-            # 90/270 swap dims; 180 keeps the current logical size.
-            if abs(angle) % 180 == 0:
-                new_w, new_h = self.width, self.height
-            else:
-                new_w, new_h = self.height, self.width
-            tempBuffer = usdl2.SDL_CreateTexture(
-                self._renderer,
-                self._px_format,
-                usdl2.SDL_TEXTUREACCESS_TARGET,
-                new_w,
-                new_h,
-            )
-            if not tempBuffer:
-                raise RuntimeError(f"{usdl2.SDL_GetError()}")
+            # A timer callback can run between any two lines here (multimer's
+            # signal on CPython, the scheduler on MicroPython) and present the
+            # display: it must never meet a destroyed texture, and it waits
+            # for the end, as the render target is the new texture meanwhile.
+            self._rotating = True
+            try:
+                self._rotate_buffer(angle)
+            finally:
+                self._rotating = False
 
-            retcheck(usdl2.SDL_SetTextureBlendMode(tempBuffer, usdl2.SDL_BLENDMODE_NONE))
-            retcheck(usdl2.SDL_SetRenderTarget(self._renderer, tempBuffer))
-            if abs(angle) != 180:
-                dstrect = usdl2.SDL_Rect(
-                    (new_w - self.width) // 2,
-                    (new_h - self.height) // 2,
-                    self.width,
-                    self.height,
-                )
-            else:
-                dstrect = None
-            retcheck(
-                usdl2.SDL_RenderCopyEx(self._renderer, self._buffer, None, dstrect, angle, None, 0)
+    def _rotate_buffer(self, angle):
+        # 90/270 swap dims; 180 keeps the current logical size.
+        if abs(angle) % 180 == 0:
+            new_w, new_h = self.width, self.height
+        else:
+            new_w, new_h = self.height, self.width
+        tempBuffer = usdl2.SDL_CreateTexture(
+            self._renderer,
+            self._px_format,
+            usdl2.SDL_TEXTUREACCESS_TARGET,
+            new_w,
+            new_h,
+        )
+        if not tempBuffer:
+            raise RuntimeError(f"{usdl2.SDL_GetError()}")
+
+        retcheck(usdl2.SDL_SetTextureBlendMode(tempBuffer, usdl2.SDL_BLENDMODE_NONE))
+        retcheck(usdl2.SDL_SetRenderTarget(self._renderer, tempBuffer))
+        if abs(angle) != 180:
+            dstrect = usdl2.SDL_Rect(
+                (new_w - self.width) // 2,
+                (new_h - self.height) // 2,
+                self.width,
+                self.height,
             )
-            retcheck(usdl2.SDL_SetRenderTarget(self._renderer, None))
-            retcheck(usdl2.SDL_DestroyTexture(self._buffer))
-            self._buffer = tempBuffer
-            self._render_dirty = True
+        else:
+            dstrect = None
+        retcheck(
+            usdl2.SDL_RenderCopyEx(self._renderer, self._buffer, None, dstrect, angle, None, 0)
+        )
+        retcheck(usdl2.SDL_SetRenderTarget(self._renderer, None))
+        old, self._buffer = self._buffer, tempBuffer
+        retcheck(usdl2.SDL_DestroyTexture(old))
+        self._render_dirty = True
 
     ############### Class Specific Methods ##############
 
@@ -917,6 +929,10 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
 
     def _flush_pending_show(self):
         if not self._sdl_active():
+            return
+        if self._rotating:
+            # The rotation's own show presents it once the new texture is in.
+            self._show_pending = True
             return
         # Recomposite every frame, even when nothing was drawn. After
         # SDL_RenderPresent the backbuffer is undefined: on GLES (Android) the
