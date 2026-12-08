@@ -1,3 +1,9 @@
+## v0.9.1.dev6 (2026-12-08)
+
+- endpointkit: Registry.poll(spread=n) asks a share of the providers at a time (#1184)
+- wifinet: a scan runs off the status bar's poll, and a rescan look costs a millisecond (#1183)
+- wifinet: a board's start doesn't wait for a Wi-Fi scan (#1182)
+
 ## v0.9.1.dev5 (2026-12-08)
 
 - Library lock: applibs 0.2.1.dev2 (#1180)
