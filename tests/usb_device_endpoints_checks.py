@@ -274,6 +274,20 @@ class FakeAudio:
             self.mic = MicRing(mic_ring_bytes)
             self.mic_mute, self.mic_volume = False, 0
             self.recording = False
+            self.packets = None  # the stream's packet count, once the computer opens it
+
+        def mic_stats(self):
+            stream = None if self.packets is None else (self.packets, 0, 0)
+            return stream, (self.mic.size, self.mic.any(), 0, 0)
+
+        def take(self, ms):
+            """The computer takes *ms* packets, short ones when the queue is dry."""
+            got = bytearray()
+            for _ in range(ms):
+                packet = bytearray(192)
+                got += packet[: self.mic.readinto(packet)]
+                self.packets = (self.packets or 0) + 1
+            return got
 
     class MicrophoneInterface(HeadsetInterface):
         pass
@@ -731,11 +745,34 @@ def t_host_has_port():
 
 
 class Clock:
-    """``time`` with MicroPython's sleep_ms, which the sound card's loop sleeps in."""
+    """``time`` with MicroPython's ticks and sleep_ms, on a clock the checks move."""
+
+    now = 0
 
     @staticmethod
     def sleep_ms(ms):
-        pass
+        Clock.now += ms
+
+    @staticmethod
+    def ticks_ms():
+        return Clock.now
+
+    @staticmethod
+    def ticks_diff(a, b):
+        return a - b
+
+    @staticmethod
+    def ticks_add(a, b):
+        return a + b
+
+
+def unbroken(sound):
+    """True when *sound*, after any leading silence, is the microphone's ramp
+    with no byte missing or repeated."""
+    i = 0
+    while i < len(sound) and sound[i] == 0:
+        i += 1
+    return all((sound[k + 1] - sound[k]) & 0xFF == 1 for k in range(i, len(sound) - 1))
 
 
 def t_soundcard():
@@ -790,21 +827,73 @@ def t_soundcard():
         check(hs.interface_str == "Test Board sound card", "named for the board: %r" % hs.interface_str)
         card.step()
         check(hs.mic.any() == 0 and mic.read == 768, "the microphone drains while nothing records")
+        ms = 192
+        queue = card.QUEUE_MS * ms
+
+        def run(steps, take=4):
+            """Steps of the loop, the computer taking *take* ms between them."""
+            got = bytearray()
+            for _ in range(steps):
+                Clock.now += 4
+                got += hs.take(take)
+                card.step()
+            return got
+
+        # The computer opens the stream and takes nothing for a while.
         hs.recording = True
-        card.step()
-        check(hs.mic.any() == card._queue and not any(hs.mic.data[:card._queue - 768]),
-              "a recording starts with the queue's worth of silence: %d" % hs.mic.any())
-        check(hs.mic.data[-768] == (mic.read - 768) & 0xFF and card.dropped == 0,
-              "then the microphone goes to the computer")
-        while hs.mic.any() < card._queue:
+        hs.packets = 0
+        run(10, take=0)
+        check(hs.mic.any() == queue and not any(hs.mic.data),
+              "while the computer takes nothing, the queue waits in silence: %d" % hs.mic.any())
+        check(card.skipped == 10 * 768 and card.dropped == 0, "the sound it wasn't taking is skipped, not dropped")
+
+        # It starts taking while the board is held up: the sound read once
+        # the board is back makes up what it took. The queue's silence, then
+        # the sound, unbroken, at the queue's depth.
+        Clock.now += 40
+        got = hs.take(40)
+        for _ in range(10):
             card.step()
-        waiting = hs.mic.any()
+        got += run(200)
+        check(card.dropped == card.underruns == card.slipped == 0, "nothing lost, short or stepped")
+        check(not any(got[: queue - 768]) and unbroken(got), "silence, then the microphone, unbroken")
+        check(abs(hs.mic.any() - queue) <= 768, "the queue holds its depth: %d" % hs.mic.any())
+        check(hs.serviced > 200, "and the clock still moves")
+
+        # The board pauses for most of the queue: the computer keeps taking.
+        Clock.now += 90
+        got = hs.take(90)
         card.step()
-        check(hs.mic.any() == waiting and card.dropped == 768 and hs.serviced > 2,
-              "a full queue drops the chunk and counts it, and the clock still moves")
+        while hs.mic.any() < queue - 768:  # the held-back sound, read in a rush
+            card.step()
+        check(card.dropped == card.underruns == card.slipped == 0 and unbroken(got),
+              "a pause the queue covers loses nothing")
+        check(card._target == (90 + card.MARGIN_MS) * ms, "and deepens it for the next: %d" % card._target)
+        got = run(2000)
+        check(card.slipped > 0 and abs(hs.mic.any() - card._target) <= 2 * 768,
+              "one-sample steps bring the queue to its new depth: %d %d" % (card.slipped, hs.mic.any()))
+
+        # A pause longer than the queue: the computer gets short packets.
+        target = card._target
+        Clock.now += 200
+        got = hs.take(200)
+        card.step()
+        check(card.underruns == 1 and card.dropped == 0, "the queue ran dry once, and nothing was dropped")
+        check(card._target == min((card.QUEUE_MAX_MS - 2 * card.CHUNK_MS) * ms, (204 + card.MARGIN_MS) * ms) > target,
+              "it deepens as far as it goes: %d" % card._target)
+
+        # The computer takes packets but reads slower than the board: the queue tops out.
+        steps = 0
+        while card.dropped == 0 and steps < 1000:
+            Clock.now += 4
+            hs.take(1)
+            card.step()
+            steps += 1
+        check(card.dropped == 768 and hs.mic.any() + 768 > card.QUEUE_MAX_MS * ms,
+              "a chunk that finds the deepest queue waiting is dropped and counted")
         hs.recording = False
         card.step()
-        check(hs.mic.any() == 0, "what waited is dropped once the computer stops recording")
+        check(hs.mic.any() == 0, "what waited is let go once the computer stops recording")
         hs.mic_volume = -50 * 256
         reg.poll()
         check(mic.gains[-1] == 0, "the computer's input level sets the board's gain: %r" % mic.gains)
