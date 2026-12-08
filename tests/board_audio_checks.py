@@ -328,6 +328,22 @@ elif PLANT == "headset_never_asks_audio":
 elif PLANT == "remote_stops_sink":
     bt_audio.BluetoothRemote.apply = lambda self, endpoint, chosen: (
         self.sink.start(self.kind) if chosen else self.sink.stop())
+elif PLANT == "headless_unrouted":
+    _route = endpoints.route
+
+    def _needs_own(peripherals, registry=None, *args, **kwargs):
+        if getattr(peripherals, "audio_out", None) is None:
+            raise ValueError("this board has no audio_out to route")
+        return _route(peripherals, registry, *args, **kwargs)
+    endpoints.route = _needs_own
+elif PLANT == "headless_plays_nowhere":
+    _call = endpoints.RoutedAudioOut.__call__
+
+    def _own_only(self, *args, **kwargs):
+        if self.board is None:
+            raise OSError(endpoints.NOWHERE)
+        return _call(self, *args, **kwargs)
+    endpoints.RoutedAudioOut.__call__ = _own_only
 elif PLANT == "caps_go_stale":
     bt_audio.BluetoothRemote._key = lambda self, found: [(ep.id, ep.label, ep.state) for ep in found]
 elif PLANT == "track_change_unheard":
@@ -937,7 +953,45 @@ def t_route_in():
     check(not hasattr(plain, "pcm_in"), "a board with no microphones gets no pcm_in")
 
 
+class Headless:
+    """A board_peripherals module with no audio of its own, as on a headless board."""
+
+    def __init__(self):
+        self.PERIPHERALS = frozenset()
+        self.FACTORY_ROLES = frozenset()
+
+
+def t_headless():
+    bp = Headless()
+    reg = endpointkit.Registry()
+    try:
+        board = endpoints.route(bp, reg)
+        raised = None
+    except ValueError as exc:
+        board, raised = None, str(exc)
+    check(raised is None, "a board with no output of its own can be routed (%r)" % raised)
+    check(board is None and isinstance(getattr(bp, "audio_out", None), endpoints.RoutedAudioOut),
+          "it gets a routed audio_out, and no provider of its own")
+    check("audio_out" in bp.FACTORY_ROLES, "audio_out is a factory role now, as an app looks for it")
+    if raised is not None:
+        return
+    check(endpoints.route(bp, reg) is None and reg.endpoints("audio.out") == [], "routing again lists nothing of the board's")
+    try:
+        bp.audio_out(FMT)
+        said = None
+    except OSError as exc:
+        said = str(exc)
+    check(said == endpoints.NOWHERE, "nothing chosen: opening it says there's nowhere to play (%r)" % said)
+    usb = UsbCard()
+    reg.register(usb)
+    reg.select("audio.out", "usb-audio-out:0d8c-0014-i1")
+    check(_opened(bp) == ("usb", FMT), "a chosen sound card plays")
+    reg.select("audio.out", None)
+    check("nowhere" in _opened(bp) or "Audio out" in _opened(bp), "and once it's let go, there's nowhere again")
+
+
 bp, reg = t_route()
+t_headless()
 t_route_in()
 t_bluetooth(bp, reg)
 t_sink()

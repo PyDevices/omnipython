@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 import endpointkit
 
 RESCAN_MS: int
+NOWHERE: str
 
 class HostAudio(endpointkit.Provider):
     """The host's playback or capture devices, through one audiodev backend."""
@@ -61,10 +62,10 @@ class BoardAudioIn(endpointkit.Provider):
 class RoutedAudioOut:
     """A board's ``audio_out`` that opens whichever ``audio.out`` endpoint is chosen."""
 
-    board: BoardAudio
+    board: BoardAudio | None
     registry: endpointkit.Registry
     capability: object
-    def __init__(self, board: BoardAudio, registry: endpointkit.Registry, capability: object = None) -> None: ...
+    def __init__(self, board: BoardAudio | None, registry: endpointkit.Registry, capability: object = None) -> None: ...
     def __call__(self, *args: object, **kwargs: object) -> object: ...
 
 def playing_on(registry: endpointkit.Registry | None = None) -> endpointkit.Endpoint | None:
@@ -87,5 +88,5 @@ def route(
     registry: endpointkit.Registry | None = None,
     label: str = "Built-in audio",
     in_label: str = "Built-in microphones",
-) -> BoardAudio:
+) -> BoardAudio | None:
     """List the board's own output under ``audio.out``, and make its ``audio_out`` play wherever ``audio.out`` is chosen; its ``pcm_in`` the same under ``audio.in``."""
