@@ -1,3 +1,8 @@
+## v0.9.1.dev5 (2026-12-08)
+
+- Library lock: applibs 0.2.1.dev2 (#1180)
+- bledev.midi: connect asks for a 7.5 to 15 ms connection interval (#1179)
+
 ## v0.9.1.dev4 (2026-12-08)
 
 - usb.host.audio: freezes into the desktop interpreters again (#1177)
