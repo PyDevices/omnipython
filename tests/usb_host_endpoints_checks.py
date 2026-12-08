@@ -203,6 +203,11 @@ RNDIS = FakeDevice(0x04E8, 0x6863, config(itf(0, 0xE0, 1, 3, 1), ep(0x82, 3, 8),
                                           ep(0x01)), ("cdc",), "SAMSUNG_Android")
 PHONE_FILES = FakeDevice(0x04E8, 0x6860, config(itf(0, 6, 1, 1, 3), ep(0x81), ep(0x01), ep(0x82, 3, 28)), ("other",),
                          "SAMSUNG_Android")
+# A phone in stock Android's MTP mode, with adb on, and a vendor device of
+# the same class with no interrupt endpoint, which isn't a phone.
+PIXEL = FakeDevice(0x18D1, 0x4EE2, config(itf(0, 0xFF, 0xFF, 0, 3), ep(0x81), ep(0x01), ep(0x82, 3, 28),
+                                          itf(1, 0xFF, 0x42, 1, 2), ep(0x83), ep(0x02)), ("other",), "Pixel 8")
+VENDOR = FakeDevice(0x1234, 0x7777, config(itf(0, 0xFF, 0xFF, 0, 2), ep(0x81), ep(0x01)), ("other",), "Vendor Thing")
 HUB = FakeDevice(0x05E3, 0x0610, config(itf(0, 9, 0, 0, 1), ep(0x81, 3, 1)), ("other",), "USB2.0 Hub")
 CODEC = FakeDevice(0x08BB, 0x2900, _CODEC, ("uac", "hid"), "USB Audio CODEC")
 SPEAKER = FakeDevice(0x303A, 0x4002, _uac2_blob(), ("uac",), None, speed="high")
@@ -271,7 +276,7 @@ def t_hotplug():
     check(fake.stats_calls == stats + 1, "a poll reads the host's counters once (%d)" % (fake.stats_calls - stats))
 
     ids = {}
-    for dev in (KEYBOARD, MOUSE, PAD, RECEIVER, MIDI, TWO_PORTS, DRIVE, DRIVE2, SERIAL, ECM, RNDIS, PHONE_FILES, HUB,
+    for dev in (KEYBOARD, MOUSE, PAD, RECEIVER, MIDI, TWO_PORTS, DRIVE, DRIVE2, SERIAL, ECM, RNDIS, PHONE_FILES, PIXEL, VENDOR, HUB,
                 CODEC, SPEAKER, CAMERA):
         ids[dev] = fake.plug(dev)
     calls = fake.list_calls
@@ -284,7 +289,10 @@ def t_hotplug():
     check(labels("gamepad", reg) == ["8BitDo Pro 2"], "gamepad: %r" % labels("gamepad", reg))
     check(labels("midi.in", reg) == ["Arturia KeyStep 37", "UM-ONE 1", "UM-ONE 2"], "midi.in: %r" % labels("midi.in", reg))
     check(labels("midi.out", reg) == ["Arturia KeyStep 37", "UM-ONE"], "midi.out: %r" % labels("midi.out", reg))
-    check(labels("storage", reg) == ["SAMSUNG_Android", "Ultra 1", "Ultra 2"], "two of one drive are numbered: %r" % labels("storage", reg))
+    check(labels("storage", reg) == ["Pixel 8", "SAMSUNG_Android", "Ultra 1", "Ultra 2"],
+          "two of one drive are numbered, and an Android phone's MTP is storage: %r" % labels("storage", reg))
+    pixel = [e for e in reg.endpoints("storage") if e.caps["vid"] == 0x18D1]
+    check(len(pixel) == 1 and pixel[0].caps["interface"] == 0, "the phone's MTP interface, not adb's: %r" % pixel)
     check(labels("serial", reg) == ["Board in FS mode"], "serial: %r" % labels("serial", reg))
     check(labels("net", reg) == ["SAMSUNG_Android (USB tethering)", "USB 10/100/1000 LAN (USB Ethernet)"],
           "net names a phone's tethering and an Ethernet adapter: %r" % labels("net", reg))
@@ -309,7 +317,7 @@ def t_hotplug():
     fake.pull(ids[KEYBOARD])
     check(reg.poll(), "pulling devices out is a change")
     check(labels("keys", reg) == ["USB Receiver"], "the keyboard is gone from keys")
-    check(labels("storage", reg) == ["SAMSUNG_Android", "Ultra"], "the drive is gone from storage: %r" % labels("storage", reg))
+    check(labels("storage", reg) == ["Pixel 8", "SAMSUNG_Android", "Ultra"], "the drive is gone from storage: %r" % labels("storage", reg))
     check(drive.id in reg.chosen("storage"), "its choice stays, for when it's back")
     check(endpoints.device(drive) is None, "device() is None once it's gone")
 
