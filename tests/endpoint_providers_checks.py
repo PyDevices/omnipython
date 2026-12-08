@@ -523,6 +523,71 @@ def t_ble_nearby_midi():
         endpoints._providers.clear()
 
 
+def t_ble_nearby_radio_and_link_state():
+    import asyncio
+
+    from midiports import IN, ble, blenearby, endpoints
+
+    stops = []
+    links = {}
+
+    class Slow(FakeScanner):
+        async def __anext__(self):
+            await asyncio.sleep(0)  # a scan takes a while: things happen meanwhile
+            return await FakeScanner.__anext__(self)
+
+    class Radio(FakeCentral):
+        def scan(self, duration_ms, active=False):
+            return Slow(self.results)
+
+        def close(self):
+            stops.append(1)
+
+    def connect(name):
+        links[name] = FakeLinkPorts()
+        links[name].midi_in.state = "scanning"
+        return links[name].midi_in, links[name].midi_out
+
+    def state_of(r):
+        return [ep.state for ep in r.endpoints("midi.in") if ep.local_id == "K-Board"][0]
+
+    saved_on = ble._radio_on
+    nearby = blenearby.Nearby(adapter=Radio([FakeScanResult("K-Board")]), connect=connect)
+    r = Registry()
+    provider = r.register(endpoints.HostMidi(IN, nearby))
+    try:
+        ble._radio_on = lambda: True
+        _look(provider)
+        r.poll()
+        check("ble-nearby-midi-in:K-Board" in ids(r.endpoints("midi.in")), "a look lists it")
+        check(stops == [], "a look leaves on a radio it found on")
+        ble._radio_on = lambda: False
+        _look(provider)
+        check(stops == [1], "a look that found the radio off turns it off when it ends: %r" % stops)
+
+        async def choose_while_looking():
+            provider.look()
+            await asyncio.sleep(0)
+            r.select("midi.in", ["ble-nearby-midi-in:K-Board"])
+            for _ in range(5):
+                await asyncio.sleep(0)
+
+        asyncio.run(choose_while_looking())
+        check(stops == [1], "a look leaves the radio on for a controller chosen meanwhile")
+        check(getattr(links["K-Board"].midi_in, "radio_off", False), "and that link turns it off when it closes")
+        r.poll()
+        check(state_of(r) == endpointkit.AVAILABLE, "a chosen controller isn't connected while the board still looks for it: %r" % state_of(r))
+        links["K-Board"].midi_in.state = "connected"
+        r.poll()
+        check(state_of(r) == endpointkit.CONNECTED, "it's connected once the board reaches it: %r" % state_of(r))
+        links["K-Board"].midi_in.state = "scanning"
+        r.poll()
+        check(state_of(r) == endpointkit.AVAILABLE, "and not once the link drops: %r" % state_of(r))
+        r.select("midi.in", [])
+    finally:
+        ble._radio_on = saved_on
+
+
 class FakeSynth:
     """An in-process MIDI output, as a synth in the same program is: `midiports.endpoints.add_backend` takes it."""
 

@@ -63,6 +63,9 @@ class BleCentralIn(BleIn):
 class BleOut(PortOut):
     def __init__(self, link: BleIn) -> None: ...
 
+def in_use() -> bool:
+    """True while a BLE-MIDI link is open: advertising, looking for its device, or connected."""
+
 def ports(
     name: str | None = None,
     *,

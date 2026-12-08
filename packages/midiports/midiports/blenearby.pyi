@@ -35,5 +35,7 @@ class Nearby:
         """A device chosen before: listed from now on, and looked for when it's opened."""
     def open_port(self, info: PortInfo) -> PortIn | PortOut:
         """One direction of the device's link, connecting if neither is open."""
+    def linked(self, info: PortInfo) -> bool:
+        """Whether the board has reached the device ``info`` names (a chosen one may still be looking)."""
     def service(self) -> None:
         """Run the looks' and the links' tasks while nothing reads them."""

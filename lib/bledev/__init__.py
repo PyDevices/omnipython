@@ -494,6 +494,20 @@ class BLE:
 # ---------------------------------------------------------------- peripheral side
 
 
+def _registered(*services):
+    """True while every characteristic of ``services`` is in the adapter's GATT table.
+
+    ``register_services()`` replaces the table, and turning the radio off
+    empties it, so a server that registered once checks this before it
+    advertises again and registers once more when it's False.
+    """
+    for service in services:
+        for characteristic in service.characteristics:
+            if characteristic._impl is None:
+                return False
+    return True
+
+
 class Service:
     """A GATT service you serve. Add characteristics by constructing them with it."""
 

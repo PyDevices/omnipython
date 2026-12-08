@@ -13,21 +13,24 @@ link drops. Choosing it under both kinds opens one link.
 
 The board looks for devices while a picker shows the list (the provider's
 ``look()``), for `SCAN_MS` at a time, and lists what it found until the
-board restarts. A choice is kept across a restart: the board then looks for
-that device by name until it answers, so a controller switched on later
-still connects.
+board restarts. A look that found the radio off turns it off again when it
+ends, unless something chosen meanwhile uses it. A choice is kept across a
+restart: the board then looks for that device by name until it answers, so
+a controller switched on later still connects. A chosen device is listed as
+connected once the board has reached it, not while it's still looking.
 
 This is the endpoints' backend, the way `midiports.onboard`'s links are:
-``available()``, ``open_port(info)``, ``look()``, ``recall()``,
-``service()`` and ``changes()``. ``bledev`` runs on asyncio; where no event
-loop runs, as on an app's screen, `service` (every `endpointkit.poll`) runs
-its ready tasks.
+``available()``, ``open_port(info)``, ``linked(info)``, ``look()``,
+``recall()``, ``service()`` and ``changes()``. ``bledev`` runs on asyncio;
+where no event loop runs, as on an app's screen, `service` (every
+`endpointkit.poll`) runs its ready tasks.
 """
 
 import asyncio
 import sys
 
 from . import IN, OUT, PortInfo
+from . import ble as _ble
 from .onboard import _In, _Out
 
 #: How long one look for devices lasts, in milliseconds.
@@ -75,6 +78,15 @@ def possible():
     return True
 
 
+def _radio_kept():
+    """Whether the board is a Bluetooth LE keyboard or serves its REPL, which keep the radio on."""
+    btdevice = sys.modules.get("btdevice")
+    if btdevice is not None and btdevice.ble_in_use():
+        return True
+    repl = sys.modules.get("bledev.repl")
+    return repl is not None and repl.is_running()
+
+
 class _Device:
     """One device's link, shared by its input and output ports."""
 
@@ -120,6 +132,10 @@ class Nearby:
         self.error = None
         self._scan = None
         self._changes = 0
+        self._linked = []
+        # True while a look that found the radio off runs: a link opened
+        # then turns the radio off when it closes, as the look would have.
+        self._found_off = False
 
     def adapter(self):
         if self._adapter is None:
@@ -160,6 +176,7 @@ class Nearby:
     async def _look(self):
         from bledev.midi import SERVICE
 
+        self._found_off = _ble._radio_on() is False
         try:
             async with self.adapter().scan(self.scan_ms, active=True) as scanner:
                 async for result in scanner:
@@ -172,6 +189,11 @@ class Nearby:
             self.error = None
         except Exception as exc:  # noqa: BLE001 - kept to say why; the next look tries again
             self.error = str(exc) or exc.__class__.__name__
+        finally:
+            if self._found_off:
+                self._found_off = False
+                if not (self.devices or _ble.in_use() or _radio_kept()):
+                    _ble._radio_stop(self.adapter())
 
     def recall(self, local_id):
         """A device chosen before: listed from now on, and looked for when it's opened."""
@@ -188,9 +210,17 @@ class Nearby:
             if connect is None:
                 from .ble import connect_ports as connect
             device = _Device(self, info.name, connect(info.name))
+            if self._found_off:
+                device.link[0].radio_off = True
             self.devices[info.name] = device
         device.users += 1
         return _In(device) if info.direction == IN else _Out(device)
+
+    def linked(self, info):
+        """Whether the board has reached the device ``info`` names (a chosen one may still be looking)."""
+        device = self.devices.get(info.name)
+        link = device.link if device is not None else None
+        return link is not None and getattr(link[0], "state", "connected") == "connected"
 
     def service(self):
         """Run the looks' and the links' tasks while nothing reads them."""
@@ -199,6 +229,10 @@ class Nearby:
                 device.link[0].any()  # runs the link's tasks too
             except Exception:  # noqa: BLE001 - the link keeps it and raises it to its reader
                 pass
+        linked = [name for name in self.devices if self.linked(PortInfo(name, name, IN))]
+        if linked != self._linked:
+            self._linked = linked
+            self._changes += 1
         task = self._scan
         if task is not None and not task.done():
             self._step()
