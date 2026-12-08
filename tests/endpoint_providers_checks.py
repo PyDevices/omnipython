@@ -1200,6 +1200,91 @@ def t_wifi():
         wifinet._provider[:] = []
 
 
+class GatedStation(FakeStation):
+    """A station whose scan waits for *gate* (a held lock), as a real one
+    waits a few seconds for the air."""
+
+    def __init__(self, gate, *args, **kwargs):
+        FakeStation.__init__(self, *args, **kwargs)
+        self.gate = gate
+
+    def survey(self):
+        self.gate.acquire()
+        self.gate.release()
+        return FakeStation.survey(self)
+
+
+def _until(cond, ms=2000):
+    import time
+
+    for _ in range(ms // 5):
+        if cond():
+            return True
+        time.sleep(0.005)
+    return cond()
+
+
+def t_wifi_scan_off_the_poll():
+    import _thread
+
+    import wifi_manager
+    import wifinet
+
+    reads = [0]
+    store = [{"ssid": "Home", "password": "homepw"}]
+
+    def known(module="secrets"):
+        reads[0] += 1
+        return list(store)
+
+    saved = (wifi_manager._known, wifi_manager._remember)
+    wifi_manager._known = known
+    wifi_manager._remember = lambda ssid, password, hidden=False: None
+    try:
+        gate = _thread.allocate_lock()
+        gate.acquire()
+        seen = {"Home": (-50, True), "Cafe": (-70, True), "Library": (-60, False)}
+        radio = GatedStation(gate, seen, {"Home": "homepw"}, on="Home")
+        r = Registry()
+        net = r.register(wifinet.WifiNet(radio, rescan_ms=0, background=True))
+        r.refresh("net")  # a picker's Scan button
+        r.poll()  # starts the scan on its thread and returns at once: the gate is still shut
+        check(ids(r.endpoints("net")) == ["wifi:Home"], "a poll doesn't wait for the scan")
+        r.poll()
+        check(radio.surveys == 0 and ids(r.endpoints("net")) == ["wifi:Home"], "nor does the next one")
+        gate.release()
+        check(_until(lambda: not net._surveying), "the scan ends on its thread")
+        r.poll()
+        check(ids(r.endpoints("net")) == ["wifi:Home", "wifi:Library", "wifi:Cafe"], "the poll after it lists what it found")
+        check(radio.surveys == 1, "one scan for one ask")
+        # Between scans a poll reads which network the board is on, not the saved ones.
+        reads[0] = 0
+        for _ in range(5):
+            r.poll()
+        check(reads[0] == 0, "polls on the same network read no saved networks: %d" % reads[0])
+        radio.on = None
+        r.poll()
+        check(r.find("wifi:Home").state != endpointkit.CONNECTED, "a dropped link still shows within a poll")
+        check(reads[0] == 1, "and its list reads the saved networks once, not once a network: %d" % reads[0])
+        # A join waits for a scan under way, then joins.
+        gate.acquire()
+        r.refresh("net")
+        r.poll()
+        check(net._surveying, "a second scan is under way")
+
+        def open_gate():
+            import time
+
+            time.sleep(0.05)
+            gate.release()
+
+        _thread.start_new_thread(open_gate, ())
+        r.select("net", "wifi:Home")
+        check(not net._surveying and radio.on == "Home", "choosing a network waits for the scan, then joins")
+    finally:
+        wifi_manager._known, wifi_manager._remember = saved
+
+
 class BackgroundStation(FakeStation):
     """A station that can also join in the background (``start``), as
     MicroPython's can: the join lands when ``answering`` lets it."""
