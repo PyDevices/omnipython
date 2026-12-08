@@ -1209,6 +1209,35 @@ async def midi_take_never_waits(air):
 
 
 @check
+async def midi_connect_asks_for_a_short_connection_interval(air):
+    # A note waits for the next connection interval to go out: BLE-MIDI wants
+    # 15 ms or less, where a board's own default is 30 to 50 ms.
+    asked = []
+
+    async def link(*, laptop_options):
+        board = FakeBLE(air=air)
+        laptop = FakeBLE(air=air, peripheral=False)
+        connect = laptop._connect
+
+        async def recording(device, timeout_ms, **options):
+            asked.append(options)
+            return await connect(device, timeout_ms, **options)
+
+        laptop._connect = recording
+        served = asyncio.create_task(midi.serve(board, name="synth", timeout_ms=2000))
+        client = await midi.connect(laptop, name="synth", timeout_ms=2000, **laptop_options)
+        await served
+        await client.aclose()
+
+    await link(laptop_options={})
+    equal(asked[-1].get("min_conn_interval_us"), midi.MIN_CONN_INTERVAL_US, "the shortest it asks for")
+    equal(asked[-1].get("max_conn_interval_us"), midi.MAX_CONN_INTERVAL_US, "the longest it asks for")
+    equal(midi.MAX_CONN_INTERVAL_US <= 15000, True, "no longer than the spec's 15 ms")
+    await link(laptop_options={"min_conn_interval_us": 30000, "max_conn_interval_us": 50000})
+    equal(asked[-1].get("max_conn_interval_us"), 50000, "an interval the caller gives wins")
+
+
+@check
 async def midi_connect_skips_a_service_that_wants_pairing(air):
     # A Linux desktop serves WirePlumber's BLE-MIDI, which needs an encrypted
     # link, beside bledev's own; a central that doesn't pair takes bledev's.
