@@ -380,6 +380,7 @@ class Registry:
 
     def __init__(self, store=None):
         self._providers = []
+        self._next = 0  # where a spread poll carries on
         self._found = {}  # provider name -> list of Endpoint
         self._chosen = {}  # kind -> list of ids, the device's choice
         self._pins = {}  # kind -> list of (owner, ids), the newest last
@@ -428,13 +429,30 @@ class Registry:
         """The registered providers, of *kind* or of every kind."""
         return [p for p in self._providers if kind is None or p.kind == kind]
 
-    def poll(self):
+    def poll(self, spread=1):
         """Ask each provider for news; returns True when anything changed.
 
         Call it from a timer. A provider that raises is reported and skipped.
+
+        Args:
+            spread (int): ask only a 1/*spread* share of the providers,
+                carrying on from where the last call stopped. A timer that
+                calls it *spread* times as often asks each provider as often
+                as before, and no call holds the board for the whole round.
         """
+        providers = self._providers
+        if spread > 1 and len(providers) > 1:
+            n = len(providers)
+            start = self._next % n
+            # A share rounded up, and a round ends at the last provider, so
+            # each one is asked once in every *spread* calls.
+            end = min(n, start - (-n // spread))
+            self._next = end % n
+            providers = providers[start:end]
+        else:
+            providers = list(providers)
         changed = False
-        for provider in list(self._providers):
+        for provider in providers:
             try:
                 found = provider.poll()
             except Exception as exc:  # noqa: BLE001
