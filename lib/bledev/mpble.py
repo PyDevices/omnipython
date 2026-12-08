@@ -195,6 +195,8 @@ class _Translate:
 # Captured characteristics by value handle, for the IRQ handler. Module-level
 # because there is one radio however many MPBLE objects wrap it.
 _captures = {}
+# The services in the radio's GATT table, whichever MPBLE registered them.
+_served = ()
 # MTUs exchanged before their connection existed, by connection handle.
 _early_mtu = {}
 _irq_registered = False
@@ -322,6 +324,21 @@ def get(ble=None):
     return _shared
 
 
+def _unbind():
+    """Take every served characteristic out of the GATT table it was in.
+
+    Registering services replaces the radio's whole table, and stopping the
+    radio empties it, whichever MPBLE did it: the services served before
+    are then unbound, so their server knows to register them again.
+    """
+    global _served
+    for service in _served:
+        for characteristic in service.characteristics:
+            characteristic._impl = None
+    _served = ()
+    _captures.clear()
+
+
 class MPBLE(BLE):
     """The board's radio. ``ble`` may be a ``bluetooth.BLE()``; there is only one.
 
@@ -418,6 +435,7 @@ class MPBLE(BLE):
         """Turn the radio off. Its services go with it: register them again
         after it's back on."""
         aioble.stop()
+        _unbind()
         self._connections = {}
         self._services = ()
         self._addr_mode = ADDR_MODE_PUBLIC  # the stack starts over with its own default
@@ -465,10 +483,9 @@ class MPBLE(BLE):
     # -- peripheral
 
     def register_services(self, *services):
+        global _served
         aservices = []
-        for service in self._services:
-            for characteristic in service.characteristics:
-                characteristic._impl = None
+        _unbind()
         for service in services:
             aservice = aioble.Service(_buuid(service.uuid))
             for c in service.characteristics:
@@ -499,8 +516,7 @@ class MPBLE(BLE):
             for c in service.characteristics:
                 if c._initial is not None:
                     c._impl._achar.write(c._initial)
-        self._services = tuple(services)
-        _captures.clear()
+        self._services = _served = tuple(services)
         for service in services:
             for c in service.characteristics:
                 if c.capture:

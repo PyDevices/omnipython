@@ -297,6 +297,24 @@ async def c_disconnect_ends_events(air):
         raise Failed("events() didn't end on a disconnect")
 
 
+async def c_serves_again_after_another_server(air):
+    # Another server (BLE-MIDI, Improv) registers its services in between,
+    # which replaces the GATT table: the next serve() puts the HID back.
+    board, host_ble, per, host = await _pair_up(air)
+    await per.connection.disconnect()
+    other = bledev.Service("6e400001-b5a3-f393-e0a9-e50e24dcca9e")
+    bledev.Characteristic(other, "6e400002-b5a3-f393-e0a9-e50e24dcca9e", read=True, initial=b"x")
+    board.register_services(other)
+    serving = asyncio.create_task(per.serve())
+    host = await hid.connect(host_ble, name=per.name, timeout_ms=2000)
+    await serving
+    await per.leds(2000)
+    per.devices[0].send_report(bytes((0, 0, 4, 0, 0, 0, 0, 0)))  # "a" down
+    got = await _collect(host, 1)
+    equal(bool(got), True, "a key reached the host after serving again")
+    await host.close()
+
+
 async def c_gamepad_round_trip(air):
     board, host_ble, per, host = await _pair_up(air, gamepad=True)
     steps = [st for st in hid_script.STEPS if st[0] == "pad"]
@@ -324,6 +342,7 @@ TESTS = [
     c_short_read_host_says_why,
     c_map_fits_one_packet_at_247,
     c_disconnect_ends_events,
+    c_serves_again_after_another_server,
 ]
 
 
@@ -384,11 +403,22 @@ def _plant(name):
             return None
 
         fake._FakeConnection.pair = pair
+    elif name == "registers_once":
+        # The peripheral registers its services the first time only.
+        done = []
+
+        def once(*services):
+            if services[0] in done:
+                return True
+            done.append(services[0])
+            return False
+
+        hid._registered = once
     else:
         raise SystemExit("unknown plant " + name)
 
 
-PLANTS = ("drop_report", "unstamped", "shift_lost", "axis_sign", "no_pair")
+PLANTS = ("drop_report", "unstamped", "shift_lost", "axis_sign", "no_pair", "registers_once")
 
 
 def run():

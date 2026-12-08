@@ -452,7 +452,7 @@ class _Server:
             server._registered_characteristics.clear()
         mpble = mods.get("bledev.mpble")
         if mpble is not None:
-            mpble._captures.clear()
+            mpble._unbind()
             shared = getattr(mpble, "_shared", None)
             if shared is not None and hasattr(shared, "_nus_server"):
                 del shared._nus_server

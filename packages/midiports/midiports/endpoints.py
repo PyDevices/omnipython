@@ -127,7 +127,11 @@ class HostMidi(endpointkit.Provider):
             in place of its name, ``CAPS`` gives the endpoints their
             capabilities, a false ``REMEMBER`` keeps a choice from being
             saved, and ``service()``, where there is one, runs on every
-            `poll` (`midiports.onboard`'s links have all four). ``NAMES``,
+            `poll` (`midiports.onboard`'s links have all four).
+            ``linked(info)``, where there is one, says whether an open
+            port's device is reached yet: until it is, the port is chosen
+            but not connected, as while `midiports.blenearby` finds and
+            connects to a controller. ``NAMES``,
             a dict from direction to a provider name, names the provider
             in place of ``<module>-midi-<direction>``, so its endpoints'
             ids read ``synth:board``.
@@ -194,7 +198,7 @@ class HostMidi(endpointkit.Provider):
                 local = "%s #%d" % (info.name, n)
                 n += 1
             infos[local] = info
-            state = endpointkit.CONNECTED if local in self.open else endpointkit.AVAILABLE
+            state = self._state(local, info)
             label = info.name if by_id else local
             port_caps = dict(caps) if caps else {}
             if is_synth is not None and is_synth(info.name):
@@ -212,8 +216,17 @@ class HostMidi(endpointkit.Provider):
         if self.direction == OUT and help_for_none is not None and not synths and not sounds and allow is None:
             found.append(self.endpoint(NONE, "No MIDI output", endpointkit.UNAVAILABLE, caps={"why": help_for_none()}))
         self._infos = infos
-        self._seen = [ep.id for ep in found] + ([allow.state, allow.caps["why"]] if allow is not None else [])
+        self._seen = [(ep.id, ep.state) for ep in found] + ([allow.caps["why"]] if allow is not None else [])
         return found
+
+    def _state(self, local, info):
+        """`endpointkit.CONNECTED` for an open port whose device is reached, else `endpointkit.AVAILABLE`."""
+        if local not in self.open:
+            return endpointkit.AVAILABLE
+        linked = getattr(self.backend, "linked", None)
+        if linked is not None and info is not None and not linked(info):
+            return endpointkit.AVAILABLE
+        return endpointkit.CONNECTED
 
     def poll(self):
         service = getattr(self.backend, "service", None)
@@ -264,7 +277,7 @@ class HostMidi(endpointkit.Provider):
         if chosen:
             if local not in self.open:
                 self.open[local] = self.backend.open_port(self._infos[local])
-            endpoint.state = endpointkit.CONNECTED
+            endpoint.state = self._state(local, self._infos.get(local))
         else:
             port = self.open.pop(local, None)
             endpoint.state = endpointkit.AVAILABLE

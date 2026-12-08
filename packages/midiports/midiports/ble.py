@@ -76,6 +76,11 @@ from . import ticks_add as _ticks_add
 
 #: Messages waiting for a reader before the oldest are dropped and counted.
 QUEUE_LIMIT = 256
+
+# The links open now, advertising, looking or connected: while any is, the
+# radio is in use (`in_use`).
+_links = []
+
 #: The shortest time between two runs of the event loop's waiting tasks.
 PUMP_MS = 4
 #: How often the link is checked for a drop, in milliseconds.
@@ -236,6 +241,7 @@ class BleIn(PortIn):
         self._pump_ms = pump_ms
         self._pumped = _ticks_ms()
         self._task = asyncio.create_task(self._keep())
+        _links.append(self)
         if self._pump:
             asyncio.run(_yield())  # starts advertising now, not at the first poll
 
@@ -395,6 +401,8 @@ class BleIn(PortIn):
             return
         self._closed = True
         self.state = "closed"
+        if self in _links:
+            _links.remove(self)
         self._drain()
         port = self._port
         self._port = None
@@ -573,6 +581,11 @@ def _open_ports(cls, name, adapter, **options):
         raise
     link.radio_off = was_on is False
     return link, BleOut(link)
+
+
+def in_use():
+    """True while a BLE-MIDI link is open: advertising, looking for its device, or connected."""
+    return bool(_links)
 
 
 def _radio_on():

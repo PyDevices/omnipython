@@ -77,6 +77,7 @@ from . import (
     Service,
     UUID,
     UnsupportedError,
+    _registered,
     sleep_ms,
     wait_ms,
 )
@@ -324,7 +325,6 @@ class Peripheral:
         )
         self.battery = battery.characteristic
         self.services = (hid, battery.service, info.service)
-        self._registered = False
         self._led_task = None
 
     def _report(self, service, report_id, size, encrypted):
@@ -333,10 +333,14 @@ class Peripheral:
         return c
 
     async def serve(self, timeout_ms=None):
-        """Advertise until a host connects, and return the connection."""
-        if not self._registered:
+        """Advertise until a host connects, and return the connection.
+
+        It registers the device's services first whenever they aren't in
+        the adapter's GATT table: the first time, and again after another
+        server registered its own or the radio was turned off.
+        """
+        if not _registered(*self.services):
             self.ble.register_services(*self.services)
-            self._registered = True
         # A paired computer lists the GAP device name, not the advertised
         # one; without this Windows calls the board "MPY ESP32".
         try:

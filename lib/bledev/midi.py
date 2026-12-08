@@ -55,6 +55,7 @@ from . import (
     Service,
     UnsupportedError,
     UUID,
+    _registered,
     advertised_name,
     connect_and_set_up,
     is_adapter,
@@ -523,6 +524,9 @@ def _server_for(ble, name, mtu):
         server = _Server(ble, name)
         ble.register_services(server.service)
         ble._midi_server = server
+    elif not _registered(server.service):
+        # Another server replaced the GATT table, or the radio was off.
+        ble.register_services(server.service)
     server.name = name
     return server
 
@@ -536,8 +540,10 @@ async def serve(ble, name=None, *, timeout_ms=None, interval_us=100000, mtu=MTU,
     can't choose another: leave ``name`` as ``None`` there, and any other
     name raises `bledev.UnsupportedError`.
 
-    The service is registered once per adapter, the first time; don't register
-    other services on the same adapter afterwards.
+    The service is registered the first time, and again whenever another
+    server (a keyboard, Improv) registered its own since or the radio was
+    turned off. Only one set of services is served at a time, so a
+    connection to the other server ends its use of them.
     """
     ble = _adapter(ble)
     name = advertised_name(ble, name, boarddev.name)
