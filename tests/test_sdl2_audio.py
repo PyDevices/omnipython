@@ -115,5 +115,34 @@ class SDLBackendTests(unittest.TestCase):
         output.close()
 
 
+class SignalTests(unittest.TestCase):
+    """Sound leaves SIGTERM and SIGINT alone unless SDL's events are already up."""
+
+    @classmethod
+    def setUpClass(cls):
+        from audiodev import sdl2_audio as _sdl2_audio
+
+        cls.mod = _sdl2_audio
+
+    def _init(self, events_up):
+        sdl = mock.Mock()
+        sdl.SDL_INIT_EVENTS = 0x4000
+        sdl.SDL_INIT_AUDIO = 0x10
+        sdl.SDL_WasInit.return_value = 0x4000 if events_up else 0
+        sdl.SDL_InitSubSystem.return_value = 0
+        with mock.patch.object(self.mod, "sdl", sdl):
+            self.assertEqual(self.mod._init_audio(), 0)
+        sdl.SDL_InitSubSystem.assert_called_once_with(0x10)
+        return sdl
+
+    def test_no_signal_handlers_when_nothing_reads_sdl_events(self):
+        sdl = self._init(events_up=False)
+        sdl.SDL_SetHint.assert_called_once_with("SDL_NO_SIGNAL_HANDLERS", "1")
+
+    def test_signals_left_to_an_sdl_display(self):
+        sdl = self._init(events_up=True)
+        sdl.SDL_SetHint.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

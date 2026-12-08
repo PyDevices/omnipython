@@ -727,9 +727,16 @@ class FakeSDL:
     AUDIO_S16LSB = 0x8010
     AUDIO_S16MSB = 0x9010
     SDL_INIT_AUDIO = 0x10
+    SDL_INIT_EVENTS = 0x4000
 
     def __init__(self):
         self.queued = bytearray()
+
+    def SDL_WasInit(self, flags):
+        return 0
+
+    def SDL_SetHint(self, name, value):
+        return True
 
     def SDL_InitSubSystem(self, flags):
         return 0
