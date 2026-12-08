@@ -23,8 +23,11 @@ class SpeakerOutput(PCMOutput):
     ``open()`` starts the stream and ``close()`` parks the device again.
     ``speaker`` is the ``usb.host.audio.Speaker`` underneath."""
 
-    #: Sound the audio pump keeps queued when it writes to `c_sink`.
-    c_sink_ahead_ms = 10
+    #: Sound the audio pump keeps queued when it writes to `c_sink`. At 10 ms
+    #: an ESP32-S31 receiving Bluetooth audio starved the speaker of 17 to 25
+    #: packets every 20 s; at 15 and 20 ms it starved none in a minute. 20
+    #: keeps twice the lead that failed, at 10 ms more latency.
+    c_sink_ahead_ms = 20
     #: The priority the audio pump runs at while it writes to `c_sink`: one
     #: below the USB host's task, which sends the packets. At its usual
     #: priority the pump held that task off while it rendered, and an
