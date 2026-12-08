@@ -439,12 +439,16 @@ mic.microphone.volume(20)               # returns what the device took
 
 A microphone that arrives muted is unmuted as it starts.
 
-A microphone that doesn't offer the rate you ask for, but offers two to six
-times it, records at its own rate and averages each run of samples down:
-`pcm_in(AudioFormat(16000, 1, 16))` on a 48 kHz microphone records at 48 kHz
-and hands you 16 kHz. A rate with no whole multiple on offer, such as 16 kHz
-from a microphone that only does 44.1 kHz, still raises a `ValueError` that
-lists what it offers.
+A speaker or microphone that doesn't take the rate or channel count you ask
+for still opens. It runs at the nearest 16-bit stream it offers, and the
+sound is converted as it passes: `pcm_out(AudioFormat(22050, 1, 16))` plays a
+22.05 kHz mono MP3 on a 44.1 kHz stereo headset, and
+`pcm_in(AudioFormat(16000, 1, 16))` hands you 16 kHz from a 48 kHz
+microphone. Going down a rate, each sample is the average of the device's
+samples in its span; going up, it's drawn on a straight line between them.
+Neither filters the way a resampler built for music does, so where the
+device takes your format, ask for that. The audio pump writes to a speaker as it is, so a
+converted one plays from the interpreter thread instead.
 
 `audio_out()` keeps 80 ms of sound queued, so a note sounds soon after it's
 struck. Nothing is rendered while the interpreter collects garbage, though,
@@ -460,7 +464,7 @@ what `space()` says fits. Audio made in C by another native module can skip
 the interpreter: `Speaker.c_sink()` hands that module a sink it writes from
 its own task. A microphone can too: `Microphone.start(ring)` with an
 audiodsp `audiopump.Ring` feeds the pump straight from the bus. The pump takes
-the microphone's own rate, so open it at a rate it offers.
+the microphone's own rate and channels, so open it at a format it offers.
 
 The ESP32-P4's and the ESP32-S31's host ports are high speed, and their hosts
 do split transactions, so a keyboard or MIDI controller works behind a
