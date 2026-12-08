@@ -285,16 +285,16 @@ movement (`?1003`), and for the SGR form of the reports (`?1006`);
 [Escape codes](../reference/vtterm-escape-codes.md#mouse-reports) has the bytes
 of each.
 
-## The REPL app
+## The Terminal app
 
-![The REPL app on a board, typed on a BLE keyboard](../images/vtterm-repl-app.png)
+![The Terminal app on a board, typed on a BLE keyboard](../images/vtterm-repl-app.png)
 
-On a board that runs Home, the REPL app in the
-[apps repository](https://github.com/PyDevices/apps/tree/main/apps/repl)
+On a board that runs Home, the Terminal app in the
+[apps repository](https://github.com/PyDevices/apps/tree/main/apps/terminal)
 puts the board's Python prompt in an app beside the others, with a status
 line underneath that says which keyboards it found. Install vtterm, copy the
-app's folder to the board's `/apps`, and it appears as REPL on Home's Desk
-page after the next reset.
+app's folder to the board's `/apps`, and it appears as Terminal on Home's
+System page after the next reset.
 
 Opening the app ends the program's main loop, as Ctrl-C would, so the REPL
 can run; timers keep going. Going back to Home gives the dupterm slot back
