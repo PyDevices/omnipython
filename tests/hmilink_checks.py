@@ -1007,6 +1007,99 @@ def test_osc():
     device.close()
 
 
+def test_osc_endpoint():
+    """OSC as a Connections kind: chosen, handed to the newest app, taken back."""
+    import socket
+    import time
+
+    sys.path.insert(0, os.getcwd() + "/packages/endpointkit")
+    import endpointkit
+    from hmilink import endpoints
+
+    del endpoints._providers[:]
+    del endpoints._devices[:]
+    port = None
+    for p in PORTS:
+        try:
+            osc.serve(p, bind="127.0.0.1").close()
+        except OSError:
+            continue
+        port = p
+        break
+    check(port is not None, "an OSC port binds")
+    r = endpointkit.Registry()
+    provider = endpoints.register(r, port)
+    provider.address = lambda: "10.0.0.5"
+    check(endpoints.register(r, port) is provider, "registering again returns the port")
+    check(endpointkit.group(endpoints.KIND) == "MIDI", "OSC is under MIDI in Connections")
+    eps = r.endpoints(endpoints.KIND)
+    check([ep.id for ep in eps] == ["osc:%d" % port], "one endpoint: %r" % [ep.id for ep in eps])
+    check(eps[0].label == "OSC on port %d" % port and eps[0].state == endpointkit.AVAILABLE, "listed, not listening")
+    to = socket.getaddrinfo("127.0.0.1", port)[0][-1]
+    app1 = _udp(port)
+    app2 = _udp(port)
+
+    def settle(*devices):
+        for _ in range(20):
+            r.poll()
+            for d in devices:
+                d.poll()
+            time.sleep(0.005)
+
+    r.select(endpoints.KIND, "osc:%d" % port)
+    ep = r.endpoints(endpoints.KIND)[0]
+    check(ep.state == endpointkit.CONNECTED, "chosen, it listens")
+    check(ep.caps.get("detail") == "Send to 10.0.0.5, port %d" % port, "and says where to send: %r" % ep.caps)
+    app1.sendto(osc.encode("/knobs/a", [0.75]), to)
+    settle()
+    check(provider.link.stats["messages"] == 1, "with no app open, what arrives is taken and dropped")
+
+    model = Knobs()
+    device = hmilink.Device(model, telemetry_hz=0)
+    stop = endpoints.serve(device)
+    app1.sendto(osc.encode("/knobs/a", [0.75]), to)
+    settle(device)
+    check(model.doc["knobs"]["a"] == 0.75, "an app that serves gets what the OSC app sends")
+    app2.sendto(osc.encode("/knobs/b", [0.25]), to)
+    settle(device)
+    check(_osc_recv(app1) == [("/knobs/b", [0.25])], "an OSC app hears another's change")
+    app2.settimeout(0.2)
+    check(_osc_recv(app2) is None, "and the sender gets no echo")
+
+    other = Knobs()
+    device2 = hmilink.Device(other, telemetry_hz=0)
+    stop2 = endpoints.serve(device2)
+    app1.sendto(osc.encode("/knobs/a", [0.125]), to)
+    settle(device, device2)
+    check(other.doc["knobs"]["a"] == 0.125 and model.doc["knobs"]["a"] == 0.75, "the newest app gets it: %r %r" % (other.doc, model.doc))
+    stop2()
+    app1.sendto(osc.encode("/knobs/a", [0.375]), to)
+    settle(device, device2)
+    check(model.doc["knobs"]["a"] == 0.375 and other.doc["knobs"]["a"] == 0.125, "and when it closes, the one before")
+
+    device.close()
+    check(provider.link is not None and not provider.link.closed, "an app closing its device leaves the port open")
+    before = provider.link.stats["messages"]
+    app1.sendto(osc.encode("/knobs/a", [0.625]), to)
+    settle()
+    check(model.doc["knobs"]["a"] == 0.375, "and nothing reaches the closed app")
+    check(provider.link.stats["messages"] == before + 1, "what arrives is dropped, not kept for the next app")
+    stop()
+
+    device3 = hmilink.Device(Knobs(), telemetry_hz=0)
+    endpoints.serve(device3)
+    link = provider.link
+    r.select(endpoints.KIND, [])
+    check(link.closed and provider.link is None, "letting OSC go closes the port")
+    device3.poll()
+    check(device3.links == [], "and takes it from the app")
+    check(r.endpoints(endpoints.KIND)[0].state == endpointkit.AVAILABLE, "listed again, not listening")
+    del endpoints._devices[:]
+    del endpoints._providers[:]
+    app1.close()
+    app2.close()
+
+
 def _retry_run(keep=None):
     """A board whose first connection fails still takes the next laptop."""
     real = ble.nus.serve
@@ -1188,6 +1281,8 @@ def test_all():
         test_osc_codec()
         test_osc()
         print("osc ok (codec, UDP, routes, echoes)")
+        test_osc_endpoint()
+        print("osc ok as a Connections kind")
     else:
         print("osc skipped: no socket module")
     print("hmilink ok on", sys.implementation.name, binascii.hexlify(b"\x01").decode())

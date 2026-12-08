@@ -389,6 +389,124 @@ def register_receivers(registry=None, keep=None):
     return _receivers[0]
 
 
+# -- sending to a chosen target -------------------------------------------------
+
+#: The ``type`` of each target a board with castif sends a picture to.
+SENDS = ("roku", "windows", "rtsp", "hls", "dlna")
+
+
+class _Played:
+    # A stream a DLNA renderer was told to play: closing it stops the
+    # renderer, then the stream.
+    def __init__(self, stream, renderer):
+        self.stream = stream
+        self.renderer = renderer
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+    def close(self):
+        try:
+            self.renderer.stop()
+        except OSError:
+            pass
+        self.stream.close()
+
+
+def _on_renderer(caps, stream, title):
+    renderer = dlna.Renderer(caps["location"])
+    try:
+        renderer.show(stream, title)
+    except Exception:
+        stream.close()
+        raise
+    return _Played(stream, renderer)
+
+
+def _wake(caps):
+    if caps.get("type") == "roku":
+        try:
+            from .roku_cast import RokuScreen
+
+            RokuScreen(caps["host"]).on()  # wakes one in standby; one that's on ignores it
+        except Exception:
+            pass
+
+
+def open_mirror(caps, display, name="PyDevices", fps=25, audio=None, log=None):
+    """Start sending what *display* shows to the ``cast.target`` with *caps*.
+
+    A Roku, a Miracast receiver and the board's RTSP stream get the picture
+    scaled to 1280x720 (`mirror.mirror_scaled`); the board's HLS stream and a
+    DLNA renderer get it as it is (`mirror.mirror_hls`), a few seconds behind.
+
+    Args:
+        caps (dict): The endpoint's ``caps``: its ``type`` is one of `SENDS`.
+        display: The panel, a display whose ``framebuffers()`` names its frame.
+        name (str): What the receiver lists the cast as.
+        fps (int): Frames a second at most.
+        audio: True carries the board's sound, on a Miracast receiver.
+        log: Where the session's messages go; nowhere by default.
+
+    Returns:
+        The mirror: ``stats()`` and ``close()``, and ``url`` for a stream.
+
+    Raises:
+        ValueError: The target is of a type this can't send to.
+        RuntimeError: There's no castif here.
+    """
+    from . import mirror
+
+    kind = caps.get("type")
+    if kind in ("roku", "windows"):
+        _wake(caps)
+        return mirror.mirror_scaled(display, caps["host"], kind=kind, fps=fps, name=name, audio=audio, log=log)
+    if kind == "rtsp":
+        return mirror.mirror_scaled(display, kind="rtsp", port=caps.get("port") or 8554, fps=fps, log=log)
+    if kind in ("hls", "dlna"):
+        stream = mirror.mirror_hls(display, fps=min(fps, 20), port=caps.get("port") or 8090, log=log or (lambda *a: None))
+        return _on_renderer(caps, stream, name) if kind == "dlna" else stream
+    raise ValueError("can't mirror to a %r target" % (kind,))
+
+
+def open_cast(caps, width=1280, height=720, name="PyDevices", fps=20, bitrate=2_000_000, audio=None, log=None):
+    """A display of its own, at *width* by *height*, that the ``cast.target``
+    with *caps* shows: draw into it and nowhere else shows it.
+
+    Args:
+        caps (dict): The endpoint's ``caps``: its ``type`` is one of `SENDS`.
+        width, height: The picture, multiples of 16.
+        name (str): What the receiver lists the cast as.
+        fps, bitrate: The stream's.
+        audio: True carries the board's sound, on a Miracast receiver.
+        log: Where the session's messages go; nowhere by default.
+
+    Returns:
+        The display: a `CastDisplay`, `HlsDisplay` or `RtspDisplay`. Its
+        frame is ``_buf``, and ``show()`` says a frame is finished.
+
+    Raises:
+        ValueError: The target is of a type this can't send to.
+    """
+    kind = caps.get("type")
+    quiet = log or (lambda *a: None)
+    if kind in ("roku", "windows"):
+        from .cast_display import CastDisplay
+
+        _wake(caps)
+        return CastDisplay(caps["host"], width, height, kind=kind, fps=fps, bitrate=bitrate, name=name, audio=audio, log=log)
+    if kind == "rtsp":
+        from .rtsp_display import RtspDisplay
+
+        return RtspDisplay(width=width, height=height, fps=fps, bitrate=bitrate, port=caps.get("port") or 8554, log=quiet)
+    if kind in ("hls", "dlna"):
+        from .hls_display import HlsDisplay
+
+        sink = HlsDisplay(tv=None, width=width, height=height, fps=fps, bitrate=bitrate, port=caps.get("port") or 8090, log=quiet)
+        return _on_renderer(caps, sink, name) if kind == "dlna" else sink
+    raise ValueError("can't cast to a %r target" % (kind,))
+
+
 # -- the browser mirror -------------------------------------------------------
 
 _LV_KEYS = {8: "BACKSPACE", 9: "NEXT", 13: "ENTER", 27: "ESC", 127: "DEL"}
@@ -532,11 +650,11 @@ class Mirror(endpointkit.Provider):
         if hasattr(getattr(d, "server", None), "note"):
             return []  # a RemoteDisplay: already in the browser
         if not self._password():
-            return [self.endpoint("browser", "Browser on this network", endpointkit.UNAVAILABLE,
+            return [self.endpoint("browser", "Mirror to a browser", endpointkit.UNAVAILABLE,
                                   caps={"why": "Set a WebREPL password to mirror this screen"})]
         url = self.server.url if self.server is not None else None
         state = endpointkit.CONNECTED if self.server is not None else endpointkit.AVAILABLE
-        return [self.endpoint("browser", "Browser on this network", state,
+        return [self.endpoint("browser", "Mirror to a browser", state,
                               caps={"url": url, "viewing": self._viewing})]
 
     def scan(self):

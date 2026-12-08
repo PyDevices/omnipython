@@ -196,13 +196,16 @@ class _Peripherals:
 class FakeBoard:
     """Stands in for a board's USB device, Bluetooth LE and board_peripherals, for `midiports.onboard`."""
 
-    def __init__(self, usb=True, ble=True, uart=True):
-        from midiports import onboard
+    def __init__(self, usb=True, ble=True, uart=True, nearby=False):
+        from midiports import onboard, rtpsessions
 
         self.onboard = onboard
+        self.rtpsessions = rtpsessions
+        self.sessions_possible = rtpsessions.possible
+        rtpsessions.possible = lambda: False  # t_rtp_sessions covers them
         self.opened = {}
         self.closed = []
-        self.saved = {n: getattr(onboard, n) for n in ("HOSTS", "_usb_possible", "_usb_open", "_usb_close", "_ble_possible", "_ble_open")}
+        self.saved = {n: getattr(onboard, n) for n in ("HOSTS", "_usb_possible", "_usb_open", "_usb_close", "_ble_possible", "_ble_open", "_nearby_possible")}
         self.saved_bp = sys.modules.get("board_peripherals")
         onboard.HOSTS = ()
         onboard._usb_possible = lambda: usb
@@ -210,6 +213,7 @@ class FakeBoard:
         onboard._usb_close = lambda link: self.closed.append("usb")
         onboard._ble_possible = lambda: ble
         onboard._ble_open = lambda: self._open("ble")
+        onboard._nearby_possible = lambda: nearby
         bp = _Peripherals()  # MicroPython has no types.ModuleType; import takes what sys.modules holds
         bp.PERIPHERALS = frozenset(("midi_uart",) if uart else ())
         bp.midi_uart = lambda: self._open("uart")
@@ -223,6 +227,7 @@ class FakeBoard:
     def restore(self):
         for n, v in self.saved.items():
             setattr(self.onboard, n, v)
+        self.rtpsessions.possible = self.sessions_possible
         if self.saved_bp is None:
             sys.modules.pop("board_peripherals", None)
         else:
@@ -302,6 +307,375 @@ def t_board_midi():
     finally:
         board.restore()
         endpoints._providers.clear()
+
+
+def _wait(cond, step):
+    import time
+
+    for _ in range(400):
+        step()
+        if cond():
+            return True
+        time.sleep(0.005)
+    return False
+
+
+def t_rtp_sessions():
+    from midiports import endpoints, rtpmidi, rtpsessions
+
+    if not rtpmidi.available():
+        print("no UDP sockets here: network MIDI sessions not checked")
+        return
+    host = None
+    for port in range(5310, 5370, 2):
+        try:
+            host = rtpmidi.ports("Studio session", port=port, advertise=False)
+            break
+        except OSError:
+            pass
+    check(host is not None, "a session to join opens on localhost")
+    if host is None:
+        return
+    own = rtpmidi._default_name()
+    board = FakeBoard(usb=False, ble=False, uart=False)
+    board.rtpsessions.possible = lambda: True
+    synth = FakeSynth()
+    try:
+        r = Registry()
+        endpoints.add_backend(synth, r)
+        _board_register(r)
+        ask = "rtpsessions-midi-in:allow"
+        check(ids(r.endpoints("midi.in")) == [ask], "a board lists the endpoint that looks for sessions: %r" % ids(r.endpoints("midi.in")))
+        ep = r.endpoints("midi.in")[0]
+        check(ep.label == "Find network MIDI sessions" and ep.caps.get("grant"), "tapping it looks: %r %r" % (ep.label, ep.caps))
+        looked = []
+
+        def look(ms):
+            looked.append(ms)
+            return ((own, "127.0.0.1", 5004), ("Studio session", "127.0.0.1", host[0].port))
+
+        rtpsessions.request(look)
+        r.poll()
+        check(looked == [rtpsessions.LOOK_MS], "a tap looks once")
+        want_in = [ask, "rtpsessions-midi-in:Studio session"]
+        check(ids(r.endpoints("midi.in")) == want_in, "the session is listed under MIDI in, and this device's own is not: %r" % ids(r.endpoints("midi.in")))
+        check(ids(r.endpoints("midi.out")) == ["synth:board", "rtpsessions-midi-out:allow", "rtpsessions-midi-out:Studio session"], "and under MIDI out: %r" % ids(r.endpoints("midi.out")))
+
+        r.select("midi.in", ["rtpsessions-midi-in:Studio session"])
+        r.select("midi.out", ["rtpsessions-midi-out:Studio session"])
+        check(len(rtpsessions._open) == 1, "choosing it both ways joins it once")
+        link = rtpsessions._open["Studio session"].link[0]
+        joined = _wait(lambda: host[0].links == 1 and link.state == "connected", lambda: (host[0].any(), r.poll()))
+        check(joined, "the session takes the join: host links %d, state %s" % (host[0].links, link.state))
+        host[1].write(b"\x90\x3c\x40")
+        got = []
+        _wait(lambda: got, lambda: (host[0].any(), got.append(endpoints.merged_in().read()) if link.any() else None))
+        check(got == [b"\x90\x3c\x40"], "what the session plays reaches merged_in: %r" % got)
+        endpoints.fan_out().write(b"\x80\x3c\x00")
+        heard = []
+        _wait(lambda: heard, lambda: (link.any(), heard.append(host[0].read()) if host[0].any() else None))
+        check(heard == [b"\x80\x3c\x00"], "fan_out reaches the session: %r" % heard)
+        r.select("midi.in", [])
+        check(rtpsessions._open, "letting the input go stays joined for the output")
+        r.select("midi.out", [])
+        check(not rtpsessions._open and link._closed, "letting both go leaves")
+        left = _wait(lambda: not host[0].peers, lambda: host[0].any())
+        check(left, "and the session sees it leave")
+
+        r.select("midi.in", ["rtpsessions-midi-in:Studio session"])
+        rtpsessions.forget()
+        endpoints._providers.clear()
+        r2 = Registry()
+        r2._chosen["midi.in"] = ["rtpsessions-midi-in:Studio session"]
+        _board_register(r2)
+        r2.poll()
+        check("rtpsessions-midi-in:Studio session" in ids(r2.endpoints("midi.in")), "a session chosen before a restart is listed again: %r" % ids(r2.endpoints("midi.in")))
+        check("Studio session" in rtpsessions._open and rtpsessions._found["Studio session"] is None, "and joined by its name: %r" % (rtpsessions._found,))
+        r2.select("midi.in", [])
+
+        rtpsessions.forget()
+        rtpsessions.request(lambda ms: ())
+        r3 = Registry()
+        endpoints._providers.clear()
+        _board_register(r3)
+        ep = r3.endpoints("midi.in")[0]
+        check(ep.caps.get("why") == "None answered: tap to look again", "a look that finds nothing says so: %r" % ep.caps)
+    finally:
+        rtpsessions.forget()
+        board.restore()
+        _clear_midi()
+        host[0].close()
+
+
+class FakeScanResult:
+    def __init__(self, name, midi=True):
+        from bledev.midi import SERVICE
+
+        self._name = name
+        self._services = [SERVICE] if midi else []
+
+    def name(self):
+        return self._name
+
+    def services(self):
+        return self._services
+
+
+class FakeScanner:
+    def __init__(self, results):
+        self.results = list(results)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        if not self.results:
+            raise StopAsyncIteration
+        return self.results.pop(0)
+
+
+class FakeCentral:
+    """A bledev adapter whose every scan hears the same advertisements."""
+
+    def __init__(self, results):
+        self.results = results
+        self.scans = 0
+
+    def scan(self, duration_ms, active=False):
+        self.scans += 1
+        return FakeScanner(self.results)
+
+
+def _look(provider):
+    import asyncio
+
+    async def go():
+        provider.look()
+        for _ in range(5):
+            await asyncio.sleep(0)
+
+    asyncio.run(go())
+
+
+def t_ble_nearby_midi():
+    from midiports import blenearby, endpoints
+
+    opened = {}
+
+    def connect(name):
+        opened[name] = FakeLinkPorts()
+        return opened[name].midi_in, opened[name].midi_out
+
+    radio = FakeCentral([FakeScanResult("K-Board"), FakeScanResult("Heart rate", midi=False), FakeScanResult("Pads")])
+    nearby = blenearby.Nearby(adapter=radio, connect=connect)
+    board = FakeBoard(usb=False, ble=True, uart=False, nearby=True)
+    board.onboard._nearby_possible = lambda: True
+    saved_nearby = blenearby.Nearby
+    blenearby.Nearby = lambda: nearby
+    try:
+        r = Registry()
+        _board_register(r)
+        check(ids(r.endpoints("midi.in")) == ["ble-device-midi-in:0"], "nothing nearby is listed before a look: %r" % ids(r.endpoints("midi.in")))
+        provider = [p for p in r.providers("midi.in") if p.name == "ble-nearby-midi-in"][0]
+        _look(provider)
+        r.poll()
+        want = ["ble-device-midi-in:0", "ble-nearby-midi-in:K-Board", "ble-nearby-midi-in:Pads"]
+        check(ids(r.endpoints("midi.in")) == want, "a look lists the BLE-MIDI devices nearby by name: %r" % ids(r.endpoints("midi.in")))
+        check("ble-nearby-midi-out:K-Board" in ids(r.endpoints("midi.out")), "both ways round")
+        check(provider.remember, "a controller chosen is kept across a restart")
+        r.select("midi.in", ["ble-nearby-midi-in:K-Board"])
+        r.select("midi.out", ["ble-nearby-midi-out:K-Board"])
+        check(list(opened) == ["K-Board"], "choosing it both ways connects once, by name: %r" % list(opened))
+        check(endpoints.merged_in().read() == b"\x90\x3c\x40", "what the controller plays reaches merged_in")
+        before = opened["K-Board"].pumped
+        r.poll()
+        check(opened["K-Board"].pumped > before, "polling keeps the link's tasks running while nothing reads it")
+        r.select("midi.in", [])
+        r.select("midi.out", [])
+        check(opened["K-Board"].midi_in.closed and not nearby.devices, "letting both go drops the link")
+    finally:
+        board.restore()
+        blenearby.Nearby = saved_nearby
+        endpoints._providers.clear()
+
+    # After a restart: the saved choice brings the device back by name before any look.
+    opened.clear()
+    nearby = blenearby.Nearby(adapter=FakeCentral([]), connect=connect)
+    board = FakeBoard(usb=False, ble=True, uart=False, nearby=True)
+    blenearby.Nearby = lambda: nearby
+    try:
+        r = Registry()
+        _board_register(r)
+        r.select("midi.in", ["ble-nearby-midi-in:K-Board"])
+        check(list(opened) == ["K-Board"], "a choice kept from before connects by name without a look: %r" % list(opened))
+        check("ble-nearby-midi-in:K-Board" in ids(r.endpoints("midi.in")), "and lists it")
+        r.poll()
+        check("ble-nearby-midi-in:K-Board" in ids(r.endpoints("midi.in")), "and keeps listing it")
+    finally:
+        board.restore()
+        blenearby.Nearby = saved_nearby
+        endpoints._providers.clear()
+
+
+def t_ble_nearby_radio_and_link_state():
+    import asyncio
+
+    from midiports import IN, ble, blenearby, endpoints
+
+    stops = []
+    links = {}
+
+    class Slow(FakeScanner):
+        async def __anext__(self):
+            await asyncio.sleep(0)  # a scan takes a while: things happen meanwhile
+            return await FakeScanner.__anext__(self)
+
+    class Radio(FakeCentral):
+        def scan(self, duration_ms, active=False):
+            return Slow(self.results)
+
+        def close(self):
+            stops.append(1)
+
+    def connect(name):
+        links[name] = FakeLinkPorts()
+        links[name].midi_in.state = "scanning"
+        return links[name].midi_in, links[name].midi_out
+
+    def state_of(r):
+        return [ep.state for ep in r.endpoints("midi.in") if ep.local_id == "K-Board"][0]
+
+    saved_on = ble._radio_on
+    nearby = blenearby.Nearby(adapter=Radio([FakeScanResult("K-Board")]), connect=connect)
+    r = Registry()
+    provider = r.register(endpoints.HostMidi(IN, nearby))
+    try:
+        ble._radio_on = lambda: True
+        _look(provider)
+        r.poll()
+        check("ble-nearby-midi-in:K-Board" in ids(r.endpoints("midi.in")), "a look lists it")
+        check(stops == [], "a look leaves on a radio it found on")
+        ble._radio_on = lambda: False
+        _look(provider)
+        check(stops == [1], "a look that found the radio off turns it off when it ends: %r" % stops)
+
+        async def choose_while_looking():
+            provider.look()
+            await asyncio.sleep(0)
+            r.select("midi.in", ["ble-nearby-midi-in:K-Board"])
+            for _ in range(5):
+                await asyncio.sleep(0)
+
+        asyncio.run(choose_while_looking())
+        check(stops == [1], "a look leaves the radio on for a controller chosen meanwhile")
+        check(getattr(links["K-Board"].midi_in, "radio_off", False), "and that link turns it off when it closes")
+        r.poll()
+        check(state_of(r) == endpointkit.AVAILABLE, "a chosen controller isn't connected while the board still looks for it: %r" % state_of(r))
+        links["K-Board"].midi_in.state = "connected"
+        r.poll()
+        check(state_of(r) == endpointkit.CONNECTED, "it's connected once the board reaches it: %r" % state_of(r))
+        links["K-Board"].midi_in.state = "scanning"
+        r.poll()
+        check(state_of(r) == endpointkit.AVAILABLE, "and not once the link drops: %r" % state_of(r))
+        r.select("midi.in", [])
+    finally:
+        ble._radio_on = saved_on
+
+
+class FakeSynth:
+    """An in-process MIDI output, as a synth in the same program is: `midiports.endpoints.add_backend` takes it."""
+
+    def __init__(self):
+        from midiports import OUT
+
+        self.DIRECTIONS = (OUT,)
+        self.NAMES = {OUT: "synth"}
+        self.LOCAL_IDS = True
+        self.ports = []
+
+    def available(self):
+        from midiports import OUT, PortInfo
+
+        return (PortInfo(id="board", name="Board synth", direction=OUT),)
+
+    def open_port(self, info):
+        port = FakePortOut()
+        self.ports.append(port)
+        return port
+
+
+class FakePortOut:
+    def __init__(self):
+        self.sent = []
+        self.closed = False
+
+    def write(self, buf, nbytes=None):
+        self.sent.append(bytes(buf[:nbytes] if nbytes is not None else buf))
+        return len(self.sent[-1])
+
+    def close(self):
+        self.closed = True
+
+
+def _clear_midi():
+    from midiports import endpoints
+
+    endpoints._providers.clear()
+    del endpoints._backends[:]
+    for direction in endpoints._added:
+        del endpoints._added[direction][:]
+
+
+def t_in_process_midi():
+    from midiports import endpoints
+
+    board = FakeBoard(usb=False, ble=False, uart=False)
+    try:
+        r = Registry()
+        synth = FakeSynth()
+        found = endpoints.add_backend(synth, r)
+        check(found[0] is None and found[1] is not None, "an output-only backend has an output provider alone: %r" % (found,))
+        check(endpoints.add_backend(synth, r) == found, "adding it again returns what it has")
+        check(_board_register(r) == (None, None), "a board with no link but a synth registers without raising")
+        check(ids(r.endpoints("midi.out")) == ["synth:board"], "the synth is listed by the name it gives: %r" % ids(r.endpoints("midi.out")))
+        check(r.endpoints("midi.out")[0].label == "Board synth", "and its label")
+        check(ids(r.endpoints("midi.in")) == [], "with no input")
+        check(synth.ports == [], "listing opens nothing")
+        r.select("midi.out", ["synth:board"])
+        endpoints.fan_out().write(b"\x90\x3c\x40")
+        check(synth.ports and synth.ports[0].sent == [b"\x90\x3c\x40"], "fan_out reaches the synth")
+        check(endpoints.merged_in().read() is None, "merged_in with no inputs reads nothing")
+        endpoints.remove_backend(synth, r)
+        check(ids(r.endpoints("midi.out")) == [], "removing it takes it off the list")
+        check(synth.ports[0].closed, "and closes its port")
+        check(r.chosen("midi.out") == ["synth:board"], "its choice waits for it to come back")
+        endpoints.add_backend(synth, r)
+        check(len(synth.ports) == 2, "and starts again when it does")
+    finally:
+        board.restore()
+        _clear_midi()
+
+    board = FakeBoard(uart=False)
+    try:
+        r = Registry()
+        _board_register(r)
+        synth = FakeSynth()
+        endpoints.add_backend(synth, r)
+        want = ["usb-device-midi-out:0", "ble-device-midi-out:0", "synth:board"]
+        check(ids(r.endpoints("midi.out")) == want, "added after register, it's listed after the links: %r" % ids(r.endpoints("midi.out")))
+        r.select("midi.out", ["usb-device-midi-out:0", "synth:board"])
+        endpoints.fan_out().write(b"\x80\x3c\x00")
+        check(board.opened["usb"].midi_out.sent == [b"\x80\x3c\x00"], "fan_out reaches the link")
+        check(synth.ports[0].sent == [b"\x80\x3c\x00"], "and the synth beside it")
+    finally:
+        board.restore()
+        _clear_midi()
 
 
 # -- audio -----------------------------------------------------------------------
@@ -1467,6 +1841,105 @@ def t_bt_device():
     check(conflict is not None and conflict.resources == ["bt.hid"], "one Bluetooth HID role at a time: asked first")
     r.select("pointer.out", "bt-device-pointer-out:0", confirm=True)
     check(kb.calls[-1] == "deinit" and FakeHid.made[-1].descriptor == b"mouse", "confirmed, the keyboard stops for the mouse")
+    btdevice._providers.clear()
+
+
+class FakeLink:
+    def __init__(self):
+        self.up = True
+        self.dropped = 0
+
+    def is_connected(self):
+        return self.up
+
+    async def disconnect(self, timeout_ms=2000):
+        self.up = False
+        self.dropped += 1
+
+
+class FakePeripheral:
+    made = []
+
+    def __init__(self, ble, **functions):
+        self.ble = ble
+        self.functions = functions
+        self.connection = None
+        self.serves = 0
+        self.closed = False
+        self.devices = ("kb", "mouse", "consumer", "pad")
+        FakePeripheral.made.append(self)
+
+    async def serve(self, timeout_ms=None):
+        self.serves += 1
+        self.connection = FakeLink()
+        return self.connection
+
+    def close(self):
+        self.closed = True
+
+
+def t_ble_device():
+    import btdevice
+
+    btdevice._providers.clear()
+    FakePeripheral.made[:] = []
+    r = Registry()
+    made = btdevice.register(r, ble="radio", peripheral=FakePeripheral)
+    check([p.name for p in made] == ["ble-device-keys-out", "ble-device-pointer-out", "ble-device-gamepad-out"],
+          "over Bluetooth LE, the same three kinds: %r" % [p.name for p in made])
+    ep = r.endpoints("keys.out")[0]
+    check(ep.label == "Paired device over Bluetooth" and ep.caps["role"] == "device", "the endpoint is the other end")
+    check(not FakePeripheral.made and btdevice.device("keys.out") is None, "listing never touches the radio")
+    r.select("keys.out", ep.id)
+    per = FakePeripheral.made[-1] if FakePeripheral.made else None
+    check(per is not None and per.functions == {"keyboard": True, "mouse": True, "consumer": True,
+                                                  "gamepad": True, "encrypted": True},
+          "one encrypted peripheral with every function, so a host sees the same device each time")
+    check(btdevice.device("keys.out") is per, "device() hands back the peripheral to drive")
+    check(btdevice.ble_in_use(), "and says it holds Bluetooth LE")
+    r.select("gamepad.out", "ble-device-gamepad-out:0")
+    check(len(FakePeripheral.made) == 1 and btdevice.device("gamepad.out") is per,
+          "a second kind shares the peripheral, with no conflict between them")
+    if sys.implementation.name == "micropython":
+        r.poll()
+        check(per.serves == 1, "polling runs asyncio, so the board advertises and a host connects")
+        check(r.find(ep.id).state == endpointkit.CONNECTED, "connected once a host is")
+        link = per.connection
+        link.up = False
+        r.poll()
+        check(per.serves == 2, "the host leaving advertises again")
+    r.select("keys.out", [])
+    check(not per.closed and btdevice.device("keys.out") is None, "letting one kind go keeps the others")
+    r.select("gamepad.out", [])
+    check(per.closed and btdevice.device("gamepad.out") is None, "letting the last one go closes the peripheral")
+    check(not btdevice.ble_in_use(), "and gives Bluetooth LE back")
+    if sys.implementation.name == "micropython":
+        check(per.connection.dropped == 1, "and drops the host")
+    btdevice._providers.clear()
+
+
+def t_ble_device_refused_while_repl_serves():
+    import btdevice
+
+    class Repl:
+        @staticmethod
+        def is_running():
+            return True
+
+    btdevice._providers.clear()
+    r = Registry()
+    btdevice.register(r, ble="radio", peripheral=FakePeripheral)
+    was = sys.modules.get("bledev.repl")
+    sys.modules["bledev.repl"] = Repl
+    try:
+        r.select("keys.out", "ble-device-keys-out:0")
+    finally:
+        if was is None:
+            del sys.modules["bledev.repl"]
+        else:
+            sys.modules["bledev.repl"] = was
+    ep = r.find("ble-device-keys-out:0")
+    check(ep.error and "REPL" in ep.error, "the REPL over Bluetooth holds the radio: said so: %r" % ep.error)
     btdevice._providers.clear()
 
 

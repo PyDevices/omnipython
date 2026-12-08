@@ -11,6 +11,9 @@ CACHE_FILE: str
 JOIN_TIMEOUT_S: int
 RESCAN_S: int
 REFUSED_RETRY_S: int
+HOTSPOT_NAME_MAX: int
+HOTSPOT_PASSWORD_MIN: int
+HOTSPOT_PASSWORD_MAX: int
 
 def connect(
     *,
@@ -58,6 +61,10 @@ def networks() -> list[str]:
     """The SSIDs of the remembered networks."""
     ...
 
+def remember(ssid: str, password: str, hidden: bool = False) -> bool:
+    """Remember a network another setup path joined, first in the list."""
+    ...
+
 def forget(ssid: str | None = None) -> bool:
     """Forget one remembered network, or all of them when `ssid` is `None`."""
     ...
@@ -74,4 +81,39 @@ def set_power_save(on: bool | None) -> None:
     Args:
         on: `True` lets the radio sleep between beacons, which saves battery and slows every reply to the board. `False` keeps it awake. `None` forgets the choice and goes back to the default.
     """
+    ...
+
+def hotspot() -> dict[str, str]:
+    """The hotspot's name and password, as `start_hotspot` uses them: `{"name", "password"}`.
+
+    The name is the board's unless `set_hotspot` gave it another. The first call makes a password and keeps it with the networks.
+    """
+    ...
+
+def set_hotspot(name: str | None = None, password: str | None = None) -> None:
+    """Keep a new name or password for the hotspot, with the networks.
+
+    Args:
+        name: What phones list it as. `None` keeps the name it has; `""` goes back to the board's name.
+        password: What joining it takes, 8 to 63 characters. `None` keeps the password it has.
+
+    Raises:
+        ValueError: The name is longer than 32 bytes, or the password isn't 8 to 63 characters.
+    """
+    ...
+
+def start_hotspot() -> str:
+    """Start the hotspot with the name and password `hotspot` gives, leaving the station as it is.
+
+    Returns:
+        The board's address on the hotspot, `192.168.4.1` unless the firmware chose another.
+    """
+    ...
+
+def stop_hotspot() -> None:
+    """End the hotspot. Every phone or computer on it drops."""
+    ...
+
+def hotspot_status() -> dict[str, Any]:
+    """What the hotspot is doing now: `on`, `address`, `joined` (phones and computers on it, or `None` where the firmware doesn't say) and `station` (the network the board is on, or `None`)."""
     ...

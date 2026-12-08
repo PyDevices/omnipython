@@ -6,7 +6,7 @@
     python tests/usb_device_endpoints_checks.py        # from the repo root, or
     micropython tests/usb_device_endpoints_checks.py
 
-The port, usb_hid, the shared files, the drive and the network function are stand-ins that
+The port, usb_hid, the shared files, the drive, the network function, the webcam and the sound card are stand-ins that
 record what they were asked, so the checks see which interfaces the port
 runs as roles are chosen and let go. test_usb_device_endpoints.py runs this
 under both interpreters.
@@ -145,6 +145,213 @@ class FakeNet:
             self.nic = Nic()
 
 
+class FakeVideo:
+    made = []
+
+    class CameraInterface(Itf):
+        def __init__(self, sizes=None, fps=10, format="yuy2", interface_str=None, **kwargs):
+            Itf.__init__(self, "uvc")
+            self.sizes, self.fps, self.format, self.interface_str = sizes, fps, format, interface_str
+            self.width, self.height = sizes[0]
+            self.frame_bytes = 60_000
+            self.streaming = False
+            self.room = True
+            self.written = []
+            FakeVideo.made.append(self)
+
+        def wants_frame(self):
+            return self.room
+
+        def write_frame(self, frame):
+            self.written.append(frame)
+            return True
+
+
+class Camera:
+    """``cameraif.Camera`` as the board config opens it: a tall first mode."""
+
+    FORMATS = [("tall", 800, 1280), ("square", 800, 800), ("wide", 1920, 1080), ("binned", 1280, 960)]
+    opened = []
+
+    def __init__(self, format=None):
+        self.format = format or "tall"
+        self.open = True
+        self.scaled = []
+        self.frame = True
+        Camera.opened.append(self)
+
+    def formats(self):
+        return list(self.FORMATS)
+
+    def size(self):
+        for name, w, h in self.FORMATS:
+            if name == self.format:
+                return (w, h, w * h * 2)
+
+    def capture_scaled(self, dst, w, h, src_rect=None, timeout=1000):
+        self.scaled.append((len(dst), w, h, src_rect))
+        return (w, h) if self.frame else None
+
+    def deinit(self):
+        self.open = False
+
+
+class FakeJpegio:
+    class JpegEncoder:
+        def __init__(self, quality=80, exact=True):
+            self.quality, self.exact = quality, exact
+
+        def encode(self, buf, w, h):
+            return b"J" * (w // 10)
+
+
+class FakeCameraif:
+    @staticmethod
+    def available():
+        return True
+
+
+class Format:
+    def __init__(self, rate, channels, bits):
+        self.rate, self.channels, self.bits = rate, channels, bits
+
+
+class FakeAudiodev:
+    AudioFormat = Format
+
+
+class PumpRing:
+    """``audiopump.Ring``: what the computer plays lands here."""
+
+    def __init__(self, sample_rate=0, channel_count=0, frames=0, capacity=0):
+        self.rate, self.channels = sample_rate, channel_count
+
+
+class FakeAudiopump:
+    Ring = PumpRing
+
+
+class MicRing:
+    """``machine.USBDevice.Ring``: takes all of a write or none."""
+
+    def __init__(self, size):
+        self.size = size
+        self.data = bytearray()
+
+    def any(self):
+        return len(self.data)
+
+    def readinto(self, buf):
+        n = min(len(buf), len(self.data))
+        buf[:n] = self.data[:n]
+        self.data = self.data[n:]
+        return n
+
+    def write(self, buf):
+        if len(self.data) + len(buf) > self.size:
+            return 0
+        self.data += bytes(buf)
+        return len(buf)
+
+
+class FakeAudio:
+    made = []
+
+    class SpeakerInterface(Itf):
+        def __init__(self, sink=None, interface_str=None, **kwargs):
+            Itf.__init__(self, "uac:" + type(self).__name__[:-9].lower())
+            self.sink, self.interface_str = sink, interface_str
+            self.mute, self.volume = False, 0
+            self.serviced = 0
+            FakeAudio.made.append(self)
+
+        def service(self):
+            self.serviced += 1
+
+    class HeadsetInterface(SpeakerInterface):
+        def __init__(self, mic_ring_bytes=4096, **kwargs):
+            FakeAudio.SpeakerInterface.__init__(self, **kwargs)
+            self.mic = MicRing(mic_ring_bytes)
+            self.mic_mute, self.mic_volume = False, 0
+            self.recording = False
+            self.packets = None  # the stream's packet count, once the computer opens it
+
+        def mic_stats(self):
+            stream = None if self.packets is None else (self.packets, 0, 0)
+            return stream, (self.mic.size, self.mic.any(), 0, 0)
+
+        def take(self, ms):
+            """The computer takes *ms* packets, short ones when the queue is dry."""
+            got = bytearray()
+            for _ in range(ms):
+                packet = bytearray(192)
+                got += packet[: self.mic.readinto(packet)]
+                self.packets = (self.packets or 0) + 1
+            return got
+
+    class MicrophoneInterface(HeadsetInterface):
+        pass
+
+
+class Output:
+    """The board's ``audio_out``: an AudioOut over the pump."""
+
+    opened = []
+
+    def __init__(self, fmt):
+        self.fmt = fmt
+        self.playing = None
+        self.volumes = []
+        self.closed = False
+        Output.opened.append(self)
+
+    def play(self, sample):
+        self.playing = sample
+
+    def set_volume(self, percent):
+        self.volumes.append(percent)
+
+    def service(self):
+        pass
+
+    def stop(self):
+        self.playing = None
+
+    def close(self):
+        self.closed = True
+
+
+class Input:
+    """The board's ``pcm_in``: the microphone, a counting ramp of bytes."""
+
+    opened = []
+
+    def __init__(self, fmt):
+        self.fmt = fmt
+        self.gain = 70
+        self.gains = []
+        self.is_open = False
+        self.read = 0
+        Input.opened.append(self)
+
+    def open(self):
+        self.is_open = True
+        return self
+
+    def set_gain(self, percent):
+        self.gains.append(percent)
+        self.gain = percent
+
+    def readinto(self, buf):
+        for i in range(len(buf)):
+            buf[i] = (self.read + i) & 0xFF
+        self.read += len(buf)
+        return len(buf)
+
+    def close(self):
+        self.is_open = False
+
+
 class FakeMachine:
     USBDevice = object
 
@@ -158,6 +365,13 @@ class FakeBoard:
     def sdcard():
         return Card()
 
+    @staticmethod
+    def camera(format=None):
+        return Camera(format)
+
+    audio_out = Output
+    pcm_in = Input
+
 
 class FakeBoarddev:
     @staticmethod
@@ -168,11 +382,19 @@ class FakeBoarddev:
 FakeUsbDevice.msc = FakeMsc
 FakeUsbDevice.mtp = FakeMtp
 FakeUsbDevice.net = FakeNet
+FakeUsbDevice.video = FakeVideo
+FakeUsbDevice.audio = FakeAudio
 sys.modules["usb"] = FakeUsb
 sys.modules["usb.device"] = FakeUsbDevice
 sys.modules["usb.device.msc"] = FakeMsc
 sys.modules["usb.device.mtp"] = FakeMtp
 sys.modules["usb.device.net"] = FakeNet
+sys.modules["usb.device.video"] = FakeVideo
+sys.modules["usb.device.audio"] = FakeAudio
+sys.modules["audiodev"] = FakeAudiodev
+sys.modules["audiopump"] = FakeAudiopump
+sys.modules["jpegio"] = FakeJpegio
+sys.modules["cameraif"] = FakeCameraif
 sys.modules["usb_hid"] = FakeUsbHid
 sys.modules["machine"] = FakeMachine
 sys.modules["network"] = FakeNetwork
@@ -211,13 +433,16 @@ def t_register():
     before = len(FakeUsbd.starts)
     made = endpoints["register"](reg)
     kinds = [p.kind for p in made]
-    check(kinds == ["keys.out", "pointer.out", "gamepad.out", "storage.out", "net.out"], "every role is listed: %r" % kinds)
+    check(kinds == ["keys.out", "pointer.out", "gamepad.out", "storage.out", "net.out", "camera.out",
+                     "soundcard.out"],
+          "every role is listed: %r" % kinds)
     check([p.name for p in made][0] == "usb-device-keys-out", "providers carry the device-side name")
     ep = reg.endpoints("keys.out")[0]
     check(ep.id == "usb-device-keys-out:0" and ep.label == "Computer over USB", "the endpoint is the computer: %r" % ep)
     check(ep.caps.get("role") == "device" and ep.state == endpointkit.AVAILABLE, "a device role, not on yet")
     check(len(FakeUsbd.starts) == before, "registering leaves the port alone")
-    check(not [p for p in made if p.remember], "no device-side choice is kept across a restart")
+    kept = [ep.id for p in made for ep in reg.endpoints(p.kind) if p.keeps(ep.local_id)]
+    check(kept == ["usb-device-storage-out:0"], "only the card as a drive is kept across a restart: %r" % kept)
     endpoints["unregister"](reg, made)
 
 
@@ -284,6 +509,51 @@ def t_storage():
     endpoints["unregister"](reg, made)
 
 
+def t_drive_kept_across_a_restart():
+    import json
+
+    store = _root + "/.usb-endpoints-checks.json"
+
+    def saved():
+        with open(store) as f:
+            return json.load(f)["selection"]
+
+    try:
+        reg = endpointkit.Registry()
+        reg.set_store(store)
+        made = endpoints["register"](reg)
+        reg.select("keys.out", "usb-device-keys-out:0")
+        reg.select("storage.out", "usb-device-storage-out:0")
+        check(saved().get("storage.out") == ["usb-device-storage-out:0"], "the drive is saved: %r" % saved())
+        check(saved().get("keys.out") == [], "the keyboard isn't: %r" % saved())
+        endpoints["unregister"](reg, made)
+        endpoints["port"].remove("hid")
+
+        # The board comes back: the drive starts again by itself, the keyboard doesn't.
+        made_before = len(FakeMsc.made)
+        reg = endpointkit.Registry()
+        reg.set_store(store)
+        made = endpoints["register"](reg)
+        reg.poll()
+        check(len(FakeMsc.made) == made_before + 1 and names(last()) == ["msc"],
+              "after a restart the card is the drive again: %r" % names(last()))
+        check(reg.selection("keys.out") == [], "and the keyboard stays off")
+
+        # Sharing the files instead, or nothing, isn't kept.
+        reg.select("storage.out", "usb-device-storage-out:files")
+        check(saved().get("storage.out") == [], "files as a portable device aren't kept: %r" % saved())
+        reg.select("storage.out", "usb-device-storage-out:0")
+        reg.select("storage.out", "usb-device-storage-out:off")
+        check(saved().get("storage.out") == [], "turning sharing off clears it: %r" % saved())
+        endpoints["unregister"](reg, made)
+    finally:
+        for path in (store, store + ".tmp"):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+
 def t_files():
     reg = endpointkit.Registry()
     made = endpoints["register"](reg)
@@ -346,6 +616,86 @@ def t_net():
     check(ep.state == endpointkit.CONNECTED and ep.caps.get("address") == "192.168.7.1", "connected, with the board's address: %r" % ep.caps)
     reg.select("net.out", [])
     check(last() == [], "letting go takes it off")
+    endpoints["unregister"](reg, made)
+
+
+def t_webcam():
+    reg = endpointkit.Registry()
+    made = endpoints["register"](reg)
+    cam_out = [p for p in made if p.kind == "camera.out"][0]
+    spawned = []
+    cam_out._spawn = lambda: spawned.append(1) or setattr(cam_out, "_alive", False)
+    ways = [(ep.local_id, ep.label) for ep in reg.endpoints("camera.out")]
+    check(ways == [("0", "Computer over USB"), ("off", "Off")], "the webcam is on for the computer, or off: %r" % ways)
+    check(endpointkit.title("camera.out") == "Webcam to", "under Webcam to")
+
+    reg.select("keys.out", "usb-device-keys-out:0")
+    reg.select("camera.out", "usb-device-camera-out:0")
+    check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL", "uvc"], "the webcam runs beside the keyboard: %r" % names(last()))
+    itf = FakeVideo.made[-1]
+    check(itf.format == "mjpeg" and itf.sizes == ((640, 480), (320, 240)) and itf.fps == 30,
+          "MJPEG at 640x480 or 320x240, 30 a second")
+    check(itf.interface_str == "Test Board camera", "named for the board: %r" % itf.interface_str)
+    check(spawned == [1], "a thread feeds it")
+    cam = cam_out.cam
+    check([c.format for c in Camera.opened[-2:]] == ["tall", "binned"] and not Camera.opened[-2].open and cam.open,
+          "a tall first mode gives way to the landscape one nearest 4:3")
+    check(cam_out.crop is None, "a 4:3 frame is sent whole")
+
+    check(not cam_out.step(), "nothing is sent before the computer watches")
+    itf.streaming = True
+    check(cam_out.step() and itf.written == [b"J" * 64], "then a frame goes at the size it chose")
+    check(cam.scaled[-1][1:] == (640, 480, None), "scaled to that size: %r" % (cam.scaled[-1],))
+    itf.width, itf.height = 320, 240
+    cam_out.step()
+    check(cam.scaled[-1][:3] == (320 * 240 * 2, 320, 240), "the computer's other size has its own buffer")
+    itf.room = False
+    check(not cam_out.step(), "a full port waits")
+    itf.room = True
+    cam.frame = False
+    check(not cam_out.step(), "no frame from the camera sends nothing")
+    cam.frame = True
+    itf.frame_bytes = 10
+    check(not cam_out.step() and len(itf.written) == 2, "a frame too big for what the computer was told is left out")
+    check(cam_out.frames == 2, "frames are counted: %d" % cam_out.frames)
+
+    itf.opened = True
+    reg.poll()
+    check(reg.find("usb-device-camera-out:0").state == endpointkit.CONNECTED, "connected once the computer opens it")
+
+    reg.select("camera.out", "usb-device-camera-out:off")
+    check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL"], "off takes it off the port: %r" % names(last()))
+    check(not cam.open and cam_out.cam is None, "and lets the camera go")
+    check(reg.selection("camera.out") == ["usb-device-camera-out:off"], "the picker shows it off")
+    reg.select("keys.out", [])
+
+    # A wide frame is cut to 4:3 from its middle.
+    check(endpoints["_four_three"](1920, 1080) == (240, 0, 1440, 1080), "a wide frame loses its sides")
+    check(endpoints["_four_three"](800, 800) == (0, 100, 800, 600), "a square one its top and bottom")
+    check(endpoints["_landscape"]([("t", 480, 640)]) is None, "a sensor with only tall modes keeps its own")
+
+    # A camera that won't open is said in the picker, and the port is left alone.
+    def busy(format=None):
+        raise OSError("only one Camera can exist at a time")
+
+    endpoints["unregister"](reg, made)
+    reg = endpointkit.Registry()
+    made = endpoints["register"](reg, camera=busy)
+    before = len(FakeUsbd.starts)
+    reg.select("camera.out", "usb-device-camera-out:0")
+    err = reg.find("usb-device-camera-out:0").error
+    check(err and "only one Camera" in err, "a camera in use is refused, saying why: %r" % err)
+    check(len(FakeUsbd.starts) == before, "and the port isn't started")
+    endpoints["unregister"](reg, made)
+
+    # A board config without a camera lists no webcam.
+    saved = sys.modules["board_peripherals"]
+    sys.modules["board_peripherals"] = FakeNetwork
+    try:
+        made = endpoints["register"](reg)
+    finally:
+        sys.modules["board_peripherals"] = saved
+    check("camera.out" not in [p.kind for p in made], "no camera, no webcam")
     endpoints["unregister"](reg, made)
 
 
@@ -437,6 +787,214 @@ def t_host_has_port():
     finally:
         del sys.modules["usb.core"]
         FakeCore.shared, FakeCore.on = True, True
+    endpoints["unregister"](reg, made)
+
+
+class Clock:
+    """``time`` with MicroPython's ticks and sleep_ms, on a clock the checks move."""
+
+    now = 0
+
+    @staticmethod
+    def sleep_ms(ms):
+        Clock.now += ms
+
+    @staticmethod
+    def ticks_ms():
+        return Clock.now
+
+    @staticmethod
+    def ticks_diff(a, b):
+        return a - b
+
+    @staticmethod
+    def ticks_add(a, b):
+        return a + b
+
+
+def unbroken(sound):
+    """True when *sound*, after any leading silence, is the microphone's ramp
+    with no byte missing or repeated."""
+    i = 0
+    while i < len(sound) and sound[i] == 0:
+        i += 1
+    return all((sound[k + 1] - sound[k]) & 0xFF == 1 for k in range(i, len(sound) - 1))
+
+
+def t_soundcard():
+    reg = endpointkit.Registry()
+    made = endpoints["register"](reg)
+    card = [p for p in made if p.kind == "soundcard.out"][0]
+    spawned = []
+    card._spawn = lambda: spawned.append(1) or setattr(card, "_alive", False)
+    ways = [(ep.local_id, ep.label) for ep in reg.endpoints("soundcard.out")]
+    check(ways == [("speaker", "Speaker"), ("mic", "Microphone"), ("headset", "Headset"), ("off", "Off")],
+          "a speaker, a microphone, a headset or off: %r" % ways)
+    check(endpointkit.title("soundcard.out") == "Sound card to" and endpointkit.group("soundcard.out") == "Settings",
+          "under Sound card to, on the Settings side")
+    check(reg.endpoints("soundcard.out")[0].caps.get("protocol") == "uac", "it says it's USB audio")
+
+    saved_time = endpoints["time"]
+    endpoints["time"] = Clock
+    try:
+        # The speaker: the computer's sound goes to the pump's ring, played on the board's output.
+        reg.select("keys.out", "usb-device-keys-out:0")
+        reg.select("soundcard.out", "usb-device-soundcard-out:speaker")
+        check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL", "uac:speaker"],
+              "the speaker runs beside the keyboard: %r" % names(last()))
+        spk = FakeAudio.made[-1]
+        out = Output.opened[-1]
+        check(isinstance(spk.sink, PumpRing) and out.playing is spk.sink, "the output plays the ring the computer fills")
+        check(out.fmt.rate == 48000 and out.fmt.channels == 2 and out.fmt.bits == 16, "48 kHz stereo, 16-bit")
+        check(spk.interface_str == "Test Board sound card", "named for the board: %r" % spk.interface_str)
+        check(card.pcm is None and spawned == [1], "no microphone opened, and a thread keeps the clock")
+        check(out.volumes == [85], "at the board's listening level: %r" % out.volumes)
+        card.step()
+        check(spk.serviced == 1, "the thread steers the computer's clock")
+        spk.volume = -20 * 256
+        spk.opened = True
+        reg.poll()
+        check(out.volumes[-1] == 51, "the computer's volume follows: %r" % out.volumes)
+        check(reg.find("usb-device-soundcard-out:speaker").state == endpointkit.CONNECTED,
+              "connected once the computer opens it")
+        spk.mute = True
+        reg.poll()
+        check(out.volumes[-1] == 0, "and its mute")
+
+        # The headset: both ways at once, as one device.
+        reg.select("soundcard.out", "usb-device-soundcard-out:headset")
+        check(out.closed and out.playing is None, "the speaker lets the output go")
+        check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL", "uac:headset"],
+              "the headset replaces it on the port: %r" % names(last()))
+        hs = FakeAudio.made[-1]
+        mic = Input.opened[-1]
+        check(mic.is_open and mic.fmt.channels == 2, "the board's microphone opens, in stereo")
+        check(Output.opened[-1].playing is hs.sink, "and the output plays what the computer sends")
+        check(hs.interface_str == "Test Board sound card", "named for the board: %r" % hs.interface_str)
+        card.step()
+        check(hs.mic.any() == 0 and mic.read == 768, "the microphone drains while nothing records")
+        ms = 192
+        queue = card.QUEUE_MS * ms
+
+        def run(steps, take=4):
+            """Steps of the loop, the computer taking *take* ms between them."""
+            got = bytearray()
+            for _ in range(steps):
+                Clock.now += 4
+                got += hs.take(take)
+                card.step()
+            return got
+
+        # The computer opens the stream and takes nothing for a while.
+        hs.recording = True
+        hs.packets = 0
+        run(10, take=0)
+        check(hs.mic.any() == queue and not any(hs.mic.data),
+              "while the computer takes nothing, the queue waits in silence: %d" % hs.mic.any())
+        check(card.skipped == 10 * 768 and card.dropped == 0, "the sound it wasn't taking is skipped, not dropped")
+
+        # It starts taking while the board is held up: the sound read once
+        # the board is back makes up what it took. The queue's silence, then
+        # the sound, unbroken, at the queue's depth.
+        Clock.now += 40
+        got = hs.take(40)
+        for _ in range(10):
+            card.step()
+        got += run(200)
+        check(card.dropped == card.underruns == card.slipped == 0, "nothing lost, short or stepped")
+        check(not any(got[: queue - 768]) and unbroken(got), "silence, then the microphone, unbroken")
+        check(abs(hs.mic.any() - queue) <= 768, "the queue holds its depth: %d" % hs.mic.any())
+        check(hs.serviced > 200, "and the clock still moves")
+
+        # The board pauses for most of the queue: the computer keeps taking.
+        Clock.now += 90
+        got = hs.take(90)
+        card.step()
+        while hs.mic.any() < queue - 768:  # the held-back sound, read in a rush
+            card.step()
+        check(card.dropped == card.underruns == card.slipped == 0 and unbroken(got),
+              "a pause the queue covers loses nothing")
+        check(card._target == (90 + card.MARGIN_MS) * ms, "and deepens it for the next: %d" % card._target)
+        got = run(2000)
+        check(card.slipped > 0 and abs(hs.mic.any() - card._target) <= 2 * 768,
+              "one-sample steps bring the queue to its new depth: %d %d" % (card.slipped, hs.mic.any()))
+
+        # A pause longer than the queue: the computer gets short packets.
+        target = card._target
+        Clock.now += 200
+        got = hs.take(200)
+        card.step()
+        check(card.underruns == 1 and card.dropped == 0, "the queue ran dry once, and nothing was dropped")
+        check(card._target == min((card.QUEUE_MAX_MS - 2 * card.CHUNK_MS) * ms, (204 + card.MARGIN_MS) * ms) > target,
+              "it deepens as far as it goes: %d" % card._target)
+
+        # The computer takes packets but reads slower than the board: the queue tops out.
+        steps = 0
+        while card.dropped == 0 and steps < 1000:
+            Clock.now += 4
+            hs.take(1)
+            card.step()
+            steps += 1
+        check(card.dropped == 768 and hs.mic.any() + 768 > card.QUEUE_MAX_MS * ms,
+              "a chunk that finds the deepest queue waiting is dropped and counted")
+        hs.recording = False
+        card.step()
+        check(hs.mic.any() == 0, "what waited is let go once the computer stops recording")
+        hs.mic_volume = -50 * 256
+        reg.poll()
+        check(mic.gains[-1] == 0, "the computer's input level sets the board's gain: %r" % mic.gains)
+        hs.mic_volume = 0
+        hs.mic_mute = True
+        reg.poll()
+        check(mic.gains[-1] == 0, "and its mute")
+        hs.mic_mute = False
+        reg.poll()
+        check(mic.gains[-1] == 70, "unmuted, back to the board's own gain")
+
+        # The microphone alone.
+        reg.select("soundcard.out", "usb-device-soundcard-out:mic")
+        check(not mic.is_open, "the headset lets the microphone go")
+        check(names(last())[-1] == "uac:microphone", "a microphone alone: %r" % names(last()))
+        check(card.out is None and card.ring is None, "with no output opened")
+
+        reg.select("soundcard.out", "usb-device-soundcard-out:off")
+        check(names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL"], "off takes it off the port: %r" % names(last()))
+        check(not Input.opened[-1].is_open, "and lets the microphone go")
+        check(reg.selection("soundcard.out") == ["usb-device-soundcard-out:off"], "the picker shows it off")
+        reg.select("keys.out", [])
+    finally:
+        endpoints["time"] = saved_time
+    endpoints["unregister"](reg, made)
+
+    # An output that won't open is said in the picker, and the port is left alone.
+    def busy(fmt):
+        raise OSError("the codec is in use")
+
+    reg = endpointkit.Registry()
+    made = endpoints["register"](reg, audio_out=busy)
+    before = len(FakeUsbd.starts)
+    reg.select("soundcard.out", "usb-device-soundcard-out:speaker")
+    err = reg.find("usb-device-soundcard-out:speaker").error
+    check(err and "in use" in err, "an output in use is refused, saying why: %r" % err)
+    check(len(FakeUsbd.starts) == before, "and the port isn't started")
+    endpoints["unregister"](reg, made)
+
+    # A board with a microphone and no output is a microphone only.
+    class MicOnly:
+        pcm_in = Input
+
+    saved = sys.modules["board_peripherals"]
+    sys.modules["board_peripherals"] = MicOnly
+    try:
+        made = endpoints["register"](reg)
+        ways = [ep.local_id for ep in reg.endpoints("soundcard.out")]
+        check(ways == ["mic", "off"], "a microphone and no output: %r" % ways)
+        endpoints["unregister"](reg, made)
+        sys.modules["board_peripherals"] = FakeNetwork
+        made = endpoints["register"](reg)
+    finally:
+        sys.modules["board_peripherals"] = saved
+    check("soundcard.out" not in [p.kind for p in made], "neither, no sound card")
     endpoints["unregister"](reg, made)
 
 

@@ -40,6 +40,7 @@ KINDS = {
     "storage.out": (endpointkit.ONE, "Share over USB", "save"),
     "net.out": (endpointkit.MANY, "Network to", "lan"),
     "camera.out": (endpointkit.ONE, "Webcam to", "videocam"),
+    "soundcard.out": (endpointkit.ONE, "Sound card to", "headset_mic"),
 }
 
 #: The ``role`` cap every device-side endpoint carries.

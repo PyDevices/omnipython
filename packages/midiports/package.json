@@ -49,12 +49,20 @@
       "github:PyDevices/omnipython/packages/midiports/midiports/onboard.py"
     ],
     [
+      "midiports/blenearby.py",
+      "github:PyDevices/omnipython/packages/midiports/midiports/blenearby.py"
+    ],
+    [
       "midiports/tabs.py",
       "github:PyDevices/omnipython/packages/midiports/midiports/tabs.py"
     ],
     [
       "midiports/webble.py",
       "github:PyDevices/omnipython/packages/midiports/midiports/webble.py"
+    ],
+    [
+      "midiports/rtpsessions.py",
+      "github:PyDevices/omnipython/packages/midiports/midiports/rtpsessions.py"
     ],
     [
       "adafruit_midi/__init__.py",

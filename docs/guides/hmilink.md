@@ -95,6 +95,14 @@ document's `/synth/cutoff`. An app with fixed addresses maps them with
 every change back, so a fader moved on another panel moves on the phone
 too. [`hmilink/osc.py`](https://github.com/PyDevices/omnipython/blob/main/lib/hmilink/osc.py)'s docstring has the rest.
 
+To let the person turn OSC on from Connections, in whichever app is open,
+register it as an endpointkit kind with `hmilink.endpoints.register()`.
+Connections then lists "OSC on port 8000" under MIDI, and choosing it
+opens the port and says the address to send to. An app hands its device
+over with `stop = endpoints.serve(device)` and calls `stop()` when it
+closes; the port stays open between apps, and the newest one gets what
+arrives. [`hmilink/endpoints.py`](https://github.com/PyDevices/omnipython/blob/main/lib/hmilink/endpoints.py)'s docstring has the rest.
+
 Use it on a network you trust. hmilink has no encryption and no passwords, so
 anyone who can reach the device's port can read its document and change it.
 Keep it off public and guest Wi-Fi, and don't forward its port to the internet.

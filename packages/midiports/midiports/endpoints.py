@@ -30,7 +30,14 @@ On a board, the endpoints are the board's own MIDI links (`midiports.onboard`):
 the board as a USB-MIDI device to a computer, BLE-MIDI that a computer or a
 phone connects to, a MIDI socket on a UART where the board's config names
 one, and RTP-MIDI over the network (`"Network (RTP-MIDI)"`) where the board
-has networking.
+has networking. Bluetooth MIDI controllers near the board are listed too, by
+name, once a picker has looked for them (`midiports.blenearby`).
+
+A board or a computer with a network and mDNS also lists "Find network
+MIDI sessions" in each direction (`midiports.rtpsessions`): tapping it
+looks for RTP-MIDI sessions on the network, a Mac's, rtpMIDI's on Windows
+or another board's, and each one found is listed by its name, to join by
+choosing it.
 
 A browser offers no ports until the person allows MIDI for the page. Until
 then each direction lists one endpoint, "Allow MIDI", that needs pairing:
@@ -61,6 +68,9 @@ RESCAN_MS = 2000
 
 #: The local id of the endpoint that stands for a browser's permission.
 ALLOW = "allow"
+
+#: The local id of the endpoint that says how to add a synth, when a page has none.
+NONE = "none"
 
 #: What that endpoint says, by the page's state (`midiports.webmidi.state`).
 _ASKING = {
@@ -108,12 +118,23 @@ class HostMidi(endpointkit.Provider):
             `midiports.webmidi` does. Its ``ASK`` names the endpoint
             that asks (``"Allow MIDI"`` when it has none), and a true
             ``KEEP_ASKING`` keeps that endpoint beside the ports, as
-            `midiports.webble`'s, which adds a device each time. A true
+            `midiports.webble`'s, which adds a device each time, and
+            ``ASKING`` says what it reads under its name, by state, in
+            place of a browser's words. ``recall(local_id)``, where there
+            is one, lists a port chosen before a restart that a scan
+            hasn't found, returning True if it can. A true
             ``LOCAL_IDS`` makes each port's ``id`` its endpoint's local id
             in place of its name, ``CAPS`` gives the endpoints their
             capabilities, a false ``REMEMBER`` keeps a choice from being
             saved, and ``service()``, where there is one, runs on every
             `poll` (`midiports.onboard`'s links have all four).
+            ``linked(info)``, where there is one, says whether an open
+            port's device is reached yet: until it is, the port is chosen
+            but not connected, as while `midiports.blenearby` finds and
+            connects to a controller. ``NAMES``,
+            a dict from direction to a provider name, names the provider
+            in place of ``<module>-midi-<direction>``, so its endpoints'
+            ids read ``synth:board``.
         rescan_ms (int): how often `poll` lists the ports again.
     """
 
@@ -121,10 +142,11 @@ class HostMidi(endpointkit.Provider):
         self.backend = backend or _backend()
         if self.backend is None:
             raise OSError("no MIDI ports on %s" % sys.platform)
-        where = self.backend.__name__.rsplit(".", 1)[-1]
-        endpointkit.Provider.__init__(
-            self, "midi.in" if direction == IN else "midi.out", "%s-midi-%s" % (where, direction)
-        )
+        name = getattr(self.backend, "NAMES", {}).get(direction)
+        if name is None:
+            where = self.backend.__name__.rsplit(".", 1)[-1]
+            name = "%s-midi-%s" % (where, direction)
+        endpointkit.Provider.__init__(self, "midi.in" if direction == IN else "midi.out", name)
         self.direction = direction
         #: Whether a store keeps this provider's choices across a restart.
         self.remember = getattr(self.backend, "REMEMBER", True)
@@ -144,7 +166,7 @@ class HostMidi(endpointkit.Provider):
         if state == "granted":
             return None
         label = getattr(self.backend, "ASK", "Allow MIDI")
-        asking = _ASKING.get(state)
+        asking = getattr(self.backend, "ASKING", _ASKING).get(state)
         if asking is not None:
             return self.endpoint(ALLOW, label, endpointkit.NEEDS_PAIRING, caps={"why": asking, "grant": True})
         why = self.backend.why() or "No MIDI here"
@@ -164,6 +186,9 @@ class HostMidi(endpointkit.Provider):
         found = [allow] if allow is not None else []
         by_id = getattr(self.backend, "LOCAL_IDS", False)
         caps = getattr(self.backend, "CAPS", None)
+        is_synth = getattr(self.backend, "synth_name", None) if self.direction == OUT else None
+        synths = []
+        ports = []
         for info in self.backend.available():
             if info.direction != self.direction:
                 continue
@@ -173,12 +198,35 @@ class HostMidi(endpointkit.Provider):
                 local = "%s #%d" % (info.name, n)
                 n += 1
             infos[local] = info
-            state = endpointkit.CONNECTED if local in self.open else endpointkit.AVAILABLE
+            state = self._state(local, info)
             label = info.name if by_id else local
-            found.append(self.endpoint(local, label, state, caps=dict(caps) if caps else None))
+            port_caps = dict(caps) if caps else {}
+            if is_synth is not None and is_synth(info.name):
+                # The computer's own synth is this page's "Board synth", listed first.
+                port_caps["synth"] = True
+                label = "Board synth (%s)" % info.name
+                synths.append(self.endpoint(local, label, state, caps=port_caps))
+            else:
+                ports.append(self.endpoint(local, label, state, caps=port_caps or None))
+        found.extend(synths)
+        found.extend(ports)
+        help_for_none = getattr(self.backend, "no_output", None)
+        silent = getattr(self.backend, "silent_name", None)
+        sounds = [ep for ep in ports if silent is None or not silent(ep.label)]
+        if self.direction == OUT and help_for_none is not None and not synths and not sounds and allow is None:
+            found.append(self.endpoint(NONE, "No MIDI output", endpointkit.UNAVAILABLE, caps={"why": help_for_none()}))
         self._infos = infos
-        self._seen = [ep.id for ep in found] + ([allow.state, allow.caps["why"]] if allow is not None else [])
+        self._seen = [(ep.id, ep.state) for ep in found] + ([allow.caps["why"]] if allow is not None else [])
         return found
+
+    def _state(self, local, info):
+        """`endpointkit.CONNECTED` for an open port whose device is reached, else `endpointkit.AVAILABLE`."""
+        if local not in self.open:
+            return endpointkit.AVAILABLE
+        linked = getattr(self.backend, "linked", None)
+        if linked is not None and info is not None and not linked(info):
+            return endpointkit.AVAILABLE
+        return endpointkit.CONNECTED
 
     def poll(self):
         service = getattr(self.backend, "service", None)
@@ -192,12 +240,31 @@ class HostMidi(endpointkit.Provider):
         found = self.scan()
         return found if self._seen != before else None
 
+    def look(self):
+        """The picker shows this list: a backend that looks for devices (``look()``) looks now."""
+        look = getattr(self.backend, "look", None)
+        if look is not None:
+            look()
+
     def pair(self, endpoint, secret=None):
         """Have the browser ask the person for MIDI; the ports follow from `poll`."""
         request = getattr(self.backend, "request", None)
         if endpoint.local_id != ALLOW or request is None:
             endpointkit.Provider.pair(self, endpoint, secret)
         request()
+
+    def recall(self, local_id):
+        """The endpoint of a port chosen before a restart, where the backend
+        can list it before it's found (`midiports.rtpsessions` joins a
+        session by its name, `midiports.blenearby` connects to a device by
+        its name); None otherwise."""
+        recall = getattr(self.backend, "recall", None)
+        if recall is None or not recall(local_id):
+            return None
+        for ep in self.scan():
+            if ep.local_id == local_id:
+                return ep
+        return None
 
     def apply(self, endpoint, chosen):
         local = endpoint.local_id
@@ -210,7 +277,7 @@ class HostMidi(endpointkit.Provider):
         if chosen:
             if local not in self.open:
                 self.open[local] = self.backend.open_port(self._infos[local])
-            endpoint.state = endpointkit.CONNECTED
+            endpoint.state = self._state(local, self._infos.get(local))
         else:
             port = self.open.pop(local, None)
             endpoint.state = endpointkit.AVAILABLE
@@ -238,7 +305,7 @@ class Merged(PortIn):
     def __init__(self, providers):
         PortIn.__init__(self)
         self.providers = _providers_of(providers)
-        self.provider = self.providers[0]
+        self.provider = self.providers[0] if self.providers else None
         self._order = []
         self._at = 0
         self._last = None
@@ -288,7 +355,7 @@ class FanOut(PortOut):
 
     def __init__(self, providers):
         self.providers = _providers_of(providers)
-        self.provider = self.providers[0]
+        self.provider = self.providers[0] if self.providers else None
 
     def write(self, buf, nbytes=None):
         n = len(buf) if nbytes is None else nbytes
@@ -299,6 +366,15 @@ class FanOut(PortOut):
 
 _providers = {}
 _also = {IN: [], OUT: []}
+# In-process backends (`add_backend`): direction -> providers, and backend -> its providers.
+_added = {IN: [], OUT: []}
+_backends = []
+
+
+def _sessions(registry, sessions):
+    if sessions is not None:
+        _also[IN].append(registry.register(HostMidi(IN, sessions)))
+        _also[OUT].append(registry.register(HostMidi(OUT, sessions)))
 
 
 def register(registry=None, backend=None):
@@ -309,29 +385,47 @@ def register(registry=None, backend=None):
     person chooses (`midiports.webble`); `merged_in` and `fan_out` cover
     them. On a board it's each of the board's MIDI links
     (`midiports.onboard`), and ``(inputs, outputs)`` are the first link's.
+    On a board or a computer with a network and mDNS, with no *backend*
+    given, network MIDI sessions to join are listed too
+    (`midiports.rtpsessions`).
+    A board with no link, where `add_backend` has added an in-process
+    backend or there are sessions to join, registers nothing more and
+    returns ``(None, None)``.
     Registering again returns the providers already registered.
 
     Raises:
         OSError: there's no MIDI here: a system without MIDI ports, or a
-            board with no link `midiports.onboard` can open.
+            board with no link `midiports.onboard` can open, and no
+            in-process backend.
     """
     if not _providers:
         registry = registry or endpointkit.registry
         _also[IN], _also[OUT] = [], []
         links = []
+        sessions = None
+        if backend is None and sys.platform not in ("webassembly", "emscripten"):
+            from . import rtpsessions
+
+            if rtpsessions.possible():
+                sessions = rtpsessions
         if backend is None and _backend() is None:
             from . import onboard
 
             if sys.platform not in onboard.HOSTS:
                 links = onboard.links()
                 if not links:
-                    raise OSError("no MIDI on this board: no USB device, Bluetooth LE or midi_uart role")
+                    if not _backends and sessions is None:
+                        raise OSError("no MIDI on this board: no USB device, Bluetooth LE or midi_uart role")
+                    _providers[IN] = _providers[OUT] = None
+                    _sessions(registry, sessions)
+                    return None, None
                 backend = links.pop(0)
         _providers[IN] = registry.register(HostMidi(IN, backend))
         _providers[OUT] = registry.register(HostMidi(OUT, backend))
         for link in links:
             _also[IN].append(registry.register(HostMidi(IN, link)))
             _also[OUT].append(registry.register(HostMidi(OUT, link)))
+        _sessions(registry, sessions)
         if backend is None and sys.platform in ("webassembly", "emscripten"):
             from . import tabs
 
@@ -345,11 +439,60 @@ def register(registry=None, backend=None):
     return _providers[IN], _providers[OUT]
 
 
+def add_backend(backend, registry=None):
+    """List an in-process backend's ports beside the host's, before or after `register`.
+
+    A backend here is anything `HostMidi` takes that runs in this program, a
+    synth say, rather than reaching a device. ``DIRECTIONS`` names the
+    directions it has (both when it has none), and ``NAMES`` its providers'
+    names, so a synth's output can read ``synth:board``. `merged_in` and
+    `fan_out` reach its ports, and `register` on a board with no MIDI link
+    no longer raises once one is added. Adding the same backend again
+    returns the providers it already has.
+
+    Args:
+        backend (module or object): what lists and opens the ports.
+        registry (endpointkit.Registry or None): endpointkit's own when None.
+
+    Returns:
+        ``(input, output)``: its providers, None for a direction it hasn't.
+    """
+    for known, found in _backends:
+        if known is backend:
+            return found
+    registry = registry or endpointkit.registry
+    found = {IN: None, OUT: None}
+    for direction in getattr(backend, "DIRECTIONS", (IN, OUT)):
+        provider = registry.register(HostMidi(direction, backend))
+        _added[direction].append(provider)
+        found[direction] = provider
+    found = (found[IN], found[OUT])
+    _backends.append((backend, found))
+    return found
+
+
+def remove_backend(backend, registry=None):
+    """Take an in-process backend `add_backend` added off the lists, closing its open ports."""
+    registry = registry or endpointkit.registry
+    for i, (known, found) in enumerate(_backends):
+        if known is backend:
+            del _backends[i]
+            for direction, provider in zip((IN, OUT), found):
+                if provider is not None:
+                    _added[direction].remove(provider)
+                    registry.unregister(provider)
+            return
+
+
+def _every(direction, also):
+    return [p for p in [_providers.get(direction)] + also[direction] + _added[direction] if p is not None]
+
+
 def merged_in():
-    """One port reading every chosen MIDI input. `register` first."""
-    return Merged([_providers[IN]] + _also[IN])
+    """One port reading every chosen MIDI input. `register` or `add_backend` first."""
+    return Merged(_every(IN, _also))
 
 
 def fan_out():
-    """One port writing to every chosen MIDI output. `register` first."""
-    return FanOut([_providers[OUT]] + _also[OUT])
+    """One port writing to every chosen MIDI output. `register` or `add_backend` first."""
+    return FanOut(_every(OUT, _also))

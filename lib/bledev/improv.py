@@ -44,6 +44,7 @@ from . import (
     MAX_MTU,
     Service,
     UUID,
+    _registered,
     sleep_ms,
     wait_ms,
 )
@@ -298,7 +299,6 @@ class Server:
         )
         self._result = Characteristic(self.service, RESULT, read=True, notify=True, max_len=260)
         self._caps = Characteristic(self.service, CAPABILITIES, read=True, initial=bytes((caps,)))
-        self._registered = False
 
     # -- state
 
@@ -344,9 +344,10 @@ class Server:
     # -- serving
 
     def _register(self):
-        if not self._registered:
+        # Again whenever another server replaced the GATT table or the
+        # radio was turned off since.
+        if not _registered(self.service):
             self.ble.register_services(self.service)
-            self._registered = True
 
     async def serve(self, timeout_ms=None):
         """Advertise until a client provisions the device; return the redirect URL (or IP).

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Make the board a keyboard, a mouse, a shared folder or a network adapter to a computer, from a picker.
+"""Make the board a keyboard, a mouse, a shared folder, a network adapter, a webcam or a sound card to a computer, from a picker.
 
 Register once, and what this board can be over its USB port is listed as
 endpointkit endpoints. Each is the computer at the other end, "Computer over
@@ -23,11 +23,17 @@ listed by how they're shared)::
 ``gamepad.out``              a gamepad (``usb_hid``)
 ``storage.out``              the board's files (``usb.device.mtp``), or its SD card as a drive (``usb.device.msc``)
 ``net.out``                  a network adapter (``usb.device.net``)
+``camera.out``               the board's camera, as a webcam (``usb.device.video``)
+``soundcard.out``            a speaker, a microphone or a headset (``usb.device.audio``)
 ========================  ==================================================
 
 A kind is listed only where its package is installed and the board has what
-it needs: the SD card as a drive needs a card in the board config, and a
-network adapter needs firmware with ``network.USBD_NCM``.
+it needs: the SD card as a drive needs a card in the board config, a
+network adapter needs firmware with ``network.USBD_NCM``, and a webcam needs
+a ``camera`` role in the board config, with cameraif and jpegio in the
+firmware (an ESP32-P4). The sound card offers a speaker where the board
+config has an ``audio_out`` and the firmware has audiodsp's pump, a
+microphone where it has a ``pcm_in``, and a headset where it has both.
 
 Every role chosen runs at once, beside the board's serial port, as one USB
 device: choosing or letting go of one starts the port again with the rest,
@@ -48,8 +54,26 @@ mounts it like a USB stick: choosing it is refused while the board has the
 card mounted, and the endpoint takes the resource ``"sd.0"``, as a board's
 own use of the card does, so a picker asks first.
 
-None of these choices is kept across a restart: a board that came back as a
-keyboard or a drive by itself would surprise the computer it's plugged into.
+The webcam sends the camera's picture as MJPEG, 640x480 or 320x240 as the
+computer asks, at up to 30 frames a second. A full-speed USB port carries
+about 500 KB a second, so 320x240 keeps up and a lit 640x480 picture comes
+to about 8 frames a second. The webcam holds the board's camera while it's
+on, so an app that opens the camera is refused until the webcam is turned
+off, and the webcam is refused while an app has the camera.
+
+The sound card is one of three at a time: "Speaker", "Microphone", or
+"Headset", which is both as one device, so a call app on the computer finds
+the pair together. What the computer plays is mixed with whatever else the
+board plays, and the computer's volume and mute set the board's volume and
+its microphone's gain. 48 kHz stereo, 16-bit, both ways.
+
+One choice is kept across a restart: "SD card, as a drive", while it's the
+choice when the board goes down. A board plugged into a TV's USB port is
+often powered by it, and restarts each time the TV turns on; the card comes
+back as the drive the TV was reading, unless the board has it mounted by
+then, when choosing it is refused as usual. The others aren't kept: a board
+that came back as a keyboard, a mouse or a network adapter by itself would
+surprise the computer it's plugged into.
 
 Another USB function can join the port with `Port.add` and leave with
 `Port.remove`, under a key of its own, so it runs beside these rather than
@@ -71,6 +95,7 @@ way round, ``usb.core.start()`` refuses while a role here is on.
 
 import os
 import sys
+import time
 
 import endpointkit
 from endpointkit import device as devside
@@ -90,7 +115,8 @@ _HID_ORDER = ("KEYBOARD", "MOUSE", "CONSUMER_CONTROL", "GAMEPAD")
 SD = "/sd"
 
 #: What a person calls each function on the port, by its key.
-NAMES = {"hid": "keyboard, mouse or gamepad", "mtp": "shared files", "msc": "drive", "ncm": "network adapter", "midi": "MIDI"}
+NAMES = {"hid": "keyboard, mouse or gamepad", "mtp": "shared files", "msc": "drive", "ncm": "network adapter",
+         "uvc": "webcam", "uac": "sound card", "midi": "MIDI"}
 
 #: Why a role can't start while the USB host has the port.
 HOST_BUSY = ("the USB host is running on this board's one USB port: close the app that uses it "
@@ -425,6 +451,9 @@ class StorageOut(DeviceProvider):
     def off_id(self):
         return self.name + ":" + self.OFF
 
+    def keeps(self, local_id):
+        return local_id == self.DRIVE
+
     def let_go(self):
         self.mode = None
         self._release()
@@ -546,6 +575,609 @@ class NetOut(DeviceProvider):
         self.itf = None
 
 
+class CameraOut(DeviceProvider):
+    """The board's camera as a webcam to the computer (UVC, MJPEG).
+
+    Its endpoints are the computer, ``"0"``, and ``"off"``: the kind takes
+    one choice at a time, so turning the webcam off is a choice too.
+
+    While it's on, a thread takes the camera's frames, scales each to the
+    size the computer chose on the chip's scaler, encodes it as a JPEG on
+    the chip's encoder and queues it for the port, which sends it from C.
+    The camera opens in its landscape mode nearest 4:3, and the frame is cut
+    to 4:3 from its middle.
+
+    Args:
+        port (Port): the USB device port.
+        camera (callable): opens the camera, taking cameraif's keywords;
+            ``board_peripherals.camera`` when None.
+    """
+
+    ON = "0"
+    OFF = "off"
+    #: The sizes the computer can choose from, the largest first, as it's offered.
+    SIZES = ((640, 480), (320, 240))
+    FPS = 30
+    QUALITY = 80
+
+    def __init__(self, port, camera=None):
+        DeviceProvider.__init__(self, "camera.out", port)
+        self.camera = camera
+        self.cam = None
+        self.itf = None
+        self.encoder = None
+        self.crop = None
+        #: Frames sent since the webcam went on.
+        self.frames = 0
+        self._bufs = {}
+        self._running = False
+        self._alive = False
+
+    def interface(self):
+        return self.itf
+
+    def scan(self):
+        self._seen = self.open()
+        state = endpointkit.CONNECTED if self._seen else endpointkit.AVAILABLE
+        return [self.endpoint(self.ON, devside.USB_LABEL, state, {"role": devside.ROLE, "protocol": "uvc"}),
+                self.endpoint(self.OFF, "Off", endpointkit.AVAILABLE, {"role": devside.ROLE})]
+
+    def off_id(self):
+        return self.name + ":" + self.OFF
+
+    def apply(self, endpoint, chosen):
+        if endpoint.local_id == self.OFF:
+            if chosen and self.on:
+                self.on = False
+                self.turn_off()
+            self._seen = None
+            return
+        DeviceProvider.apply(self, endpoint, chosen)
+
+    def turn_on(self):
+        from usb.device.video import CameraInterface
+        import jpegio
+
+        self.cam = self._open()
+        try:
+            w, h = self.cam.size()[:2]
+            self.crop = _four_three(w, h)
+            name = _product()
+            self.itf = CameraInterface(sizes=self.SIZES, fps=self.FPS, format="mjpeg",
+                                       interface_str=(name + " camera") if name else "Camera")
+            # exact=False hands the scaler's RGB565 to the engine as it is:
+            # a few levels off in red and blue, and five times faster.
+            self.encoder = jpegio.JpegEncoder(self.QUALITY, exact=False)
+            self.port.add("uvc", self.itf)
+        except Exception:
+            self._release()
+            raise
+        self.frames = 0
+        self._running = True
+        self._alive = True
+        self._spawn()
+
+    def _open(self):
+        """The camera, in its landscape mode nearest 4:3: a sensor opens in
+        its first mode, which can be a tall one."""
+        make = self.camera
+        if make is None:
+            import board_peripherals
+
+            make = board_peripherals.camera
+        cam = make()
+        best = _landscape(cam.formats())
+        if best is None or tuple(cam.size()[:2]) == best[1:]:
+            return cam
+        cam.deinit()
+        return make(format=best[0])
+
+    def _spawn(self):
+        import _thread
+
+        # The pump is shallow; on CPython a stack this small would be far too small.
+        if sys.implementation.name != "cpython":
+            try:
+                _thread.stack_size(16 * 1024)
+            except Exception:  # noqa: BLE001 - a port without it keeps its default
+                pass
+        _thread.start_new_thread(self._run, ())
+
+    def _run(self):
+        period = 1000 // self.FPS
+        last = time.ticks_ms()
+        try:
+            while self._running:
+                itf = self.itf
+                if itf is None or not itf.streaming or not itf.wants_frame():
+                    time.sleep_ms(5)
+                    continue
+                # Waiting for a frame holds the interpreter, so sleep through
+                # most of the frame first: the camera's next one is then
+                # ready, or nearly.
+                wait = period - time.ticks_diff(time.ticks_ms(), last)
+                if wait > 0:
+                    time.sleep_ms(wait)
+                last = time.ticks_ms()
+                self.step()
+        except Exception as exc:  # noqa: BLE001 - said, and the webcam stops sending
+            print("usb.device.endpoints: webcam: %s" % exc)
+        finally:
+            self._alive = False
+
+    def step(self):
+        """Send the camera's next frame at the size the computer chose; False
+        when the computer isn't watching, the port has no room, or no frame
+        came."""
+        itf = self.itf
+        if itf is None or not itf.streaming or not itf.wants_frame():
+            return False
+        w, h = itf.width, itf.height
+        buf = self._bufs.get((w, h))
+        if buf is None:
+            buf = self._bufs[(w, h)] = _aligned(w * h * 2)
+        if self.cam.capture_scaled(buf, w, h, src_rect=self.crop, timeout=200) is None:
+            return False
+        jpeg = self.encoder.encode(buf, w, h)
+        # A busy picture can come out over the size the computer was told a
+        # frame can be: that one is left out, rather than stopping the webcam.
+        if len(jpeg) > itf.frame_bytes or not itf.write_frame(jpeg):
+            return False
+        self.frames += 1
+        return True
+
+    def _stop(self):
+        self._running = False
+        for _ in range(100):
+            if not self._alive:
+                break
+            time.sleep_ms(10)
+
+    def turn_off(self):
+        self._stop()
+        try:
+            self.port.remove("uvc")
+        finally:
+            self._release()
+
+    def let_go(self):
+        self._stop()
+        self._release()
+
+    def _release(self):
+        cam, self.cam, self.itf, self.encoder = self.cam, None, None, None
+        self._bufs = {}
+        if cam is not None:
+            cam.deinit()
+
+
+def _landscape(formats):
+    """The ``(name, width, height)`` in *formats* that's wider than tall and
+    nearest 4:3, the larger of two as near; None when none is wider."""
+    best = None
+    for name, w, h in formats:
+        if w <= h:
+            continue
+        key = (abs(w * 3 - h * 4) / h, -w * h)
+        if best is None or key < best[0]:
+            best = (key, (name, w, h))
+    return best[1] if best else None
+
+
+def _four_three(w, h):
+    """The block from the middle of a *w* x *h* frame that's 4:3, as
+    ``capture_scaled``'s ``src_rect``; None when the frame is 4:3 already."""
+    if w * 3 == h * 4:
+        return None
+    if w * 3 > h * 4:
+        cw = (h * 4 // 3) & ~1
+        return ((w - cw) // 2 & ~1, 0, cw, h)
+    ch = (w * 3 // 4) & ~1
+    return (0, (h - ch) // 2 & ~1, w, ch)
+
+
+def _aligned(n):
+    """A writable *n*-byte memoryview that starts on a 64-byte boundary, as
+    the scaler writes by DMA."""
+    raw = bytearray(n + 64)
+    try:
+        import uctypes
+    except ImportError:  # CPython, in the checks: nothing writes by DMA
+        return memoryview(raw)[:n]
+    off = (-uctypes.addressof(raw)) % 64
+    return memoryview(raw)[off : off + n]
+
+
+class SoundCardOut(DeviceProvider):
+    """The board as a sound card to the computer (UAC2): a speaker it plays
+    to, a microphone it records from, or a headset that is both at once.
+
+    Its endpoints are the three, ``"speaker"``, ``"mic"`` and ``"headset"``,
+    each listed where the board has what it needs, and ``"off"``. One is
+    chosen at a time: a headset is the speaker and the microphone as one
+    device, which is how a call app on the computer finds the pair, and the
+    board has one output and one microphone to give.
+
+    What the computer plays goes from the USB interrupt into a ring that the
+    board's audio pump plays through ``audio_out``, mixed with whatever else
+    the board is playing. What the computer records comes from ``pcm_in``: a
+    thread keeps `QUEUE_MS` of it waiting in the port's ring, so the computer
+    still has sound while the board's other work holds the interpreter (a
+    garbage collection, a screen redraw). A pause that nearly empties it
+    deepens the queue for the rest of the recording, up to `QUEUE_MAX_MS`,
+    and the queue is kept at its depth by sending one sample more or fewer
+    now and then, never by dropping a piece of sound. `dropped`,
+    `underruns` and `slipped` count what a recording lost, the gaps it got
+    and the samples stepped. The computer's volume and mute set the board's
+    output volume and its microphone's gain, at each poll.
+
+    Args:
+        port (Port): the USB device port.
+        audio_out (callable): opens the board's output, taking an
+            ``AudioFormat``; ``board_peripherals.audio_out`` when None.
+        pcm_in (callable): opens the board's microphone, taking an
+            ``AudioFormat``; ``board_peripherals.pcm_in`` when None.
+        speaker (bool): offer the speaker.
+        microphone (bool): offer the microphone; with both, the headset too.
+    """
+
+    SPEAKER = "speaker"
+    MIC = "mic"
+    HEADSET = "headset"
+    OFF = "off"
+    LABELS = {SPEAKER: "Speaker", MIC: "Microphone", HEADSET: "Headset"}
+    RATE = 48000
+    CHANNELS = 2
+    #: The board's output volume, 0 to 100, at the computer's full volume.
+    VOLUME = 85
+    #: How much of the microphone's sound waits for the computer, in milliseconds,
+    #: when a recording starts.
+    QUEUE_MS = 100
+    #: The deepest the queue grows to ride out the board's pauses, in milliseconds.
+    #: Sound arriving while this much waits (the computer reads too slowly) is dropped.
+    QUEUE_MAX_MS = 160
+    #: How much sound is left waiting after the longest pause, once the queue has deepened for it.
+    MARGIN_MS = 20
+    #: Chunks between two one-sample steps that keep the queue at its depth.
+    SLIP_EVERY = 4
+    #: Chunks after one of the board's pauses before the queue's depth is judged again.
+    SETTLE = 32
+    #: How often, in milliseconds, the computer's clock is steered to the speaker's ring.
+    SERVICE_MS = 5
+    #: How much of the microphone's sound moves at a time, in milliseconds.
+    CHUNK_MS = 4
+
+    def __init__(self, port, audio_out=None, pcm_in=None, speaker=True, microphone=True):
+        DeviceProvider.__init__(self, "soundcard.out", port)
+        self.audio_out = audio_out
+        self.pcm_in = pcm_in
+        self.speaker = speaker
+        self.microphone = microphone
+        self.mode = None
+        self.itf = None
+        self.out = None
+        self.pcm = None
+        self.ring = None
+        self._gain = None
+        self._levels = (None, None)
+        self._chunk = None
+        self._ms_bytes = 0
+        self._target = 0
+        self._level = 0
+        self._read_at = 0
+        self._sent = -1
+        self._took_at = 0
+        self._taking = False
+        self._since_slip = 0
+        #: Bytes of the microphone's sound dropped while the computer recorded,
+        #: because `QUEUE_MAX_MS` was already waiting: sound the recording lost.
+        self.dropped = 0
+        #: Bytes let go while the computer had the stream open but wasn't
+        #: taking packets (as a recording starts): none of it was due in the
+        #: recording.
+        self.skipped = 0
+        #: Times the queue ran dry while the computer recorded (it got short
+        #: packets: a gap in the recording).
+        self.underruns = 0
+        #: Sample frames sent more (positive) or fewer (negative) to keep the queue's depth.
+        self.slipped = 0
+        self._recording = False
+        self._running = False
+        self._alive = False
+
+    def interface(self):
+        return self.itf
+
+    def ways(self):
+        """The local ids of what this board can be, in the order they're listed."""
+        found = []
+        if self.speaker:
+            found.append(self.SPEAKER)
+        if self.microphone:
+            found.append(self.MIC)
+        if self.speaker and self.microphone:
+            found.append(self.HEADSET)
+        return found
+
+    def scan(self):
+        self._seen = self.open()
+        found = []
+        for way in self.ways():
+            state = endpointkit.CONNECTED if self._seen and self.mode == way else endpointkit.AVAILABLE
+            found.append(self.endpoint(way, self.LABELS[way], state, {"role": devside.ROLE, "protocol": "uac"}))
+        found.append(self.endpoint(self.OFF, "Off", endpointkit.AVAILABLE, {"role": devside.ROLE}))
+        return found
+
+    def off_id(self):
+        return self.name + ":" + self.OFF
+
+    def poll(self):
+        if self.on and self.itf is not None:
+            self._follow()
+            if self.out is not None:
+                self.out.service()
+        return DeviceProvider.poll(self)
+
+    def apply(self, endpoint, chosen):
+        way = endpoint.local_id
+        if way == self.OFF:
+            if chosen and self.on:
+                self.on = False
+                self.turn_off()
+        elif chosen and self.mode != way:
+            if self.on:
+                self.on = False
+                self.turn_off()
+            self._start(way)
+            self.on = True
+            self._epoch = self.port.lost
+        elif not chosen and self.mode == way and self.on:
+            self.on = False
+            self.turn_off()
+        self._seen = None  # the next poll shows the state
+
+    def _start(self, way):
+        from audiodev import AudioFormat
+        from usb.device import audio
+
+        fmt = AudioFormat(self.RATE, self.CHANNELS, 16)
+        ms_bytes = self.RATE // 1000 * self.CHANNELS * 2
+        plays = way != self.MIC
+        records = way != self.SPEAKER
+        try:
+            if plays:
+                import audiopump
+
+                self.ring = audiopump.Ring(sample_rate=self.RATE, channel_count=self.CHANNELS, frames=480, capacity=8)
+                self.out = _role("audio_out", self.audio_out)(fmt)
+            if records:
+                self.pcm = _role("pcm_in", self.pcm_in)(fmt)
+                self.pcm.open()
+                self._gain = getattr(self.pcm, "gain", None)
+            # One name for all three: a computer keeps the first name it
+            # sees for a device, whichever it's chosen as later.
+            name = _product()
+            label = (name + " sound card") if name else "Sound card"
+            mic_bytes = (self.QUEUE_MAX_MS + 2 * self.CHUNK_MS) * ms_bytes
+            if way == self.HEADSET:
+                itf = audio.HeadsetInterface(sink=self.ring, mic_ring_bytes=mic_bytes, interface_str=label)
+            elif plays:
+                itf = audio.SpeakerInterface(sink=self.ring, interface_str=label)
+            else:
+                itf = audio.MicrophoneInterface(mic_ring_bytes=mic_bytes, interface_str=label)
+            self.itf = itf
+            self.port.add("uac", itf)
+            if plays:
+                self.out.play(self.ring)
+        except Exception:
+            self._release()
+            raise
+        self.mode = way
+        self._levels = (None, None)
+        self._follow()
+        self._chunk = bytearray(self.CHUNK_MS * ms_bytes)
+        self._ms_bytes = ms_bytes
+        self.dropped = self.skipped = self.underruns = self.slipped = 0
+        self._recording = False
+        self._running = True
+        self._alive = True
+        self._spawn()
+
+    def _follow(self):
+        """Set the board's volume and gain to what the computer chose."""
+        itf = self.itf
+        out = mic = None
+        if self.out is not None:
+            out = _level(itf.mute, itf.volume, self.VOLUME)
+        if self.pcm is not None and self._gain is not None:
+            mic = _level(itf.mic_mute, itf.mic_volume, self._gain)
+        if out is not None and out != self._levels[0]:
+            self.out.set_volume(out)
+        if mic is not None and mic != self._levels[1]:
+            self.pcm.set_gain(mic)
+        self._levels = (out, mic)
+
+    def _spawn(self):
+        import _thread
+
+        # The loop is shallow; on CPython a stack this small would be far too small.
+        if sys.implementation.name != "cpython":
+            try:
+                _thread.stack_size(16 * 1024)
+            except Exception:  # noqa: BLE001 - a port without it keeps its default
+                pass
+        _thread.start_new_thread(self._run, ())
+
+    def _run(self):
+        try:
+            while self._running:
+                self.step()
+        except Exception as exc:  # noqa: BLE001 - said, and the sound card stops moving sound
+            print("usb.device.endpoints: sound card: %s" % exc)
+        finally:
+            self._alive = False
+
+    def step(self):
+        """Steer the computer's clock to the speaker's ring, then move the
+        microphone's next chunk to the computer.
+
+        The microphone is read all the time, which paces the loop. While
+        the computer isn't recording, the chunk and anything left waiting
+        are let go, so a recording starts with now. While the computer has
+        the stream open but takes no packets (Windows opens it a moment
+        before it reads), the queue waits at its depth in silence and the
+        sound is counted in `skipped`. So the recording starts with
+        `QUEUE_MS` of silence, then the microphone, unbroken.
+
+        While the computer takes packets, every chunk goes to it. When the
+        board paused for so long that the queue nearly ran dry, the queue
+        deepens to ride out that pause with `MARGIN_MS` to spare, up to
+        `QUEUE_MAX_MS`; a pause that did run it dry is counted in
+        `underruns`. The queue is held at its depth by sending one sample
+        frame more or fewer every `SLIP_EVERY` chunks while it's off by more
+        than two chunks, which also keeps the board's microphone clock and
+        the computer's in step. Only a chunk that finds `QUEUE_MAX_MS`
+        already waiting is dropped, and counted in `dropped`."""
+        itf = self.itf
+        if self.ring is not None:
+            itf.service()
+        if self.pcm is None:
+            time.sleep_ms(self.SERVICE_MS)
+            return
+        n = self.pcm.readinto(self._chunk)
+        now = time.ticks_ms()
+        gap = time.ticks_diff(now, self._read_at)
+        self._read_at = now
+        mic = itf.mic
+        if not itf.recording:
+            self._recording = False
+            while mic.any():
+                mic.readinto(self._chunk)
+            return
+        ms = self._ms_bytes
+        stream = itf.mic_stats()[0]
+        sent = stream[0] if stream else 0
+        if not self._recording:
+            self._recording = True
+            self._target = self.QUEUE_MS * ms
+            self._fill(mic, self._target)
+            self._level = self._target
+            self._sent = sent
+            self._took_at = time.ticks_add(now, -1000)
+            self._taking = False
+            self._since_slip = 0
+        if sent != self._sent:
+            self._sent = sent
+            self._took_at = now
+        waiting = mic.any()
+        if time.ticks_diff(now, self._took_at) > 2 * self.CHUNK_MS:
+            # The computer has the stream open but isn't taking packets (as
+            # a recording starts): the sound was never due in the recording.
+            # Keep the queue at its depth in silence, so the recording starts
+            # with silence and then the sound, unbroken.
+            self._taking = False
+            self.skipped += n
+            self._fill(mic, self._target)
+            return
+        elif not self._taking:
+            # It started taking packets from a queue at its depth. What it
+            # took since the last chunk is made up by the sound read from
+            # now on, so there's nothing to top up: silence added here would
+            # stay in the queue as extra depth.
+            self._taking = True
+            self._level = self._target
+        if waiting + n > self.QUEUE_MAX_MS * ms:
+            self.dropped += n
+            return
+        if waiting < self.MARGIN_MS * ms:
+            # A pause nearly emptied the queue: deepen it to ride out the
+            # next one with MARGIN_MS to spare. If it ran dry, the computer
+            # already got a gap; the silence goes into that same gap, and the
+            # sound the pause held back, read now, makes up the rest.
+            want = (gap + self.MARGIN_MS) * ms
+            top = (self.QUEUE_MAX_MS - 2 * self.CHUNK_MS) * ms
+            self._target = min(top, max(self._target, want))
+            if waiting == 0:
+                self.underruns += 1
+                self._fill(mic, self.MARGIN_MS * ms)
+                waiting = mic.any()
+        chunk = memoryview(self._chunk)[:n]
+        level = waiting + n
+        if gap > 2 * self.CHUNK_MS:
+            # The board paused: the sound it held back comes now, in a rush.
+            # Let the queue settle before judging its depth.
+            self._since_slip = -self.SETTLE
+        self._since_slip += 1
+        if self._since_slip <= 0:
+            self._level = level
+        else:
+            self._level += (level - self._level) // 16
+        frame = self.CHANNELS * 2
+        if self._since_slip >= self.SLIP_EVERY and n > frame:
+            if self._level > self._target + 2 * self.CHUNK_MS * ms:
+                chunk = chunk[: n - frame]
+                self.slipped -= 1
+                self._since_slip = 0
+            elif self._level < self._target - 2 * self.CHUNK_MS * ms:
+                mic.write(chunk[:frame])
+                self.slipped += 1
+                self._since_slip = 0
+        mic.write(chunk)
+
+    def _fill(self, mic, depth):
+        """Top the queue up with silence to *depth* bytes."""
+        silence = bytes(len(self._chunk))
+        while mic.any() + len(silence) <= depth and mic.write(silence):
+            pass
+
+    def _stop(self):
+        self._running = False
+        for _ in range(100):
+            if not self._alive:
+                break
+            time.sleep_ms(10)
+
+    def turn_off(self):
+        self._stop()
+        try:
+            self.port.remove("uac")
+        finally:
+            self._release()
+
+    def let_go(self):
+        self._stop()
+        self._release()
+
+    def _release(self):
+        out, pcm = self.out, self.pcm
+        self.out = self.pcm = self.ring = self.itf = self.mode = None
+        try:
+            if out is not None:
+                out.stop()
+                out.close()
+        finally:
+            if pcm is not None:
+                pcm.close()
+
+
+def _role(name, given):
+    """*given*, or the board config's *name* when it's None."""
+    if given is not None:
+        return given
+    import board_peripherals
+
+    return getattr(board_peripherals, name)
+
+
+def _level(mute, volume, top):
+    """*top* scaled by the computer's *volume* (1/256 dB, -50 dB to 0) and
+    *mute*: a 0 to 100 level for the board's output or microphone."""
+    if mute:
+        return 0
+    db = max(-50 * 256, min(0, volume))
+    return round(top * (1 + db / (50 * 256)))
+
+
 def _can_be_device():
     try:
         import machine
@@ -570,6 +1202,28 @@ def _has_ncm():
     return hasattr(network, "USBD_NCM")
 
 
+def _has_camera():
+    """True when the board config has a camera and the firmware can run it."""
+    try:
+        import cameraif
+        import board_peripherals
+    except ImportError:
+        return False
+    if not hasattr(board_peripherals, "camera"):
+        return False
+    available = getattr(cameraif, "available", None)
+    return available is None or bool(available())
+
+
+def _has_role(name):
+    """True when the board config has *name*."""
+    try:
+        import board_peripherals
+    except ImportError:
+        return False
+    return hasattr(board_peripherals, name)
+
+
 def _has(module):
     """True when *module* (a USB function's package) is installed."""
     try:
@@ -582,7 +1236,7 @@ def _has(module):
 _registered = []
 
 
-def register(registry=None, card=None):
+def register(registry=None, card=None, camera=None, audio_out=None, pcm_in=None):
     """Register a provider for each thing this board can be over USB.
 
     Args:
@@ -591,6 +1245,14 @@ def register(registry=None, card=None):
         card (callable): makes the SD card's block device, for a board config
             without ``sdcard``; the card as a drive is listed only with one
             or the other.
+        camera (callable): opens the camera, for a board config without
+            ``camera``; the webcam is listed only with one or the other.
+        audio_out (callable): opens the board's output, for a board config
+            without ``audio_out``; the speaker is listed only with one or
+            the other.
+        pcm_in (callable): opens the board's microphone, for a board config
+            without ``pcm_in``; the microphone is listed only with one or
+            the other.
 
     Returns:
         list: the providers registered; empty when no package for a USB
@@ -616,6 +1278,13 @@ def register(registry=None, card=None):
         made.append(StorageOut(port, card, files, drive))
     if _has("usb.device.net") and _has_ncm():
         made.append(NetOut(port))
+    if _has("usb.device.video") and _has("jpegio") and (camera is not None or _has_camera()):
+        made.append(CameraOut(port, camera))
+    if _has("usb.device.audio") and _has("audiodev"):
+        speaker = _has("audiopump") and (audio_out is not None or _has_role("audio_out"))
+        microphone = pcm_in is not None or _has_role("pcm_in")
+        if speaker or microphone:
+            made.append(SoundCardOut(port, audio_out, pcm_in, speaker, microphone))
     for provider in made:
         provider.registry = reg
         reg.register(provider)

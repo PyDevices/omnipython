@@ -102,7 +102,7 @@ seen from the board. What the board's programs read or play keeps its usual
 kind: MIDI from the computer is `midi.in`. What the board offers itself as
 gets `.out`, since the plain kind is what the board reads: `keys.out`,
 `pointer.out` and `gamepad.out` ("Keyboard to", "Mouse to", "Gamepad to"),
-`storage.out`, `net.out` and `camera.out`. Their providers are named
+`storage.out`, `net.out`, `camera.out` and `soundcard.out`. Their providers are named
 `<transport>-device-<kind>`, as `usb-device-keys-out`, so they never meet a
 host-side `usb-keys` ([endpointkit.device](endpointkit/device.py)).
 `from usb.device import endpoints; endpoints.register()` lists what the board
@@ -114,7 +114,12 @@ The kinds are `audio.out`, `audio.in`, `midi.in`, `midi.out`, `net`,
 chat server an assistant app talks to). `add_kind("storage", MANY,
 "Storage", "sd_card")` adds another, with what a person calls it and its
 Material Symbols icon, so a picker shows it like the built-in ones;
-`title(kind)` and `icon(kind)` read them back. A choice that would stop something using the same resource raises
+`title(kind)` and `icon(kind)` read them back. Each kind also has a
+`group(kind)`, where a person finds it: Connections' `GROUPS` ("Sound",
+"MIDI", "Screens", "Links"), or `SETTINGS` for what the device keeps set up
+(the network, paired keyboards, storage, the board as a keyboard to a
+computer). `add_kind` takes one as its fifth argument, and `grouped("Sound")`
+lists a group's kinds. A choice that would stop something using the same resource raises
 `Conflict` naming what it stops, so you can ask first and pass
 `confirm=True`. When two endpoints in one choice need the same resource, as
 two Bluetooth speakers do, the later one replaces the earlier. An endpoint

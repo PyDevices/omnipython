@@ -62,6 +62,9 @@ SUBCLASS_AUDIOSTREAMING = 0x02
 AC_HEADER = 0x01
 AC_INPUT_TERMINAL = 0x02
 AC_OUTPUT_TERMINAL = 0x03
+AC_MIXER_UNIT = 0x04
+AC_SELECTOR_UNIT = 0x05
+AC_FEATURE_UNIT = 0x06
 AC_CLOCK_SOURCE = 0x0A          # 2.0 only
 
 # AudioStreaming class-specific interface descriptor subtypes
@@ -257,6 +260,106 @@ def rates_from_ranges(triplets):
             if lo <= r <= hi and (r - lo) % res == 0 and r not in out:
                 out.append(r)
     return tuple(sorted(out))
+
+
+# The units a stream's sound can pass through on its way to or from a
+# feature unit, by subtype, with where their source ids start: an offset,
+# and whether a count byte comes first. Mixer and selector units take
+# several pins; 1.0's processing (7) and extension (8) units and 2.0's
+# processing (8) and extension (9) units do too, after a two-byte type; 2.0's
+# effect unit (7) and sample rate converter (13) take one.
+_UNIT_SOURCES_1 = {AC_MIXER_UNIT: (4, True), AC_SELECTOR_UNIT: (4, True),
+                   0x07: (6, True), 0x08: (6, True)}
+_UNIT_SOURCES_2 = {AC_MIXER_UNIT: (4, True), AC_SELECTOR_UNIT: (4, True),
+                   0x07: (6, False), 0x08: (6, True), 0x09: (6, True),
+                   0x0D: (4, False)}
+
+# A feature unit on a stream's path, as `feature_unit` finds it. ``unit`` is
+# its id and ``control`` the AudioControl interface that owns it, the two
+# halves of a request's wIndex. ``mute`` and ``volume`` are the channels that
+# have that control, 0 meaning the master: (0,) for most microphones, (1, 2)
+# for a speaker that sets each side apart, () for none. On a 2.0 device only
+# the controls a host may set are listed.
+FeatureUnit = namedtuple("FeatureUnit", "unit control uac2 mute volume")  # noqa: PYI024
+
+
+def feature_unit(blob, terminal, direction):
+    """The feature unit nearest the bus on a stream's path, or None.
+
+    ``terminal`` is the stream's (`UacStream.terminal`). A microphone's
+    stream ends at an output terminal, so the path runs back through its
+    sources toward the microphone; a speaker's starts at an input terminal
+    and runs forward. A mixer or selector on the way is followed through
+    its first pin, which on a device with one microphone is the only one.
+    """
+    units = {}              # id -> (subtype, source ids, controls)
+    uac2 = False
+    control = 0
+    in_control = False
+    for length, dtype, body in descriptors(blob):
+        if dtype == DT_INTERFACE and length >= 9:
+            in_control = body[5] == CLASS_AUDIO and body[6] == SUBCLASS_AUDIOCONTROL
+            if in_control:
+                control = body[2]
+            continue
+        if not in_control or dtype != DT_CS_INTERFACE or length < 4:
+            continue
+        subtype = body[2]
+        if subtype == AC_HEADER and length >= 5:
+            uac2 = body[4] == 0x02
+        elif subtype == AC_INPUT_TERMINAL:
+            units[body[3]] = (subtype, (), None)
+        elif subtype == AC_OUTPUT_TERMINAL and length >= 8:
+            units[body[3]] = (subtype, (body[7],), None)
+        elif subtype == AC_FEATURE_UNIT and length >= 6:
+            units[body[3]] = (subtype, (body[4],), _feature_controls(body, uac2))
+        else:
+            at = (_UNIT_SOURCES_2 if uac2 else _UNIT_SOURCES_1).get(subtype)
+            if at is None or length <= at[0]:
+                continue
+            offset, counted = at
+            if counted:
+                pins = tuple(body[offset + 1:min(offset + 1 + body[offset], length)])
+            else:
+                pins = (body[offset],)
+            units[body[3]] = (subtype, pins, None)
+
+    seen = set()
+    at = terminal
+    while at in units and at not in seen:
+        seen.add(at)
+        subtype, sources, controls = units[at]
+        if controls is not None and (controls[0] or controls[1]):
+            return FeatureUnit(at, control, uac2, controls[0], controls[1])
+        if direction == IN:
+            at = sources[0] if sources else None
+        else:
+            at = next((uid for uid, u in units.items() if at in u[1][:1]), None)
+    return None
+
+
+def _feature_controls(body, uac2):
+    """(mute channels, volume channels) from a feature unit's bmaControls."""
+    mute, volume = [], []
+    if uac2:
+        # Four bytes a channel, two bits a control: 0b11 means the host may
+        # set it, 0b01 only read it.
+        for ch, at in enumerate(range(5, len(body) - 4, 4)):   # iFeature is last
+            bits = body[at]
+            if bits & 0x03 == 0x03:
+                mute.append(ch)
+            if bits & 0x0C == 0x0C:
+                volume.append(ch)
+    else:
+        size = body[5]
+        if size:
+            for ch, at in enumerate(range(6, len(body) - size, size)):   # iFeature is last
+                bits = body[at]
+                if bits & 0x01:
+                    mute.append(ch)
+                if bits & 0x02:
+                    volume.append(ch)
+    return tuple(mute), tuple(volume)
 
 
 def has_audio(blob):

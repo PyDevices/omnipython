@@ -195,6 +195,8 @@ class _Translate:
 # Captured characteristics by value handle, for the IRQ handler. Module-level
 # because there is one radio however many MPBLE objects wrap it.
 _captures = {}
+# The services in the radio's GATT table, whichever MPBLE registered them.
+_served = ()
 # MTUs exchanged before their connection existed, by connection handle.
 _early_mtu = {}
 _irq_registered = False
@@ -290,12 +292,51 @@ def _drop_dead(adevice):
         adevice._connection = None
 
 
+# aioble runs one scan at a time. A scan, or a connection, that starts while
+# another scan runs stops it and waits on that scan's flag for it to end; the
+# task reading that scan waits on the same flag, and a flag wakes one waiter,
+# so one of the two waits forever. Scans and connections made here take turns.
+_turn = None
+
+
+def _radio_turn():
+    global _turn
+    if _turn is None:
+        _turn = asyncio.Lock()
+    return _turn
+
+
+def _unmark(ascan):
+    # aioble marks a scan as the one running before the radio has accepted
+    # it. A scan the radio refused stays marked, and every later scan and
+    # connection waits forever for it to end.
+    from aioble import central
+
+    if central._active_scanner is ascan:
+        central._active_scanner = None
+
+
 def get(ble=None):
     """The shared `MPBLE` for this board's radio, made on first use."""
     global _shared
     if _shared is None:
         _shared = MPBLE(ble)
     return _shared
+
+
+def _unbind():
+    """Take every served characteristic out of the GATT table it was in.
+
+    Registering services replaces the radio's whole table, and stopping the
+    radio empties it, whichever MPBLE did it: the services served before
+    are then unbound, so their server knows to register them again.
+    """
+    global _served
+    for service in _served:
+        for characteristic in service.characteristics:
+            characteristic._impl = None
+    _served = ()
+    _captures.clear()
 
 
 class MPBLE(BLE):
@@ -394,6 +435,7 @@ class MPBLE(BLE):
         """Turn the radio off. Its services go with it: register them again
         after it's back on."""
         aioble.stop()
+        _unbind()
         self._connections = {}
         self._services = ()
         self._addr_mode = ADDR_MODE_PUBLIC  # the stack starts over with its own default
@@ -441,10 +483,9 @@ class MPBLE(BLE):
     # -- peripheral
 
     def register_services(self, *services):
+        global _served
         aservices = []
-        for service in self._services:
-            for characteristic in service.characteristics:
-                characteristic._impl = None
+        _unbind()
         for service in services:
             aservice = aioble.Service(_buuid(service.uuid))
             for c in service.characteristics:
@@ -475,8 +516,7 @@ class MPBLE(BLE):
             for c in service.characteristics:
                 if c._initial is not None:
                     c._impl._achar.write(c._initial)
-        self._services = tuple(services)
-        _captures.clear()
+        self._services = _served = tuple(services)
         for service in services:
             for c in service.characteristics:
                 if c.capture:
@@ -530,6 +570,8 @@ class MPBLE(BLE):
         # aioble keeps the connection of a call that failed and hands it back,
         # never connected, to every later connect() on the same device: drop it.
         _drop_dead(adevice)
+        turn = _radio_turn()
+        await turn.acquire()
         try:
             with _Translate("connect"):
                 aconn = await adevice.connect(
@@ -540,22 +582,39 @@ class MPBLE(BLE):
         except BaseException:
             _drop_dead(adevice)
             raise
+        finally:
+            turn.release()
         return self._wrap(aconn, "central", device)
 
 
 class _MPScanner(Scanner):
+    """A scan, run when no other scan or connection made here is under way."""
+
     async def __aenter__(self):
-        self._scan = aioble.scan(
-            self.duration_ms,
-            interval_us=self.interval_us,
-            window_us=self.window_us,
-            active=self.active,
-        )
-        await self._scan.__aenter__()
+        turn = _radio_turn()
+        await turn.acquire()
+        try:
+            self._scan = aioble.scan(
+                self.duration_ms,
+                interval_us=self.interval_us,
+                window_us=self.window_us,
+                active=self.active,
+            )
+            try:
+                await self._scan.__aenter__()
+            except OSError as e:
+                _unmark(self._scan)
+                raise BLEError("scan: the radio refused it ({})".format(e))
+        except BaseException:
+            turn.release()
+            raise
         return self
 
     async def __aexit__(self, exc_type, exc, tb):
-        await self._scan.__aexit__(exc_type, exc, tb)
+        try:
+            await self._scan.__aexit__(exc_type, exc, tb)
+        finally:
+            _radio_turn().release()
 
     async def cancel(self):
         await self._scan.cancel()

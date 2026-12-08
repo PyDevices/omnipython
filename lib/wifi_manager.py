@@ -58,8 +58,20 @@ after a drop.  ``connect(module="mysecrets")`` reads the credentials from
 another module than ``secrets``.
 
 ``networks()`` lists the remembered SSIDs, ``forget(ssid)`` drops one and
-``forget()`` drops them all.  A network that is still in ``secrets.py`` comes
+``forget()`` drops them all.  ``remember(ssid, password)`` adds one that
+another setup path joined, such as Improv over Bluetooth (``bledev.improv``).  A network that is still in ``secrets.py`` comes
 back the next time it is joined.
+
+The board can share a hotspot of its own too: ``start_hotspot()`` starts an
+access point that a phone or a computer joins to reach the board (its WebREPL,
+or a page it serves) at ``192.168.4.1``.  It doesn't pass on the internet.
+The station stays on its network meanwhile, where the chip can run both (every
+ESP32 can, the hotspot taking the network's channel), and
+``hotspot_status()`` says whether it did.  The hotspot's name is the board's
+until ``set_hotspot(name=...)`` gives it another, and its password is made the
+first time ``hotspot()`` is asked and kept with the networks, so a phone that
+joined once joins again after a restart.  ``stop_hotspot()`` ends it, and
+every phone on it drops.
 
 Hidden networks: type the name into "Other" on the setup page.  The board then
 tries it at every boot even though scans can't see it.
@@ -102,7 +114,8 @@ MicroPython ports use ``wifi_networks.json`` on the board's writable drive:
 ``/wifi_networks.json``, or ``/flash/wifi_networks.json`` on an STM32 board
 such as the Arduino GIGA, whose ``/`` only holds the mounts.
 
-Passwords are stored in plain text, as they are in ``secrets.py``.
+Passwords are stored in plain text, as they are in ``secrets.py``, and the
+hotspot's is kept the same way.
 """
 
 import json
@@ -285,6 +298,13 @@ def networks():
     return [n["ssid"] for n in _load()]
 
 
+def remember(ssid, password, hidden=False):
+    """Remember a network another setup path joined (Improv over Bluetooth,
+    say), first in the list, so the next boot joins it.  Writes flash only
+    when something changed.  Returns True once it's saved."""
+    return _remember(ssid, password, hidden)
+
+
 def forget(ssid=None):
     """Forget one remembered network, or all of them when ``ssid`` is None."""
     nets = [] if ssid is None else [n for n in _load() if n["ssid"] != ssid]
@@ -319,6 +339,118 @@ def set_power_save(on):
         settings["power_save"] = bool(on)
     _write_record(_load(), settings)
     _apply_power_save()
+
+
+# ------------------------------------------------------------------- hotspot
+
+# The longest name a Wi-Fi network may have, in bytes, and the shortest and
+# longest WPA2 password.
+HOTSPOT_NAME_MAX = 32
+HOTSPOT_PASSWORD_MIN = 8
+HOTSPOT_PASSWORD_MAX = 63
+_HOTSPOT_PASSWORD_LEN = 10
+
+
+def hotspot():
+    """The hotspot's name and password, as `start_hotspot` uses them.
+
+    The name is the board's, ``boarddev.name()``, unless `set_hotspot` gave
+    it another.  The first call makes a password and keeps it with the
+    networks, so it's the same from one start to the next.
+
+    Returns:
+        dict: ``{"name": str, "password": str}``.
+    """
+    kept = _settings().get("hotspot") or {}
+    password = kept.get("password")
+    if not password:
+        password = "".join(_PW_CHARS[b % len(_PW_CHARS)] for b in _random_bytes(_HOTSPOT_PASSWORD_LEN))
+        _keep_hotspot(kept.get("name"), password)
+    return {"name": kept.get("name") or AP_NAME or boarddev.name(), "password": password}
+
+
+def set_hotspot(name=None, password=None):
+    """Keep a new name or password for the hotspot, with the networks.
+
+    A hotspot that's on keeps the old ones until it's started again.
+
+    Args:
+        name (str | None): What phones list it as.  None keeps the name it
+            has; ``""`` goes back to the board's name.
+        password (str | None): What joining it takes, 8 to 63 characters.
+            None keeps the password it has.
+
+    Raises:
+        ValueError: The name is longer than 32 bytes, or the password isn't
+            8 to 63 characters.
+    """
+    kept = _settings().get("hotspot") or {}
+    if name is not None:
+        name = name.strip()
+        if len(name.encode()) > HOTSPOT_NAME_MAX:
+            raise ValueError("a hotspot's name is at most %d bytes" % HOTSPOT_NAME_MAX)
+    else:
+        name = kept.get("name")
+    if password is not None:
+        if not HOTSPOT_PASSWORD_MIN <= len(password) <= HOTSPOT_PASSWORD_MAX:
+            raise ValueError("a hotspot's password is %d to %d characters" % (HOTSPOT_PASSWORD_MIN, HOTSPOT_PASSWORD_MAX))
+    else:
+        password = kept.get("password")
+    _keep_hotspot(name, password)
+
+
+def _keep_hotspot(name, password):
+    settings = _settings()
+    entry = {}
+    if name:
+        entry["name"] = name
+    if password:
+        entry["password"] = password
+    if entry:
+        settings["hotspot"] = entry
+    else:
+        settings.pop("hotspot", None)
+    if not _write_record(_load(), settings):
+        raise OSError("wifi_manager: couldn't keep the hotspot's settings")
+
+
+def start_hotspot():
+    """Start the hotspot with the name and password `hotspot` gives.
+
+    The station is left as it is.  On a chip that runs both at once (every
+    ESP32) it stays on its network, and the hotspot takes that network's
+    channel; `hotspot_status` says whether it stayed.
+
+    Returns:
+        str: The board's address on the hotspot, ``192.168.4.1`` unless the
+        firmware chose another.
+    """
+    info = hotspot()
+    return _radio().start_ap(info["name"], info["password"])
+
+
+def stop_hotspot():
+    """End the hotspot.  Every phone or computer on it drops."""
+    _radio().stop_ap()
+
+
+def hotspot_status():
+    """What the hotspot is doing now.
+
+    Returns:
+        dict: ``on`` (bool), ``address`` (the board's address on it, or
+        None while it's off), ``joined`` (how many phones and computers are
+        on it, or None where the firmware doesn't say) and ``station`` (the
+        network the board itself is on, or None).
+    """
+    radio = _radio()
+    on = radio.ap_on()
+    return {
+        "on": on,
+        "address": radio.ap_address() if on else None,
+        "joined": radio.ap_joined() if on else 0,
+        "station": radio.ssid(),
+    }
 
 
 # ------------------------------------------------------------ known networks
@@ -879,6 +1011,18 @@ class _MPRadio:
     def stop_ap(self):
         self.ap.active(False)
 
+    def ap_on(self):
+        return bool(self.ap.active())
+
+    def ap_address(self):
+        return self.ap.ifconfig()[0]
+
+    def ap_joined(self):
+        try:
+            return len(self.ap.status("stations"))
+        except (OSError, ValueError, TypeError):
+            return None  # a port whose AP doesn't list its stations
+
     def sockets(self):
         import socket
 
@@ -959,6 +1103,17 @@ class _CPRadio:
 
     def stop_ap(self):
         self.r.stop_ap()
+
+    def ap_on(self):
+        return bool(self.r.ap_active)
+
+    def ap_address(self):
+        a = self.r.ipv4_address_ap
+        return str(a) if a else None
+
+    def ap_joined(self):
+        stations = getattr(self.r, "stations_ap", None)
+        return None if stations is None else len(stations)
 
     def sockets(self):
         if self._pool is None:

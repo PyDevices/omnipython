@@ -119,7 +119,7 @@ class WifiNet(endpointkit.Provider):
         self._last = _ticks_ms() - self.rescan_ms  # the next poll shows where it ended up
         reason = self.radio.join(ssid, password, self.timeout)
         if reason is None:
-            wifi_manager._remember(ssid, password)
+            wifi_manager.remember(ssid, password)
             return
         if reason == "wrong password":
             message = "Wrong password for %s" % ssid

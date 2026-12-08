@@ -486,8 +486,11 @@ def test_onboard_endpoints_registration():
         reg = endpointkit.Registry()
         endpoints._backend = lambda: None
         endpoints.register(reg)
-        assert [ep.id for ep in reg.endpoints("midi.in")] == ["rtpmidi-midi-in:0"]
-        assert [ep.id for ep in reg.endpoints("midi.out")] == ["rtpmidi-midi-out:0"]
+        from midiports import rtpsessions
+
+        find = ["rtpsessions-midi-in:allow"] if rtpsessions.possible() else []
+        assert [ep.id for ep in reg.endpoints("midi.in")] == ["rtpmidi-midi-in:0"] + find
+        assert [ep.id for ep in reg.endpoints("midi.out")] == ["rtpmidi-midi-out:0"] + [i.replace("-in", "-out") for i in find]
         assert reg.find("rtpmidi-midi-in:0").label == "Network (RTP-MIDI)"
     finally:
         endpoints._providers.clear()

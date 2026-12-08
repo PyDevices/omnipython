@@ -993,6 +993,14 @@ class SettingsStoreTest(unittest.TestCase):
         old_reader = [n for n in entries if isinstance(n, dict) and n.get("ssid")]
         self.assertEqual([n["ssid"] for n in old_reader], ["attic", "bench"])
 
+    def test_a_network_joined_elsewhere_is_remembered_first(self):
+        wm._save([{"ssid": "bench", "password": "pw"}])
+        self.assertTrue(wm.remember("attic", "x"))
+        self.assertEqual(wm.networks(), ["attic", "bench"])
+        wm.remember("bench", "new")
+        self.assertEqual(wm.networks(), ["bench", "attic"])
+        self.assertEqual(wm._load()[0]["password"], "new")
+
     def test_forgetting_the_networks_keeps_the_choice(self):
         with mock.patch.object(wm, "_apply_power_save"):
             wm.set_power_save(True)
@@ -1005,3 +1013,88 @@ class SettingsStoreTest(unittest.TestCase):
             self.assertIs(wm.power_save(), False)
         with mock.patch.object(wm, "_has_battery", return_value=True):
             self.assertIs(wm.power_save(), True)
+
+
+class FakeAP:
+    """An esp32-shaped access point interface."""
+
+    def __init__(self):
+        self.on = False
+        self.essid = None
+        self.password = None
+        self.stations = []
+
+    def active(self, on=None):
+        if on is not None:
+            self.on = bool(on)
+        return self.on
+
+    def config(self, **kw):
+        self.essid = kw.get("essid", self.essid)
+        self.password = kw.get("password", self.password)
+
+    def ifconfig(self):
+        return ("192.168.4.1", "255.255.255.0", "192.168.4.1", "0.0.0.0")
+
+    def status(self, what):
+        return list(self.stations)
+
+
+class HotspotTest(unittest.TestCase):
+    """The hotspot's name and password ride in the networks' store, and it
+    starts and stops on the access point interface, leaving the station."""
+
+    def setUp(self):
+        import tempfile
+
+        self._dir = tempfile.TemporaryDirectory()
+        self._saved = wm.CACHE_FILE, wm._radio
+        wm.CACHE_FILE = self._dir.name + "/wifi_networks.json"
+        self.ap = FakeAP()
+        self.sta = ScanSta(linked=True)
+        radio = wm._MPRadio.__new__(wm._MPRadio)
+        radio._net = types.SimpleNamespace(AUTH_WPA2_PSK=3)
+        radio.sta = self.sta
+        radio.ap = self.ap
+        radio.ssid = lambda: "bench" if self.sta.linked else None
+        wm._radio = lambda: radio
+
+    def tearDown(self):
+        wm.CACHE_FILE, wm._radio = self._saved
+        self._dir.cleanup()
+
+    def test_a_password_is_made_once_and_kept(self):
+        first = wm.hotspot()
+        self.assertEqual(first["name"], wm.boarddev.name())
+        self.assertGreaterEqual(len(first["password"]), wm.HOTSPOT_PASSWORD_MIN)
+        self.assertEqual(wm.hotspot(), first)
+
+    def test_a_name_and_password_of_your_own_are_kept_beside_the_networks(self):
+        wm._save([{"ssid": "bench", "password": "pw"}])
+        wm.set_hotspot(name="Workshop", password="letmein123")
+        self.assertEqual(wm.hotspot(), {"name": "Workshop", "password": "letmein123"})
+        self.assertEqual(wm.networks(), ["bench"])
+        wm.set_hotspot(name="")
+        self.assertEqual(wm.hotspot(), {"name": wm.boarddev.name(), "password": "letmein123"})
+
+    def test_a_password_too_short_or_a_name_too_long_is_refused(self):
+        with self.assertRaises(ValueError):
+            wm.set_hotspot(password="short")
+        with self.assertRaises(ValueError):
+            wm.set_hotspot(name="x" * 33)
+
+    def test_forgetting_the_networks_keeps_the_hotspot(self):
+        wm.set_hotspot(password="letmein123")
+        wm.forget()
+        self.assertEqual(wm.hotspot()["password"], "letmein123")
+
+    def test_on_and_off_leave_the_station_on_its_network(self):
+        wm.set_hotspot(name="Workshop", password="letmein123")
+        self.assertEqual(wm.start_hotspot(), "192.168.4.1")
+        self.assertEqual((self.ap.essid, self.ap.password), ("Workshop", "letmein123"))
+        self.ap.stations = [(b"\x01\x02\x03\x04\x05\x06",)]
+        self.assertEqual(wm.hotspot_status(), {"on": True, "address": "192.168.4.1", "joined": 1, "station": "bench"})
+        wm.stop_hotspot()
+        self.assertFalse(self.ap.on)
+        self.assertEqual(wm.hotspot_status()["on"], False)
+        self.assertTrue(self.sta.linked)

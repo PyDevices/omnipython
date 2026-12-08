@@ -249,6 +249,20 @@ the board config has a `midi_uart` role, "MIDI socket". A USB keyboard on the
 board's host port is listed by `usb.host.endpoints` instead. The
 [module docstring](midiports/onboard.py) says when each is listed.
 
+On a board or a computer with a network and an `mdns` module, both kinds also
+list "Find network MIDI sessions". Tapping it looks for RTP-MIDI sessions
+for a moment (a Mac's network session, rtpMIDI on a Windows PC, another
+board) and lists each one that answers by its name. Choosing one joins it,
+once for both directions, and a session chosen before a restart is joined
+again by its name when it's back. The device's own session isn't listed
+there. [`midiports.rtpsessions`](midiports/rtpsessions.py) has the details.
+
+A synth or anything else in the same program can be a port too:
+`endpoints.add_backend(backend)` lists its ports beside the device's, and
+`fan_out()` and `merged_in()` reach them. A board with no MIDI link of its
+own then registers without an error. The backend is anything that lists and
+opens ports, as [`endpoints.HostMidi`](midiports/endpoints.py) describes.
+
 ## In a browser
 
 Python running in Pyodide reaches MIDI devices through Web MIDI. The browser
@@ -285,6 +299,16 @@ the device picked is listed by its name in both directions, to choose like
 any other port (`midiports.webble`). When the link drops, the page connects
 to the same device again without asking. A reload forgets the device, so
 choose it again.
+
+In a page, a computer's own General MIDI synth is listed first under `midi.out`
+as "Board synth" followed by its name: Windows' "General MIDI Synth" or
+"Microsoft GS Wavetable Synth", and FluidSynth or TiMidity where one runs as
+an ALSA sequencer client on Linux. When the page finds no output that makes
+sound, `midi.out` lists "No MIDI output" instead, with how to add a synth or a
+virtual port on that computer (the IAC bus and a softsynth on a Mac, FluidSynth
+on Linux), and a browser with no Web MIDI says which to use instead
+(Chrome, Edge or Firefox). A browser can't play General MIDI by itself, so
+what sounds depends on the computer.
 
 Web MIDI doesn't exist in a Web Worker, so a worker gets its MIDI from the
 page over a `MessagePort`, and a few lines of JavaScript on the page relay

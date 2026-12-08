@@ -175,6 +175,12 @@ endpointkit.select("storage.out", "usb-device-storage-out:0")      # or the SD c
 endpointkit.select("storage.out", "usb-device-storage-out:off")    # stop sharing
 ```
 
+A board whose config has an `audio_out` or a `pcm_in` is also listed under
+`soundcard.out`: "Speaker", "Microphone", or "Headset" for both as one
+device, the way a call app on the computer expects them. One is on at a time,
+and the computer's volume and mute set the board's volume and its
+microphone's gain.
+
 The card as a drive is refused while the board has the card mounted, and none
 of these choices comes back after a restart. A program that calls
 `usb.device.get().init()` itself takes the port over: the roles the picker
@@ -420,6 +426,30 @@ up to three seconds for a device, and take an `audiodev.AudioFormat` to
 choose the stream (the device's best offer if you leave it out). Volume and
 gain are in software. They need audiodev, which OmniPython firmware carries.
 
+Many USB microphones and speakers also have a gain and a mute of their own,
+and a quiet microphone often starts at its lowest gain. `volume_range()`
+says what the device takes, in dB, and `volume()` and `mute()` read and set
+it:
+
+```python
+mic = audio.pcm_in()
+print(mic.microphone.volume_range())    # (0.0, 23.8125, 0.1875), or None
+mic.microphone.volume(20)               # returns what the device took
+```
+
+A microphone that arrives muted is unmuted as it starts.
+
+A speaker or microphone that doesn't take the rate or channel count you ask
+for still opens. It runs at the nearest 16-bit stream it offers, and the
+sound is converted as it passes: `pcm_out(AudioFormat(22050, 1, 16))` plays a
+22.05 kHz mono MP3 on a 44.1 kHz stereo headset, and
+`pcm_in(AudioFormat(16000, 1, 16))` hands you 16 kHz from a 48 kHz
+microphone. Going down a rate, each sample is the average of the device's
+samples in its span; going up, it's drawn on a straight line between them.
+Neither filters the way a resampler built for music does, so where the
+device takes your format, ask for that. The audio pump writes to a speaker as it is, so a
+converted one plays from the interpreter thread instead.
+
 `audio_out()` keeps 80 ms of sound queued, so a note sounds soon after it's
 struck. Nothing is rendered while the interpreter collects garbage, though,
 and on a board with an 8 MB PSRAM heap a collection takes 260 to 300 ms, so
@@ -433,7 +463,8 @@ talks to the network, open it with `Speaker(dev, ring_ms=2000)` and write
 what `space()` says fits. Audio made in C by another native module can skip
 the interpreter: `Speaker.c_sink()` hands that module a sink it writes from
 its own task. A microphone can too: `Microphone.start(ring)` with an
-audiodsp `audiopump.Ring` feeds the pump straight from the bus.
+audiodsp `audiopump.Ring` feeds the pump straight from the bus. The pump takes
+the microphone's own rate and channels, so open it at a format it offers.
 
 The ESP32-P4's and the ESP32-S31's host ports are high speed, and their hosts
 do split transactions, so a keyboard or MIDI controller works behind a
@@ -471,8 +502,9 @@ while True:
 ```
 
 A headset shows up under `audio.out` and `audio.in`, a keyboard with a
-touchpad under `keys` and `pointer`, a flash drive under `storage`, a phone
-sharing its connection under `net`. Choosing the phone brings its tethering up
+touchpad under `keys` and `pointer`, a flash drive, or a phone or camera
+sharing its photos, under `storage`, and a phone sharing its connection under
+`net`. Choosing the phone brings its tethering up
 and moves the board's traffic onto it. Each poll
 reads only the host's plug and unplug counters, so it's cheap to call from a
 timer: about 0.2 ms of an idle poll on an ESP32-S31 is USB's. Choosing an endpoint doesn't open the device: read the

@@ -787,8 +787,16 @@ def state():
 
 
 def why():
-    """Why there are no ports, in a sentence, or ``None``."""
-    return _page_access().why()
+    """Why there are no ports, in a sentence, or ``None``.
+
+    Where the browser has no Web MIDI, the sentence says which browser to use.
+    """
+    reason = _page_access().why()
+    if state() == "unsupported":
+        return _unsupported(host())
+    if reason and "initialization failed" in reason:
+        return _unreachable(host())
+    return reason
 
 
 def request():
@@ -816,6 +824,91 @@ def available():
         kind, port_id, name = line.split("\t", 2)
         found.append(PortInfo(id=port_id, name=name, direction=IN if kind == "in" else OUT))
     return tuple(found)
+
+
+#: Parts of the names a computer's own General MIDI synth goes by, lower case:
+#: Windows MIDI Services' "General MIDI Synth", Windows' older "Microsoft GS
+#: Wavetable Synth", and FluidSynth or TiMidity running as ALSA sequencer
+#: clients on Linux, which Chromium names by the port ("Synth input port
+#: (4242:0)", "TiMidity port 0") and older versions by the client first
+#: ("FLUID Synth (4242)").
+SYNTH_NAMES = ("general midi synth", "gs wavetable", "fluid synth", "fluidsynth", "synth input port", "timidity")
+
+
+def silent_name(name):
+    """Whether a port's *name* is a port that makes no sound by itself:
+    Linux's "Midi Through", which hands back what it gets, and PipeWire's own ports."""
+    low = str(name).lower()
+    return "midi through" in low or "pipewire" in low
+
+
+def synth_name(name):
+    """Whether a port's *name* is the computer's own General MIDI synth."""
+    low = str(name).lower()
+    for part in SYNTH_NAMES:
+        if part in low:
+            return True
+    return False
+
+
+def host():
+    """The computer the page runs on: ``"windows"``, ``"mac"``, ``"linux"``,
+    ``"ios"``, ``"android"`` or ``"other"``, from the browser's user agent."""
+    try:
+        import js
+
+        agent = str(js.eval("(globalThis.navigator && navigator.userAgent) || ''"))
+        touch = js.eval("(globalThis.navigator && navigator.maxTouchPoints) || 0")
+    except Exception:
+        return "other"
+    agent = agent.lower()
+    if "android" in agent:
+        return "android"
+    if "iphone" in agent or "ipad" in agent:
+        return "ios"
+    if "macintosh" in agent or "mac os" in agent:
+        return "ios" if touch and int(touch) > 1 else "mac"
+    if "windows" in agent:
+        return "windows"
+    if "linux" in agent or "x11" in agent or "cros" in agent:
+        return "linux"
+    return "other"
+
+
+_NO_WEB_MIDI = "This browser has no Web MIDI. Use Chrome, Edge or Firefox"
+
+_UNSUPPORTED = {
+    "ios": "This browser has no Web MIDI, and neither has any other browser on an iPhone or iPad. Use a computer with Chrome, Edge or Firefox",
+    "mac": _NO_WEB_MIDI + ". For sound on a Mac, turn on the IAC bus in Audio MIDI Setup and run a softsynth that listens to it",
+    "linux": _NO_WEB_MIDI + ". For sound on Linux, run FluidSynth with a SoundFont",
+    "windows": _NO_WEB_MIDI + ", which play the computer's General MIDI Synth",
+    "android": _NO_WEB_MIDI + " on Android",
+}
+
+_NO_OUTPUT = {
+    "mac": "No MIDI output. Turn on the IAC bus in Audio MIDI Setup (Window, Show MIDI Studio, IAC Driver, Device is online) and run a softsynth that listens to it, such as GarageBand or FluidSynth",
+    "linux": "No MIDI output. Install FluidSynth and a SoundFont (the fluidsynth and fluid-soundfont-gm packages), start it with fluidsynth -a pulseaudio -m alsa_seq /usr/share/sounds/sf2/FluidR3_GM.sf2, then reload this page",
+    "windows": "No MIDI output. Windows has a General MIDI Synth under MIDI Services; install or update MIDI Services, or run a softsynth or a virtual MIDI port (loopMIDI, for one)",
+    "android": "No MIDI output. Connect a USB or Bluetooth MIDI synth, or run a synth app that offers a MIDI port",
+    "ios": "No MIDI output",
+}
+
+
+def _unreachable(where):
+    if where == "linux":
+        return "The browser can't reach this computer's MIDI. Load the ALSA sequencer (sudo modprobe snd-seq), run FluidSynth with a SoundFont, and reload this page"
+    return "The browser can't reach this computer's MIDI. Restart it, or add a synth or a virtual MIDI port"
+
+
+def _unsupported(where):
+    return _UNSUPPORTED.get(where, _NO_WEB_MIDI)
+
+
+def no_output():
+    """What to say when the page may use MIDI and finds no output: how to
+    add a synth or a virtual port on this computer."""
+    where = host()
+    return _NO_OUTPUT.get(where, "No MIDI output. Run a synth or a virtual MIDI port on this computer, then reload this page")
 
 
 class _PortPolledIn(PortIn):

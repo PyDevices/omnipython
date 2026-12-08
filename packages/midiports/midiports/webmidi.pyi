@@ -36,6 +36,20 @@ def request() -> None:
 def changes() -> int:
     """A count that moves whenever the permission or a port's state changes."""
 
+SYNTH_NAMES: tuple[str, ...]
+
+def silent_name(name: str) -> bool:
+    """Whether a port's name is one that makes no sound, such as Linux's Midi Through."""
+
+def synth_name(name: str) -> bool:
+    """Whether a port's name is the computer's own General MIDI synth."""
+
+def host() -> str:
+    """The computer's kind: windows, mac, linux, ios, android or other."""
+
+def no_output() -> str:
+    """How to add a synth or a virtual MIDI port on this computer."""
+
 def available() -> tuple[PortInfo, ...]:
     """Every connected port the page may use, both directions."""
 

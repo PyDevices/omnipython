@@ -21,6 +21,7 @@ class Peers:
     discovery: Any | None
     found: dict[str, tuple[str, int]]
     version: int
+    hello_tries: int
     def __init__(
         self,
         discovery: Any = None,
@@ -28,6 +29,7 @@ class Peers:
         every_ms: int = 10000,
         skip: str | None = None,
         make_transport: Callable[[], Any] | None = None,
+        hello_tries: int = 3,
     ) -> None: ...
     def look(self) -> None:
         """Say a person is looking at the list: `refresh` searches only for the next two seconds."""
