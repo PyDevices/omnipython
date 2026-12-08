@@ -537,10 +537,19 @@ slow-motion audio before recovery starts.
 device.recycles                  # rebuilds so far
 device.lost_bytes                # PCM dropped by recovery; must stay 0
 device.requeued_bytes            # PCM replayed after a rebuild
+device.losses                    # times the device went away
 ```
 
 A healthy long run recycles rarely and loses nothing: 208 s of speech across
 four utterances produced one recycle and zero lost bytes.
+
+The device can also go away under an open output. Something else in the
+program may close it (an `SDL_Quit` closes every device), or a rebuild may find
+no device to open. The output then prints one line saying so and tries again
+every `LOST_RETRY_MS` (1 s) from `write()` and `service()`. Until a device
+opens, what you write is dropped and counted in `lost_bytes`, so a stream keeps
+its place instead of coming back seconds behind. Another line says when the
+device is back. Neither `write()` nor `service()` raises meanwhile.
 
 Keyword arguments are the shared set in [Buffering options](#buffering-options).
 Leave the playback defaults alone unless you have measured a reason — an earlier
@@ -873,6 +882,7 @@ bytecode in place and a real failure looking green.
 | PCM stops with data still buffered | No `service()` tick; partial writes never reach SDL |
 | Callers hang waiting for playback to finish | Something is reporting activity from pause state instead of `queued_size()` |
 | UI freezes for a second or more during playback | A device close/open is running on the caller's thread |
+| Silence after "the output device went away" | The device is still gone. `device.losses` counts the times; the output keeps trying every second and says when it is back |
 | Clipped or missing audio right after a recovery | `device.lost_bytes` is above 0; the shadow buffer is too small for the queue |
 | `reopen after stall failed` on stderr, then silence | Another process holds the sink. `lost_bytes` records what could not be played; the next write reopens |
 | An asyncio app stops ticking during playback | Something on the async path is blocking rather than awaiting — check `awrite` |

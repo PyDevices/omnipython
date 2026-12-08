@@ -28,6 +28,7 @@ class PygamePCMOutput(PCMOutput):
     mode: str
     recycles: int
     lost_bytes: int
+    losses: int
     requeued_bytes: int
     def __init__(
         self,

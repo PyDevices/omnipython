@@ -32,6 +32,7 @@ class SDLPCMOutput(PCMOutput):
     coalesce_ms: int
     recycles: int
     lost_bytes: int
+    losses: int
     requeued_bytes: int
     channel: None
     mode: str

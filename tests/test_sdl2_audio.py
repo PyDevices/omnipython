@@ -3,10 +3,13 @@
 # SPDX-License-Identifier: MIT
 
 import asyncio
+import contextlib
+import io
 import os
 from pathlib import Path
 import sys
 import unittest
+from unittest import mock
 
 _TESTS = Path(__file__).resolve().parent
 if str(_TESTS) not in sys.path:
@@ -59,6 +62,57 @@ class SDLBackendTests(unittest.TestCase):
             output.close()
 
         asyncio.run(run())
+
+    # A device can stop existing under an open output: an SDL_Quit or
+    # SDL_QuitSubSystem elsewhere in the program closes it, and SDL then
+    # refuses its ID ("Invalid audio device ID"). That used to raise from
+    # every write, which is the app's audio timer, until the output closed.
+
+    def _lost_output(self):
+        output = sdl2_audio.pcm_out(AudioFormat(8000, 1, 16), queue_ms=10, coalesce_ms=5)
+        output.write(b"\0\0" * 400)
+        self.assertTrue(output.device)
+        sdl2_audio.sdl.SDL_CloseAudioDevice(output.device)
+        return output
+
+    def test_device_closed_elsewhere_is_reopened_not_raised(self):
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            output = self._lost_output()
+            for _ in range(5):
+                self.assertEqual(output.write(b"\0\0" * 400), 800)
+                output.service()
+        self.assertEqual(output.losses, 1)
+        self.assertEqual(output.device, 0)
+        self.assertGreater(output.lost_bytes, 0)
+        self.assertEqual(said.getvalue().count("went away"), 1)
+        with contextlib.redirect_stdout(said), mock.patch.object(sdl2_audio, "LOST_RETRY_MS", 0):
+            output._retry_at = sdl2_audio._deadline_ms(0)
+            output.service()
+            self.assertTrue(output.device)
+            output.write(b"\0\0" * 400)
+        self.assertGreater(output.queued_size(), 0)
+        self.assertEqual(said.getvalue().count("is back"), 1)
+        self.assertEqual(output.losses, 1)
+        output.close()
+
+    def test_device_that_cannot_reopen_stays_quiet(self):
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            output = self._lost_output()
+            with mock.patch.object(sdl2_audio, "LOST_RETRY_MS", 0), \
+                    mock.patch.object(sdl2_audio.sdl, "SDL_OpenAudioDevice", return_value=0):
+                for _ in range(20):
+                    output.write(b"\0\0" * 400)
+                    output.service()
+                self.assertEqual(output.device, 0)
+                self.assertEqual(output.queued_size(), 0)
+                self.assertFalse(output.is_active())
+                self.assertFalse(output.drain(timeout_ms=50))
+        self.assertEqual(output.losses, 1)
+        self.assertEqual(said.getvalue().count("went away"), 1)
+        self.assertNotIn("is back", said.getvalue())
+        output.close()
 
 
 if __name__ == "__main__":

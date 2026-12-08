@@ -5,7 +5,9 @@
 """pygame-ce backend tests (primarily CPython on Windows)."""
 
 import asyncio
+import contextlib
 import importlib.util
+import io
 import os
 from pathlib import Path
 import sys
@@ -39,6 +41,29 @@ class PygameBackendTests(unittest.TestCase):
         asyncio.run(play())
         output.close()
         self.assertFalse(output.is_open)
+
+    def test_device_closed_elsewhere_is_reopened_not_raised(self):
+        # SDL refuses the ID of a device something else closed; that used to
+        # raise from every write until the output was closed.
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            output = pygame_audio.pcm_out(AudioFormat(8000, 1, 16), samples=128, coalesce_ms=5)
+            output.write(b"\0\0" * 400)
+            self.assertTrue(output.device)
+            pygame_audio._pygame_sdl().SDL_CloseAudioDevice(output.device)
+            for _ in range(5):
+                self.assertEqual(output.write(b"\0\0" * 400), 800)
+                output.service()
+            self.assertEqual(output.losses, 1)
+            self.assertEqual(output.device, 0)
+            output._retry_at = 0.0
+            output.service()
+            self.assertTrue(output.device)
+            output.write(b"\0\0" * 400)
+        self.assertGreater(output.queued_size(), 0)
+        self.assertEqual(said.getvalue().count("went away"), 1)
+        self.assertEqual(said.getvalue().count("is back"), 1)
+        output.close()
 
     def test_audio_in_factory_and_mocked_capture(self):
         fmt = AudioFormat(8000, 1, 16)
