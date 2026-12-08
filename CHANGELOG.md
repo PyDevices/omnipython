@@ -1,3 +1,8 @@
+## v0.9.1.dev7 (2026-12-08)
+
+- Library lock: applibs 0.2.1.dev4 (#1188)
+- bledev: one step for every Bluetooth link, so a read never nests loops (#1187)
+
 ## v0.9.1.dev6 (2026-12-08)
 
 - endpointkit: Registry.poll(spread=n) asks a share of the providers at a time (#1184)
