@@ -100,6 +100,33 @@ def t_slow_and_waiting():
     check(bt.started == ["spk"], "replug starts again")
 
 
+class Counting(FakeProvider):
+    """A provider that counts the polls it's asked."""
+
+    def __init__(self, name):
+        FakeProvider.__init__(self, "audio.out", name, [])
+        self.asked = 0
+
+    def poll(self):
+        self.asked += 1
+        return FakeProvider.poll(self)
+
+
+def t_spread_poll():
+    r = Registry()
+    ps = [r.register(Counting("p%d" % i)) for i in range(7)]
+    r.poll(spread=3)
+    check([p.asked for p in ps] == [1, 1, 1, 0, 0, 0, 0], "a spread poll asks a share, rounded up")
+    r.poll(spread=3)
+    r.poll(spread=3)
+    check([p.asked for p in ps] == [1] * 7, "spread calls carry on, and ask each provider once a round")
+    r.poll()
+    check([p.asked for p in ps] == [2] * 7, "a plain poll asks every provider")
+    ps[6].add("spk", "Speaker")
+    check(r.poll(spread=3) is False and r.poll(spread=3) is False, "news waits for its provider's turn")
+    check(r.poll(spread=3) is True and ids(r.endpoints("audio.out")) == ["p6:spk"], "and comes at its turn")
+
+
 class Recalling(FakeProvider):
     """A provider whose devices a scan doesn't find but a call reaches, as a paired Bluetooth speaker."""
 
