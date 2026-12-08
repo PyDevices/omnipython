@@ -2349,11 +2349,11 @@ class SinkEngine(FakeEngine):
         self.gains = []
 
     def spawn(self, sample, blocks, status, ring=None, loop=False, timeout_ms=0,
-              sink=None, sink_room=0, sink_gain=None, prio=None):
+              sink=None, sink_room=0, sink_gain=None, prio=None, **lead):
         super().spawn(sample, blocks, status, ring=ring, loop=loop,
                       timeout_ms=timeout_ms)
         self.sink = {"sink": sink, "room": sink_room, "gain": sink_gain,
-                     "prio": prio}
+                     "prio": prio, "lead": lead}
         return True
 
     def sink_gain(self, level):
@@ -2396,6 +2396,26 @@ class APumpThatWritesToTheOutputItself(PumpFixture):
         transport.c_sink_prio = 6
         self.player(transport=transport)
         self.assertEqual(self.engine.sink["prio"], 6)
+
+    def test_a_transport_with_its_own_buffer_names_its_lead(self):
+        self.engine.SINK_LEAD = True
+        transport = SinkRecorder()
+        transport.c_sink_lead_ms = 150
+        self.player(transport=transport)
+        # 150 ms of 48 kHz stereo is 28800 bytes.
+        self.assertEqual(self.engine.sink["lead"],
+                         {"sink_capacity": SinkRecorder.CAPACITY, "sink_lead": 28800})
+
+    def test_other_transports_keep_the_silent_block(self):
+        self.engine.SINK_LEAD = True
+        self.player(transport=SinkRecorder())
+        self.assertEqual(self.engine.sink["lead"], {})
+
+    def test_an_engine_without_the_lead_wait_is_not_asked_for_it(self):
+        transport = SinkRecorder()
+        transport.c_sink_lead_ms = 150
+        self.player(transport=transport)
+        self.assertEqual(self.engine.sink["lead"], {})
 
     def test_volume_and_mute_reach_the_pump(self):
         transport = SinkRecorder()
