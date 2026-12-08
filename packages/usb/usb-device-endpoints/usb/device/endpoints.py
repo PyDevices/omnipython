@@ -793,8 +793,14 @@ class SoundCardOut(DeviceProvider):
     What the computer plays goes from the USB interrupt into a ring that the
     board's audio pump plays through ``audio_out``, mixed with whatever else
     the board is playing. What the computer records comes from ``pcm_in``: a
-    thread keeps `QUEUE_MS` of it waiting in the port's ring, enough to ride
-    out a garbage collection. The computer's volume and mute set the board's
+    thread keeps `QUEUE_MS` of it waiting in the port's ring, so the computer
+    still has sound while the board's other work holds the interpreter (a
+    garbage collection, a screen redraw). A pause that nearly empties it
+    deepens the queue for the rest of the recording, up to `QUEUE_MAX_MS`,
+    and the queue is kept at its depth by sending one sample more or fewer
+    now and then, never by dropping a piece of sound. `dropped`,
+    `underruns` and `slipped` count what a recording lost, the gaps it got
+    and the samples stepped. The computer's volume and mute set the board's
     output volume and its microphone's gain, at each poll.
 
     Args:
@@ -816,8 +822,18 @@ class SoundCardOut(DeviceProvider):
     CHANNELS = 2
     #: The board's output volume, 0 to 100, at the computer's full volume.
     VOLUME = 85
-    #: How much of the microphone's sound waits for the computer, in milliseconds.
-    QUEUE_MS = 60
+    #: How much of the microphone's sound waits for the computer, in milliseconds,
+    #: when a recording starts.
+    QUEUE_MS = 100
+    #: The deepest the queue grows to ride out the board's pauses, in milliseconds.
+    #: Sound arriving while this much waits (the computer reads too slowly) is dropped.
+    QUEUE_MAX_MS = 160
+    #: How much sound is left waiting after the longest pause, once the queue has deepened for it.
+    MARGIN_MS = 20
+    #: Chunks between two one-sample steps that keep the queue at its depth.
+    SLIP_EVERY = 4
+    #: Chunks after one of the board's pauses before the queue's depth is judged again.
+    SETTLE = 32
     #: How often, in milliseconds, the computer's clock is steered to the speaker's ring.
     SERVICE_MS = 5
     #: How much of the microphone's sound moves at a time, in milliseconds.
@@ -837,9 +853,26 @@ class SoundCardOut(DeviceProvider):
         self._gain = None
         self._levels = (None, None)
         self._chunk = None
-        self._queue = 0
-        #: Bytes of the microphone's sound dropped while `QUEUE_MS` was waiting.
+        self._ms_bytes = 0
+        self._target = 0
+        self._level = 0
+        self._read_at = 0
+        self._sent = -1
+        self._took_at = 0
+        self._taking = False
+        self._since_slip = 0
+        #: Bytes of the microphone's sound dropped while the computer recorded,
+        #: because `QUEUE_MAX_MS` was already waiting: sound the recording lost.
         self.dropped = 0
+        #: Bytes let go while the computer had the stream open but wasn't
+        #: taking packets (as a recording starts): none of it was due in the
+        #: recording.
+        self.skipped = 0
+        #: Times the queue ran dry while the computer recorded (it got short
+        #: packets: a gap in the recording).
+        self.underruns = 0
+        #: Sample frames sent more (positive) or fewer (negative) to keep the queue's depth.
+        self.slipped = 0
         self._recording = False
         self._running = False
         self._alive = False
@@ -917,7 +950,7 @@ class SoundCardOut(DeviceProvider):
             # sees for a device, whichever it's chosen as later.
             name = _product()
             label = (name + " sound card") if name else "Sound card"
-            mic_bytes = 2 * self.QUEUE_MS * ms_bytes
+            mic_bytes = (self.QUEUE_MAX_MS + 2 * self.CHUNK_MS) * ms_bytes
             if way == self.HEADSET:
                 itf = audio.HeadsetInterface(sink=self.ring, mic_ring_bytes=mic_bytes, interface_str=label)
             elif plays:
@@ -935,8 +968,8 @@ class SoundCardOut(DeviceProvider):
         self._levels = (None, None)
         self._follow()
         self._chunk = bytearray(self.CHUNK_MS * ms_bytes)
-        self._queue = self.QUEUE_MS * ms_bytes
-        self.dropped = 0
+        self._ms_bytes = ms_bytes
+        self.dropped = self.skipped = self.underruns = self.slipped = 0
         self._recording = False
         self._running = True
         self._alive = True
@@ -982,11 +1015,21 @@ class SoundCardOut(DeviceProvider):
 
         The microphone is read all the time, which paces the loop. While
         the computer isn't recording, the chunk and anything left waiting
-        are dropped, so a recording starts with now. A recording starts
-        with `QUEUE_MS` of silence, so the computer never finds the queue
-        empty while it fills. While `QUEUE_MS` is already waiting (the
-        computer is slow to start or to stop reading), the chunk is
-        dropped and counted in `dropped`."""
+        are let go, so a recording starts with now. While the computer has
+        the stream open but takes no packets (Windows opens it a moment
+        before it reads), the queue waits at its depth in silence and the
+        sound is counted in `skipped`. So the recording starts with
+        `QUEUE_MS` of silence, then the microphone, unbroken.
+
+        While the computer takes packets, every chunk goes to it. When the
+        board paused for so long that the queue nearly ran dry, the queue
+        deepens to ride out that pause with `MARGIN_MS` to spare, up to
+        `QUEUE_MAX_MS`; a pause that did run it dry is counted in
+        `underruns`. The queue is held at its depth by sending one sample
+        frame more or fewer every `SLIP_EVERY` chunks while it's off by more
+        than two chunks, which also keeps the board's microphone clock and
+        the computer's in step. Only a chunk that finds `QUEUE_MAX_MS`
+        already waiting is dropped, and counted in `dropped`."""
         itf = self.itf
         if self.ring is not None:
             itf.service()
@@ -994,21 +1037,89 @@ class SoundCardOut(DeviceProvider):
             time.sleep_ms(self.SERVICE_MS)
             return
         n = self.pcm.readinto(self._chunk)
+        now = time.ticks_ms()
+        gap = time.ticks_diff(now, self._read_at)
+        self._read_at = now
         mic = itf.mic
         if not itf.recording:
             self._recording = False
             while mic.any():
                 mic.readinto(self._chunk)
             return
+        ms = self._ms_bytes
+        stream = itf.mic_stats()[0]
+        sent = stream[0] if stream else 0
         if not self._recording:
             self._recording = True
-            silence = bytes(len(self._chunk))
-            while mic.any() + len(silence) < self._queue and mic.write(silence):
-                pass
-        if mic.any() < self._queue:
-            mic.write(memoryview(self._chunk)[:n])
-        else:
+            self._target = self.QUEUE_MS * ms
+            self._fill(mic, self._target)
+            self._level = self._target
+            self._sent = sent
+            self._took_at = time.ticks_add(now, -1000)
+            self._taking = False
+            self._since_slip = 0
+        if sent != self._sent:
+            self._sent = sent
+            self._took_at = now
+        waiting = mic.any()
+        if time.ticks_diff(now, self._took_at) > 2 * self.CHUNK_MS:
+            # The computer has the stream open but isn't taking packets (as
+            # a recording starts): the sound was never due in the recording.
+            # Keep the queue at its depth in silence, so the recording starts
+            # with silence and then the sound, unbroken.
+            self._taking = False
+            self.skipped += n
+            self._fill(mic, self._target)
+            return
+        elif not self._taking:
+            # It started taking packets: begin at the queue's depth.
+            self._taking = True
+            self._fill(mic, self._target - n)
+            waiting = mic.any()
+            self._level = waiting + n
+        if waiting + n > self.QUEUE_MAX_MS * ms:
             self.dropped += n
+            return
+        if waiting < self.MARGIN_MS * ms:
+            # A pause nearly emptied the queue: deepen it to ride out the
+            # next one with MARGIN_MS to spare. If it ran dry, the computer
+            # already got a gap; the silence goes into that same gap, and the
+            # sound the pause held back, read now, makes up the rest.
+            want = (gap + self.MARGIN_MS) * ms
+            top = (self.QUEUE_MAX_MS - 2 * self.CHUNK_MS) * ms
+            self._target = min(top, max(self._target, want))
+            if waiting == 0:
+                self.underruns += 1
+                self._fill(mic, self.MARGIN_MS * ms)
+                waiting = mic.any()
+        chunk = memoryview(self._chunk)[:n]
+        level = waiting + n
+        if gap > 2 * self.CHUNK_MS:
+            # The board paused: the sound it held back comes now, in a rush.
+            # Let the queue settle before judging its depth.
+            self._since_slip = -self.SETTLE
+        self._since_slip += 1
+        if self._since_slip <= 0:
+            self._level = level
+        else:
+            self._level += (level - self._level) // 16
+        frame = self.CHANNELS * 2
+        if self._since_slip >= self.SLIP_EVERY and n > frame:
+            if self._level > self._target + 2 * self.CHUNK_MS * ms:
+                chunk = chunk[: n - frame]
+                self.slipped -= 1
+                self._since_slip = 0
+            elif self._level < self._target - 2 * self.CHUNK_MS * ms:
+                mic.write(chunk[:frame])
+                self.slipped += 1
+                self._since_slip = 0
+        mic.write(chunk)
+
+    def _fill(self, mic, depth):
+        """Top the queue up with silence to *depth* bytes."""
+        silence = bytes(len(self._chunk))
+        while mic.any() + len(silence) <= depth and mic.write(silence):
+            pass
 
     def _stop(self):
         self._running = False
