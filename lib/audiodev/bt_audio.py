@@ -199,6 +199,11 @@ class SourceOutput(PCMOutput):
     #: The pump's stack goes in PSRAM. On an ESP32 with Bluetooth audio on,
     #: internal RAM is too short for it to start at all.
     c_sink_psram = True
+    #: The source plays from its own buffer, so while it holds more than
+    #: this the pump waits for a dry ring to refill rather than sending
+    #: silence: a decoder held up by a garbage collection costs nothing
+    #: heard.
+    c_sink_lead_ms = 150
 
     def _c_sink(self):
         # The pump never opens this output itself, and volume changes reach

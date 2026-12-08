@@ -1302,6 +1302,13 @@ class SinkDriver(_Driver):
     that sends its packets must be able to interrupt the pump, or packets go
     missing while a block renders. And it may set ``c_sink_psram`` to put the
     pump's stack in PSRAM, where the board's internal RAM is too short for it.
+
+    An output that plays from a buffer of its own, as a Bluetooth source
+    does, may name ``c_sink_lead_ms``: while it still holds more than that,
+    the pump waits for the graph's ring to fill again rather than write a
+    block of silence when the ring runs dry, so a late decoder costs
+    nothing heard. Every other output keeps the silent block, which a
+    device clocked by its own wire needs.
     """
 
     needs_service = False
@@ -1347,6 +1354,10 @@ class SinkDriver(_Driver):
             kwargs["prio"] = prio
         if getattr(t, "c_sink_psram", False):
             kwargs["psram"] = True
+        lead_ms = getattr(t, "c_sink_lead_ms", None)
+        if lead_ms and getattr(module(), "SINK_LEAD", False):
+            kwargs["sink_capacity"] = capacity
+            kwargs["sink_lead"] = fmt.rate * lead_ms // 1000 * fmt.frame_size
         module().spawn(sample, _BLOCKS_FOREVER, status, sink=blob, loop=loop,
                        timeout_ms=200, sink_room=room, sink_gain=self._gain(), **kwargs)
 
