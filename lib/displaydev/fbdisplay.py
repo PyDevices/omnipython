@@ -20,6 +20,17 @@ def _as_u16_pixels(buf):
         return array.array("H", mv)
 
 
+def _put(dest, at, data):
+    """Copy ``data`` into the memoryview ``dest`` starting at byte ``at``.
+
+    MicroPython moves everything after a slice when you store into it, even
+    when the length doesn't change, so ``dest[a:b] = data`` into a 300 KB
+    frame in PSRAM costs about 55 ms however small ``data`` is. A view that
+    ends where the copy ends has nothing after it to move.
+    """
+    dest[at : at + len(data)][:] = data
+
+
 class FBDisplay(DisplayDriver):
     """
     A class to interface with CircuitPython FrameBuffer objects.
@@ -314,7 +325,7 @@ class FBDisplay(DisplayDriver):
 
         # Full-width: contiguous band assigns. A single ``color_bytes * (w*h)`` for
         # 720x720 is ~1MB and can OOM on CircuitPython; chunked bands stay small
-        # while avoiding per-row slice assigns (~60ms/row into DotClockFramebuffer).
+        # and take fewer calls than one store per row.
         if x == 0 and w == self.width:
             band_rows = min(h, 48)
             block = color_bytes * (w * band_rows)
@@ -325,16 +336,14 @@ class FBDisplay(DisplayDriver):
                 if rows != band_rows:
                     block = color_bytes * (w * rows)
                 begin = y0 * self.width * BPP
-                dest[begin : begin + len(block)] = block
+                _put(dest, begin, block)
                 y0 += rows
                 left -= rows
             return (x, y, w, h)
 
         rowbytes = color_bytes * w
         for _y in range(y, y + h):
-            begin = (_y * self.width + x) * BPP
-            end = begin + w * BPP
-            dest[begin:end] = rowbytes
+            _put(dest, (_y * self.width + x) * BPP, rowbytes)
         return (x, y, w, h)
 
     def blit_rect(self, buf, x, y, w, h):
@@ -382,27 +391,22 @@ class FBDisplay(DisplayDriver):
                     self._buffer[(y + row) * self.width + x + col] = color
             return (x, y, w, h)
 
-        # Native FB blit (mipidsi on ESP32-P4): Python memoryview row slices into
-        # SPIRAM are ~25ms/row; C memcpy is sub-millisecond for LVGL partials.
+        # Native FB blit (mipidsi on ESP32-P4): one C call per rectangle.
         native_blit = getattr(self._raw_buffer, "blit", None)
         if native_blit is not None:
             native_blit(buf, x, y, w, h)
             return (x, y, w, h)
 
-        # Contiguous copy for full-width strips (and full frames). Per-row
-        # memoryview slice assigns into some native FBs (e.g. mipidsi on
-        # ESP32-P4 720x720) are ~28ms/row — a height/10 LVGL partial was ~2s.
+        # Contiguous copy for full-width strips (and full frames): one store
+        # instead of one per row.
         if x == 0 and w == self.width:
-            begin = y * self.width * BPP
-            dest[begin : begin + h * self.width * BPP] = buf
+            _put(dest, y * self.width * BPP, buf)
             return (x, y, w, h)
 
+        row_bytes = w * BPP
         for row in range(h):
-            source_begin = row * w * BPP
-            source_end = source_begin + w * BPP
-            dest_begin = ((y + row) * self.width + x) * BPP
-            dest_end = dest_begin + w * BPP
-            dest[dest_begin:dest_end] = buf[source_begin:source_end]
+            source_begin = row * row_bytes
+            _put(dest, ((y + row) * self.width + x) * BPP, buf[source_begin : source_begin + row_bytes])
         return (x, y, w, h)
 
     def pixel(self, x, y, c):

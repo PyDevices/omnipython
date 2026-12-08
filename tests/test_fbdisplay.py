@@ -270,5 +270,54 @@ class TestBlitRectBufferTypes(unittest.TestCase):
         self.assertIn("BLIT", result.stdout, result.stdout + result.stderr)
 
 
+
+class _StoreWatch:
+    """A frame view that fails any slice store with frame left after it.
+
+    MicroPython moves everything after a slice it stores into, even when the
+    length doesn't change, so such a store costs a copy of the rest of the
+    frame however few bytes it writes.
+    """
+
+    def __init__(self, view):
+        self.view = view
+
+    def __len__(self):
+        return len(self.view)
+
+    def __getitem__(self, key):
+        part = self.view[key]
+        return _StoreWatch(part) if isinstance(key, slice) else part
+
+    def __setitem__(self, key, value):
+        if isinstance(key, slice):
+            stop = len(self.view) if key.stop is None else key.stop
+            if stop < len(self.view):
+                raise AssertionError("a store left %d bytes after it" % (len(self.view) - stop))
+        self.view[key] = value
+
+
+class TestStoresLeaveNothingAfterThem(unittest.TestCase):
+    def setUp(self):
+        self.d, self.fb = make_fbdisplay(16, 8)
+        self.d._pixel_bytes = _StoreWatch(self.d._pixel_bytes)
+
+    def test_blit_rect(self):
+        self.d.blit_rect(bytes(range(4 * 2 * 2)), 2, 1, 4, 2)
+        self.assertEqual(bytes(self.fb.data[(16 + 2) * 2 : (16 + 6) * 2]), bytes(range(8)))
+        self.assertEqual(bytes(self.fb.data[(32 + 2) * 2 : (32 + 6) * 2]), bytes(range(8, 16)))
+
+    def test_full_width_blit_rect(self):
+        self.d.blit_rect(b"\x01" * (16 * 2 * 2), 0, 1, 16, 2)
+        self.assertEqual(bytes(self.fb.data[32:96]), b"\x01" * 64)
+
+    def test_fill_rect(self):
+        self.d.fill_rect(2, 1, 4, 2, 0x1234)
+        self.assertEqual(bytes(self.fb.data[(16 + 2) * 2 : (16 + 6) * 2]), b"\x34\x12" * 4)
+
+    def test_full_width_fill_rect(self):
+        self.d.fill_rect(0, 1, 16, 2, 0x1234)
+        self.assertEqual(bytes(self.fb.data[32:96]), b"\x34\x12" * 32)
+
 if __name__ == "__main__":
     unittest.main()
