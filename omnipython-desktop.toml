@@ -96,6 +96,7 @@
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/utils/frame_recorder.py" = "/lib/frame_recorder.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/hmilink/__init__.py" = "/lib/hmilink/__init__.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/hmilink/ble.py" = "/lib/hmilink/ble.py"
+"https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/hmilink/endpoints.py" = "/lib/hmilink/endpoints.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/hmilink/local.py" = "/lib/hmilink/local.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/hmilink/osc.py" = "/lib/hmilink/osc.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/hmilink/stream.py" = "/lib/hmilink/stream.py"

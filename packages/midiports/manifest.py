@@ -9,11 +9,12 @@
 # usb-device-midi; require it here too if the firmware freezes MIDI over USB.
 # usb_host needs usb-core (usb.core) and a firmware with its host. ble needs
 # bledev, and aioble on MicroPython. endpoints and onboard list the board's own
-# MIDI links as endpointkit endpoints, and need endpointkit.
+# MIDI links as endpointkit endpoints, and need endpointkit; rtpsessions
+# lists network MIDI sessions to join, and needs an mdns module.
 metadata(
     description="MIDI ports for adafruit_midi: USB device and host, UART, Bluetooth LE, and a computer's own MIDI ports.",
     version="0.0.1",
     license="MIT",
 )
 
-package("midiports", files=("__init__.py", "uart.py", "usb_device.py", "usb_host.py", "ble.py", "rtpmidi.py", "endpoints.py", "onboard.py"))
+package("midiports", files=("__init__.py", "uart.py", "usb_device.py", "usb_host.py", "ble.py", "rtpmidi.py", "rtpsessions.py", "endpoints.py", "onboard.py"))
