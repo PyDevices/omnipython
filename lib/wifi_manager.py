@@ -58,7 +58,8 @@ after a drop.  ``connect(module="mysecrets")`` reads the credentials from
 another module than ``secrets``.
 
 ``networks()`` lists the remembered SSIDs, ``forget(ssid)`` drops one and
-``forget()`` drops them all.  A network that is still in ``secrets.py`` comes
+``forget()`` drops them all.  ``remember(ssid, password)`` adds one that
+another setup path joined, such as Improv over Bluetooth (``bledev.improv``).  A network that is still in ``secrets.py`` comes
 back the next time it is joined.
 
 The board can share a hotspot of its own too: ``start_hotspot()`` starts an
@@ -295,6 +296,13 @@ _cancelled = False
 def networks():
     """The SSIDs of the remembered networks."""
     return [n["ssid"] for n in _load()]
+
+
+def remember(ssid, password, hidden=False):
+    """Remember a network another setup path joined (Improv over Bluetooth,
+    say), first in the list, so the next boot joins it.  Writes flash only
+    when something changed.  Returns True once it's saved."""
+    return _remember(ssid, password, hidden)
 
 
 def forget(ssid=None):
