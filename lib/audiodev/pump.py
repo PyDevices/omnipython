@@ -2108,7 +2108,11 @@ class Pump:
             microseconds of audio those blocks hold. What ``busy_us`` grows by
             over a stretch, divided by what ``audio_us`` grows by, is the share
             of real time the graph takes to render: near 1 and the next dense
-            passage will be late. A pause adds to neither.
+            passage will be late. A pause adds to neither. It is wall time, so
+            it includes any time a higher-priority task held the pump's core
+            in the middle of a pull. On a Bluetooth output, where the pump runs
+            below the radio tasks, that can be most of it: it is headroom, not
+            what the pump takes from the rest of the program.
         ``cedes``
             Times a pump that was behind gave its core to the tasks under it,
             so that Bluetooth and Wi-Fi keep running. 0 on a firmware without
