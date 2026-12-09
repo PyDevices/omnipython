@@ -114,6 +114,15 @@ def register_usb(registry=None):
     return True
 
 
+def _import_usb():
+    """Import what following the USB host port takes, where it's installed."""
+    try:
+        import endpointkit  # noqa: F401
+        from usb.host import endpoints, hid  # noqa: F401
+    except ImportError:
+        pass  # register_usb says what's missing at the first look
+
+
 def usb_registered(registry):
     """True when *registry* has the USB host port's providers already."""
     endpoints = sys.modules.get("usb.host.endpoints")
@@ -172,7 +181,12 @@ class Follower:
         self._started = False
         self.bind(app)
         # The host port starts at the first look, not here: the App's first
-        # frame doesn't wait for it.
+        # frame doesn't wait for it. What that look runs is imported here,
+        # though: on a board the look is a scheduled callback, which can run
+        # in the middle of an import this thread has started (of endpointkit,
+        # say), and an import from the callback would get that module half made.
+        if usb_host_start() is not None:
+            _import_usb()
         self._timer = multimer.every(look_ms, self._look, name="appdev.hid")
 
     def _start(self):
