@@ -18,7 +18,9 @@
 
 import ast
 import errno
+import pathlib
 import sys
+import tempfile
 import types
 import unittest
 from unittest import mock
@@ -425,6 +427,69 @@ class FollowerTest(unittest.TestCase):
         got = [e.type for e in evs]
         self.assertEqual(got, [events.MOUSEMOTION, events.MOUSEBUTTONDOWN, events.MOUSEWHEEL, events.KEYDOWN])
         self.assertEqual(evs[0].rel, (4, 1))
+
+
+# The modules the first look imports, as source files: the stand-in for
+# usb.host.endpoints reads endpointkit.MANY as it's imported, as the real one does.
+_USB_TREE = {
+    "endpointkit.py": "MANY = 0\n",
+    "usb/__init__.py": "",
+    "usb/core.py": "def stats():\n    return (True, 0, 0, 0, 0, 1)\n\n"
+                   "def running():\n    return True\n\n"
+                   "def counters():\n    return 0\n",
+    "usb/host/__init__.py": "",
+    "usb/host/endpoints.py": "import endpointkit\n\nNEW_KINDS = {'storage': endpointkit.MANY}\n\n"
+                             "class UsbProvider:\n    pass\n\n"
+                             "def register(registry, start=True):\n    pass\n\n"
+                             "def device(ep):\n    return ep.dev\n",
+    "usb/host/hid.py": "",
+}
+
+
+class FirstLookDuringAnImportTest(unittest.TestCase):
+    """On a board the follower's look is a scheduled callback, so it can run
+    in the middle of an import the App's thread started after the follower
+    was made. Whatever that thread imports then is in sys.modules half made."""
+
+    def setUp(self):
+        tree = tempfile.TemporaryDirectory()
+        self.addCleanup(tree.cleanup)
+        for path, text in _USB_TREE.items():
+            full = pathlib.Path(tree.name) / path
+            full.parent.mkdir(parents=True, exist_ok=True)
+            full.write_text(text)
+        names = ("endpointkit", "usb", "usb.core", "usb.host", "usb.host.endpoints", "usb.host.hid")
+        saved = {n: sys.modules[n] for n in names if n in sys.modules}
+        for n in names:
+            sys.modules.pop(n, None)
+        sys.path.insert(0, tree.name)
+
+        def restore():
+            sys.path.remove(tree.name)
+            for n in names:
+                sys.modules.pop(n, None)
+            sys.modules.update(saved)
+
+        self.addCleanup(restore)
+        for p in (mock.patch.object(appdev_hid, "on_board", lambda: True),
+                  mock.patch.object(appdev_hid, "_machine", lambda: "ESP32P4")):
+            p.start()
+            self.addCleanup(p.stop)
+        self.app = App(_BoardConfig)
+
+    def tearDown(self):
+        if App.current() is not None:
+            App.current()._perform_teardown()
+
+    def test_the_first_look_follows_the_port(self):
+        follower = appdev_hid.Follower(self.app, registry=_Registry(), look_ms=100000)
+        self.addCleanup(follower.close)
+        # The App's thread starts importing endpointkit, and the timer fires
+        # before it has run the module: it's in sys.modules with nothing in it.
+        if "endpointkit" not in sys.modules:
+            sys.modules["endpointkit"] = types.ModuleType("endpointkit")
+        follower._look()
+        self.assertTrue(follower._usb, "the first look found the host port")
 
 
 class OnBoardTest(unittest.TestCase):
