@@ -76,7 +76,7 @@ whether it came in the firmware or from an install:
 
 `outdated` lists the packages that have a newer release, finals only unless
 asked for pre-releases, and `update` installs them, downloading every file
-before it puts any in place:
+before it puts any in place::
 
     omip.update(*[p[0] for p in omip.outdated() if not p[3]])
 """
@@ -1367,7 +1367,7 @@ def outdated(pre=False, prompt=True):
     It reads the version of each package from `versions`, and the releases from
     each index's list of packages, so it fetches one file per index and
     downloads no package. It shows nothing and keeps nothing, so a program can
-    call it whenever it likes and cache the answer.
+    call it whenever it likes and cache the answer::
 
         for package, have, newest, frozen in omip.outdated():
             print(package, have, "->", newest)
@@ -1432,7 +1432,7 @@ def update(*packages, pre=False, target=None, prompt=True):
     part way leaves every package as it was. Before anything downloads, it
     checks the drive has room for the new copies beside the ones they replace.
     What they need comes at its newest too, except that with pre False a
-    package already here is kept rather than moved to a pre-release.
+    package already here is kept rather than moved to a pre-release::
 
         omip.update(*[p[0] for p in omip.outdated() if not p[3]])
 
