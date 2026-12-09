@@ -2468,12 +2468,21 @@ def render_cp_installers(root: Path, drivers: dict[str, Driver]) -> dict[Path, s
     def needs_library(path: Path) -> bool:
         return bool(_cp_imports(path) & library)
 
-    for folder in sorted({p.parent for p in base.rglob("board_*.py")}):
-        files = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix == ".py" and _publishable(p))
+    folders = sorted({p.parent for p in base.rglob("board_*.py")})
+    # The modules each config folder has of its own, as board_peripherals.
+    in_folders = {
+        folder: {p.stem: p for p in folder.iterdir() if p.is_file() and p.suffix == ".py" and _publishable(p)}
+        for folder in folders
+    }
+    for folder in folders:
+        files = sorted(in_folders[folder].values())
         own = {p.stem for p in files}
         folder_url = folder.relative_to(root).as_posix()
         urls = [[p.name, f"github:{GITHUB_REPO}/{folder_url}/{p.name}"] for p in files]
         seen_files = {p.name for p in files}
+        # A display config named <board>_<display> builds on its board's own
+        # folder, <board>, and takes what it imports from there.
+        bases = [other for other in folders if folder.name.startswith(other.name + "_")]
         deps: list[list[str]] = []
         adafruit: list[list[str]] = []
 
@@ -2496,8 +2505,21 @@ def render_cp_installers(root: Path, drivers: dict[str, Driver]) -> dict[Path, s
             for required in drivers[driver].requires:
                 add_driver(required)
 
-        for name in sorted(set().union(*(_cp_imports(p) for p in files)) - own):
-            if name in cp_copies:
+        pending = sorted(set().union(*(_cp_imports(p) for p in files)) - own)
+        looked_at: set[str] = set()
+        while pending:
+            name = pending.pop(0)
+            if name in own or name in looked_at:
+                continue
+            looked_at.add(name)
+            from_base = [other for other in bases if name in in_folders[other]]
+            if from_base:
+                path = in_folders[from_base[0]][name]
+                own.add(name)
+                seen_files.add(path.name)
+                urls.append([path.name, f"github:{GITHUB_REPO}/{path.relative_to(root).as_posix()}"])
+                pending.extend(sorted(_cp_imports(path) - own))
+            elif name in cp_copies:
                 file = f"{name}.py"
                 if file not in seen_files:
                     seen_files.add(file)
@@ -2510,6 +2532,11 @@ def render_cp_installers(root: Path, drivers: dict[str, Driver]) -> dict[Path, s
                 adafruit.append([name, "latest"])
             elif name in library:
                 need_omnipython()
+            elif any(name in modules for other, modules in in_folders.items() if other != folder):
+                raise BuildError(
+                    f"{folder_url} imports {name}, which only another board's folder has; "
+                    f"a config named <board>_<display> takes it from its board's folder, <board>"
+                )
         main = folder / "board_config.py"
         body = {
             "urls": urls,

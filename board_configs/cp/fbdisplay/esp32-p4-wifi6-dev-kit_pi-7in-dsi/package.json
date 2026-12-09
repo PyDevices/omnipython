@@ -5,8 +5,16 @@
       "github:PyDevices/omnipython/board_configs/cp/fbdisplay/esp32-p4-wifi6-dev-kit_pi-7in-dsi/board_config.py"
     ],
     [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/cp/nodisplay/esp32-p4-wifi6-dev-kit/board_peripherals.py"
+    ],
+    [
       "ft6x36.py",
       "github:PyDevices/omnipython/drivers/touch/ft6x36.py"
+    ],
+    [
+      "es8311.py",
+      "github:PyDevices/omnipython/drivers/codec/es8311.py"
     ]
   ],
   "deps": [
