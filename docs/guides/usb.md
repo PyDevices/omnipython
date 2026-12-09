@@ -294,7 +294,10 @@ print(port.read(64))
 `Serial.match` doesn't take a CDC-ECM or NCM network device, which has the same class as a serial
 port but no serial requests.
 
-A keyboard or mouse plugged into the host port comes back as events, with
+A program built on `appdev.App` gets a keyboard and mouse on the host port
+without reading them itself: see
+[mice and keyboards on a board](the-app-loop.md#mice-and-keyboards-on-a-board).
+To read one yourself: a keyboard or mouse plugged into the host port comes back as events, with
 the key and button names `adafruit_hid` uses, so code that reads a keyboard
 here compares against the same `Keycode.A` that code sending one uses:
 

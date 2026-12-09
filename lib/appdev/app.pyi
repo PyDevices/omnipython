@@ -9,11 +9,14 @@ from typing import Any, TypeVar, overload
 
 from multimer import Timer
 
+from .hid import Follower
+
 from .devices import (
     ENCODER as ENCODER,
     HOST as HOST,
     JOYSTICK as JOYSTICK,
     KEYPAD as KEYPAD,
+    MOUSE as MOUSE,
     POINTER as POINTER,
     Device,
     Encoder as Encoder,
@@ -56,6 +59,7 @@ class App:
     ENCODER: int
     KEYPAD: int
     JOYSTICK: int
+    MOUSE: int
     @classmethod
     def current(cls) -> App | None:
         """Return the currently active App instance, or `None`."""
@@ -65,6 +69,7 @@ class App:
     keypad_dev: Keypad | None
     encoder_dev: Encoder | None
     joystick_dev: Joystick | None
+    hid: Follower | None
     # board_config is a module or object whose attributes (display_drv, host_read,
     # touch_read, keypad_read, encoder_read, joystick_driver, ...) are all optional;
     # displays are duck-typed drivers (show, quit, needs_refresh and the like).
@@ -105,6 +110,10 @@ class App:
     def add_joystick(self, joystick_driver: _JoystickDriver, *, emulate_digital: Sequence[tuple[int, int]] | None = None, digital_threshold: float = 0.5) -> Joystick: ...
     def register(self, dev: Device) -> None: ...
     def unregister(self, dev: Device) -> None: ...
+    def on_device(self, callback: _CB) -> _CB:
+        """Call ``callback(dev, added)`` when a device is registered or unregistered."""
+    def off_device(self, callback: Callable[[Device, bool], Any]) -> None:
+        """Stop calling *callback* (from `on_device`)."""
     @overload
     def on(self, event_type_or_list: int | list[int] | tuple[int, ...] | set[int], callback: _CB) -> _CB: ...
     @overload

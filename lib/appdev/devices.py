@@ -19,6 +19,7 @@ POINTER = const(0x02)
 ENCODER = const(0x03)
 KEYPAD = const(0x04)
 JOYSTICK = const(0x05)
+MOUSE = const(0x06)
 
 _DEFAULT_TOUCH_ROTATION_TABLE = (0b000, 0b101, 0b110, 0b011)
 
@@ -268,6 +269,183 @@ class Keypad(Device):
                 eventlist.append(events.Key(events.KEYDOWN, _key_name(key), key, 0, 0, None))
         self._notify_callbacks(eventlist, *args)
         return eventlist
+
+
+# A HID report's button bits (bit 0 left, 1 right, 2 middle) as the button
+# numbers events use (1 left, 2 middle, 3 right).
+_HID_BUTTONS = ((0x01, 1), (0x04, 2), (0x02, 3))
+
+
+class Mouse(Device):
+    """A mouse, trackball or touchpad, moving a position over the display.
+
+    It keeps a position clamped to the display, starting in the middle, and
+    moves it by what each report says. It posts the events a touch does,
+    ``MOUSEMOTION`` and ``MOUSEBUTTONDOWN``/``UP``, with ``touch`` False, plus
+    ``MOUSEWHEEL`` for the wheel. Buttons are numbered as events number them:
+    1 left, 2 middle, 3 right.
+
+    Reports come from *read*, called on each poll, and from `feed`. A poll
+    with arguments is LVGL's read, which takes one event at a time:
+    `has_pending` then says more are waiting. A poll without them returns
+    every event, as an `App` wants.
+
+    Args:
+        display: the display the position is kept on.
+        read: called with no arguments on each poll, returning a list of
+            ``(buttons, dx, dy, wheel)`` reports (*buttons* is a HID report's
+            bit mask: 1 left, 2 right, 4 middle), or None.
+    """
+
+    type = MOUSE
+
+    def __init__(self, display, read=None):
+        super().__init__()
+        if display is None:
+            raise ValueError("Mouse requires display=")
+        if read is not None and not callable(read):
+            raise TypeError("read must be callable")
+        self._display = display
+        self._read = read
+        self.x = display.width // 2
+        self.y = display.height // 2
+        #: The buttons held, as a HID report's bit mask.
+        self.buttons = 0
+        self._reports = []
+        self._fifo = []
+
+    @property
+    def has_pending(self):
+        """Whether events are waiting after a one-event poll."""
+        return bool(self._fifo)
+
+    def feed(self, buttons, dx=0, dy=0, wheel=0):
+        """Queue one report: the buttons held (HID bits), the motion and the wheel's turn."""
+        self._reports.append((buttons, dx, dy, wheel))
+
+    def _events(self, report):
+        buttons, dx, dy, wheel = report
+        out = []
+        if dx or dy:
+            d = self._display
+            x = max(0, min(d.width - 1, self.x + int(dx)))
+            y = max(0, min(d.height - 1, self.y + int(dy)))
+            if x != self.x or y != self.y:
+                held = (buttons & 1, (buttons >> 2) & 1, (buttons >> 1) & 1)
+                out.append(events.Motion(events.MOUSEMOTION, (x, y), (x - self.x, y - self.y), held, False, None))
+                self.x, self.y = x, y
+        changed = buttons ^ self.buttons
+        self.buttons = buttons
+        for bit, number in _HID_BUTTONS:
+            if changed & bit:
+                kind = events.MOUSEBUTTONDOWN if buttons & bit else events.MOUSEBUTTONUP
+                out.append(events.Button(kind, (self.x, self.y), number, False, None))
+        if wheel:
+            out.append(events.Wheel(events.MOUSEWHEEL, False, 0, int(wheel), 0.0, float(wheel), False, None))
+        return out
+
+    def poll(self, *args):
+        if not self._fifo:
+            if self._read is not None:
+                got = self._read()
+                if got:
+                    self._reports.extend(got)
+            for report in self._reports:
+                self._fifo.extend(self._events(report))
+            self._reports = []
+        if args:
+            evs = [self._fifo.pop(0)] if self._fifo else []
+        else:
+            evs, self._fifo = self._fifo, []
+        self._notify_callbacks(evs, *args)
+        return evs
+
+
+class Keyboard(Device):
+    """A keyboard, posting ``KEYDOWN`` and ``KEYUP`` with key codes and modifiers.
+
+    It is a `KEYPAD`, so LVGL takes it as a keypad and `App` posts its keys.
+    Keys come as ``events.Key`` records, from *read* on each poll and from
+    `feed`; `feed_hid` takes a HID keyboard usage and modifier byte instead.
+    Caps Lock is kept here, across every source: it adds ``KMOD_CAPS`` to
+    the keys that follow, and *on_caps* hears it change, to light a
+    keyboard's LED.
+
+    A poll with arguments (LVGL's read) returns one event, like `Mouse`.
+
+    Args:
+        read: called with no arguments on each poll, returning a list of
+            ``events.Key``, or None.
+        on_caps: called with True or False when Caps Lock turns on or off.
+    """
+
+    type = KEYPAD
+
+    def __init__(self, read=None, on_caps=None):
+        super().__init__()
+        if read is not None and not callable(read):
+            raise TypeError("read must be callable")
+        self._read = read
+        self.on_caps = on_caps
+        #: Caps Lock is on.
+        self.caps = False
+        self._keys = []
+        self._fifo = []
+
+    @property
+    def has_pending(self):
+        """Whether events are waiting after a one-event poll."""
+        return bool(self._fifo)
+
+    def feed(self, event):
+        """Queue one ``events.Key``."""
+        self._keys.append(event)
+
+    def feed_hid(self, down, usage, modifiers=0):
+        """Queue a HID keyboard key going down (*down* True) or up.
+
+        Args:
+            usage: the key's HID usage (``0x04`` is A; ``0xE0`` to ``0xE7`` the modifiers).
+            modifiers: the report's modifier byte, after the key changed.
+        """
+        if 0xE0 <= usage <= 0xE7:
+            code = keys.HID_MODIFIERS[usage - 0xE0][1]
+        else:
+            code = keys.hid_keycode(usage)
+        if code is None:
+            return
+        kind = events.KEYDOWN if down else events.KEYUP
+        self._keys.append(events.Key(kind, keys.keyname(code), code, keys.hid_modifiers(modifiers), usage, None))
+
+    def _take(self, event):
+        if event.key == keys.K_CAPSLOCK:
+            if event.type == events.KEYDOWN:
+                self.caps = not self.caps
+                if self.on_caps is not None:
+                    self.on_caps(self.caps)
+            return
+        mod = event.mod & ~keys.KMOD_CAPS
+        if self.caps:
+            mod |= keys.KMOD_CAPS
+        if mod != event.mod:
+            event = events.Key(event.type, event.name, event.key, mod, event.scancode, event.window)
+        self._fifo.append(event)
+
+    def poll(self, *args):
+        if not self._fifo:
+            if self._read is not None:
+                got = self._read()
+                if got:
+                    self._keys.extend(got)
+            for event in self._keys:
+                self._take(event)
+            self._keys = []
+        if args:
+            evs = [self._fifo.pop(0)] if self._fifo else []
+        else:
+            evs, self._fifo = self._fifo, []
+        self._notify_callbacks(evs, *args)
+        return evs
 
 
 class Encoder(Device):

@@ -97,6 +97,7 @@ POINTER = appdev.POINTER
 ENCODER = appdev.ENCODER
 KEYPAD = appdev.KEYPAD
 JOYSTICK = appdev.JOYSTICK
+MOUSE = appdev.MOUSE
 
 
 class InputDevice:
@@ -872,6 +873,10 @@ def _wire():
                 lv.group_create().set_default()
             _driver_ref = DisplayDriver(display_drv, app.devices)
             _drivers = [_driver_ref]
+        # A mouse or keyboard plugged in, or chosen, while LVGL runs gets an
+        # input of its own then, and loses it when it goes.
+        app.off_device(_device_changed)
+        app.on_device(_device_changed)
         if loop_inst is None:
             loop_inst = event_loop(period_ms=LVGL_PERIOD_MS)
         _ensure_host_pump()
@@ -988,6 +993,82 @@ def attach_devices(devs, lv_display=None):
             raise RuntimeError("no LVGL display; import display_driver first")
         lv_display = _drivers[0].lv_display
     return create_devices(devs, lv_display)
+
+
+def _follows(device):
+    """True for a device that comes and goes while LVGL runs: the mice and
+    keyboards appdev follows on a board's USB host port and Bluetooth."""
+    return device.type == MOUSE or isinstance(device, appdev.Keyboard)
+
+
+def _device_changed(device, added):
+    if not _drivers or not _follows(device):
+        return
+    if added:
+        if device.user_data is None:
+            create_devices([device], _drivers[0].lv_display)
+    else:
+        forget_device(device)
+
+
+def forget_device(device):
+    """Delete the LVGL input `create_devices` made for *device*, and its cursor."""
+    indev = device.user_data
+    device.user_data = None
+    cb = getattr(device, "_lv_cb", None)
+    if cb is not None:
+        device.unsubscribe(cb)
+        device._lv_cb = None
+    if indev is None:
+        return
+    cursor = getattr(device, "_lv_cursor", None)
+    device._lv_cursor = None
+    indev.delete()
+    if cursor is not None:
+        cursor.delete()
+
+
+#: The mouse cursor's size, in pixels.
+CURSOR_PX = 12
+
+
+def _make_cursor(lv_display):
+    """A white dot with a black rim on *lv_display*'s system layer, over every screen."""
+    cursor = lv.obj(lv_display.get_layer_sys())
+    cursor.set_size(CURSOR_PX, CURSOR_PX)
+    cursor.set_style_radius(lv.RADIUS_CIRCLE, 0)
+    cursor.set_style_bg_color(lv.color_white(), 0)
+    cursor.set_style_border_color(lv.color_black(), 0)
+    cursor.set_style_border_width(2, 0)
+    cursor.remove_flag(lv.obj.FLAG.CLICKABLE)
+    cursor.remove_flag(lv.obj.FLAG.SCROLLABLE)
+    return cursor
+
+
+def _make_mouse_cb(device):
+    """Build a pointer event_cb for an appdev `Mouse <appdev.Mouse>`: the left
+    button presses, and the wheel scrolls what was last pressed."""
+    st = {"x": device.x, "y": device.y, "pressed": False, "wheel": 0}
+
+    def _mouse_cb(event, indev, data):
+        if event is not None:
+            t = event.type
+            if t == events.MOUSEMOTION:
+                st["x"], st["y"] = event.pos
+            elif (t == events.MOUSEBUTTONDOWN or t == events.MOUSEBUTTONUP) and event.button == 1:
+                st["x"], st["y"] = event.pos
+                st["pressed"] = t == events.MOUSEBUTTONDOWN
+            elif t == events.MOUSEWHEEL:
+                # A wheel turned away from you scrolls up, as LVGL's own
+                # mouse drivers count it.
+                st["wheel"] -= event.y
+        data.point = lv.point_t({"x": st["x"], "y": st["y"]})
+        data.state = lv.INDEV_STATE.PRESSED if st["pressed"] else lv.INDEV_STATE.RELEASED
+        if event is None:
+            data.enc_diff = st["wheel"]
+            st["wheel"] = 0
+
+    return _mouse_cb
 
 
 def _touch_state_for(device):
@@ -1656,6 +1737,9 @@ def _make_keypad_cb(device):
 def create_devices(devs, lv_display, virtual_devices=None, window_id=None):
     """Register LVGL input devices as LVGL indevs (pointer / encoder / keypad).
 
+    A `Mouse <appdev.Mouse>` becomes a pointer with a cursor on the display's
+    system layer.
+
     Args:
         devs: Iterable of LVGL input devices from ``app.devices``.
         lv_display: LVGL display object to attach indevs to.
@@ -1669,11 +1753,18 @@ def create_devices(devs, lv_display, virtual_devices=None, window_id=None):
     if virtual_devices is None:
         virtual_devices = []
     for device in devs:
-        if device.type in (POINTER, ENCODER, KEYPAD):
+        if device.type in (POINTER, ENCODER, KEYPAD, MOUSE):
             indev = lv.indev_create()
             indev.set_display(lv_display)
             device.user_data = indev
-            if device.type == POINTER:
+            if device.type == MOUSE:
+                event_cb = _make_mouse_cb(device)
+                device.subscribe(event_cb)
+                indev.set_type(lv.INDEV_TYPE.POINTER)
+                cursor = _make_cursor(lv_display)
+                indev.set_cursor(cursor)
+                device._lv_cursor = cursor
+            elif device.type == POINTER:
                 event_cb = _make_touch_cb(device)
                 device.subscribe(event_cb)
                 indev.set_type(lv.INDEV_TYPE.POINTER)
@@ -1701,6 +1792,7 @@ def create_devices(devs, lv_display, virtual_devices=None, window_id=None):
                 if _dev.type == POINTER:
                     _gesture_feed(indev_obj, data, _dev)
 
+            device._lv_cb = event_cb
             indev.set_group(lv.group_get_default())
             indev.set_read_cb(_read_cb)
             # Default indev timer uses LV_DEF_REFR_PERIOD (~33 ms); match task_handler.

@@ -20,11 +20,13 @@ import keys
 import multimer
 from multimer import _hostloop
 
+from . import hid
 from .devices import (
     ENCODER,
     HOST,
     JOYSTICK,
     KEYPAD,
+    MOUSE,
     POINTER,
     Encoder,
     HostEvents,
@@ -79,6 +81,7 @@ class App:
     ENCODER = ENCODER
     KEYPAD = KEYPAD
     JOYSTICK = JOYSTICK
+    MOUSE = MOUSE
 
     @classmethod
     def current(cls):
@@ -105,6 +108,7 @@ class App:
                 pass
         App._current = self
         self.devices = []
+        self._device_listeners = []
         self._event_callbacks = {}
         self._subscriptions = []
         self._before_quit = None
@@ -183,6 +187,10 @@ class App:
             self.add_joystick(joystick_driver=joystick_driver, emulate_digital=emulate_digital)
         else:
             self.joystick_dev = None
+
+        # A board's USB and Bluetooth mice and keyboards come and go while it
+        # runs: the follower adds a Mouse and a Keyboard while they're in use.
+        self.hid = hid.follow(self) if board_config is not None and primary is not None else None
 
         _hostloop.on_stop(self._teardown_from_loop)
         if self._displays:
@@ -323,12 +331,33 @@ class App:
         dev.app = self
         if dev not in self.devices:
             self.devices.append(dev)
+            self._tell_devices(dev, True)
         self._arm_service()
 
     def unregister(self, dev):
         if dev in self.devices:
             self.devices.remove(dev)
             dev.app = None
+            self._tell_devices(dev, False)
+
+    def on_device(self, callback):
+        """Call ``callback(dev, added)`` when a device is registered (*added*
+        True) or unregistered, as a mouse or keyboard is plugged in or pulled
+        out. ``display_driver`` gives LVGL an input for each one this way.
+        Returns *callback*, for `off_device`."""
+        if not callable(callback):
+            raise ValueError("on_device needs a callable")
+        self._device_listeners.append(callback)
+        return callback
+
+    def off_device(self, callback):
+        """Stop calling *callback* (from `on_device`)."""
+        if callback in self._device_listeners:
+            self._device_listeners.remove(callback)
+
+    def _tell_devices(self, dev, added):
+        for callback in tuple(self._device_listeners):
+            callback(dev, added)
 
     # -- events ---------------------------------------------------------------
 
@@ -592,6 +621,8 @@ class App:
                     import traceback
 
                     traceback.print_exception(type(exc), exc, exc.__traceback__)
+        if self.hid is not None:
+            self.hid.release(self)
         self.stop_timers()
         for display in tuple(self._displays):
             if callable(getattr(display, "quit", None)):

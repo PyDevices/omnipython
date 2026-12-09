@@ -162,6 +162,12 @@ Polls all registered devices, pumps timer queues, dispatches pending events to l
 * **`app.add_encoder(read, *, button_read=None, button=2)`** &rarr; returns `Encoder`
 * **`app.add_joystick(joystick_driver, *, emulate_digital=None, digital_threshold=0.5)`** &rarr; returns `Joystick`
 * **`app.register(device)`** / **`app.unregister(device)`** &rarr; registers any custom object implementing `.poll()`.
+* **`app.on_device(callback)`** / **`app.off_device(callback)`** &rarr; calls `callback(dev, added)` as a device is registered or unregistered.
+
+#### Mice and keyboards
+`appdev.Mouse(display, read=None)` keeps a position on the display from `(buttons, dx, dy, wheel)` reports and posts `MOUSEMOTION`, `MOUSEBUTTONDOWN`/`UP` and `MOUSEWHEEL`. `appdev.Keyboard(read=None, on_caps=None)` posts `KEYDOWN`/`KEYUP` from `events.Key` records or HID usages (`feed_hid`), and keeps Caps Lock.
+
+On a board, `App(board_config)` adds them for you while a mouse or keyboard on the USB host port, or a chosen Bluetooth one, is in use (`appdev.hid`, reached as `app.hid`). The [app loop guide](../../docs/guides/the-app-loop.md#mice-and-keyboards-on-a-board) says which boards.
 
 ---
 
