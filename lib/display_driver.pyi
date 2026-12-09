@@ -123,8 +123,8 @@ def take_keys(callback: Callable[[Any], None]) -> bool:
     """Send the keys typed on the display itself to *callback* instead of LVGL."""
 def give_back_keys(callback: Callable[[Any], None]) -> None:
     """Stop sending the display's keys to *callback* (from `take_keys`)."""
-def forget_device(device: Any) -> None:
-    """Delete the LVGL input `create_devices` made for *device*, and its cursor."""
+def cursor(device: Any) -> Any:
+    """The cursor `create_devices` drew for *device*, a `Mouse`, or None."""
 
 def create_devices(devs: Iterable[Any], lv_display: Any, virtual_devices: list[Any] | None = None, window_id: int | None = None) -> list[Any]:
     """Register LVGL input devices as LVGL indevs (pointer / encoder / keypad)."""

@@ -874,7 +874,7 @@ def _wire():
             _driver_ref = DisplayDriver(display_drv, app.devices)
             _drivers = [_driver_ref]
         # A mouse or keyboard plugged in, or chosen, while LVGL runs gets an
-        # input of its own then, and loses it when it goes.
+        # input of its own then, switched off while it's gone.
         app.off_device(_device_changed)
         app.on_device(_device_changed)
         if loop_inst is None:
@@ -1002,30 +1002,29 @@ def _follows(device):
 
 
 def _device_changed(device, added):
+    # A device that goes keeps its input, switched off: the follower brings
+    # the same one back when a mouse or keyboard is plugged in again, and
+    # deleting it would leave a stale input in any focus list holding it.
     if not _drivers or not _follows(device):
         return
-    if added:
-        if device.user_data is None:
-            create_devices([device], _drivers[0].lv_display)
-    else:
-        forget_device(device)
-
-
-def forget_device(device):
-    """Delete the LVGL input `create_devices` made for *device*, and its cursor."""
     indev = device.user_data
-    device.user_data = None
-    cb = getattr(device, "_lv_cb", None)
-    if cb is not None:
-        device.unsubscribe(cb)
-        device._lv_cb = None
     if indev is None:
+        if added:
+            create_devices([device], _drivers[0].lv_display)
         return
-    cursor = getattr(device, "_lv_cursor", None)
-    device._lv_cursor = None
-    indev.delete()
-    if cursor is not None:
-        cursor.delete()
+    indev.enable(added)
+    shown = cursor(device)
+    if shown is not None:
+        if added:
+            shown.remove_flag(lv.obj.FLAG.HIDDEN)
+        else:
+            shown.add_flag(lv.obj.FLAG.HIDDEN)
+
+
+def cursor(device):
+    """The cursor `create_devices` drew for *device*, a `Mouse <appdev.Mouse>`,
+    or None."""
+    return getattr(device, "_lv_cursor", None)
 
 
 #: The mouse cursor's size, in pixels.
@@ -1792,7 +1791,6 @@ def create_devices(devs, lv_display, virtual_devices=None, window_id=None):
                 if _dev.type == POINTER:
                     _gesture_feed(indev_obj, data, _dev)
 
-            device._lv_cb = event_cb
             indev.set_group(lv.group_get_default())
             indev.set_read_cb(_read_cb)
             # Default indev timer uses LV_DEF_REFR_PERIOD (~33 ms); match task_handler.

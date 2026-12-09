@@ -12,8 +12,8 @@
 * **The follower** registers a Mouse while a USB mouse is in use and a
   Keyboard while a keyboard is, reads them, and takes them away when they're
   pulled out; a Bluetooth one is read while it's chosen.
-* **display_driver** gives a Mouse a pointer input with a cursor, and makes
-  and deletes the inputs as the follower's devices come and go.
+* **display_driver** gives a Mouse a pointer input with a cursor, made when
+  the follower's device first comes, and switched off while it's gone.
 """
 
 import ast
@@ -436,30 +436,40 @@ class _Point:
         self.x, self.y = d["x"], d["y"]
 
 
-class _Deletable:
+class _Input:
     def __init__(self):
-        self.deleted = False
+        self.enabled = True
 
-    def delete(self):
-        self.deleted = True
+    def enable(self, on):
+        self.enabled = on
+
+
+class _Cursor:
+    def __init__(self):
+        self.hidden = False
+
+    def add_flag(self, flag):
+        self.hidden = True
+
+    def remove_flag(self, flag):
+        self.hidden = False
 
 
 def _driver_namespace(made):
     lv = types.SimpleNamespace(point_t=_Point,
-                               INDEV_STATE=types.SimpleNamespace(PRESSED="pressed", RELEASED="released"))
+                               INDEV_STATE=types.SimpleNamespace(PRESSED="pressed", RELEASED="released"),
+                               obj=types.SimpleNamespace(FLAG=types.SimpleNamespace(HIDDEN=1)))
     ns = {"lv": lv, "events": events, "appdev": appdev, "MOUSE": appdev.MOUSE,
           "_drivers": [types.SimpleNamespace(lv_display="display")]}
 
     def create_devices(devs, lv_display):
         for dev in devs:
-            dev.user_data = _Deletable()
-            dev._lv_cursor = _Deletable()
-            dev._lv_cb = lambda *a: None
-            dev.subscribe(dev._lv_cb)
+            dev.user_data = _Input()
+            dev._lv_cursor = _Cursor()
             made.append((dev, lv_display))
 
     ns["create_devices"] = create_devices
-    for name in ("_make_mouse_cb", "_follows", "_device_changed", "forget_device"):
+    for name in ("_make_mouse_cb", "_follows", "_device_changed", "cursor"):
         exec(compile(_function_source(name), str(DISPLAY_DRIVER), "exec"), ns)
     return ns
 
@@ -497,17 +507,18 @@ class DisplayDriverMouseTest(unittest.TestCase):
         self.assertEqual(self.read(cb, up)[2], -1, "away from you scrolls up, as LVGL counts it")
         self.assertEqual(self.read(cb, None)[2], 0)
 
-    def test_a_followed_device_gets_an_input_and_loses_it(self):
+    def test_a_followed_device_gets_an_input_switched_off_while_it_is_gone(self):
         mouse = Mouse(_Display())
         self.ns["_device_changed"](mouse, True)
         self.assertEqual(self.made, [(mouse, "display")])
-        indev, cursor = mouse.user_data, mouse._lv_cursor
+        indev, cursor = mouse.user_data, self.ns["cursor"](mouse)
         self.ns["_device_changed"](mouse, False)
-        self.assertTrue(indev.deleted and cursor.deleted)
-        self.assertIsNone(mouse.user_data)
-        self.assertEqual(mouse._callbacks, [], "the read callback is let go")
+        self.assertFalse(indev.enabled)
+        self.assertTrue(cursor.hidden)
         self.ns["_device_changed"](mouse, True)
-        self.assertEqual(len(self.made), 2, "plugged in again: a new input")
+        self.assertEqual(len(self.made), 1, "plugged in again: the same input, back on")
+        self.assertTrue(indev.enabled)
+        self.assertFalse(cursor.hidden)
 
     def test_other_devices_are_left_to_their_program(self):
         touch = appdev.Touch(lambda: None, display=_Display())
