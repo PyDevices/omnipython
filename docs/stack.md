@@ -431,8 +431,8 @@ and Android.
   Get it: `omip`, from the app's folder, `mip app-eyecam`, from source. Runs on: MP on ESP32-P4, Desktop.
 - [`midiEngine`](https://github.com/PyDevices/apps/tree/main/apps/midiengine): Play General MIDI from a SoundFont and a USB or Bluetooth MIDI keyboard.\
   Get it: `omip`, from the app's folder, `mip app-midiengine`, from source. Runs on: ESP32-P4 touch board.
-- [`Backline`](https://github.com/PyDevices/apps/tree/main/apps/backline): Play drums from a footswitch: songs with intros, fills and outros on drum machines, SoundFont drums or your own samples.\
-  Get it: `omip`, from the app's folder, `mip app-backline`, from source. Runs on: Desktop (MicroPython, CPython).
+- [`Backline`](https://github.com/PyDevices/apps/tree/main/programs/backline): Play drums from a footswitch: songs with intros, fills and outros on drum machines, SoundFont drums or your own samples.\
+  Get it: from source. Runs on: MP with a screen and audio out, in Home; Desktop (CPython).
 - [`Backline in a web page`](https://github.com/PyDevices/apps/tree/main/programs/backline-web): Run Backline's drum machine in a browser tab, as the box itself or as the desk for a board, with Web Bluetooth and WebSerial.\
   Get it: from source. Runs on: Web.
 - [`Stompbox`](https://github.com/PyDevices/apps/tree/main/apps/stompbox): Play a guitar or WAV clip through an Airwindows effect, with its knobs on screen.\

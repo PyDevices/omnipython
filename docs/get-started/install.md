@@ -102,10 +102,10 @@ it writable, and `omip` says how when it isn't.
 
 Installing a package again copies only what changed. A file from the index
 stays when the copy on the board matches it. So does a file a package fetches
-from a URL, such as Backline's drum kit, when its `package.json` gives the
-file's sha256 under `url_hashes`, as `[path, sha256]` pairs beside `urls`. The
-OmniPython index adds them to the apps it publishes. Without one, the file is
-fetched every time.
+from a URL, when its `package.json` gives the file's sha256 under
+`url_hashes`, as `[path, sha256]` pairs beside `urls`. The OmniPython index
+adds them to the apps it publishes. Without one, the file is fetched every
+time.
 
 ## See what's installed, and take it away
 
