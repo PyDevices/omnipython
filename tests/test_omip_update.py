@@ -191,6 +191,22 @@ class Updates(_Releases, Indexes):
         changed = self.quiet(self.omip.update, "gizmo", pre=True, target=str(self.target), prompt=False)
         self.assertEqual(changed, [("widget", "1.0", "2.0.dev1", False)])
 
+    def test_a_package_it_needs_comes_at_its_newest_final(self):
+        # The index keeps a final beside the dev release its latest.json holds.
+        self.release("widget", "1.0", {"widget.py": "W = '1.0'\n"})
+        self.install("widget")
+        self.release("widget", "1.1", {"widget.py": "W = '1.1'\n"})
+        self.release("widget", "2.0.dev1", {"widget.py": "W = '2.0.dev1'\n"})
+        self.release("sprocket", "0.9", {"sprocket.py": "S = '0.9'\n"})
+        self.release("sprocket", "1.0.dev3", {"sprocket.py": "S = '1.0.dev3'\n"})
+        self.release("gizmo", "1.5", {"gizmo/__init__.py": "V = '1.5'\n", "gizmo/parts.py": "P = '1.5'\n"}, deps=["widget", "sprocket"])
+        changed = self.quiet(self.omip.update, "gizmo", target=str(self.target), prompt=False)
+        self.assertEqual(changed, [("gizmo", "1.0", "1.5", False), ("sprocket", None, "0.9", False), ("widget", "1.0", "1.1", False)])
+        self.assertEqual(self.text("widget.py"), "W = '1.1'\n")
+        self.assertEqual(self.text("sprocket.py"), "S = '0.9'\n")
+        changed = self.quiet(self.omip.update, "gizmo", pre=True, target=str(self.target), prompt=False)
+        self.assertEqual(changed, [("sprocket", "0.9", "1.0.dev3", False), ("widget", "1.1", "2.0.dev1", False)])
+
     def test_several_at_once_in_one_go(self):
         self.release("widget", "1.0", {"widget.py": "W = '1.0'\n"})
         self.install("widget")
@@ -286,13 +302,16 @@ class UpdatesMicroPythonRun(_Releases, Indexes):
             % (self.ours_url, str(self.target))
         )
         self.assertIn("RESULT True", out, out)
-        self.release("gizmo", "1.1", {"gizmo/__init__.py": "V = '1.1'\n"})
-        self.release("gizmo", "1.2.dev1", {"gizmo/__init__.py": "V = '1.2.dev1'\n"})
+        self.release("widget", "0.9", {"widget.py": "W = '0.9'\n"})
+        self.release("widget", "1.0.dev1", {"widget.py": "W = '1.0.dev1'\n"})
+        self.release("gizmo", "1.1", {"gizmo/__init__.py": "V = '1.1'\n"}, deps=["widget"])
+        self.release("gizmo", "1.2.dev1", {"gizmo/__init__.py": "V = '1.2.dev1'\n"}, deps=["widget"])
         out = self.run_mp(MP_UPDATE.format(index=self.ours_url, target=str(self.target)))
         self.assertIn("OUTDATED ('gizmo', '1.0', '1.1', False)", out, out)
         self.assertIn("PRE ('gizmo', '1.0', '1.2.dev1', False)", out, out)
-        self.assertIn("CHANGED [('gizmo', '1.0', '1.1', False)]", out, out)
+        self.assertIn("CHANGED [('gizmo', '1.0', '1.1', False), ('widget', None, '0.9', False)]", out, out)
         self.assertEqual((self.target / "gizmo" / "__init__.py").read_text(), "V = '1.1'\n")
+        self.assertEqual((self.target / "widget.py").read_text(), "W = '0.9'\n")
 
 
 if __name__ == "__main__":

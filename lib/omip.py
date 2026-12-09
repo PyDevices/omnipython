@@ -393,6 +393,8 @@ class _Plan:
         # The packages an update was asked for, and whether what they need stays off pre-releases.
         self.chosen = ()
         self.finals = False
+        # {index: {package: newest final}} for the packages whose latest is a pre-release, read once per index.
+        self.final_releases = {}
 
     def folder(self, root):
         """The folder root's files land in."""
@@ -900,9 +902,17 @@ def _walk(plan, spec, version, indexes, owner=None):
         indexes = [where]
     entry[4] = body.get("version") or entry[4]
     if plan.finals and spec not in plan.chosen and _is_pre(entry[4]):
-        # An update off pre-releases leaves a package it needs as it is rather than move it onto one.
+        # An update off pre-releases takes what a package needs at its newest
+        # final, and leaves one with no newer final as it is.
         kept = _read_record(_record_path(plan.libs, _record_name(spec)))
-        if kept is not None:
+        final = None if version not in (None, "latest") else _final_of(plan, spec, entry[1])
+        if final and not (kept is not None and _newer_than(kept[0], final)):
+            body, _ = _look_up(plan, spec, final, [entry[1]])
+            if not body:
+                raise OSError("Package not found: %s %s (looked on %s)" % (spec, final, entry[1]))
+            entry[2] = final
+            entry[4] = body.get("version") or final
+        elif kept is not None:
             print("Keeping %s %s: %s is a pre-release" % (spec, kept[0], entry[4]))
             plan.versions[spec] = (kept[0], plan.libs)
             return None
@@ -1321,6 +1331,41 @@ def _newest(listed, pre):
     return best
 
 
+def _read_index(index, seen):
+    """Hand seen() each package of index's index.json, a package at a time."""
+    url = index + "/index.json"
+    tries = TRIES
+    while True:
+        try:
+            status = _request(url, _each_package(seen))
+            break
+        except OSError as exc:
+            tries -= 1
+            if tries <= 0:
+                raise
+            print("Trying again (%s)" % exc)
+    if status != 200:
+        raise OSError("HTTP %d from %s" % (status, url))
+    gc.collect()
+
+
+def _final_of(plan, spec, index):
+    """The newest final release of spec on index when its latest is a pre-release; None when there's none."""
+    finals = plan.final_releases.get(index)
+    if finals is None:
+        finals = plan.final_releases[index] = {}
+        channel = str(_CP_CHANNEL if index == ADAFRUIT and _CP else plan.channel)
+
+        def seen(package):
+            if _is_pre(package.get("version", "")):
+                newest = _newest(package.get("versions", {}).get(channel, ()), False)
+                if newest:
+                    finals[package.get("name")] = newest
+
+        _read_index(index, seen)
+    return finals.get(spec)
+
+
 def _available(names, pre):
     """``{name: (newest, index, latest, needs)}`` for each of names an index has a release of.
 
@@ -1348,20 +1393,7 @@ def _available(names, pre):
                     latest = package.get("version")
                     found[name] = (newest, index, latest, package.get("needs", ()) if newest == latest else ())
 
-        url = index + "/index.json"
-        tries = TRIES
-        while True:
-            try:
-                status = _request(url, _each_package(seen))
-                break
-            except OSError as exc:
-                tries -= 1
-                if tries <= 0:
-                    raise
-                print("Trying again (%s)" % exc)
-        if status != 200:
-            raise OSError("HTTP %d from %s" % (status, url))
-        gc.collect()
+        _read_index(index, seen)
     return found
 
 
@@ -1459,8 +1491,9 @@ def update(*packages, pre=False, target=None, prompt=True):
     Every file is downloaded before any is put in place, so a link that drops
     part way leaves every package as it was. Before anything downloads, it
     checks the drive has room for the new copies beside the ones they replace.
-    What they need comes at its newest too, except that with pre False a
-    package already here is kept rather than moved to a pre-release::
+    What they need comes at its newest too: with pre False, its newest final
+    release, and a package already here that has no newer final is kept
+    rather than moved to a pre-release::
 
         omip.update(*[p[0] for p in omip.outdated() if not p[3]])
 
