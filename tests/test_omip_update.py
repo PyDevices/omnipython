@@ -29,7 +29,7 @@ CHANNELS = ("py", MPY_CHANNEL) + CP_CHANNELS
 class _Releases:
     """Releases of packages on the test index: each version's JSON, the newest as latest, and index.json."""
 
-    def release(self, name, version, files, deps=()):
+    def release(self, name, version, files, deps=(), needs=()):
         hashes = []
         for path, text in files.items():
             data = text.encode()
@@ -39,8 +39,11 @@ class _Releases:
             out.write_bytes(data)
             hashes.append([path, short])
         body = {"v": 1, "version": version, "hashes": hashes}
-        if deps:
-            body["deps"] = [[dep, "latest"] for dep in deps]
+        if deps or needs:
+            # A dep with a floor is listed as the index lists it: [name, ">=X"].
+            floors = dict(needs)
+            body["deps"] = [[dep, ">=" + floors[dep] if dep in floors else "latest"] for dep in list(deps) + [d for d in floors if d not in deps]]
+        self.needs[name] = [list(need) for need in needs]
         for channel in CHANNELS:
             folder = self.ours_dir / "package" / channel / name
             folder.mkdir(parents=True, exist_ok=True)
@@ -51,6 +54,9 @@ class _Releases:
             {"name": n, "version": v[-1], "description": "", "versions": {c: list(v) for c in CHANNELS}, "path": n}
             for n, v in sorted(self.listed.items())
         ]
+        for row in rows:
+            if self.needs.get(row["name"]):
+                row["needs"] = self.needs[row["name"]]
         (self.ours_dir / "index.json").write_text(json.dumps({"v": 2, "packages": rows}), encoding="utf-8")
 
 
@@ -63,6 +69,7 @@ class Updates(_Releases, Indexes):
         self.omip.INDEX = self.ours_url
         self.omip.UPSTREAM = self.upstream_url
         self.listed = {}
+        self.needs = {}
         self.release("gizmo", "1.0", {"gizmo/__init__.py": "V = '1.0'\n", "gizmo/parts.py": "P = '1.0'\n"})
         self.install("gizmo")
         self.release("gizmo", "1.1", {"gizmo/__init__.py": "V = '1.1'\n", "gizmo/parts.py": "P = '1.1'\n"})
@@ -213,6 +220,26 @@ class Updates(_Releases, Indexes):
         sys.path.insert(0, ".frozen")
         self.assertEqual(self.quiet(self.omip.outdated, prompt=False), [("gizmo", "1.0", "1.1", True)])
 
+    def test_a_release_that_needs_a_newer_frozen_copy_is_held_back(self):
+        # gizmo 1.4 needs widget 2.0, and the firmware froze in widget 1.0.
+        self.release("widget", "2.0", {"widget.py": "W = '2.0'\n"})
+        self.release("gizmo", "1.4", {"gizmo/__init__.py": "V = '1.4'\n", "gizmo/parts.py": "P = '1.4'\n"}, needs=[("widget", "2.0")])
+        self.firmware({"widget": "1.0"})
+        sys.path.insert(0, ".frozen")
+        why = "needs widget 2.0 or newer, and the firmware's is 1.0"
+        self.assertEqual(self.quiet(self.omip.outdated, prompt=False), [("gizmo", "1.0", "1.4", why), ("widget", "1.0", "2.0", True)])
+        with self.assertRaisesRegex(OSError, "gizmo 1.4 needs widget 2.0 or newer. This firmware has widget 1.0 frozen in"):
+            self.quiet(self.omip.update, "gizmo", target=str(self.target), prompt=False)
+        self.assertEqual(self.text("gizmo/__init__.py"), "V = '1.0'\n")
+        self.assertEqual(records_in(self.target)["gizmo"][0], "1.0")
+
+    def test_a_release_whose_needs_the_firmware_meets_is_offered(self):
+        self.release("widget", "2.0", {"widget.py": "W = '2.0'\n"})
+        self.release("gizmo", "1.4", {"gizmo/__init__.py": "V = '1.4'\n", "gizmo/parts.py": "P = '1.4'\n"}, needs=[("widget", "2.0")])
+        self.firmware({"widget": "2.0"})
+        sys.path.insert(0, ".frozen")
+        self.assertEqual(self.quiet(self.omip.outdated, prompt=False), [("gizmo", "1.0", "1.4", False)])
+
     def test_a_package_omip_didnt_install_isnt_updated(self):
         with self.assertRaisesRegex(OSError, "No record of nothing-here"):
             self.omip.update("nothing-here", target=str(self.target), prompt=False)
@@ -252,6 +279,7 @@ class UpdatesMicroPythonRun(_Releases, Indexes):
 
     def test_outdated_and_update_on_micropython(self):
         self.listed = {}
+        self.needs = {}
         self.release("gizmo", "1.0", {"gizmo/__init__.py": "V = '1.0'\n"})
         out = self.run_mp(
             "import omip\nprint('RESULT', omip.install('gizmo', index=%r, target=%r, prompt=False))\n"

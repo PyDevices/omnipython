@@ -893,6 +893,56 @@ class Bundle(unittest.TestCase):
         self.assertEqual(bundle["hashes"], [])
         self.assertEqual(bundle["deps"], [["one", "latest"], ["three", "latest"], ["two", "latest"]])
 
+    def floors(self, minimums):
+        """applibs.json with two needing icons, at the oldest versions *minimums* gives for each."""
+        (self.scratch / "src" / "lib" / "applibs.json").write_text(json.dumps({"libraries": {
+            "one": {"deps": ["icons"], "upstream": [], "circuitpython": [], "minimums": minimums},
+            "two": {"deps": ["one"], "upstream": [], "circuitpython": []},
+        }}), encoding="utf-8")
+
+    def test_a_members_minimum_goes_in_its_deps_and_in_the_index_needs(self):
+        pinned = self.with_apps()
+        self.floors({"icons": "0.9.1.dev6"})
+        libbuild.assemble_pinned(pinned, self.scratch / "src", self.tree, "lib", self.local)
+        (self.tree.path / "icons" / "manifest.py").write_text('metadata(version="0.9.1")\n', encoding="utf-8")
+
+        class FakeMpyCross:
+            mpy_version = channel = "6"
+
+            def compile(self, source, target_path, dest, opt):
+                dest.write_bytes(b"M" + source.read_bytes())
+
+        out = self.scratch / "index"
+        libbuild.compile_index(self.tree, out, [FakeMpyCross()], "lib", None, 8)
+        for kind in ("6", "py"):
+            body = json.loads((out / "package" / kind / "one" / "latest.json").read_text())
+            self.assertEqual(body["deps"], [["icons", ">=0.9.1.dev6"]])
+        listed = {entry["name"]: entry.get("needs") for entry in json.loads((out / "index.json").read_text())["packages"]}
+        # What needs one, directly or through an app, carries its floor too.
+        for name in ("one", "two", "all", "app-clock", "apps"):
+            self.assertEqual(listed[name], [["icons", "0.9.1.dev6"]], name)
+        self.assertIsNone(listed["three"])
+        self.assertIsNone(listed["icons"])
+
+    def test_a_minimum_no_release_meets_stops_the_build(self):
+        pinned = self.with_apps()
+        self.floors({"icons": "2.0"})
+        libbuild.assemble_pinned(pinned, self.scratch / "src", self.tree, "lib", self.local)
+
+        class FakeMpyCross:
+            mpy_version = channel = "6"
+
+            def compile(self, source, target_path, dest, opt):
+                dest.write_bytes(b"M" + source.read_bytes())
+
+        with self.assertRaisesRegex(libbuild.BuildError, "one needs icons 2.0, and this index publishes icons 1.0.0"):
+            libbuild.compile_index(self.tree, self.scratch / "index", [FakeMpyCross()], "lib", None, 8)
+
+    def test_a_minimum_for_a_package_it_doesnt_need_fails(self):
+        self.floors({"requests": "1.0"})
+        with self.assertRaisesRegex(libbuild.BuildError, "names requests, which isn't one of its deps"):
+            libbuild.assemble_pinned(self.pinned, self.scratch / "src", self.tree, "lib", self.local)
+
     def test_a_require_that_names_no_string_fails(self):
         (self.scratch / "src" / "lib" / "three" / "manifest.py").write_text('name = "x"\nrequire(name)\n', encoding="utf-8")
         with self.assertRaisesRegex(libbuild.BuildError, "string literal"):

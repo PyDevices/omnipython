@@ -1322,12 +1322,15 @@ def _newest(listed, pre):
 
 
 def _available(names, pre):
-    """``{name: (newest, index, latest)}`` for each of names an index has a release of.
+    """``{name: (newest, index, latest, needs)}`` for each of names an index has a release of.
 
     Each index's `index.json` is read a package at a time, in the order a bare
     name is looked for, and a name stays with the first index that lists it,
     as an install takes it from there. newest is its newest release, a
     pre-release only when pre, and latest the version the index gives first.
+    needs is ``[[package, oldest], ...]``, the oldest copy of each package
+    that newest works with, what it needs included, as the index lists it for
+    latest; empty when newest isn't latest or the index doesn't say.
     """
     left = list(names)
     found = {}
@@ -1342,7 +1345,8 @@ def _available(names, pre):
                 left.remove(name)
                 newest = _newest(package.get("versions", {}).get(channel, ()), pre)
                 if newest:
-                    found[name] = (newest, index, package.get("version"))
+                    latest = package.get("version")
+                    found[name] = (newest, index, latest, package.get("needs", ()) if newest == latest else ())
 
         url = index + "/index.json"
         tries = TRIES
@@ -1374,8 +1378,13 @@ def outdated(pre=False, prompt=True):
 
     A frozen package is the firmware's copy, which runs ahead of anything in
     the library folder: a newer release of it comes with a firmware update,
-    and `update` won't install one beside it. A package whose version omip
-    can't read, such as one installed from a branch, isn't listed.
+    and `update` won't install one beside it. A newer release that needs a
+    newer copy of a package the firmware froze in, as an app library can need
+    a newer `endpointkit`, comes with a firmware update too: its frozen is a
+    string saying which, such as ``"needs endpointkit 0.9.1 or newer, and the
+    firmware's is 0.8.2"``, and `update` won't install it either. A package
+    whose version omip can't read, such as one installed from a branch,
+    isn't listed.
 
     Args:
         pre (bool): Offer pre-releases (aN, bN, rcN, .devN) too. By default
@@ -1384,6 +1393,8 @@ def outdated(pre=False, prompt=True):
 
     Returns:
         list: ``(package, have, newest, frozen)`` for each, sorted by name.
+        frozen is False for a package `update` can install, and otherwise
+        True, or the reason as a string.
 
     Raises:
         OSError: An index couldn't be read.
@@ -1395,10 +1406,27 @@ def outdated(pre=False, prompt=True):
     for name in sorted(runs):
         have, frozen = runs[name]
         if name in found and _version_key_or_none(have) is not None:
-            newest = found[name][0]
+            newest, _, _, needs = found[name]
             if _version_key(newest) > _version_key(have):
-                result.append((name, have, newest, frozen))
+                result.append((name, have, newest, frozen or _held(needs, runs)))
     return result
+
+
+def _held(needs, runs):
+    """Why the firmware can't run a release with these needs, or False when it can.
+
+    runs is `_what_runs`'s answer. Only a frozen copy holds a release back: an
+    installed one is updated with it, and `update` checks that copy itself.
+    """
+    for need in needs:
+        try:
+            spec, oldest = need
+        except (TypeError, ValueError):
+            continue
+        have, frozen = runs.get(spec, ("", False))
+        if frozen and not _newer_than(have, oldest):
+            return "needs %s %s or newer, and the firmware's is %s" % (spec, oldest, have or "of no known version")
+    return False
 
 
 def _version_key_or_none(text):
@@ -1482,7 +1510,7 @@ def update(*packages, pre=False, target=None, prompt=True):
     for name in names:
         if name not in found:
             raise OSError("No %srelease of %s on %s" % ("" if pre else "final ", name, ", ".join(_indexes())))
-        newest, index, latest = found[name]
+        newest, index, latest, _ = found[name]
         # The index's latest is the one it surely has a JSON for.
         _walk(plan, name, None if newest == latest else newest, [index])
     before = {}

@@ -35,8 +35,8 @@ def uninstall(package: str, target: str | None = None) -> None:
 def versions() -> dict[str, str]:
     """The version of each package this board has, frozen in or installed by omip."""
 
-def outdated(pre: bool = False, prompt: bool = True) -> list[tuple[str, str, str, bool]]:
-    """Every package here with a newer release, as `(package, have, newest, frozen)`; pre-releases only when `pre`."""
+def outdated(pre: bool = False, prompt: bool = True) -> list[tuple[str, str, str, bool | str]]:
+    """Every package here with a newer release, as `(package, have, newest, frozen)`; pre-releases only when `pre`. frozen is True, or why as a string, when that release comes with a firmware update."""
 
 def update(
     *packages: str, pre: bool = False, target: str | None = None, prompt: bool = True
