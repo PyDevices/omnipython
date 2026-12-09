@@ -379,6 +379,21 @@ class FollowerTest(unittest.TestCase):
         self.follower._update_later(None)
         self.assertIn(self.follower.keyboard, self.app.devices)
 
+    def test_a_change_heard_while_the_timer_fires_at_once(self):
+        # A board's timer can fire before multimer.after returns.
+        def at_once(ms, callback, name=None):
+            callback(None)
+            return types.SimpleNamespace(deinit=lambda: None)
+
+        (_kind, cb), *_ = self.reg.listeners
+        with mock.patch.object(appdev_hid.multimer, "after", at_once):
+            self.reg.listed["keys"].append(_Endpoint("k", "keys", _UsbDev()))
+            cb("endpoints", "keys")
+            self.assertIn(self.follower.keyboard, self.app.devices)
+            self.reg.listed["keys"].clear()
+            cb("endpoints", "keys")
+        self.assertNotIn(self.follower.keyboard, self.app.devices, "the second change was heard too")
+
     def test_the_next_app_gets_the_devices(self):
         self.plug("m", "pointer")
         mouse = self.follower.mouse

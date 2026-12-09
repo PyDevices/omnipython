@@ -168,6 +168,7 @@ class Follower:
         self._subscribed = False
         self._timer = None
         self._later = None
+        self._waiting = False  # an update is due on self._later
         self._started = False
         self.bind(app)
         # The host port starts at the first look, not here: the App's first
@@ -214,12 +215,14 @@ class Follower:
     def _changed(self, event, kind):
         # Heard from inside a read (a Bluetooth link pumped by LVGL's pointer
         # read): adding or removing a device there would delete the input
-        # LVGL is reading, so the change waits for a timer of its own.
-        if self._later is None:
+        # LVGL is reading, so the change waits for a timer of its own. A
+        # board can fire it before after() returns, so the flag is set first.
+        if not self._waiting:
+            self._waiting = True
             self._later = multimer.after(1, self._update_later, name="appdev.hid.update")
 
     def _update_later(self, timer):
-        self._later = None
+        self._waiting = False
         self.update()
 
     def _look(self, timer=None):
@@ -398,6 +401,7 @@ class Follower:
             if timer is not None:
                 timer.deinit()
         self._timer = self._later = None
+        self._waiting = False
         if self._subscribed:
             self._reg().unsubscribe(self._listening)
             self._subscribed = False
