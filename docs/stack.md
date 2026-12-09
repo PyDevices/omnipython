@@ -498,9 +498,9 @@ and Android.
 - [`Settings`](https://github.com/PyDevices/apps/tree/main/apps/settings): Change the board's name, what its network, Bluetooth and USB sound card show, and Wi-Fi power saving.\
   Get it: `omip`, from the app's folder, `mip app-settings`, from source. Runs on: MP, CP.
 - [`Show apps`](https://github.com/PyDevices/apps/tree/main/apps/showapps): Choose which apps Home shows: every app under its tab, with a switch to show or hide it, and why one that can't run here was hidden.\
-  Get it: `omip`, from the app's folder, from source. Runs on: MP, CP, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-showapps`, from source. Runs on: MP, CP, Desktop.
 - [`Update`](https://github.com/PyDevices/apps/tree/main/apps/update): See which installed libraries and apps have a newer release, and install them with one tap: finals only, or pre-releases too from a switch in Settings. What's frozen into the firmware is listed, as coming with a firmware update.\
-  Get it: `omip`, from the app's folder, from source. Runs on: MP, CP.
+  Get it: `omip`, from the app's folder, `mip app-update`, from source. Runs on: MP, CP.
 - [`Files`](https://github.com/PyDevices/apps/tree/main/apps/files): Browse the board's flash, SD card and USB drive, and open, rename or delete a file.\
   Get it: `omip`, from the app's folder, `mip app-files`, from source. Runs on: Boards, Desktop.
 - [`Photos`](https://github.com/PyDevices/apps/tree/main/apps/photos): Look through the pictures on a phone or camera plugged into the board, or the ones its camera apps saved.\
