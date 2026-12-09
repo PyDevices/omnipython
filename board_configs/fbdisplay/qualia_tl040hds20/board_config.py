@@ -97,7 +97,22 @@ send_init_sequence(
     cs=io_expander.Pin(1, Pin.OUT, value=1),
 )
 
-fb = dotclockframebuffer.DotClockFramebuffer(**tft_pins, **tft_timings)
+# Bounce buffers: two of them, each BOUNCE_ROWS rows of the panel, refilled
+# from the PSRAM frame buffer while the panel scans. They come out of internal
+# DMA RAM, which Wi-Fi, a thread's stack and the Bluetooth controller need too:
+# 10 rows is 28 KB, the driver's default of 20 is 56 KB. With 20, Home's
+# background thread and Bluetooth didn't both fit, and turning Bluetooth on
+# could restart the board. Fewer rows mean more refill interrupts per frame,
+# not less throughput. Any divisor of 720 from 4 to 20 works; displayif builds
+# without bounce_rows keep their own default.
+BOUNCE_ROWS = 10
+
+try:
+    fb = dotclockframebuffer.DotClockFramebuffer(
+        **tft_pins, **tft_timings, bounce_rows=BOUNCE_ROWS
+    )
+except TypeError:
+    fb = dotclockframebuffer.DotClockFramebuffer(**tft_pins, **tft_timings)
 display_drv = FBDisplay(fb)
 
 touch = FT6x36(i2c, address=0x48)
