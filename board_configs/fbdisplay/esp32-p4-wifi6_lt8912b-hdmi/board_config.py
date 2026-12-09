@@ -23,6 +23,9 @@ lanes held in high speed through blanking, which needs a ``mipidsi`` with
 ``output_color_depth`` and ``low_power_blanking``; an older one names the
 argument it refuses. The bridge's own test pattern needs no DSI video:
 ``lt8912b.Bridge`` shows it.
+
+Started with no monitor on the HDMI port, it shows the screen in a browser
+as well, where the board can be used without one: see ``BROWSER``.
 """
 
 from machine import Pin
@@ -69,6 +72,13 @@ HDMI_AUDIO = None  # experimental: lt8912b.Audio(48000, 16) with I2S on the pins
 # "continuous_clock": True, which the bridge's datasheet asks for.
 DSI_OPTIONS = {}
 
+# -- Browser ----------------------------------------------------------------
+# Show the screen in a browser too, at http://<the board's address>/, where
+# its clicks and keys reach the app: "unplugged" when no monitor is connected
+# at start, "always", or None for never. It asks for the WebREPL password
+# (PASS in webrepl_cfg.py), and stays off on a board that has none.
+BROWSER = "unplugged"
+
 # The board's sound: "es8311", its own codec on the speaker connector, or
 # "pico-audio" for a Pico-Audio on the header.
 AUDIO = "es8311"
@@ -100,5 +110,17 @@ fb = LT8912B(
 )
 
 display_drv = FBDisplay(fb)
+
+if BROWSER == "always" or (BROWSER == "unplugged" and not fb.hot_plug_detected):
+    try:
+        from webrepl_cfg import PASS
+    except ImportError:
+        print("board_config: no browser display: it needs a WebREPL password in webrepl_cfg.py")
+    else:
+        from displaydev.remotedisplay import mirror
+
+        host_read = mirror(display_drv, password=PASS).read
+elif BROWSER not in ("unplugged", None):
+    raise ValueError('BROWSER is "unplugged", "always" or None, not %r' % (BROWSER,))
 
 load_peripherals(globals())
