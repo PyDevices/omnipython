@@ -10,5 +10,9 @@ metadata(
 
 require("omnipython")
 require("lt8912b")
+require("es8311")
+require("camera_sensors")
+require("imx219")
 
 module("board_config.py")
+module("board_peripherals.py")

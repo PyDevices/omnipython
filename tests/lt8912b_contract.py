@@ -16,6 +16,8 @@ and answers reads from a register file. The checks are:
 * a real monitor's EDID (a Dell E207WFP, from the linuxhw/EDID collection)
   parses to the timings edid-decode reports, and `best_mode` picks 720p;
 * detection, hot-plug, the test pattern, `sync`, `status` and the options;
+* a bus that flips a bit in a write (Adafruit's board at 400 kHz) is an
+  error naming the bus speed, not a bridge set up wrong;
 * `LT8912B`, as a subclass of a fake ``mipidsi.Display``, takes Adafruit's
   constructor, sets the bridge up before the DSI video starts and locks it
   after, asks for RGB888 on the wire, and refuses what it can't do before
@@ -311,6 +313,9 @@ elif PLANT == "video-first":
 
     lt8912b.Bridge.start = _late_start
     lt8912b.Bridge.sync = _late_sync
+elif PLANT == "no-readback":
+    # Trust every write, as a bus too fast for the level shifters would need.
+    lt8912b.Bridge._check = lambda self, address, pairs: None
 elif PLANT == "color-remap":
     # Quietly turn color_depth=24 into an RGB565 framebuffer.
     lt8912b._color_options = lambda color_depth, output_color_depth: {"color_depth": 16, "output_color_depth": 24}
@@ -557,6 +562,21 @@ def check_bridge():
     dev.start(mode)
     dev.deinit()
     check("deinit turns the transmitter off", bus.writes[-1] == "4833=0C" and dev.mode is None)
+
+    # A bus too fast for the level shifters flips bits: 0x71 lands as 0xF1.
+    class FlakyI2C(FakeI2C):
+        def writeto_mem(self, address, register, data):
+            if (address, register) == (0x49, 0x50):
+                data = bytes((data[0] | 0x80,))
+            FakeI2C.writeto_mem(self, address, register, data)
+
+    try:
+        lt8912b.Bridge(FlakyI2C()).start(lt8912b.fit(lt8912b.MODES["1280x720p60"]))
+        message = ""
+    except OSError as exc:
+        message = str(exc)
+    check("a write that doesn't stick is an error naming the bus speed",
+          "0x49:50" in message and "100 kHz" in message, message)
 
 
 ADAFRUIT_720P = {

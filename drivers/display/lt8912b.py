@@ -684,7 +684,9 @@ class Bridge:
         ))
         self._write_all(DSI, _DDS_INIT)
         self._seed_dds(mode.pixel_clock)
-        self._write_all(DSI, self._timing(mode))
+        timing = self._timing(mode)
+        self._write_all(DSI, timing)
+        self._check(DSI, timing)
         self._write(MAIN, 0xAB, (0x02 if mode.hsync_positive else 0) | (0x01 if mode.vsync_positive else 0))
         self._write_all(AVI, self._avi_infoframe(mode))
         self._receiver_reset()
@@ -817,8 +819,24 @@ class Bridge:
 
     def _seed_dds(self, pixel_clock):
         word = _dds_word(pixel_clock)
-        self._write_all(DSI, ((0x51, 0x80), (0x4E, word & 0xFF), (0x4F, (word >> 8) & 0xFF),
-                              (0x50, (word >> 16) & 0xFF), (0x51, 0x00)))
+        seed = ((0x4E, word & 0xFF), (0x4F, (word >> 8) & 0xFF), (0x50, (word >> 16) & 0xFF))
+        self._write(DSI, 0x51, 0x80)
+        self._write_all(DSI, seed)
+        self._write(DSI, 0x51, 0x00)
+        self._check(DSI, seed)
+
+    def _check(self, address, pairs):
+        # A bus too fast for the board's level shifters flips bits in writes
+        # and the bridge then shows nothing, with no error. Adafruit's board
+        # does this at 400 kHz: the registers that set the timing and the
+        # pixel clock are read back so that fault is an error, not a black
+        # screen.
+        for register, value in pairs:
+            got = self._read(address, register)[0]
+            if got != value & 0xFF:
+                raise OSError("LT8912B register 0x%02X:%02X reads 0x%02X after writing 0x%02X: "
+                              "the I2C bus is too fast for the bridge; run it at 100 kHz"
+                              % (address, register, got, value & 0xFF))
 
     @staticmethod
     def _timing(mode):
