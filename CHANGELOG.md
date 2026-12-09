@@ -1,3 +1,19 @@
+## v0.9.1rc1 (2026-12-09)
+
+- Library lock: pygraphics, audioinstruments and audioeffects release candidates (#1212)
+- omip tests: the MicroPython swap test starts with no dependency minimums (#1213)
+- omip: a reset while an update puts files in place no longer splits a set (#1211)
+- omip: outdated() holds back a release the firmware's frozen copies can't run (#1209)
+- omip: update with pre-releases off brings what a package needs at its newest final (#1210)
+- Stack page: the Update app, and omip lists and installs newer releases (#1207)
+- omip: a run clears the copies a reset left staged before it checks for room (#1206)
+- appdev: USB and Bluetooth mice and keyboards in every App on a board (#1203)
+- omip: outdated() and update(), with installs that land whole (#1204)
+- stack: Show apps replaces Hidden apps; drop the Shell app (#1205)
+- Qualia S3 RGB666: 10-row bounce buffers, so Bluetooth fits beside the display (#1201)
+- esp32-p4-wifi6_lt8912b-hdmi: show the screen in a browser when no monitor is connected (#1200)
+- lt8912b: HDMI and DVI out through a Lontium LT8912B, with Adafruit's API (#688)
+
 ## v0.9.1.dev8 (2026-12-09)
 
 - Library lock: audioinstruments 0.5.6.dev1 (#1198)
