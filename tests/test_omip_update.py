@@ -489,6 +489,7 @@ class UpdatesMicroPythonRun(_Releases, _ResetSet, Indexes):
 
     def test_a_reset_at_any_step_of_the_swap_on_micropython(self):
         self.listed = {}
+        self.needs = {}
 
         def install(name):
             out = self.run_mp(
