@@ -289,7 +289,7 @@ class Follower:
             protocol = hid.MOUSE if kind == "pointer" else hid.KEYBOARD
             try:
                 self.open[ep_id] = (hid.Device(dev, protocol, interface=self._endpoints.interface(ep)), kind)
-            except self._core.USBError as e:
+            except OSError as e:  # usb.core's USBError, or the host's own for a device gone
                 if e.errno != _ENODEV:
                     print("appdev.hid: %s won't start: %s" % (ep.label, e))
                 self._gone[ep_id] = dev
@@ -332,7 +332,7 @@ class Follower:
                     if ev is None:
                         break
                     take(ev)
-            except self._core.USBError as e:
+            except OSError as e:  # usb.core's USBError, or the host's own for a device gone
                 self._gone[ep_id] = dev.dev
                 self._close(ep_id)
                 if e.errno != _ENODEV:
@@ -379,7 +379,7 @@ class Follower:
             if kind == "keys":
                 try:
                     dev.set_leds(_LED_CAPS if on else 0)
-                except self._core.USBError:
+                except OSError:
                     pass  # a keyboard that won't take an LED still types; a pulled one is found by read
 
     def _close(self, ep_id):
@@ -388,7 +388,7 @@ class Follower:
             self.mouse.feed(0)  # let go of what a mouse pulled out mid-press held
         try:
             dev.close()
-        except self._core.USBError:
+        except OSError:
             pass  # a device pulled out has nothing to release
 
     def close(self):
