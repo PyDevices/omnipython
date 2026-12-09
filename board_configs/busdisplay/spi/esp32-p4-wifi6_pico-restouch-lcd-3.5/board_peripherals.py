@@ -112,18 +112,20 @@ def load_peripherals(ns):
     boarddev.bind_lazy(ns, sys.modules[__name__])
 
 
-def i2c():
+def i2c(freq=400_000):
     """The board I2C (SDA 7, SCL 8): the ES8311 and the camera's SCCB.
 
     One bus for everything on these pins, so two controllers never share
-    them.
+    them. ``freq`` counts only the first time, when the bus opens: a board
+    config with a slower device on the bus, such as an LT8912B on the DSI
+    cable, asks for its speed before anything else opens it.
     """
     global _i2c_own
 
     if _i2c_own is None:
         from machine import I2C, Pin
 
-        _i2c_own = I2C(_I2C_PORT, scl=Pin(_I2C_SCL), sda=Pin(_I2C_SDA), freq=400_000)
+        _i2c_own = I2C(_I2C_PORT, scl=Pin(_I2C_SCL), sda=Pin(_I2C_SDA), freq=freq)
     return _i2c_own
 
 
