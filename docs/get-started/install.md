@@ -143,7 +143,10 @@ downloads every file before it puts any in place, so a dropped connection
 leaves each package as it was, and it checks first that the drive has room for
 the new copies beside the old. A package the firmware froze in is listed with
 `frozen` true, and `update` won't install it: its newer release comes with a
-firmware update. A program that imported a package that `update` replaced has
+firmware update. So does a release that needs a newer copy of a package the
+firmware froze in, as an app library can need a newer `endpointkit`: its
+`frozen` is a string saying which, such as `"needs endpointkit 0.9.1 or newer,
+and the firmware's is 0.8.2"`. A program that imported a package that `update` replaced has
 to restart to run the new copy, and `update` says which ones those were.
 
 ## Desktop with MicroPython MIP

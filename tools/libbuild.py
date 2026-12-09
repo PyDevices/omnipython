@@ -533,6 +533,9 @@ class Tree:
     native: dict[str, "NativeRelease"] = field(default_factory=dict)
     # Deps a package's JSON lists beside what its manifest requires: lib-lock.json's pinned.<name>.deps.
     lock_deps: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # The oldest version of a dep a bundle member works with, from applibs.json's
+    # "minimums": {member: {dep: version}}. A manifest's require(version=">=X") says the same.
+    minimums: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, library: str, local: frozenset[str]) -> None:
@@ -780,11 +783,17 @@ def render_bundle_manifest(pinned: Pinned, members: dict[str, tuple[str, ...]], 
 #: the pinned repository's own tooling from the members' imports.
 BUNDLE_NEEDS_FILE = "applibs.json"
 _NEEDS_KEYS = ("deps", "upstream", "circuitpython")
+#: Beside those, a member can give the oldest version of a dep it works with:
+#: ``"minimums": {"endpointkit": "0.9.1.dev6"}``. Its JSON then lists that dep
+#: as ``[name, ">=0.9.1.dev6"]``, as a board config's ``require(name,
+#: version=">=X")`` does, so omip won't install it on a firmware whose frozen
+#: copy is older.
+_MINIMUMS_KEY = "minimums"
 
 
 def _read_needs(path: Path, entry, where: str) -> dict[str, list[str]]:
-    if not isinstance(entry, dict) or set(entry) - set(_NEEDS_KEYS):
-        raise BuildError(f"{path}: {where} takes only {', '.join(_NEEDS_KEYS)}")
+    if not isinstance(entry, dict) or set(entry) - set(_NEEDS_KEYS) - {_MINIMUMS_KEY}:
+        raise BuildError(f"{path}: {where} takes only {', '.join(_NEEDS_KEYS + (_MINIMUMS_KEY,))}")
     needs = {}
     for key in _NEEDS_KEYS:
         items = entry.get(key, [])
@@ -794,11 +803,30 @@ def _read_needs(path: Path, entry, where: str) -> dict[str, list[str]]:
     return needs
 
 
+def _read_minimums(path: Path, entry, where: str) -> dict[str, str]:
+    """A member's ``minimums``: {dep: oldest version}, each dep one of its deps."""
+    minimums = entry.get(_MINIMUMS_KEY, {})
+    if not isinstance(minimums, dict) or not all(isinstance(v, str) for v in minimums.values()):
+        raise BuildError(f"{path}: {where}.{_MINIMUMS_KEY} maps a dep to the oldest version that will do")
+    for dep, oldest in minimums.items():
+        if dep not in entry.get("deps", ()):
+            raise BuildError(f"{path}: {where}.{_MINIMUMS_KEY} names {dep}, which isn't one of its deps")
+        minimum_of(dep, ">=" + oldest)
+    return dict(minimums)
+
+
 def bundle_needs(pinned: Pinned, source_root: Path, members: dict[str, tuple[str, ...]]) -> dict[str, dict[str, list[str]]]:
     """What lib/applibs.json says each member needs, or nothing when there's no such file."""
+    return _bundle_needs(pinned, source_root, members)[0]
+
+
+def _bundle_needs(
+    pinned: Pinned, source_root: Path, members: dict[str, tuple[str, ...]]
+) -> tuple[dict[str, dict[str, list[str]]], dict[str, dict[str, str]]]:
+    """`bundle_needs`, and each member's minimums."""
     path = source_root / "lib" / BUNDLE_NEEDS_FILE
     if not path.is_file():
-        return {}
+        return {}, {}
     try:
         libraries = json.loads(path.read_text(encoding="utf-8"))["libraries"]
     except (json.JSONDecodeError, KeyError, TypeError) as exc:
@@ -806,7 +834,9 @@ def bundle_needs(pinned: Pinned, source_root: Path, members: dict[str, tuple[str
     unknown = sorted(set(libraries) - set(members))
     if unknown:
         raise BuildError(f"{pinned.repository} at {pinned.ref}: {path.name} names {', '.join(unknown)}, which lib/ doesn't hold")
-    return {name: _read_needs(path, entry, name) for name, entry in libraries.items()}
+    needs = {name: _read_needs(path, entry, name) for name, entry in libraries.items()}
+    minimums = {name: _read_minimums(path, entry, name) for name, entry in libraries.items()}
+    return needs, {name: found for name, found in minimums.items() if found}
 
 
 def _claim(tree: Tree, name: str, origin: str) -> Path:
@@ -821,7 +851,8 @@ def _claim(tree: Tree, name: str, origin: str) -> Path:
 def assemble_bundle(pinned: Pinned, source_root: Path, tree: Tree, library: str, local: frozenset[str]) -> None:
     """Each package in the repository's lib/ on its own, and one named for the bundle that requires them all."""
     members = bundle_members(pinned, source_root)
-    needs = bundle_needs(pinned, source_root, members)
+    needs, minimums = _bundle_needs(pinned, source_root, members)
+    tree.minimums.update(minimums)
     origin = f"{pinned.repository}@{pinned.ref}"
     destination = _claim(tree, pinned.name, origin)
     if pinned.circuitpython:
@@ -1784,6 +1815,9 @@ def compile_index(
     compiled_info = Compiled()
     left_out = compiled_info.left_out
     entries = []
+    # Each package's floors, {dep: oldest version}, and its version, for index.json's needs.
+    floors_of: dict[str, dict[str, str]] = {}
+    versions_of: dict[str, str] = {}
     with tempfile.TemporaryDirectory(prefix="libbuild-") as scratch:
         scratch_dir = Path(scratch)
         for name in sorted(tree.packages):
@@ -1837,6 +1871,9 @@ def compile_index(
                 if dep not in tree.packages:
                     raise BuildError(f"{name} needs {dep!r}, which isn't on the index")
             compiled_info.deps[name] = list(deps)
+            floors = {**tree.minimums.get(name, {}), **manifest.minimums}
+            floors_of[name] = {dep: floor for dep, floor in floors.items() if dep in deps}
+            versions_of[name] = version
             # What the package needs from micropython-lib. mip and mpremote
             # stop at the first dep they can't find on the index they were
             # given, so these aren't deps: only omip reads this key.
@@ -1862,7 +1899,7 @@ def compile_index(
                     # Only omip reads this key: mip fetches each URL every time.
                     body["url_hashes"] = tree.url_hashes[name]
                 if deps:
-                    body["deps"] = [[dep, ">=" + manifest.minimums[dep] if dep in manifest.minimums else "latest"] for dep in deps]
+                    body["deps"] = [[dep, ">=" + floors[dep] if dep in floors else "latest"] for dep in deps]
                 if needed:
                     body["upstream"] = [[dep, "latest"] for dep in needed]
                 if adafruit:
@@ -1886,10 +1923,55 @@ def compile_index(
                     "path": name,
                 }
             )
+    _check_floors(tree, floors_of, versions_of)
+    for entry in entries:
+        needs = index_needs(entry["name"], compiled_info.deps, floors_of)
+        if needs:
+            # Only omip reads this key: outdated() holds back a release whose
+            # needs the firmware's frozen copies don't meet, with no JSON to fetch.
+            entry["needs"] = [[dep, needs[dep]] for dep in sorted(needs)]
     updated = int(os.environ.get("SOURCE_DATE_EPOCH") or time.time())
     _write_json({"v": INDEX_JSON_VERSION, "updated": updated, "packages": entries}, out / "index.json", minify=False)
     check_no_overwrites(out, sorted(tree.packages))
     return compiled_info
+
+
+def _check_floors(tree: Tree, floors_of: dict[str, dict[str, str]], versions_of: dict[str, str]) -> None:
+    """Stop the build when applibs.json asks for a version of a dep newer than the one it publishes.
+
+    Every board would refuse that package, since the index has no copy of the
+    dep that meets it. A board config's need is held to the same rule by
+    ``check``.
+    """
+    for name, floors in sorted(tree.minimums.items()):
+        for dep, floor in sorted(floors.items()):
+            published = versions_of.get(dep)
+            if published and version_key(floor) > version_key(published):
+                raise BuildError(
+                    f"{name} needs {dep} {floor}, and this index publishes {dep} {published}, where no board "
+                    f"could install {name}: build it once a release of {dep} {floor} or newer is out"
+                )
+
+
+def index_needs(name: str, deps: dict[str, list[str]], floors_of: dict[str, dict[str, str]]) -> dict[str, str]:
+    """{dep: oldest version} for every floor package name brings with it, its own and its deps' alike.
+
+    Where two packages ask for the same dep, the newer floor stands, since an
+    install has to meet both.
+    """
+    found: dict[str, str] = {}
+    seen: set[str] = set()
+    pending = [name]
+    while pending:
+        current = pending.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        for dep, floor in floors_of.get(current, {}).items():
+            if dep not in found or version_key(floor) > version_key(found[dep]):
+                found[dep] = floor
+        pending.extend(deps.get(current, ()))
+    return found
 
 
 def _native_hashes(
