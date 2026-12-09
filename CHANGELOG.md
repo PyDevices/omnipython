@@ -1,3 +1,12 @@
+## v0.9.1.dev8 (2026-12-09)
+
+- Library lock: audioinstruments 0.5.6.dev1 (#1198)
+- audiodev.sdl2_audio: leave SIGTERM and SIGINT alone when nothing reads SDL events (#1196)
+- usb.host: a USB speaker keeps 20 ms queued ahead of the pump (#1197)
+- audiodev.pump: health()'s busy time is wall time, and says so (#1193)
+- PiTFT board config: find the panel's framebuffer by name (#1192)
+- audiodev: SDL outputs reopen a lost device instead of raising (#1190)
+
 ## v0.9.1.dev7 (2026-12-08)
 
 - Library lock: applibs 0.2.1.dev4 (#1188)
