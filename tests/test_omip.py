@@ -1398,7 +1398,8 @@ class MicroPythonRun(Indexes):
     def test_a_file_too_big_for_the_drive_is_refused_on_micropython(self):
         write_package(self.ours_dir, "bank", {"bank/drums.sf2": "x" * 100000})
         out = self.run_on_a_small_drive("bank")
-        self.assertIn("FAILED Not enough room for bank: the drive had 62 KB free, 0 KB came down, then bank/drums.sf2 needs 98 KB and 61 KB is free. Nothing was installed", out)
+        # littlefs versions differ in what a folder costs, so the space free isn't pinned.
+        self.assertRegex(out, r"FAILED Not enough room for bank: the drive had \d+ KB free, 0 KB came down, then bank/drums\.sf2 needs 98 KB and \d+ KB is free\. Nothing was installed")
         self.assertNotIn("Trying again", out)
         self.assertEqual(sum(r.endswith("/" + hashlib.sha256(b"x" * 100000).hexdigest()[:8]) for r in self.ours.requests), 1)
         self.assertIn("FILES ['/ram/lib']", out)
@@ -1408,7 +1409,8 @@ class MicroPythonRun(Indexes):
         # Within a few KB of the space free, so the write itself runs out of room.
         write_package(self.ours_dir, "bank", {"bank/drums.sf2": "x" * 64000})
         out = self.run_on_a_small_drive("bank")
-        self.assertIn("FAILED Not enough room for bank: the drive had 62 KB free, 0 KB came down, then bank/drums.sf2 needs 63 KB and 61 KB is free. Nothing was installed", out)
+        # littlefs versions differ in what a folder costs, so the space free isn't pinned.
+        self.assertRegex(out, r"FAILED Not enough room for bank: the drive had \d+ KB free, 0 KB came down, then bank/drums\.sf2 needs 63 KB and \d+ KB is free\. Nothing was installed")
         self.assertNotIn("Trying again", out)
         self.assertEqual(sum(r.endswith("/" + hashlib.sha256(b"x" * 64000).hexdigest()[:8]) for r in self.ours.requests), 1)
         self.assertIn("FILES ['/ram/lib']", out)
