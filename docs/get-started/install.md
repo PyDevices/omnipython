@@ -141,7 +141,9 @@ Both offer final releases unless you pass `pre=True`, which offers the newest
 release of any kind, release candidates and development releases too. `update`
 downloads every file before it puts any in place, so a dropped connection
 leaves each package as it was, and it checks first that the drive has room for
-the new copies beside the old. A package the firmware froze in is listed with
+the new copies beside the old. If the board resets while the copies go in
+place, the next `import omip` finishes the job, so a package is never left
+half old and half new. A package the firmware froze in is listed with
 `frozen` true, and `update` won't install it: its newer release comes with a
 firmware update. A program that imported a package that `update` replaced has
 to restart to run the new copy, and `update` says which ones those were.

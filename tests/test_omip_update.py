@@ -16,12 +16,13 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
 
 import _mprun
-from test_omip import CP_CHANNELS, LIB, MPY_CHANNEL, Indexes, records_in
+from test_omip import CP_CHANNELS, LIB, MPY_CHANNEL, Indexes, files_in, records_in
 
 CHANNELS = ("py", MPY_CHANNEL) + CP_CHANNELS
 
@@ -54,7 +55,54 @@ class _Releases:
         (self.ours_dir / "index.json").write_text(json.dumps({"v": 2, "packages": rows}), encoding="utf-8")
 
 
-class Updates(_Releases, Indexes):
+# What a set of two packages holds before and after the update the reset tests
+# interrupt: gizmo 1.4 replaces __init__.py, drops parts.py and adds new.py.
+OLD_SET = {"gizmo/__init__.py": "V = '1.0'\n", "gizmo/parts.py": "P = '1.0'\n", "widget.py": "W = '1.0'\n"}
+NEW_SET = {"gizmo/__init__.py": "V = '1.4'\n", "gizmo/new.py": "N = '1.4'\n", "widget.py": "W = '1.1'\n"}
+
+
+class _ResetSet:
+    """Two packages installed at their old releases, newer ones on the index, and a copy to start each try from."""
+
+    def release_the_set(self, install):
+        self.release("widget", "1.0", {"widget.py": OLD_SET["widget.py"]})
+        install("widget")
+        self.release("gizmo", "1.4", {"gizmo/__init__.py": NEW_SET["gizmo/__init__.py"], "gizmo/new.py": NEW_SET["gizmo/new.py"]})
+        self.release("widget", "1.1", {"widget.py": NEW_SET["widget.py"]})
+
+    def keep_as_found(self):
+        self.found = self.scratch / "found"
+        shutil.copytree(self.target, self.found)
+
+    def back_as_found(self):
+        shutil.rmtree(self.target)
+        shutil.copytree(self.found, self.target)
+
+    def which_set(self):
+        """"old" or "new" when every file and record is the one release, else what's there.
+
+        Copies left staged don't count, nor the empty file a reset can leave
+        from the check that the folder can be written.
+        """
+        here = dict((path, (self.target / path).read_text()) for path in files_in(self.target) if not path.endswith(".part") and path != ".omip")
+        versions = dict((name, record[0]) for name, record in records_in(self.target).items() if not name.endswith(".part"))
+        if here == OLD_SET and versions == {"gizmo": "1.0", "widget": "1.0"}:
+            return "old"
+        if here == NEW_SET and versions == {"gizmo": "1.4", "widget": "1.1"}:
+            return "new"
+        return (here, versions)
+
+    def check_the_tries(self, outcomes):
+        """Each try left the old set or the new one, both happened, and the last ran to the end."""
+        self.assertGreater(len(outcomes), 6, outcomes)
+        for k, (when, left) in enumerate(outcomes, 1):
+            self.assertIn(left, ("old", "new"), "a reset at step %d left %r" % (k, left))
+        self.assertIn(("reset", "old"), outcomes)
+        self.assertIn(("reset", "new"), outcomes)
+        self.assertEqual(outcomes[-1], ("done", "new"))
+
+
+class Updates(_Releases, _ResetSet, Indexes):
     def setUp(self):
         super().setUp()
         spec = importlib.util.spec_from_file_location("omip_under_test", LIB / "omip.py")
@@ -152,6 +200,85 @@ class Updates(_Releases, Indexes):
         self.assertEqual(self.text("gizmo/parts.py"), "P = '1.1'\n")
         self.assertEqual(sorted(p.name for p in (self.target / "gizmo").iterdir()), ["__init__.py", "parts.py"])
 
+    def test_a_reset_at_any_step_of_the_swap_leaves_the_old_set_or_the_new(self):
+        self.release_the_set(self.install)
+        self.keep_as_found()
+
+        class Reset(BaseException):
+            pass
+
+        outcomes = []
+        for k in range(1, 100):
+            self.back_as_found()
+            real_os = self.omip.os
+            steps = [0]
+
+            class Board:
+                """The drive, which a reset stops at the k-th rename or removal and after."""
+
+                def __getattr__(self, name):
+                    return getattr(real_os, name)
+
+                def step(self):
+                    steps[0] += 1
+                    if steps[0] >= k:
+                        raise Reset()
+
+                def rename(self, a, b):
+                    self.step()
+                    real_os.rename(a, b)
+
+                def remove(self, path):
+                    self.step()
+                    real_os.remove(path)
+
+            self.omip.os = Board()
+            try:
+                self.quiet(self.omip.update, "gizmo", "widget", target=str(self.target), prompt=False)
+                when = "done"
+            except Reset:
+                when = "reset"
+            finally:
+                self.omip.os = real_os
+            # Starting again imports omip afresh, and the import finishes the job.
+            spec = importlib.util.spec_from_file_location("omip_after_reset", LIB / "omip.py")
+            again = importlib.util.module_from_spec(spec)
+            self.quiet(spec.loader.exec_module, again)
+            left = self.which_set()
+            outcomes.append((when, left))
+            if left == "old":
+                # Copies a reset left staged don't stop the next update.
+                again.INDEX = self.ours_url
+                again.UPSTREAM = self.upstream_url
+                self.quiet(again.update, "gizmo", "widget", target=str(self.target), prompt=False)
+                self.assertEqual(self.which_set(), "new")
+                self.assertEqual([p for p in files_in(self.target) if p.endswith(".part")], [])
+            if when == "done":
+                break
+        self.check_the_tries(outcomes)
+        self.assertFalse((self.target / ".omip-swap").exists())
+
+    def test_update_finishes_a_swap_a_reset_stopped_before_it_reads_a_record(self):
+        self.release_the_set(self.install)
+        real_replace = self.omip._replace
+        calls = [0]
+
+        def stop_at_the_second(part, dest):
+            calls[0] += 1
+            if calls[0] == 3:
+                raise KeyboardInterrupt()
+            real_replace(part, dest)
+
+        self.omip._replace = stop_at_the_second
+        with self.assertRaises(KeyboardInterrupt):
+            self.quiet(self.omip.update, "gizmo", "widget", target=str(self.target), prompt=False)
+        self.omip._replace = real_replace
+        self.assertTrue((self.target / ".omip-swap").exists())
+        self.assertNotIn(self.which_set(), ("old", "new"))
+        # Nothing newer is left to fetch once the job is finished.
+        self.assertEqual(self.quiet(self.omip.update, "gizmo", "widget", target=str(self.target), prompt=False), [])
+        self.assertEqual(self.which_set(), "new")
+
     def test_no_room_beside_the_old_copies_stops_it_before_a_download(self):
         real_os = self.omip.os
 
@@ -242,7 +369,53 @@ print("CHANGED", omip.update("gizmo", target={target!r}, prompt=False))
 """
 
 
-class UpdatesMicroPythonRun(_Releases, Indexes):
+MP_RESET = """
+import sys
+sys.path.insert(0, {target!r})
+import omip
+omip.INDEX = {index!r}
+omip.UPSTREAM = {index!r}
+real_os = omip.os
+steps = [0]
+
+
+class Reset(BaseException):
+    pass
+
+
+class Board:
+    def __getattr__(self, name):
+        return getattr(real_os, name)
+
+    def step(self):
+        steps[0] += 1
+        if steps[0] >= {k}:
+            raise Reset()
+
+    def rename(self, a, b):
+        self.step()
+        real_os.rename(a, b)
+
+    def remove(self, path):
+        self.step()
+        real_os.remove(path)
+
+
+omip.os = Board()
+try:
+    omip.update("gizmo", "widget", target={target!r}, prompt=False)
+    print("WHEN done")
+except Reset:
+    print("WHEN reset")
+omip.os = real_os
+# Starting again imports omip afresh, and the import finishes the job.
+del sys.modules["omip"]
+import omip
+print("IMPORTED")
+"""
+
+
+class UpdatesMicroPythonRun(_Releases, _ResetSet, Indexes):
     def run_mp(self, script):
         interpreter = _mprun.need_micropython(self)
         env = dict(os.environ, MICROPYPATH="%s:.frozen" % self.home)
@@ -265,6 +438,34 @@ class UpdatesMicroPythonRun(_Releases, Indexes):
         self.assertIn("PRE ('gizmo', '1.0', '1.2.dev1', False)", out, out)
         self.assertIn("CHANGED [('gizmo', '1.0', '1.1', False)]", out, out)
         self.assertEqual((self.target / "gizmo" / "__init__.py").read_text(), "V = '1.1'\n")
+
+
+    def test_a_reset_at_any_step_of_the_swap_on_micropython(self):
+        self.listed = {}
+
+        def install(name):
+            out = self.run_mp(
+                "import omip\nprint('RESULT', omip.install(%r, index=%r, target=%r, prompt=False))\n"
+                % (name, self.ours_url, str(self.target))
+            )
+            self.assertIn("RESULT True", out, out)
+
+        self.release("gizmo", "1.0", {"gizmo/__init__.py": OLD_SET["gizmo/__init__.py"], "gizmo/parts.py": OLD_SET["gizmo/parts.py"]})
+        install("gizmo")
+        self.release_the_set(install)
+        self.keep_as_found()
+        outcomes = []
+        for k in range(1, 100):
+            self.back_as_found()
+            out = self.run_mp(MP_RESET.format(index=self.ours_url, target=str(self.target), k=k))
+            self.assertIn("IMPORTED", out, out)
+            when = "done" if "WHEN done" in out else "reset"
+            left = self.which_set()
+            outcomes.append((when, left))
+            if when == "done":
+                break
+        self.check_the_tries(outcomes)
+        self.assertFalse((self.target / ".omip-swap").exists())
 
 
 if __name__ == "__main__":
