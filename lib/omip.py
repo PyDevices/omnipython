@@ -107,6 +107,9 @@ TIMEOUT = 30
 TRIES = 5
 # The folder in each library folder that holds a record of each package omip installed there.
 RECORDS = ".omip-installed"
+# The note an install leaves in its library folder while it puts staged copies
+# in place: a reset part way through, and the next run finishes the job.
+_SWAP = ".omip-swap"
 
 _MP = sys.implementation.name == "micropython"
 _CP = sys.implementation.name == "circuitpython"
@@ -1144,22 +1147,22 @@ def _read_record(path):
     return version, files
 
 
-def _write_records(plan, skipped=None, added=()):
-    """Write each package's record, and remove what an earlier version had that this one doesn't.
+def _stage_records(plan, skipped, staged):
+    """Stage each package's record beside it, and list what an earlier version had that this one doesn't.
 
+    Returns ``(records, stale)``: the staged records, and the files to remove.
     A package in skipped didn't fit, so it keeps whatever record it had. One
-    whose record doesn't fit joins it, and the files it added go.
+    whose record doesn't fit joins it, and the copies it staged go.
     """
-    if skipped is None:
-        skipped = []
     packages = []
     for _, _, _, _, entry in plan.files:
         if not any(entry is p for p in packages) and not any(entry is p for p in skipped):
             packages.append(entry)
+    records = []
+    stale = []
     for entry in packages:
         files = [_in(plan.folder(owner), path) for path, _, _, owner, e in plan.files if e is entry]
         path = _record_path(plan.libs, _record_name(entry[0]))
-        old = _read_record(path)
         try:
             _ensure_parent(path)
             with open(path + ".part", "w") as f:
@@ -1170,13 +1173,64 @@ def _write_records(plan, skipped=None, added=()):
             _remove(path + ".part")
             if not _full(exc, plan.libs):
                 raise
-            _skip(entry, skipped, added)
+            _skip(entry, skipped, staged)
             continue
-        _replace(path + ".part", path)
+        records.append(path + ".part")
+        old = _read_record(path)
         if old:
-            for stale in old[1]:
-                if stale not in files:
-                    _remove(stale)
+            for name in old[1]:
+                if name not in files:
+                    stale.append(name)
+    return records, stale
+
+
+def _swap(libs, parts, stale):
+    """Put each staged copy in its place and remove the stale files, so a reset leaves either all of them or none.
+
+    The list goes in a note first, which only counts once it's whole, and
+    `_finish_swap` carries it out. A reset before the note lands leaves every
+    file as it was; one after it, and the next omip run finishes the job.
+    """
+    note = _in(libs, _SWAP)
+    try:
+        with open(note + ".part", "w") as f:
+            for part in parts:
+                f.write("+" + part + "\n")
+            for path in stale:
+                f.write("-" + path + "\n")
+    except BaseException:
+        _remove(note + ".part")
+        for part in parts:
+            _remove(part)
+        raise
+    _replace(note + ".part", note)
+    _carry_out(note)
+
+
+def _finish_swap(libs):
+    """Carry out a note `_swap` left in libs, when a reset stopped it."""
+    note = _in(libs or ".", _SWAP)
+    if _exists(note):
+        print("Finishing an install a reset stopped in %s" % (libs or "."))
+        _carry_out(note)
+
+
+def _carry_out(note):
+    """Put each staged copy the note names in its place, remove each file it says goes, then remove it.
+
+    Each step can run again: a copy already in place has no staged copy left,
+    and a file already removed is skipped. So a reset during this finishes
+    the next time too.
+    """
+    with open(note) as f:
+        for line in f:
+            path = line.rstrip("\n")[1:]
+            if line[0] == "+":
+                if _exists(path):
+                    _replace(path, path[: -len(".part")])
+            elif line[0] == "-":
+                _remove(path)
+    os.remove(note)
 
 
 def _skip(entry, skipped, added):
@@ -1223,6 +1277,7 @@ def uninstall(package, target=None):
     found = None
     for name in names:
         for libs in (target, _libs_for_app(target)):
+            _finish_swap(libs)
             path = _record_path(libs, name)
             found = _read_record(path)
             if found is not None:
@@ -1489,8 +1544,10 @@ def update(*packages, pre=False, target=None, prompt=True):
     """Install the newest release of packages omip installed here, and what they need.
 
     Every file is downloaded before any is put in place, so a link that drops
-    part way leaves every package as it was. Before anything downloads, it
-    checks the drive has room for the new copies beside the ones they replace.
+    part way leaves every package as it was. A reset while they go in place
+    is finished the next time omip is imported or runs, so a package is never
+    left half old and half new. Before anything downloads, it checks the
+    drive has room for the new copies beside the ones they replace.
     What they need comes at its newest too: with pre False, its newest final
     release, and a package already here that has no newer final is kept
     rather than moved to a pre-release::
@@ -1518,6 +1575,7 @@ def update(*packages, pre=False, target=None, prompt=True):
             `install` does.
     """
     target = (target or _default_target()).rstrip("/") or "/"
+    _finish_swap(target)
     runs = _what_runs()
     names = []
     for package in packages:
@@ -1853,7 +1911,9 @@ def _apply(plan):
 
     Every file is downloaded first, under a temporary name, and only once all
     of them are down do they take their real names, so a link that drops
-    part way leaves every package as it was. Each record is written last.
+    part way leaves every package as it was. A reset while they take their
+    names leaves a note the next run finishes from (`_swap`), so the set is
+    never half old and half new.
     A package that doesn't fit is skipped, and the files it staged go, so the
     space goes to the packages after it.
     """
@@ -1861,6 +1921,7 @@ def _apply(plan):
     gc.collect()
     if plan.libs != plan.target:
         _check_writable(plan.libs)
+    _finish_swap(plan.libs)
     for root in plan.roots:
         if root[3]:
             _check_writable(root[3])
@@ -1905,24 +1966,21 @@ def _apply(plan):
             _remove(part)
         raise
 
-    added = []
-    for part, entry in staged:
-        if any(entry is p for p in skipped):
-            continue
-        dest = part[: -len(".part")]
-        if not _exists(dest):
-            added.append((dest, entry))
-        _replace(part, dest)
-
+    parts = [part for part, entry in staged if not any(entry is p for p in skipped)]
     missing = []
     for path, _, _, owner, entry in plan.files:
         if any(entry is p for p in skipped):
             continue
-        if not _exists(_in(plan.folder(owner), path)):
+        dest = _in(plan.folder(owner), path)
+        if dest + ".part" not in parts and not _exists(dest):
             missing.append(path)
     if missing:
-        raise OSError("%s is partly installed. Missing: %s" % (plan.roots[0][0], ", ".join(missing)))
-    _write_records(plan, skipped, added)
+        for part in parts:
+            _remove(part)
+        raise OSError("%s can't be installed. Missing: %s" % (plan.roots[0][0], ", ".join(missing)))
+    records, stale = _stage_records(plan, skipped, staged)
+    parts = [part for part, entry in staged if not any(entry is p for p in skipped)]
+    _swap(plan.libs, parts + records, stale)
     if skipped:
         print(
             "Not installed, for want of space: %s. Free some space, or install less, and run it again"
@@ -1958,3 +2016,14 @@ def _check_room(folder, needed):
             "Not enough room in %s: the new copies download beside the %d KB of files they replace, and %d KB is free. "
             "Free some space, or update fewer at once" % (folder, (needed + 1023) // 1024, free // 1024)
         )
+
+
+def _finish_swaps():
+    """Finish any install a reset stopped while it put files in place, in each library folder on `sys.path`."""
+    for folder in sys.path:
+        if isinstance(folder, str) and folder != ".frozen" and folder not in _ROMFS:
+            _finish_swap(folder)
+
+
+# Before anything reads what's installed.
+_finish_swaps()
