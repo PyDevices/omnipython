@@ -436,6 +436,33 @@ class CircuitPythonInstallers(unittest.TestCase):
         urls = dict(json.loads(rendered[folder / "package.json"])["urls"])
         self.assertEqual(urls["gt911.py"], "github:PyDevices/omnipython/drivers/touch/circuitpython/gt911.py")
 
+    def test_a_config_brings_what_its_base_board_folder_provides(self):
+        # The DEV-KIT's display configs import board_peripherals from the
+        # board's own folder, cp/nodisplay/esp32-p4-wifi6-dev-kit, and that
+        # file's codec driver with it.
+        rendered = libbuild.render_installers(ROOT)
+        for display in ("pi-7in-dsi", "kedei-5in-dsi"):
+            folder = ROOT / "board_configs" / "cp" / "fbdisplay" / f"esp32-p4-wifi6-dev-kit_{display}"
+            urls = dict(json.loads(rendered[folder / "package.json"])["urls"])
+            self.assertEqual(
+                urls["board_peripherals.py"],
+                "github:PyDevices/omnipython/board_configs/cp/nodisplay/esp32-p4-wifi6-dev-kit/board_peripherals.py",
+            )
+            self.assertEqual(urls["es8311.py"], "github:PyDevices/omnipython/drivers/codec/es8311.py")
+
+    def test_a_board_module_from_another_boards_folder_stops_the_build(self):
+        # Another board's board_peripherals would install without complaint and
+        # drive the wrong pins, so a config with no base folder to take it from stops.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            base = root / "board_configs" / "cp"
+            (base / "fbdisplay" / "lonely").mkdir(parents=True)
+            (base / "fbdisplay" / "lonely" / "board_config.py").write_text('"""A config."""\nimport board_peripherals\n', encoding="utf-8")
+            (base / "nodisplay" / "other").mkdir(parents=True)
+            (base / "nodisplay" / "other" / "board_peripherals.py").write_text('"""Another board."""\n', encoding="utf-8")
+            with self.assertRaisesRegex(libbuild.BuildError, "board_peripherals"):
+                libbuild.render_cp_installers(root, {})
+
     def test_adafruit_copies_still_come_from_the_bundle(self):
         rendered = libbuild.render_installers(ROOT)
         folder = ROOT / "board_configs" / "cp" / "busdisplay" / "spi" / "m5stack-cores3"

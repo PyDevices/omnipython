@@ -95,7 +95,9 @@ ADAFRUIT = "https://lib.omnipython.org/adafruit"
 UPSTREAM = "https://micropython.org/pi/v2"
 # A CircuitPython board config is named for its MicroPython one with this in front.
 _CP_PREFIX = "cp-"
-_BOARD_CONFIG_FILES = ("board_config.py", "board_config.mpy")
+# What makes a package a board's: its config, or its peripherals alone, as a
+# board package that several display configs build on has.
+_BOARD_CONFIG_FILES = ("board_config.py", "board_config.mpy", "board_peripherals.py", "board_peripherals.mpy")
 # The errnos a write gets when the drive is full.
 _ENOSPC = 28
 _EACCES = 13
@@ -699,9 +701,9 @@ def _look_up(plan, spec, version, indexes):
 
 
 def _is_board_config(body):
-    """Whether a package JSON is a board config's: every one installs `board_config`.
+    """Whether a package JSON is a board's: it installs `board_config` or `board_peripherals`.
 
-    A compiled channel lists it as `board_config.mpy`.
+    A compiled channel lists them as `.mpy` files.
     """
     for path, _ in body.get("hashes", ()):
         if path in _BOARD_CONFIG_FILES:

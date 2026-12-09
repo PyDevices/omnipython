@@ -80,10 +80,10 @@ def write_native(root, name, python_files, builds, channels=(MPY_CHANNEL,) + CP_
 ARCHS = ("", "x86", "x64", "armv6", "armv6m", "armv7m", "armv7em", "armv7emsp", "armv7emdp", "xtensa", "xtensawin", "rv32imc", "rv64imc")
 
 
-def write_micropython_config(root, name, text, **keys):
+def write_micropython_config(root, name, text, module="board_config", **keys):
     """A MicroPython board config as the index has one: source on py, compiled on the others."""
-    write_package(root, name, {"board_config.py": text}, channels=["py"], **keys)
-    write_package(root, name, {"board_config.mpy": text}, channels=(MPY_CHANNEL,) + CP_CHANNELS, **keys)
+    write_package(root, name, {module + ".py": text}, channels=["py"], **keys)
+    write_package(root, name, {module + ".mpy": text}, channels=(MPY_CHANNEL,) + CP_CHANNELS, **keys)
 
 
 def files_in(folder):
@@ -185,6 +185,9 @@ def build_indexes(scratch):
     write_micropython_config(ours, "mp-only-board", "import machine\n")
     write_package(ours / "untested", "cp-mp-only-board", {"board_config.py": "KIND = 'cp'\n"})
     write_package(ours, "cp-solo-board", {"board_config.py": "KIND = 'cp'\n"})
+    # A board whose package is its peripherals only, with no board_config, for each interpreter.
+    write_micropython_config(ours, "twin-peripherals", "import machine\nKIND = 'mp'\n", module="board_peripherals")
+    write_package(ours, "cp-twin-peripherals", {"board_peripherals.py": "KIND = 'cp'\n"})
     write_package(ours, "broken-dep", {"broken_dep.py": "B = True\n"}, deps=[["no-such-dep", "latest"]])
     write_package(ours, "broken-upstream", {"broken_up.py": "B = True\n"}, upstream=[["no-such-upstream", "latest"]])
     (ours / "repo" / "pkg").mkdir(parents=True)
@@ -1170,6 +1173,17 @@ class MicroPythonRun(Indexes):
         self.assertEqual(self.landed(), ["board_config.mpy", "core.py"], out)
         self.assertEqual((self.target / "board_config.mpy").read_text(), "import machine\nKIND = 'mp'\n")
 
+    def test_a_boards_peripherals_by_plain_name_are_micropythons(self):
+        out = self.board_install("twin-peripherals")
+        self.assertIn("RESULT True", out, out)
+        self.assertEqual(self.landed(), ["board_peripherals.mpy"], out)
+
+    def test_a_circuitpython_boards_peripherals_stop_before_a_file_is_written(self):
+        out = self.board_install("cp-twin-peripherals")
+        self.assertIn("cp-twin-peripherals is a board config for CircuitPython. On MicroPython, install twin-peripherals", out)
+        self.assertNotIn("RESULT", out)
+        self.assertFalse(self.target.exists() and self.landed())
+
     def test_a_circuitpython_config_stops_before_a_file_is_written(self):
         out = self.board_install("cp-twin-board")
         self.assertIn("cp-twin-board is a board config for CircuitPython. On MicroPython, install twin-board", out)
@@ -1694,6 +1708,15 @@ class CircuitPythonRun(Indexes):
         self.assertEqual((self.target / "board_config.py").read_text(), "KIND = 'cp'\n")
         self.assertEqual(self.landed(), ["board_config.py", "core.py"])
         self.assertEqual(sorted(records_in(self.target)), ["core", "cp-twin-board"])
+
+    def test_a_boards_peripherals_by_plain_name_bring_circuitpythons(self):
+        # A board package that holds only board_peripherals, as the DEV-KIT's
+        # base does, is a board's as much as one with a board_config.
+        out = self.run_cp(self.script("twin-peripherals"))
+        self.assertIn("RESULT True", out, out)
+        self.assertIn("Installing cp-twin-peripherals, the CircuitPython config for twin-peripherals", out)
+        self.assertEqual(self.landed(), ["board_peripherals.py"])
+        self.assertEqual((self.target / "board_peripherals.py").read_text(), "KIND = 'cp'\n")
 
     def test_a_board_with_only_a_micropython_config_stops_before_a_file_is_written(self):
         out = self.run_cp(self.script("mp-only-board"))
