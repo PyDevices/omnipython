@@ -104,6 +104,27 @@ the `LT8912B`. Your own timing is a
 A fitted mode isn't a CEA mode any more, so the bridge announces no video
 code. Monitors take it on the line and frame rates; some TVs want the code.
 
+## With no monitor
+
+The board starts the same way with nothing plugged into the HDMI port: the
+bridge is set up and the video runs, so a monitor plugged in later shows the
+picture straight away. `fb.hot_plug_detected` says whether one is there now,
+and `fb.status()` gives it as `"hpd"` with the video's lock and timing.
+
+So you can still use the board, the config shows the screen in a browser
+when no monitor is connected at start. Open `http://<the board's address>/`,
+give the WebREPL password (`PASS` in `webrepl_cfg.py`), and the browser's
+clicks and keys reach the app as the monitor's mouse and keyboard would.
+`BROWSER` at the top of `board_config.py` sets when: `"unplugged"` (the
+default), `"always"`, or `None` for never. A board with no WebREPL password
+never shows it, and says so at start. One browser at a time; the details are
+in [Show a display in a browser](show-a-display-in-a-browser.md).
+
+At 1280x720 on an ESP32-P4-WIFI6, a browser watching the Info app's spinner
+got about 21 updates a second, and the screen itself ran at 28.6 frames a
+second against 28.9 with no browser. The browser display takes about 0.8 MB
+of RAM.
+
 ## HDMI, DVI and audio
 
 The bridge sends DVI unless you ask for HDMI (`hdmi=True`) or audio
