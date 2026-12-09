@@ -305,6 +305,27 @@ class _StallOnce(_Stall):
         self.wfile.write(body)
 
 
+class _Trickle(http.server.BaseHTTPRequestHandler):
+    """Sends a large file 512 bytes at a time, five times a second, as a weak link does."""
+
+    def do_GET(self):
+        self.server.seen += 1
+        self.send_response(200)
+        self.send_header("Content-Length", "1000000")
+        self.end_headers()
+        try:
+            for _ in range(50):
+                if self.server.release.wait(0.2):
+                    return
+                self.wfile.write(b"#" * 512)
+                self.wfile.flush()
+        except OSError:
+            pass
+
+    def log_message(self, *args):
+        pass
+
+
 def serve_stall(test, handler=_Stall):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     server.release = threading.Event()
@@ -447,10 +468,84 @@ class CPythonInstall(Indexes):
         self.add_sized()
         (self.target / "big").mkdir(parents=True)
         (self.target / "big" / "kit.sf2").write_text("OLD KIT\n")
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertFalse(self.install("big"))
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(OSError, "Not enough room for big"):
+            self.install("big")
         self.assertEqual(self.landed(), ["big/kit.sf2"])
         self.assertEqual((self.target / "big" / "kit.sf2").read_text(), "OLD KIT\n")
+
+    def fill_the_drive_while_writing(self, name):
+        """Writes to name's download fail as a full drive fails them, after the file has opened."""
+        real = open
+
+        class Full:
+            def __init__(self, f):
+                self.f = f
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.f.close()
+
+            def write(self, data):
+                raise OSError(28, "No space left on device")
+
+        def opener(path, *args, **kwargs):
+            f = real(path, *args, **kwargs)
+            return Full(f) if str(path).endswith(name + ".part") else f
+
+        self.omip.open = opener
+
+    def test_a_drive_that_fills_during_a_download_stops_at_once(self):
+        self.add_sized()
+        self.fill_the_drive_while_writing("kit.sf2")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaisesRegex(OSError, r"Not enough room for big: the drive had \d+ KB free, 1 KB came down, then big/kit\.sf2 needs 1 KB and \d+ KB is free\. Nothing was installed"):
+            self.install("big")
+        self.assertNotIn("Trying again", out.getvalue())
+        kit = hashlib.sha256(b"KIT\n").hexdigest()[:8]
+        self.assertEqual(sum(r.endswith("/" + kit) for r in self.ours.requests), 1)
+        self.assertFalse(self.target.exists() and self.landed())
+
+    def test_a_package_that_fills_the_drive_during_a_download_is_skipped_and_the_rest_land(self):
+        self.add_sized()
+        self.fill_the_drive_while_writing("kit.sf2")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertFalse(self.install("suite"))
+        self.assertEqual(self.landed(), ["after.py", "small.py", "suite.py"])
+        self.assertIn("Skipping big: the drive is full (big/kit.sf2 needs 1 KB and ", out.getvalue())
+        self.assertNotIn("Trying again", out.getvalue())
+
+    def test_a_file_longer_than_the_space_free_is_refused_before_its_body_is_written(self):
+        write_package(self.ours_dir, "bank", {"bank/drums.sf2": "x" * 20000})
+        real_os = self.omip.os
+
+        class SmallDrive:
+            def __getattr__(self, name):
+                return getattr(real_os, name)
+
+            def statvfs(self, path):
+                return (1024, 1024, 64, 4, 4, 0, 0, 0, 0, 255)
+
+        self.omip.os = SmallDrive()
+        self.addCleanup(setattr, self.omip, "os", real_os)
+        written = []
+        real = open
+
+        def opener(path, *args, **kwargs):
+            f = real(path, *args, **kwargs)
+            if str(path).endswith("drums.sf2.part"):
+                written.append(path)
+            return f
+
+        self.omip.open = opener
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaisesRegex(OSError, r"Not enough room for bank: the drive had 4 KB free, 0 KB came down, then bank/drums\.sf2 needs 20 KB and 4 KB is free"):
+            self.install("bank")
+        self.assertEqual(len(written), 1)
+        self.assertNotIn("Trying again", out.getvalue())
+        self.assertFalse(self.target.exists() and self.landed())
 
     def search(self, *words, **kwargs):
         out = io.StringIO()
@@ -498,6 +593,19 @@ class CPythonInstall(Indexes):
         self.install(serve_stall(self, _StallOnce))
         self.assertEqual(self.landed(), ["stalled.py"])
         self.assertEqual((self.target / "stalled.py").read_text(), "WHOLE = 1\n")
+
+    def test_a_download_that_trickles_ends_after_its_tries(self):
+        self.target.mkdir()
+        (self.target / "stalled.py").write_text("OLD = 1\n")
+        self.omip.TIMEOUT = 1
+        self.omip.MIN_RATE = 100000
+        out = io.StringIO()
+        url = serve_stall(self, _Trickle)
+        with contextlib.redirect_stdout(out), self.assertRaisesRegex(OSError, r"Couldn't get .*: the link is too slow: \d+ bytes came in \d+ seconds \(tried 5 times\)"):
+            self.install(url)
+        self.assertEqual(out.getvalue().count("Trying again"), 4)
+        self.assertEqual(self.landed(), ["stalled.py"])
+        self.assertEqual((self.target / "stalled.py").read_text(), "OLD = 1\n")
 
     def test_a_package_json_that_stalls_once_is_tried_again(self):
         self.omip.TIMEOUT = 1
@@ -1058,6 +1166,46 @@ print("ONLINE", omip.connect(timeout=1))
 """
 
 
+# A 64 KB littlefs drive in RAM at /ram, as a small board's filesystem is, and a
+# walk that lists every file on it.
+SMALL_DRIVE = """
+import os, vfs
+
+class Blocks:
+    def __init__(self, size, count):
+        self.size = size
+        self.data = bytearray(size * count)
+
+    def readblocks(self, n, buf, offset=0):
+        start = n * self.size + offset
+        buf[:] = self.data[start:start + len(buf)]
+
+    def writeblocks(self, n, buf, offset=None):
+        start = n * self.size + (offset or 0)
+        self.data[start:start + len(buf)] = buf
+
+    def ioctl(self, op, arg):
+        if op == 4:
+            return len(self.data) // self.size
+        if op == 5:
+            return self.size
+        if op == 6:
+            return 0
+
+blocks = Blocks(512, 128)
+vfs.VfsLfs2.mkfs(blocks)
+vfs.mount(vfs.VfsLfs2(blocks), "/ram")
+os.mkdir("/ram/lib")
+
+def walk(folder):
+    for name, kind, *_ in os.ilistdir(folder):
+        path = folder + "/" + name
+        if kind == 0x4000:
+            yield from walk(path)
+        yield path
+"""
+
+
 MP_SEARCH = """
 import omip
 omip.INDEX = {ours!r}
@@ -1213,6 +1361,19 @@ class MicroPythonRun(Indexes):
         self.assertEqual(self.landed(), ["stalled.py"])
         self.assertEqual((self.target / "stalled.py").read_text(), "OLD = 1\n")
 
+    def test_a_download_that_trickles_ends_after_its_tries_on_micropython(self):
+        self.target.mkdir()
+        (self.target / "stalled.py").write_text("OLD = 1\n")
+        out = self.run_mp(
+            "import omip\nomip.TIMEOUT = 1\nomip.MIN_RATE = 100000\n"
+            "try:\n    omip.install(%r, target=%r, prompt=False)\nexcept OSError as exc:\n    print('FAILED', exc)\n"
+            % (serve_stall(self, _Trickle), str(self.target))
+        )
+        self.assertRegex(out, r"FAILED Couldn't get .*: the link is too slow: \d+ bytes came in \d+ seconds \(tried 5 times\)")
+        self.assertEqual(out.count("Trying again"), 4)
+        self.assertEqual(self.landed(), ["stalled.py"])
+        self.assertEqual((self.target / "stalled.py").read_text(), "OLD = 1\n")
+
     def test_a_download_that_stalls_once_is_tried_again_on_micropython(self):
         out = self.run_mp(
             "import omip\nomip.TIMEOUT = 1\nprint('RESULT', omip.install(%r, target=%r, prompt=False))\n"
@@ -1221,6 +1382,39 @@ class MicroPythonRun(Indexes):
         self.assertIn("Trying again", out)
         self.assertIn("RESULT True", out)
         self.assertEqual((self.target / "stalled.py").read_text(), "WHOLE = 1\n")
+
+    def run_on_a_small_drive(self, package):
+        """Install package into a 64 KB littlefs drive in RAM; print what it said, then what the drive holds."""
+        return self.run_mp(
+            SMALL_DRIVE
+            + "import omip\nomip.INDEX = %r\nomip.UPSTREAM = %r\n" % (self.ours_url, self.upstream_url)
+            + "free = os.statvfs('/ram')[3]\n"
+            "try:\n    print('RESULT', omip.install(%r, target='/ram/lib', prompt=False))\n"
+            "except OSError as exc:\n    print('FAILED', exc)\n"
+            "print('FILES', sorted(walk('/ram')))\n"
+            "print('FREE BACK', os.statvfs('/ram')[3] == free)\n" % package
+        )
+
+    def test_a_file_too_big_for_the_drive_is_refused_on_micropython(self):
+        write_package(self.ours_dir, "bank", {"bank/drums.sf2": "x" * 100000})
+        out = self.run_on_a_small_drive("bank")
+        # littlefs versions differ in what a folder costs, so the space free isn't pinned.
+        self.assertRegex(out, r"FAILED Not enough room for bank: the drive had \d+ KB free, 0 KB came down, then bank/drums\.sf2 needs 98 KB and \d+ KB is free\. Nothing was installed")
+        self.assertNotIn("Trying again", out)
+        self.assertEqual(sum(r.endswith("/" + hashlib.sha256(b"x" * 100000).hexdigest()[:8]) for r in self.ours.requests), 1)
+        self.assertIn("FILES ['/ram/lib']", out)
+        self.assertIn("FREE BACK True", out)
+
+    def test_a_drive_that_fills_during_a_download_stops_at_once_on_micropython(self):
+        # Within a few KB of the space free, so the write itself runs out of room.
+        write_package(self.ours_dir, "bank", {"bank/drums.sf2": "x" * 64000})
+        out = self.run_on_a_small_drive("bank")
+        # littlefs versions differ in what a folder costs, so the space free isn't pinned.
+        self.assertRegex(out, r"FAILED Not enough room for bank: the drive had \d+ KB free, 0 KB came down, then bank/drums\.sf2 needs 63 KB and \d+ KB is free\. Nothing was installed")
+        self.assertNotIn("Trying again", out)
+        self.assertEqual(sum(r.endswith("/" + hashlib.sha256(b"x" * 64000).hexdigest()[:8]) for r in self.ours.requests), 1)
+        self.assertIn("FILES ['/ram/lib']", out)
+        self.assertIn("FREE BACK True", out)
 
     def test_search_reads_both_indexes(self):
         out = self.run_mp(MP_SEARCH.format(ours=self.ours_url, upstream=self.upstream_url, words=("BLUETOOTH",)))

@@ -107,6 +107,10 @@ _NO_ROOM = 4096
 TIMEOUT = 30
 # Tries for each request: a Wi-Fi link that stalls once usually answers the next time.
 TRIES = 5
+# Bytes a second a download must keep up, measured over TIMEOUT seconds. A
+# weak link that trickles data never goes silent for long enough to time out,
+# so this is what ends it.
+MIN_RATE = 512
 # The folder in each library folder that holds a record of each package omip installed there.
 RECORDS = ".omip-installed"
 # The note an install leaves in its library folder while it puts staged copies
@@ -140,10 +144,12 @@ _READ_ONLY = (
 
 
 # Getting a URL. Each returns the HTTP status and hands the body to write().
+# When it's given size, each calls it with the body's length, or -1 when the
+# server doesn't say, before the first byte of a 200 reply is written.
 
 if _MP:
 
-    def _get(url, write):
+    def _get(url, write, size=None):
         try:
             import requests
         except ImportError:
@@ -155,6 +161,8 @@ if _MP:
                 for key, value in (getattr(response, "headers", None) or {}).items():
                     if key.lower() == "content-length":
                         left = int(value)
+                if size:
+                    size(left)
                 # In pieces, so an index larger than the free heap can still be searched.
                 while left:
                     chunk = response.raw.read(512)
@@ -179,7 +187,7 @@ elif _CP:
                 return value.strip().decode()
         return None
 
-    def _get(url, write, hops=4):
+    def _get(url, write, size=None, hops=4):
         # CircuitPython's core has sockets and TLS but no HTTP client, and a
         # single file can't lean on adafruit_requests.
         global _pool
@@ -218,11 +226,13 @@ elif _CP:
                 sock.close()
                 if not location.startswith("http"):
                     location = "%s://%s%s" % (scheme, netloc, location)
-                return _get(location, write, hops - 1)
+                return _get(location, write, size, hops - 1)
             if status != 200:
                 return status
             length = _header(head, b"content-length")
             left = int(length) if length else -1  # -1: read until the server closes
+            if size:
+                size(left)
             while left:
                 if not body:
                     n = sock.recv_into(buf)
@@ -243,7 +253,7 @@ elif _CP:
 
 elif sys.platform == "emscripten":
 
-    def _get(url, write):
+    def _get(url, write, size=None):
         # A page in the browser has no sockets, so Pyodide asks the browser.
         # A synchronous request only hands back text: asking for it as
         # x-user-defined gives one character per byte, with the byte in the
@@ -257,7 +267,10 @@ elif sys.platform == "emscripten":
         if not request.status:
             raise OSError("the browser refused the request (offline, or the server doesn't allow this page)")
         if request.status == 200:
-            write(request.responseText.encode("utf-16-le")[::2])
+            body = request.responseText.encode("utf-16-le")[::2]
+            if size:
+                size(len(body))
+            write(body)
         return request.status
 
 else:
@@ -287,13 +300,16 @@ else:
             _android_context = context
         return _android_context
 
-    def _get(url, write):
+    def _get(url, write, size=None):
         from urllib.error import HTTPError
         from urllib.request import Request, urlopen
 
         try:
             # Some hosts refuse urllib's own user agent.
             with urlopen(Request(url, headers={"User-Agent": "omip"}), timeout=TIMEOUT, context=_context()) as response:
+                if size:
+                    length = response.headers.get("Content-Length")
+                    size(int(length) if length else -1)
                 while True:
                     chunk = response.read(4096)
                     if not chunk:
@@ -303,15 +319,58 @@ else:
             return exc.code
 
 
-def _request(url, write):
-    """`_get`, with a failed connection's error naming the URL it was getting."""
+def _request(url, write, size=None):
+    """`_get`, with a failed connection's error naming the URL it was getting.
+
+    An error from write or size, such as a full drive, comes through as it
+    was raised, so the caller can tell it from a network error.
+    """
+    ours = []
+    pace = [_now_ms(), 0]
+
+    def guard(call):
+        def guarded(arg):
+            try:
+                call(arg)
+            except OSError as exc:
+                ours.append(exc)
+                raise
+
+        return guarded
+
+    def paced(chunk):
+        pace[1] += len(chunk)
+        seconds = _seconds_since(pace[0])
+        if seconds >= TIMEOUT:
+            if pace[1] < MIN_RATE * seconds:
+                raise OSError("the link is too slow: %d bytes came in %d seconds" % (pace[1], seconds))
+            pace[0] = _now_ms()
+            pace[1] = 0
+        put(chunk)
+
+    put = guard(write)
     try:
-        return _get(url, write)
+        return _get(url, paced, size and guard(size))
     except OSError as exc:
+        if ours:
+            raise ours[0]
         # ETIMEDOUT is 110 on Linux and 116 in lwIP; CPython says "timed out".
         if (exc.args and exc.args[0] in (110, 116)) or "timed out" in str(exc):
             raise OSError("Couldn't get %s: nothing came for %d seconds" % (url, TIMEOUT))
         raise OSError("Couldn't get %s: %s" % (url, exc))
+
+
+def _now_ms():
+    if hasattr(time, "ticks_ms"):
+        return time.ticks_ms()
+    return int(time.monotonic() * 1000)
+
+
+def _seconds_since(start):
+    """Seconds since a `_now_ms` reading, across ticks_ms wrapping round."""
+    if hasattr(time, "ticks_diff"):
+        return time.ticks_diff(time.ticks_ms(), start) / 1000
+    return (_now_ms() - start) / 1000
 
 
 def _read_json(url):
@@ -988,6 +1047,10 @@ def _in(folder, path):
     return folder.rstrip("/") + "/" + path
 
 
+# The folders this install made, so one that fails can take them away again.
+_made = []
+
+
 def _ensure_parent(path):
     parts = path.split("/")
     prefix = parts[0]
@@ -997,7 +1060,18 @@ def _ensure_parent(path):
                 os.stat(prefix)
             except OSError:
                 os.mkdir(prefix)
+                _made.append(prefix)
         prefix += "/" + part
+
+
+def _unmake():
+    """Remove each folder this install made that's empty now, deepest first."""
+    for folder in reversed(_made[:]):
+        try:
+            os.rmdir(folder)
+            _made.remove(folder)
+        except OSError:
+            pass
 
 
 def _matches(path, short):
@@ -1050,17 +1124,30 @@ def _fetch(path, url, short, target):
     print("Copying:", dest)
     _ensure_parent(dest)
     part = dest + ".part"
+    folder = dest.rpartition("/")[0] or "/"
+    free = _free(folder)
+    length = [-1]
+
+    def room(n):
+        # Stop before the body comes when the server's length already says it won't fit.
+        # A small file can still fit with nothing free, as littlefs keeps it in its folder's block.
+        length[0] = n
+        if free is not None and n > free + _NO_ROOM:
+            raise OSError(_ENOSPC)
+
     try:
         tries = TRIES
         while True:
             try:
                 with open(part, "wb") as f:
-                    status = _request(url, f.write)
+                    status = _request(url, f.write, room)
                 break
             except OSError as exc:
+                if _full(exc, target):
+                    raise _NoRoom(_ENOSPC, _no_room(path, length[0], free))
                 tries -= 1
-                if tries <= 0 or _full(exc, target):
-                    raise
+                if tries <= 0:
+                    raise OSError("%s (tried %d times)" % (exc, TRIES))
                 print("Trying again (%s)" % exc)
         if status != 200:
             raise OSError("HTTP %d from %s" % (status, url))
@@ -1069,6 +1156,37 @@ def _fetch(path, url, short, target):
         _remove(part)
         raise
     return part
+
+
+def _free(folder):
+    """The bytes free on folder's drive, or None when it can't say."""
+    try:
+        stat = os.statvfs(folder)
+    except (AttributeError, OSError):
+        return None
+    return stat[1] * stat[4]
+
+
+def _kb(n, up=False):
+    return "%d KB" % ((n + 1023) // 1024 if up else n // 1024)
+
+
+def _no_room(path, length, free):
+    """What a file that didn't fit needed, and what was free."""
+    if free is None:
+        return "%s didn't fit" % path
+    if length < 0:
+        return "%s didn't fit in the %s free" % (path, _kb(free))
+    return "%s needs %s and %s is free" % (path, _kb(length, True), _kb(free))
+
+
+class _NoRoom(OSError):
+    """A file `_fetch` couldn't fit, with what it needed and what was free."""
+
+
+def _why(exc):
+    """What a full-drive error says the file needed, or '' when it doesn't say."""
+    return exc.args[1] if isinstance(exc, _NoRoom) else ""
 
 
 def _full(exc, folder):
@@ -1235,13 +1353,13 @@ def _carry_out(note):
     os.remove(note)
 
 
-def _skip(entry, skipped, added):
+def _skip(entry, skipped, added, why=""):
     """Leave out a package that didn't fit, taking off the files it added, so the space goes to the ones after it."""
     skipped.append(entry)
     for path, e in added:
         if e is entry:
             _remove(path)
-    print("Skipping %s: the drive is full" % _record_name(entry[0]))
+    print("Skipping %s: the drive is full%s" % (_record_name(entry[0]), " (%s)" % why if why else ""))
 
 
 def _prune(folder, stop):
@@ -1879,13 +1997,15 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
             page passes its own address when its package files sit beside it.
 
     Returns:
-        bool: `True` once every file has landed. `False` when a package didn't
-        fit on the drive: it's skipped, with a message, the packages after it
-        still land, and the last line lists what was left out.
+        bool: `True` once every file has landed. `False` when a package it
+        brings didn't fit on the drive: it's skipped, with a message saying
+        what it needed and what was free, the packages after it still land,
+        and the last line lists what was left out.
 
     Raises:
         OSError: The package or something it needs isn't there, the target can't
-            be written, or files are missing afterwards. Unlike `mip.install`,
+            be written, the package itself doesn't fit (nothing is installed
+            then, and the drive is left as it was), or files are missing afterwards. Unlike `mip.install`,
             which prints and returns, a failed install doesn't pass quietly.
     """
     if version is None and "@" in package and not _is_url(package):
@@ -1917,10 +2037,12 @@ def _apply(plan):
     names leaves a note the next run finishes from (`_swap`), so the set is
     never half old and half new.
     A package that doesn't fit is skipped, and the files it staged go, so the
-    space goes to the packages after it.
+    space goes to the packages after it. When the one asked for doesn't fit,
+    the install stops and every staged file goes.
     """
     _check_needs(plan)
     gc.collect()
+    del _made[:]
     if plan.libs != plan.target:
         _check_writable(plan.libs)
     _finish_swap(plan.libs)
@@ -1949,6 +2071,7 @@ def _apply(plan):
     # timeout and leaves an empty file behind when it fails.
     skipped = []
     staged = []
+    free = _free(plan.libs)
     try:
         for path, source, _, owner, entry in todo:
             if any(entry is p for p in skipped):
@@ -1958,7 +2081,18 @@ def _apply(plan):
             except OSError as exc:
                 if not _full(exc, plan.folder(owner)):
                     raise
-                _skip(entry, skipped, staged)
+                if entry is plan.roots[0]:
+                    # What was asked for doesn't fit: stop, and leave the drive as it was.
+                    why = _why(exc) or "the drive is full"
+                    if free is not None:
+                        down = sum(_size(part) for part, _ in staged)
+                        why = "the drive had %s free, %s came down, then %s" % (_kb(free), _kb(down, True), why)
+                    raise OSError(
+                        "Not enough room for %s: %s. Nothing was installed. Free some space and run it again"
+                        % (_record_name(plan.roots[0][0]), why)
+                    )
+                _skip(entry, skipped, staged, _why(exc))
+                _unmake()
                 gc.collect()
                 continue
             if part:
@@ -1966,6 +2100,7 @@ def _apply(plan):
     except BaseException:
         for part, _ in staged:
             _remove(part)
+        _unmake()
         raise
 
     parts = [part for part, entry in staged if not any(entry is p for p in skipped)]

@@ -8,6 +8,7 @@ ADAFRUIT: str
 UPSTREAM: str
 TIMEOUT: int
 TRIES: int
+MIN_RATE: int
 RECORDS: str
 CP_MPY_MAJORS: tuple[int, ...]
 
