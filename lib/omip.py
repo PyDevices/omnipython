@@ -1816,6 +1816,9 @@ def _apply(plan):
             continue
         todo.append(item)
         replacing += _size(dest)
+        # A reset part way through an earlier run leaves its staged copy.
+        if _exists(dest + ".part"):
+            _remove(dest + ".part")
     _check_room(plan.libs, replacing)
 
     # Every file is fetched here rather than by mip.install, which has no

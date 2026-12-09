@@ -131,6 +131,27 @@ class Updates(_Releases, Indexes):
         self.assertEqual(records_in(self.target)["gizmo"][0], "1.0")
         self.assertEqual(sorted(p.name for p in (self.target / "gizmo").iterdir()), ["__init__.py", "parts.py"])
 
+    def test_copies_staged_before_a_reset_give_their_room_back(self):
+        # A reset while staging skips any cleanup, so the staged copies stay
+        # and hold the room the next run needs.
+        stale = self.target / "gizmo" / "parts.py.part"
+        stale.write_text("P = 'half'\n", encoding="utf-8")
+        real_os = self.omip.os
+
+        class Drive:
+            def __getattr__(self, name):
+                return getattr(real_os, name)
+
+            def statvfs(self, path):
+                free = 0 if stale.exists() else 1000
+                return (1024, 1024, 2475, free, free, 0, 0, 0, 0, 255)
+
+        self.omip.os = Drive()
+        self.addCleanup(setattr, self.omip, "os", real_os)
+        self.quiet(self.omip.update, "gizmo", target=str(self.target), prompt=False)
+        self.assertEqual(self.text("gizmo/parts.py"), "P = '1.1'\n")
+        self.assertEqual(sorted(p.name for p in (self.target / "gizmo").iterdir()), ["__init__.py", "parts.py"])
+
     def test_no_room_beside_the_old_copies_stops_it_before_a_download(self):
         real_os = self.omip.os
 
