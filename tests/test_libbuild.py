@@ -920,6 +920,53 @@ class Bundle(unittest.TestCase):
         self.assertEqual(bundle["hashes"], [])
         self.assertEqual(bundle["deps"], [["one", "latest"], ["three", "latest"], ["two", "latest"]])
 
+    def with_apps_init(self):
+        """with_apps, where every app also needs the apps folder's apps-init.json."""
+        pinned = self.with_apps()
+        folder = self.scratch / "src" / "apps"
+        (folder / "apps-init.json").write_text(json.dumps({
+            "description": "The apps folder's __init__.py, which every app needs",
+            "target": "apps",
+            "urls": [["__init__.py", "__init__.py"]],
+        }), encoding="utf-8")
+        for name in ("clock", "perch"):
+            package = folder / name / "package.json"
+            body = json.loads(package.read_text())
+            body["deps"] = body.get("deps", []) + [["github:Org/repo/apps/apps-init.json", "main"]]
+            package.write_text(json.dumps(body), encoding="utf-8")
+        return pinned
+
+    def test_every_app_brings_the_apps_folders_init(self):
+        # An app installed on its own needs apps/__init__.py, which a board
+        # can't always write for itself (CircuitPython with its drive mounted).
+        libbuild.assemble_pinned(self.with_apps_init(), self.scratch / "src", self.tree, "lib", self.local)
+
+        class FakeMpyCross:
+            mpy_version = channel = "6"
+
+            def compile(self, source, target_path, dest, opt):
+                dest.write_bytes(b"M" + source.read_bytes())
+
+        out = self.scratch / "index"
+        libbuild.compile_index(self.tree, out, [FakeMpyCross()], "lib", None, 8)
+        for kind in ("6", "py"):
+            ext = "mpy" if kind == "6" else "py"
+            for app in ("app-clock", "app-perch"):
+                body = json.loads((out / "package" / kind / app / "latest.json").read_text())
+                self.assertIn(["apps-init", "latest"], body["deps"], app)
+            init = json.loads((out / "package" / kind / "apps-init" / "latest.json").read_text())
+            self.assertEqual(init["target"], "apps")
+            self.assertEqual([path for path, _ in init["hashes"]], [f"__init__.{ext}"])
+            self.assertEqual(init.get("deps", []), [])
+        every = json.loads((out / "package" / "6" / "apps" / "latest.json").read_text())
+        self.assertNotIn(["apps-init", "latest"], every.get("deps", []))
+
+    def test_an_app_needing_a_folder_package_that_isnt_there_fails(self):
+        pinned = self.with_apps_init()
+        (self.scratch / "src" / "apps" / "apps-init.json").unlink()
+        with self.assertRaisesRegex(libbuild.BuildError, "doesn't publish"):
+            libbuild.assemble_pinned(pinned, self.scratch / "src", self.tree, "lib", self.local)
+
     def floors(self, minimums):
         """applibs.json with two needing icons, at the oldest versions *minimums* gives for each."""
         (self.scratch / "src" / "lib" / "applibs.json").write_text(json.dumps({"libraries": {
