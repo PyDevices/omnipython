@@ -24,6 +24,6 @@
     ]
   ],
   "version": "0.2",
-  "description": "LILYGO T-HMI 240x320 ST7789 I80 + XPT2046 (displayif native esp-lcd i80bus)",
+  "description": "LILYGO T-HMI 320x240 (landscape) ST7789 I80 + XPT2046 (displayif native esp-lcd i80bus)",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }

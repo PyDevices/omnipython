@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""LilyGO T-HMI 240x320 ST7789 I80 + XPT2046 — CircuitPython
+"""LilyGO T-HMI 320x240 (landscape) ST7789 I80 + XPT2046 — CircuitPython
 
 CircuitPython has no board definition for the T-HMI, so this config runs on a
 generic ESP32-S3 build with octal PSRAM (espressif_esp32s3_devkitc_1_n8r8, or
@@ -44,7 +44,7 @@ display_drv = ST7789(
     height=320,
     colstart=0,
     rowstart=0,
-    rotation=0,
+    rotation=90,  # landscape; the panel is 240x320 portrait
     mirrored=True,
     color_depth=16,
     bgr=True,
@@ -59,14 +59,14 @@ display_drv = ST7789(
 touch_spi = busio.SPI(pin.GPIO1, MOSI=pin.GPIO3, MISO=pin.GPIO4)
 touch = Touch(touch_spi, cs=pin.GPIO2, int_pin=pin.GPIO9)
 # The MicroPython config's calibration; calibrate() takes (height, width) for
-# orientation 0 so the points map to 240x320.
+# orientation 0 so the points map to the panel's 240x320 portrait.
 touch.calibrate(
     xmin=1788,
     xmax=285,
     ymin=1716,
     ymax=76,
-    width=display_drv.height,
-    height=display_drv.width,
+    width=320,
+    height=240,
     orientation=0,
 )
 

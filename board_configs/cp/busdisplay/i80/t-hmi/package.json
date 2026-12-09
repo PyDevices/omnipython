@@ -24,6 +24,6 @@
     ]
   ],
   "circuitpython": [],
-  "description": "LilyGO T-HMI 240x320 ST7789 I80 + XPT2046 — CircuitPython",
+  "description": "LilyGO T-HMI 320x240 (landscape) ST7789 I80 + XPT2046 — CircuitPython",
   "generated": "from the folder's imports by tools/libbuild.py installers"
 }
