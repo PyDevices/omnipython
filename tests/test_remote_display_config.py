@@ -8,6 +8,7 @@ import importlib.util
 import os
 from pathlib import Path
 import sys
+import tempfile
 import types
 import unittest
 from unittest import mock
@@ -56,6 +57,46 @@ def _peripherals(with_keypad):
     return mod
 
 
+_ON_PATH = object()  # _load imports board_peripherals from sys.path
+
+
+class _FakePin:
+    IN = OUT = PULL_UP = 0
+
+    def __init__(self, id, mode=None, pull=None, value=None):
+        self.id = id
+        self.level = 1
+
+    def value(self):
+        return self.level
+
+
+class _FakeI2C:
+    def __init__(self, *args, **kwargs):
+        self.args, self.kwargs = args, kwargs
+
+
+class _FakeMachine(types.ModuleType):
+    """A machine module that keeps one pin object per GPIO, so a test can press a button."""
+
+    def __init__(self):
+        super().__init__("machine")
+        self.pins = {}
+        self.I2C = _FakeI2C
+        machine = self
+
+        class Pin(_FakePin):
+            def __new__(cls, id, *args, **kwargs):
+                if id not in machine.pins:
+                    machine.pins[id] = _FakePin(id)
+                return machine.pins[id]
+
+            def __init__(self, *args, **kwargs):
+                pass
+
+        self.Pin = Pin
+
+
 class RemoteDisplayConfigTests(unittest.TestCase):
     def setUp(self):
         self.made = []
@@ -88,6 +129,9 @@ class RemoteDisplayConfigTests(unittest.TestCase):
     def _load(self, peripherals, webrepl_pass=None):
         modules = dict(self.modules)
         modules["board_peripherals"] = peripherals
+        if peripherals is _ON_PATH:
+            modules.pop("board_peripherals")  # imported from sys.path
+            sys.modules.pop("board_peripherals", None)
         if webrepl_pass is None:
             modules["webrepl_cfg"] = None  # an import of it raises ImportError
         else:
@@ -134,6 +178,38 @@ class RemoteDisplayConfigTests(unittest.TestCase):
         self.assertEqual(config.keypad_read(), [])
         peripherals.pin.level = 0
         self.assertEqual(config.keypad_read(), [keys.K_RETURN])
+
+    def test_missing_board_peripherals_says_what_to_install(self):
+        with self.assertRaises(ImportError) as caught:
+            self._load(None, webrepl_pass="secret")
+        self.assertIn("install your board's own package", str(caught.exception))
+        self.assertEqual(self.made, [])
+
+    def test_error_inside_board_peripherals_rises_as_it_is(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "board_peripherals.py").write_text("import no_such_driver\n")
+            with mock.patch.object(sys, "path", [folder] + sys.path):
+                with self.assertRaises(ImportError) as caught:
+                    self._load(_ON_PATH, webrepl_pass="secret")
+        self.assertIn("no_such_driver", str(caught.exception))
+
+    def test_bare_qtpy_esp32_pico_runs_remote_display(self):
+        import keys
+
+        machine = _FakeMachine()
+        with mock.patch.dict(sys.modules, {"machine": machine}):
+            spec = importlib.util.spec_from_file_location(
+                "board_peripherals", NODISPLAY / "qtpy_esp32_pico" / "board_peripherals.py"
+            )
+            peripherals = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(peripherals)
+            config = self._load(peripherals, webrepl_pass="secret")
+            self.assertEqual(config.PERIPHERALS, frozenset({"pixels", "boot_button", "i2c", "wlan", "ble"}))
+            self.assertEqual(config.keypad_read(), [])
+            machine.pins[0].level = 0  # Boot held down
+            self.assertEqual(config.keypad_read(), [keys.K_RETURN])
+            self.assertEqual(peripherals.i2c().args, (1,))
+            self.assertEqual((peripherals.i2c().kwargs["sda"].id, peripherals.i2c().kwargs["scl"].id), (22, 19))
 
     def test_every_headless_board_has_peripherals_only(self):
         # A headless board's package must not bring a board_config.py: that

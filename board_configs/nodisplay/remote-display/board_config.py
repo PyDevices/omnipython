@@ -32,9 +32,19 @@ A board's buttons become ``keypad`` when its ``board_peripherals`` has a
 reach the page; the display works without it.
 """
 
-import board_peripherals
 from boarddev import env_get, env_int
 from displaydev.remotedisplay import RemoteDisplay
+
+try:
+    import board_peripherals
+except ImportError as e:
+    # Only a missing board_peripherals gets this message: an import that
+    # fails inside it is that package's own error, and rises as it is.
+    if "board_peripherals" not in str(e):
+        raise
+    raise ImportError(
+        "board_config: no board_peripherals; install your board's own package beside remote-display"
+    ) from None
 
 
 def _password():
