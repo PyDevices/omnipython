@@ -73,6 +73,12 @@ A firmware that freezes packages carries the same answer in a frozen
 whether it came in the firmware or from an install:
 
     omip.versions().get("omnipython")
+
+`outdated` lists the packages that have a newer release, finals only unless
+asked for pre-releases, and `update` installs them, downloading every file
+before it puts any in place:
+
+    omip.update(*[p[0] for p in omip.outdated() if not p[3]])
 """
 
 import builtins
@@ -384,6 +390,9 @@ class _Plan:
         self.versions = {}
         # The packages the firmware has frozen in, whole or in part, where that copy runs.
         self.frozen = []
+        # The packages an update was asked for, and whether what they need stays off pre-releases.
+        self.chosen = ()
+        self.finals = False
 
     def folder(self, root):
         """The folder root's files land in."""
@@ -890,6 +899,13 @@ def _walk(plan, spec, version, indexes, owner=None):
         entry[1] = where
         indexes = [where]
     entry[4] = body.get("version") or entry[4]
+    if plan.finals and spec not in plan.chosen and _is_pre(entry[4]):
+        # An update off pre-releases leaves a package it needs as it is rather than move it onto one.
+        kept = _read_record(_record_path(plan.libs, _record_name(spec)))
+        if kept is not None:
+            print("Keeping %s %s: %s is a pre-release" % (spec, kept[0], entry[4]))
+            plan.versions[spec] = (kept[0], plan.libs)
+            return None
     plan.versions[spec] = (entry[4], entry[1])
     hashes = body.get("hashes", ())
     urls = body.get("urls", ())
@@ -1005,16 +1021,17 @@ def _replace(part, dest):
 
 
 def _fetch(path, url, short, target):
-    """Download one file from url into target, unless one with the short hash is already there.
+    """Download one file from url to a temporary name beside its place in target, and return that name.
 
-    It lands under a temporary name and takes the real one only once it's
-    whole, so a failed download leaves no empty or partial file behind, and a
-    file it was replacing stays as it was.
+    Returns None, and downloads nothing, when the file there already has the
+    short hash. The caller puts the file in its place (`_swap`) once every
+    file of the install is down, so a failed download leaves no empty or
+    partial file behind, and the files it was replacing stay as they were.
     """
     dest = _in(target, path)
     if short and _matches(dest, short):
         print("Exists:", dest)
-        return
+        return None
     print("Copying:", dest)
     _ensure_parent(dest)
     part = dest + ".part"
@@ -1032,11 +1049,11 @@ def _fetch(path, url, short, target):
                 print("Trying again (%s)" % exc)
         if status != 200:
             raise OSError("HTTP %d from %s" % (status, url))
-        _replace(part, dest)
     except BaseException:
         # KeyboardInterrupt too: a Ctrl-C mid-download leaves nothing behind.
         _remove(part)
         raise
+    return part
 
 
 def _full(exc, folder):
@@ -1243,6 +1260,16 @@ def versions():
         dict: ``{name: version}``. ``versions().get("omnipython")`` is the
         OmniPython this board runs, or None when nothing says.
     """
+    return dict((name, found[0]) for name, found in _what_runs().items())
+
+
+def _what_runs():
+    """``{name: (version, frozen)}`` for each package `versions` lists.
+
+    frozen is True when the copy that runs is the firmware's, which an install
+    can't replace: a package the firmware froze in ahead of the library
+    folders, or one whose modules a frozen `_omip_left_out` names.
+    """
     found = {}
     firmware = False
     for folder in sys.path:
@@ -1250,7 +1277,7 @@ def versions():
             if not firmware:
                 firmware = True
                 for name, version in _firmware_packages().items():
-                    found.setdefault(name, version)
+                    found.setdefault(name, (version, True))
             continue
         try:
             names = os.listdir("%s/%s" % (folder.rstrip("/") if folder else ".", RECORDS))
@@ -1260,8 +1287,222 @@ def versions():
             if name not in found and not name.endswith(".part"):
                 record = _read_record("%s/%s/%s" % (folder.rstrip("/") if folder else ".", RECORDS, name))
                 if record is not None:
-                    found[name] = record[0]
+                    found[name] = (record[0], False)
+    left_out = _left_out() if firmware else ()
+    for name in left_out:
+        for spelling in (name, name.replace("_", "-")):
+            if spelling in found:
+                found[spelling] = (found[spelling][0], True)
     return found
+
+
+# Finding and applying updates.
+
+
+def _is_pre(version):
+    """Whether version is a pre-release (aN, bN, rcN or .devN); False when it isn't a version omip can read."""
+    try:
+        _, pre, _, dev = _version_key(version)
+    except ValueError:
+        return False
+    return pre[0] != 4 or dev != 1 << 30
+
+
+def _newest(listed, pre):
+    """The newest of the versions listed, leaving out pre-releases unless pre; None when none will do."""
+    best = key = None
+    for version in listed:
+        try:
+            this = _version_key(version)
+        except ValueError:
+            continue
+        if (pre or not _is_pre(version)) and (key is None or this > key):
+            best, key = version, this
+    return best
+
+
+def _available(names, pre):
+    """``{name: (newest, index, latest)}`` for each of names an index has a release of.
+
+    Each index's `index.json` is read a package at a time, in the order a bare
+    name is looked for, and a name stays with the first index that lists it,
+    as an install takes it from there. newest is its newest release, a
+    pre-release only when pre, and latest the version the index gives first.
+    """
+    left = list(names)
+    found = {}
+    for index in _indexes():
+        if not left:
+            break
+        channel = str(_CP_CHANNEL if index == ADAFRUIT and _CP else _channel(True))
+
+        def seen(package):
+            name = package.get("name")
+            if name in left:
+                left.remove(name)
+                newest = _newest(package.get("versions", {}).get(channel, ()), pre)
+                if newest:
+                    found[name] = (newest, index, package.get("version"))
+
+        url = index + "/index.json"
+        tries = TRIES
+        while True:
+            try:
+                status = _request(url, _each_package(seen))
+                break
+            except OSError as exc:
+                tries -= 1
+                if tries <= 0:
+                    raise
+                print("Trying again (%s)" % exc)
+        if status != 200:
+            raise OSError("HTTP %d from %s" % (status, url))
+        gc.collect()
+    return found
+
+
+def outdated(pre=False, prompt=True):
+    """Every package on this board that has a newer release, frozen ones too.
+
+    It reads the version of each package from `versions`, and the releases from
+    each index's list of packages, so it fetches one file per index and
+    downloads no package. It shows nothing and keeps nothing, so a program can
+    call it whenever it likes and cache the answer.
+
+        for package, have, newest, frozen in omip.outdated():
+            print(package, have, "->", newest)
+
+    A frozen package is the firmware's copy, which runs ahead of anything in
+    the library folder: a newer release of it comes with a firmware update,
+    and `update` won't install one beside it. A package whose version omip
+    can't read, such as one installed from a branch, isn't listed.
+
+    Args:
+        pre (bool): Offer pre-releases (aN, bN, rcN, .devN) too. By default
+            only final releases are offered.
+        prompt (bool): Whether `connect` may ask for Wi-Fi details.
+
+    Returns:
+        list: ``(package, have, newest, frozen)`` for each, sorted by name.
+
+    Raises:
+        OSError: An index couldn't be read.
+    """
+    runs = _what_runs()
+    connect(prompt)
+    found = _available(sorted(runs), pre)
+    result = []
+    for name in sorted(runs):
+        have, frozen = runs[name]
+        if name in found and _version_key_or_none(have) is not None:
+            newest = found[name][0]
+            if _version_key(newest) > _version_key(have):
+                result.append((name, have, newest, frozen))
+    return result
+
+
+def _version_key_or_none(text):
+    try:
+        return _version_key(text)
+    except ValueError:
+        return None
+
+
+def _modules_loaded(files):
+    """Whether any of these files is a module that's already imported."""
+    try:
+        here = os.getcwd()
+    except (AttributeError, OSError):
+        here = "/"
+    folders = [here if not p else p for p in sys.path if p != ".frozen" and p not in _ROMFS]
+    for path in files:
+        for folder in folders:
+            prefix = folder.rstrip("/") + "/"
+            if path.startswith(prefix):
+                for name in _module_names([path[len(prefix) :]]):
+                    if name in sys.modules:
+                        return True
+    return False
+
+
+def update(*packages, pre=False, target=None, prompt=True):
+    """Install the newest release of packages omip installed here, and what they need.
+
+    Every file is downloaded before any is put in place, so a link that drops
+    part way leaves every package as it was. Before anything downloads, it
+    checks the drive has room for the new copies beside the ones they replace.
+    What they need comes at its newest too, except that with pre False a
+    package already here is kept rather than moved to a pre-release.
+
+        omip.update(*[p[0] for p in omip.outdated() if not p[3]])
+
+    Args:
+        packages (str): Names as `versions` and `outdated` list them.
+        pre (bool): Take pre-releases too, as `outdated` offers them.
+        target (str): The library folder they were installed into, as given
+            to `install`. By default the `lib` folder on `sys.path`.
+        prompt (bool): Whether `connect` may ask for Wi-Fi details.
+
+    Returns:
+        list: ``(package, was, now, imported)`` for each package whose
+        version changed, what they needed included. was is None for one that
+        wasn't here before. imported says a module of the old copy is
+        imported, so the program has to restart to run the new one.
+
+    Raises:
+        OSError: A package is frozen into the firmware, omip has no record of
+            it in target, no index has a release of it, the drive lacks room,
+            or a download failed. Nothing has changed then, except that a
+            package that didn't fit is skipped while the others land, as
+            `install` does.
+    """
+    target = (target or _default_target()).rstrip("/") or "/"
+    runs = _what_runs()
+    names = []
+    for package in packages:
+        name = _record_name(package)
+        if runs.get(name, ("", False))[1]:
+            raise OSError(
+                "%s is frozen into this firmware, and its copy runs ahead of one in %s: a newer one comes with a firmware update"
+                % (name, target)
+            )
+        if _read_record(_record_path(target, name)) is None:
+            raise OSError("No record of %s in %s: omip didn't install it there, so it can't update it" % (name, target))
+        if name not in names:
+            names.append(name)
+    if not names:
+        return []
+    _check_writable(target)
+    if not connect(prompt) and _CP and (not prompt or _never_ask):
+        raise OSError("Not online: the Wi-Fi join failed and this update may not ask for another network")
+    found = _available(names, pre)
+    plan = _Plan(_channel(True), target, False)
+    plan.chosen = names
+    plan.finals = not pre
+    for name in names:
+        if name not in found:
+            raise OSError("No %srelease of %s on %s" % ("" if pre else "final ", name, ", ".join(_indexes())))
+        newest, index, latest = found[name]
+        # The index's latest is the one it surely has a JSON for.
+        _walk(plan, name, None if newest == latest else newest, [index])
+    before = {}
+    loaded = {}
+    for _, _, _, _, entry in plan.files:
+        name = _record_name(entry[0])
+        if name not in before:
+            record = _read_record(_record_path(plan.libs, name))
+            before[name] = record[0] if record else None
+            loaded[name] = bool(record) and _modules_loaded(record[1])
+    landed = _apply(plan)
+    changed = []
+    for name in sorted(before):
+        record = _read_record(_record_path(plan.libs, name))
+        if record is not None and record[0] != before[name]:
+            changed.append((name, before[name], record[0], loaded[name]))
+            print("%s: %s -> %s" % (name, before[name] or "new", record[0]))
+    if not landed:
+        raise OSError("Not everything fitted: what did is listed above, and the rest is as it was")
+    return changed
 
 
 # Getting online.
@@ -1537,35 +1778,77 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
     plan = _Plan(_channel(mpy), target, force, url_base)
     indexes = [index.rstrip("/")] if index else _indexes()
     _walk(plan, package, version, indexes)
+    if not _apply(plan):
+        return False
+    if plan.files:
+        print("Installed %s in %s" % (package, plan.folder(plan.roots[0])))
+    else:
+        print("Nothing to install: the firmware has %s frozen in. %s" % (package, _how_to_replace()))
+    return True
+
+
+def _apply(plan):
+    """Fetch what a walk found and put it in place, then write the records. Returns `install`'s answer.
+
+    Every file is downloaded first, under a temporary name, and only once all
+    of them are down do they take their real names, so a link that drops
+    part way leaves every package as it was. Each record is written last.
+    A package that doesn't fit is skipped, and the files it staged go, so the
+    space goes to the packages after it.
+    """
     _check_needs(plan)
     gc.collect()
-    if plan.libs != target:
+    if plan.libs != plan.target:
         _check_writable(plan.libs)
     for root in plan.roots:
         if root[3]:
             _check_writable(root[3])
 
+    # What isn't there already, by hash. The copies it replaces stay until the
+    # new ones are down, so there has to be room for both.
+    todo = []
+    replacing = 0
+    for item in plan.files:
+        path, _, short, owner, _ = item
+        dest = _in(plan.folder(owner), path)
+        if short and _matches(dest, short):
+            print("Exists:", dest)
+            continue
+        todo.append(item)
+        replacing += _size(dest)
+    _check_room(plan.libs, replacing)
+
     # Every file is fetched here rather than by mip.install, which has no
-    # timeout and leaves an empty file behind when it fails. A package that
-    # doesn't fit is skipped, and the files it added go, so the space goes to
-    # the packages after it.
+    # timeout and leaves an empty file behind when it fails.
     skipped = []
+    staged = []
+    try:
+        for path, source, _, owner, entry in todo:
+            if any(entry is p for p in skipped):
+                continue
+            try:
+                part = _fetch(path, source, None, plan.folder(owner))
+            except OSError as exc:
+                if not _full(exc, plan.folder(owner)):
+                    raise
+                _skip(entry, skipped, staged)
+                gc.collect()
+                continue
+            if part:
+                staged.append((part, entry))
+    except BaseException:
+        for part, _ in staged:
+            _remove(part)
+        raise
+
     added = []
-    for path, source, short, owner, entry in plan.files:
+    for part, entry in staged:
         if any(entry is p for p in skipped):
             continue
-        dest = _in(plan.folder(owner), path)
-        new = not _exists(dest)
-        try:
-            _fetch(path, source, short, plan.folder(owner))
-        except OSError as exc:
-            if not _full(exc, plan.folder(owner)):
-                raise
-            _skip(entry, skipped, added)
-            gc.collect()
-            continue
-        if new:
+        dest = part[: -len(".part")]
+        if not _exists(dest):
             added.append((dest, entry))
+        _replace(part, dest)
 
     missing = []
     for path, _, _, owner, entry in plan.files:
@@ -1574,7 +1857,7 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
         if not _exists(_in(plan.folder(owner), path)):
             missing.append(path)
     if missing:
-        raise OSError("%s is partly installed. Missing: %s" % (package, ", ".join(missing)))
+        raise OSError("%s is partly installed. Missing: %s" % (plan.roots[0][0], ", ".join(missing)))
     _write_records(plan, skipped, added)
     if skipped:
         print(
@@ -1582,8 +1865,32 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
             % ", ".join(_record_name(entry[0]) for entry in skipped)
         )
         return False
-    if plan.files:
-        print("Installed %s in %s" % (package, plan.folder(plan.roots[0])))
-    else:
-        print("Nothing to install: the firmware has %s frozen in. %s" % (package, _how_to_replace()))
     return True
+
+
+def _size(path):
+    """The size of the file at path, or 0 when there's none."""
+    try:
+        return os.stat(path)[6]
+    except OSError:
+        return 0
+
+
+def _check_room(folder, needed):
+    """Stop before anything is fetched when folder's drive lacks needed bytes, which replaced copies take while their new ones download.
+
+    A drive that can't say how full it is is left to the install, which skips
+    a package that doesn't fit.
+    """
+    if not needed:
+        return
+    try:
+        stat = os.statvfs(folder)
+    except (AttributeError, OSError):
+        return
+    free = stat[1] * stat[4]
+    if free < needed:
+        raise OSError(
+            "Not enough room in %s: the new copies download beside the %d KB of files they replace, and %d KB is free. "
+            "Free some space, or update fewer at once" % (folder, (needed + 1023) // 1024, free // 1024)
+        )
