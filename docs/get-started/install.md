@@ -125,6 +125,27 @@ copy an import finds. `versions().get("omnipython")` is the OmniPython the board
 runs. `uninstall` removes a package's files and its record, and leaves what it
 needed, since another package may need it too.
 
+## Update what's installed
+
+`outdated` lists each package with a newer release, and `update` installs it:
+
+```python
+import omip
+
+for package, have, newest, frozen in omip.outdated():
+    print(package, have, "->", newest, "(firmware)" if frozen else "")
+omip.update("bledev", "gt911")
+```
+
+Both offer final releases unless you pass `pre=True`, which offers the newest
+release of any kind, release candidates and development releases too. `update`
+downloads every file before it puts any in place, so a dropped connection
+leaves each package as it was, and it checks first that the drive has room for
+the new copies beside the old. A package the firmware froze in is listed with
+`frozen` true, and `update` won't install it: its newer release comes with a
+firmware update. A program that imported a package that `update` replaced has
+to restart to run the new copy, and `update` says which ones those were.
+
 ## Desktop with MicroPython MIP
 
 Get the `micropython` (or `micropython.exe`) interpreter binary, or
