@@ -137,7 +137,7 @@ class KeyEvents:
             go to ``other`` if given.
         screen (vtterm.screen.Screen): Its ``app_cursor`` mode picks the arrow sequences.
         other (callable): Called with each event that isn't a key-down.
-        mouse (Mouse): A `Mouse <vtterm.mouse.Mouse>` whose reports for mouse
+        mouse (vtterm.mouse.Mouse): One whose reports for mouse
             events are returned with the keys' bytes, in order.
     """
 

@@ -105,6 +105,10 @@
       "github:PyDevices/omnipython/lib/appdev/devices.py"
     ],
     [
+      "appdev/hid.py",
+      "github:PyDevices/omnipython/lib/appdev/hid.py"
+    ],
+    [
       "events.py",
       "github:PyDevices/omnipython/lib/events.py"
     ],

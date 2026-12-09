@@ -17,6 +17,10 @@ The Gamepad app reads a chosen gamepad.
 A chosen device stays chosen. After a restart, or when it wakes from sleep,
 the board connects to it again.
 
+A chosen keyboard and mouse work in every program on the board, not only the
+apps: an `appdev.App` adds them as a `Keyboard` and a `Mouse` once `bthid` is
+registered ([mice and keyboards on a board](the-app-loop.md#mice-and-keyboards-on-a-board)).
+
 ## From your own program
 
 ```python

@@ -124,9 +124,28 @@ The [PyScript display](displays.md#psdisplay) section covers the `touch` flag th
 | `Keypad` | `read()` returns a `set` of pressed key codes. |
 | `Encoder` | `read()` returns scroll delta / button state. |
 | `Joystick` | `joystick_driver` with PyGame-style `get_axis`, `get_button`, `get_hat`, … |
+| `Mouse` | `read()` returns `(buttons, dx, dy, wheel)` reports, or `feed()` takes one; keeps a position on the display and maps to mouse events with `touch=False`. Device type `appdev.MOUSE` (LVGL `INDEV_TYPE.POINTER`, with a cursor). |
+| `Keyboard` | `read()` returns `events.Key` records, or `feed_hid()` takes a HID usage; keeps Caps Lock. Device type `appdev.KEYPAD`. |
 
 Register devices with `app.register(dev)` or the constructor helpers
 (`appdev.App(..., touch_read=...)`, `app.add_keypad(read=...)`, etc.).
+`app.on_device(callback)` calls `callback(dev, added)` as one comes or goes.
+
+### Mice and keyboards on a board
+
+On a board, an `App` made from a board config follows the mice and keyboards
+plugged into its USB host port, and the Bluetooth ones chosen
+([Bluetooth input](bluetooth-input.md)). While one is in use the App has a
+`Mouse` or a `Keyboard`, so your program gets mouse and key events the way it
+gets touch, and `display_driver` gives LVGL a pointer with a cursor and a
+keypad. Pull the last one out and the device goes again. You write nothing for
+this: `appdev.hid` does it, and `app.hid.mouse` and `app.hid.keyboard` are the
+devices it adds.
+
+The host port is followed on an ESP32-P4, an ESP32-S31 and the Arduino GIGA,
+whose host has a port of its own, and on any board where something already
+started it. On an ESP32-S2 or S3 the host would take the REPL's port, so it's
+left alone. A computer's mouse and keyboard come through its window instead.
 
 ### Joystick
 

@@ -14,6 +14,7 @@ POINTER: int
 ENCODER: int
 KEYPAD: int
 JOYSTICK: int
+MOUSE: int
 SWAP_XY: int
 REVERSE_X: int
 REVERSE_Y: int
@@ -99,6 +100,30 @@ class Keypad(Device):
     """Keypad/keyboard adapter mapped to KEYDOWN and KEYUP events."""
 
     def __init__(self, read: Callable[[], Iterable[int] | None]) -> None: ...
+    def poll(self, *args: Any) -> list[_Event]: ...
+
+class Mouse(Device):
+    """A mouse moving a position over the display: MOUSEMOTION, MOUSEBUTTON* and MOUSEWHEEL events."""
+
+    x: int
+    y: int
+    buttons: int
+    def __init__(self, display: _TouchDisplay, read: Callable[[], Iterable[tuple[int, int, int, int]] | None] | None = None) -> None: ...
+    @property
+    def has_pending(self) -> bool: ...
+    def feed(self, buttons: int, dx: int = 0, dy: int = 0, wheel: int = 0) -> None: ...
+    def poll(self, *args: Any) -> list[_Event]: ...
+
+class Keyboard(Device):
+    """A keyboard: KEYDOWN and KEYUP events with key codes, modifiers and Caps Lock."""
+
+    caps: bool
+    on_caps: Callable[[bool], Any] | None
+    def __init__(self, read: Callable[[], Iterable[events.Key] | None] | None = None, on_caps: Callable[[bool], Any] | None = None) -> None: ...
+    @property
+    def has_pending(self) -> bool: ...
+    def feed(self, event: events.Key) -> None: ...
+    def feed_hid(self, down: bool, usage: int, modifiers: int = 0) -> None: ...
     def poll(self, *args: Any) -> list[_Event]: ...
 
 class Encoder(Device):

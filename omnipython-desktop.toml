@@ -11,6 +11,7 @@
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/appdev/__init__.py" = "/lib/appdev/__init__.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/appdev/app.py" = "/lib/appdev/app.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/appdev/devices.py" = "/lib/appdev/devices.py"
+"https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/appdev/hid.py" = "/lib/appdev/hid.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/audiodev/__init__.py" = "/lib/audiodev/__init__.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/audiodev/accel.py" = "/lib/audiodev/accel.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/audiodev/alsa_audio.py" = "/lib/audiodev/alsa_audio.py"
