@@ -4,7 +4,7 @@
 
 # The t-hmi board package: what mip.install("t-hmi") brings.
 metadata(
-    description="LILYGO T-HMI 240x320 ST7789 I80 + XPT2046 (displayif native esp-lcd i80bus)",
+    description="LILYGO T-HMI 320x240 (landscape) ST7789 I80 + XPT2046 (displayif native esp-lcd i80bus)",
     version="0.2",
 )
 

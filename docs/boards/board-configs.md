@@ -162,7 +162,7 @@ and `omnipython`; its `manifest.py` lists them.
 | BPI-Centi-S3 | `busdisplay/i80/bpi-centi-s3` |  |  | `encoder` | `wlan`, `ble` |
 | RP2040 + ILI9341 I80 | `busdisplay/i80/ili9341_i80_rp2040` |  |  |  |  |
 | LILYGO T-Display-S3 | `busdisplay/i80/t-display-s3` | yes |  | — | `battery`, `wlan`, `ble` |
-| LILYGO T-HMI | `busdisplay/i80/t-hmi` | yes | 240×320, ST7789 I80 (`i80bus`); touch XPT2046 SPI; GPIO14/10 power | `touch` | `sdcard`, `i2c`, `wlan`, `ble` |
+| LILYGO T-HMI | `busdisplay/i80/t-hmi` | yes | 320×240 landscape, ST7789 I80 (`i80bus`); touch XPT2046 SPI; GPIO14/10 power | `touch` | `sdcard`, `i2c`, `wlan`, `ble` |
 | Teensy 4.1 + FlexIO ILI9341 (split layout; no onboard lazy extras) | `busdisplay/i80/teensy41_flexio_ili9341` |  |  | — | *(empty)* |
 | WT32-SC01 Plus | `busdisplay/i80/wt32sc01-plus` | yes |  | `touch` | `sdcard`, `wlan`, `ble` |
 

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""LILYGO T-HMI 240x320 ST7789 I80 + XPT2046 (displayif native esp-lcd i80bus)."""
+"""LILYGO T-HMI 320x240 (landscape) ST7789 I80 + XPT2046 (displayif native esp-lcd i80bus)."""
 
 from i80bus import I80Bus
 from machine import SPI, Pin
@@ -28,9 +28,10 @@ display_drv = ST7789(
     height=320,
     colstart=0,
     rowstart=0,
-    # Portrait: MADCTL BGR (0x08). mirrored=False added MX (0x48) and looked mirrored.
-    # Matches TFT_eSPI Setup207 / ST7789 rot0 (no MX/MY) + TFT_BGR.
-    rotation=0,
+    # The panel is 240x320 portrait; the board comes up landscape, turned 90
+    # degrees. Rotation 0 is MADCTL BGR (0x08), TFT_eSPI Setup207's rot0;
+    # mirrored=False added MX (0x48) and looked mirrored.
+    rotation=90,
     mirrored=True,
     color_depth=16,
     bgr=True,
@@ -65,15 +66,16 @@ touch = Touch(
 # x from LilyGO examples/touch/touch.ino's default cal; y measured on targets
 # across the screen, where LilyGO's (1877 to 311) put every tap about 35 px
 # too high and ran out above the top tenth. xpt2046.calibrate(orientation=0) swaps
-# width/height args into map size, so pass (height, width) to end up with
-# 240x320 mapped coordinates.
+# width/height args into map size, so pass the panel's (height, width) to end up
+# with its 240x320 portrait coordinates; the touch rotation table below turns
+# them with the screen.
 touch.calibrate(
     xmin=1788,
     xmax=285,
     ymin=1716,
     ymax=76,
-    width=display_drv.height,
-    height=display_drv.width,
+    width=320,
+    height=240,
     orientation=0,
 )
 
