@@ -8,9 +8,9 @@ over I2C before the ESP32-P4 starts sending it video. It takes the same
 arguments as Adafruit's CircuitPython `adafruit_lt8912b.LT8912B`; see
 [Coming from Adafruit's driver](#coming-from-adafruits-driver).
 
-The driver hasn't run on hardware yet. Its register writes match those of
-Espressif's and Adafruit's drivers for the chip, checked on a fake I2C bus,
-and [What isn't proven](#what-isnt-proven) lists the rest.
+It runs Home at 1280x720 on a TV from a Waveshare ESP32-P4-WIFI6, with the
+board's camera and speaker working beside it.
+[What isn't proven](#what-isnt-proven) lists what hasn't run yet.
 
 ## Wire it
 
@@ -22,10 +22,15 @@ Pi 5 displays use.
 
 The cable has no reset or hot-plug line. Both are optional: the board pulls
 reset up, and the driver reads hot-plug from the bridge. The board config
-expects reset wired: run the adapter's RST pad (JP2 pin 7) to GPIO 47, the
-Pico header's pin 22, with ground from the neighbouring pin 23. To leave it
-unwired, set `BRIDGE_RST = None`. To wire hot-plug too, run the HPD pad to a
-free GPIO and name it in the board config.
+leaves reset unwired (`BRIDGE_RST = None`). To wire it, run the adapter's RST
+pad (JP2 pin 7) to a free GPIO, such as GPIO 47 on the Pico header's pin 22,
+and name it there. Hot-plug is the same: run the HPD pad to a free GPIO and
+name it in the board config.
+
+Run the I2C bus at 100 kHz. At 400 kHz the adapter's level shifters corrupt
+some of the bridge's writes, and the monitor finds no signal. The driver reads
+back what it writes and raises an `OSError` naming the register, and the
+board configs open the bus at 100 kHz for you.
 
 Adafruit's board has a DDC switch that joins the monitor's DDC lines to the
 cable's I2C. Leave it off unless you want the monitor's EDID: with it on, a
@@ -33,7 +38,7 @@ monitor that answers at 0x48 to 0x4A takes the bridge's writes.
 
 ## See a picture first
 
-The bridge can draw colour bars by itself, with no DSI video, which proves
+The bridge can draw a blue grid by itself, with no DSI video, which proves
 the wiring, the bridge and the monitor before anything else. This needs only
 I2C, so any firmware will do:
 
@@ -43,7 +48,7 @@ omip.install("lt8912b")
 ```
 
 then run [`lt8912b_test_pattern.py`](https://github.com/PyDevices/omnipython/blob/main/examples/lt8912b_test_pattern.py).
-An I2C scan should show 0x48, 0x49 and 0x4A, and the chip ID reads `12b2`.
+An I2C scan shows 0x48, 0x49, 0x4A and 0x4B, and the chip ID reads `12b2`.
 It uses `lt8912b.Bridge`, the I2C side of the driver alone.
 
 Then [`lt8912b_simpletest.py`](https://github.com/PyDevices/omnipython/blob/main/examples/lt8912b_simpletest.py)
@@ -139,12 +144,12 @@ video running.
 
 ## What isn't proven
 
-Nothing here has run on a board yet. In particular:
+On the ESP32-P4-WIFI6, with the cable alone (no reset or hot-plug wire) and
+the DDC switch off, the bridge locks to the board's `1280x720p60` video at
+80 MHz with the widened porches, in burst mode, and a TV shows it as DVI. The
+bridge's own test pattern shows at 640x480 too. Not yet run:
 
-- that the bridge locks to the ESP32-P4's RGB888 video at 80 MHz with the
-  widened porches;
-- whether burst mode, which Espressif and Adafruit use, holds, or the
-  datasheet's non-burst mode is needed (`non_burst=True`);
-- the DEV-KIT cable's orientation;
-- every audio recipe;
-- `MODE = "edid"` with a monitor and the bridge on one bus.
+- the DEV-KIT and its 15-to-22-pin cable;
+- HDMI mode (`hdmi=True`) and every audio recipe;
+- `MODE = "edid"` with a monitor and the bridge on one bus;
+- the other modes in the table, and non-burst mode (`non_burst=True`).

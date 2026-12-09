@@ -47,7 +47,7 @@ Each one says in its docstring what it needs and where it has been run.
 | [icons_display.py](icons_display.py) | A grid of icons with their names on the display |
 | [keys_simpletest.py](keys_simpletest.py) | Key names, a Ctrl+S shortcut, and a USB keyboard's codes |
 | [lt8912b_simpletest.py](lt8912b_simpletest.py) | Colour bars on an HDMI monitor through an LT8912B bridge, drawn by the board over DSI |
-| [lt8912b_test_pattern.py](lt8912b_test_pattern.py) | An LT8912B bridge's own colour bars, with no DSI video |
+| [lt8912b_test_pattern.py](lt8912b_test_pattern.py) | An LT8912B bridge's own test pattern, with no DSI video |
 | [mdns_simpletest.py](mdns_simpletest.py) | A web service advertised on the network, and the others that answer |
 | [medialink_simpletest.py](medialink_simpletest.py) | A frame of sound sent from one link to another |
 | [mp4mux_simpletest.py](mp4mux_simpletest.py) | Two seconds of a 440 Hz tone written to an MP4 file |

@@ -3,11 +3,11 @@
 # SPDX-License-Identifier: MIT
 """Show colour bars on an HDMI monitor through an LT8912B bridge.
 
-Sets the bridge up for 800x480 at 60 Hz, starts DSI video from the board
+Sets the bridge up for 1280x720 at 60 Hz, starts DSI video from the board
 and draws eight colour bars into the framebuffer. `LT8912B` takes the same
-arguments as Adafruit's CircuitPython driver, plus the lane count and rate,
-which this ``mipidsi.Bus`` doesn't report. Success is the bars on the
-monitor and ``HDMI cable connected: True``.
+arguments as Adafruit's CircuitPython driver; ``fit()`` turns a standard
+mode into timing the ESP32-P4 can send. Success is the bars on the monitor
+and ``HDMI cable connected: True``.
 
 Needs: an ESP32-P4 board with its DSI connector cabled to an LT8912B board
 (Adafruit's, for example), firmware whose ``mipidsi.Display`` takes
@@ -18,53 +18,36 @@ Run it:
 
     mpremote run lt8912b_simpletest.py
 
-Tested on: not yet run on a board.
+Tested on: Waveshare ESP32-P4-WIFI6 with Adafruit's LT8912B board (6539) and
+a TV, on MicroPython 1.30 preview.
 """
 
 from machine import I2C, Pin
 from mipidsi import Bus
 
-from lt8912b import LT8912B
+from lt8912b import LT8912B, MODES, check, fit
 
 # Change these to match your setup.
 I2C_SCL = 8  # the DSI connector's I2C on Waveshare's ESP32-P4 boards
 I2C_SDA = 7
-RESET_PIN = 47  # the GPIO wired to the bridge's RST pad, or None
+RESET_PIN = None  # the GPIO wired to the bridge's RST pad, or None
 NUM_LANES = 2
+MODE = "1280x720p60"  # a name from lt8912b.MODES
+LDO_CHANNEL = 3  # the ESP32-P4 LDO that powers the DSI PHY on Waveshare's boards
+LDO_MV = 2500
 
-# 800x480 at 60 Hz. The board divides 240 MHz, so this runs at 40 MHz
-# (240 / 6) and puts the extra pixels in the horizontal back porch.
-WIDTH = 800
-HEIGHT = 480
-HSYNC_PULSE_WIDTH = 48
-HSYNC_BACK_PORCH = 310
-HSYNC_FRONT_PORCH = 112
-VSYNC_PULSE_WIDTH = 3
-VSYNC_BACK_PORCH = 29
-VSYNC_FRONT_PORCH = 13
-PIXEL_CLOCK_FREQUENCY = 40_000_000
+# Fit the mode to a pixel clock the board can make, and find the lane rate
+# its RGB888 video needs.
+mode = fit(MODES[MODE])
+lane_rate = check(mode, NUM_LANES)
 
-# RGB888 takes 24 bits a pixel, spread across the lanes.
-LANE_RATE = PIXEL_CLOCK_FREQUENCY * 24 // NUM_LANES
-
+# Open I2C at 100 kHz: faster, the adapter's level shifters corrupt some of
+# the bridge's writes.
 i2c = I2C(1, scl=Pin(I2C_SCL), sda=Pin(I2C_SDA), freq=100_000)
-bus = Bus(minimum_frequency=LANE_RATE, num_lanes=NUM_LANES)
+bus = Bus(minimum_frequency=lane_rate, num_lanes=NUM_LANES, ldo_chan=LDO_CHANNEL, ldo_voltage_mv=LDO_MV)
 
-# The bridge configures itself, then starts DSI video.
-bridge = LT8912B(
-    bus,
-    i2c,
-    reset=None if RESET_PIN is None else Pin(RESET_PIN),
-    width=WIDTH,
-    height=HEIGHT,
-    hsync_pulse_width=HSYNC_PULSE_WIDTH,
-    hsync_back_porch=HSYNC_BACK_PORCH,
-    hsync_front_porch=HSYNC_FRONT_PORCH,
-    vsync_pulse_width=VSYNC_PULSE_WIDTH,
-    vsync_back_porch=VSYNC_BACK_PORCH,
-    vsync_front_porch=VSYNC_FRONT_PORCH,
-    pixel_clock_frequency=PIXEL_CLOCK_FREQUENCY,
-)
+# The bridge configures itself, starts DSI video, then locks to it.
+bridge = LT8912B(bus, i2c, reset=None if RESET_PIN is None else Pin(RESET_PIN), **mode.timing())
 
 # Draw eight vertical colour bars, in RGB565: white, yellow, cyan, green,
 # magenta, red, blue and black.
@@ -75,4 +58,6 @@ for index, color in enumerate(COLORS):
     right = bridge.width if index == len(COLORS) - 1 else left + bar_width
     bridge.fill_rect(left, 0, right - left, bridge.height, color)
 
+# Send the framebuffer to the screen.
+bridge.refresh()
 print("Colour bars displayed. HDMI cable connected:", bridge.hot_plug_detected)

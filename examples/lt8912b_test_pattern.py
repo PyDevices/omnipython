@@ -1,12 +1,12 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Show an LT8912B bridge's own colour bars, with no DSI video.
+"""Show an LT8912B bridge's own test pattern, with no DSI video.
 
 Finds the bridge on I2C, checks a monitor is connected, sets the bridge up
 for 720p and turns on its built-in test pattern. The bridge makes the
 picture itself, so this needs no DSI video: it proves the wiring, the bridge
-and the monitor. Success is colour bars on the monitor; the status line
+and the monitor. Success is a blue grid on the monitor; the status line
 then shows ``"hpd": True``.
 
 Needs: an ESP32-P4 board with its DSI connector cabled to an LT8912B board
@@ -18,7 +18,8 @@ Run it:
 
     mpremote run lt8912b_test_pattern.py
 
-Tested on: not yet run on a board.
+Tested on: Waveshare ESP32-P4-WIFI6 with Adafruit's LT8912B board (6539) and
+a TV, on MicroPython 1.30 preview.
 """
 
 from machine import I2C, Pin

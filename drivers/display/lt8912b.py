@@ -721,7 +721,7 @@ class Bridge:
         self._write(MAIN, 0x33, _TX_ON if on else _TX_OFF)
 
     def test_pattern(self, mode=None):
-        """Show the bridge's own colour bars, with no DSI video needed.
+        """Show the bridge's own test pattern, a blue grid, with no DSI video needed.
 
         The bridge makes the timing and clock itself, so this proves the
         I2C setup, the HDMI side and the monitor before DSI is involved.
