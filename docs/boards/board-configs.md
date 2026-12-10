@@ -178,8 +178,6 @@ and `omnipython`; its `manifest.py` lists them.
 
 | Board | Config | CP | Display and touch | Eager UI | Lazy `PERIPHERALS` |
 |---|---|---|---|---|---|
-| Adafruit Feather RP2040 DVI (MP stub raises `NotImplementedError` (SRAM); CP POC under `cp/fbdisplay/adafruit_feather_rp2040_dvi_320x240`) | `fbdisplay/adafruit_feather_rp2040_dvi_320x240` |  |  | — | — |
-| Metro RP2350 + Adafruit HSTX→DVI adapter | `fbdisplay/adafruit_metro_rp2350_hstx_640x480` |  |  |  |  |
 | Arduino GIGA R1 WiFi + GIGA Display Shield | `fbdisplay/arduino-giga-display-shield` |  | 480×800 (800×480 in LVGL), ST7701S MIPI DSI (`mipidsi`, STM32H747 DSI host + LTDC); touch GT911 @ `0x5D` | `touch` | `audio_out`, `pcm_out`, `pcm_in`, `accelerometer`, `gyroscope`, `led`, `boot_button`, `usb_device`, `usb_midi`, `wlan` |
 | Waveshare ESP32-P4-WIFI6-DEV-KIT + KeDei 5" DSI | `fbdisplay/esp32-p4-wifi6-dev-kit_kedei-5in-dsi` | yes | 800×480, ICN6211 bridge, MIPI DSI (`mipidsi`, `non_burst`, `continuous_clock`); touch FocalTech (`ft6x36`) | `touch` | `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `i2c`, `sdcard`, `camera`, `ethernet`, `radio`, `wlan`, `ble`, `boot_button`, `usb_device` (from the `nodisplay/esp32-p4-wifi6-dev-kit` package) |
 | Waveshare ESP32-P4-WIFI6-DEV-KIT + 7" Raspberry Pi DSI display | `fbdisplay/esp32-p4-wifi6-dev-kit_pi-7in-dsi` | yes | 800×480, DSI-to-RGB bridge set up by the display's own controller at `0x45` (RGB888, `continuous_clock`); backlight on `0x45`; touch FocalTech (`ft6x36`) @ `0x38` | `touch` | `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `i2c`, `sdcard`, `camera`, `ethernet`, `radio`, `wlan`, `ble`, `boot_button`, `usb_device` (from the `nodisplay/esp32-p4-wifi6-dev-kit` package) |
@@ -194,12 +192,8 @@ and `omnipython`; its `manifest.py` lists them.
 | M5Stack Tab5 (ST7123) (same) | `fbdisplay/m5stack_tab5_st7123` |  |  | `touch` | `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `sdcard`, `camera`, `i2c`, `wlan`, `ble` |
 | Adafruit MatrixPortal M4 (HUB75 is `display_drv`) | `fbdisplay/matrixportal_m4_64x32` | yes |  | — | `accelerometer`, `i2c` |
 | Adafruit MatrixPortal S3 | `fbdisplay/matrixportal_s3_64x64` | yes |  | — | `accelerometer`, `i2c`, `wlan`, `ble` |
-| Olimex RP2350pc (onboard HDMI (HSTX); no adapter) | `fbdisplay/olimex_rp2350pc_640x480` |  |  | — | `sdcard`, `led`, `i2c` |
-| Pico 2 + DVI Sock / PiCowbell HSTX (Sock and PiCowbell share GP12–19) | `fbdisplay/pico2_dvi_sock_640x480` |  |  | — | *(empty)* |
-| Pico 2 W + DVI Sock / PiCowbell HSTX (same HSTX pins + CYW43) | `fbdisplay/pico2w_dvi_sock_640x480` |  |  | — | `wlan`, `ble` |
 | Adafruit Qualia S3 + TL040HDS20 | `fbdisplay/qualia_tl040hds20` | yes | 720×720, RGB-666→565 DotClock; touch FT6x36 @ `0x48`; PCA9554 @ `0x3f` | `touch`, `keypad`, `io_expander` | `wlan`, `ble` |
 | Teensy 4.1 + RGB matrix featherwing | `fbdisplay/rgb_matrix_featherwing_teensy41_64x32` |  |  | — | *(empty)* |
-| SparkFun IoT RedBoard RP2350 + HSTX→DVI (needs FPC + SparkFun HSTX→DVI breakout) | `fbdisplay/sparkfun_iot_redboard_rp2350_hstx_640x480` |  |  | — | `sdcard`, `led`, `i2c`, `wlan`, `ble` |
 | LILYGO T-RGB 2.1″ | `fbdisplay/t-rgb_480` |  | 480×480, ST7701 RGB DotClock; touch CST820 (`cst8xx`); XL9535 | `touch` | `sdcard`, `battery`, `wlan`, `ble` |
 
 ### Pixel and LED grids

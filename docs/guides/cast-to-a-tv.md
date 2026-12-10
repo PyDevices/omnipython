@@ -168,7 +168,7 @@ off the network.
 `HlsDisplay` and `CastDisplay` are displays of their own. To send what a
 board's panel already shows, keeping the panel, mirror it instead. It works
 for any display that keeps its whole frame in memory (an `FBDisplay`: MIPI
-DSI, RGB, DVI), with a width and height in multiples of 16:
+DSI, RGB), with a width and height in multiples of 16:
 
 ```python
 from castdisplay.mirror import mirror_hls
