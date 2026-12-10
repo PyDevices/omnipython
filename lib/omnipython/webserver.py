@@ -576,7 +576,9 @@ class Server:
 
     def poll(self, _timer=None):
         """Accept connections, read requests and send replies. The server's own timer calls this."""
-        if self._listener is None:
+        if self._listener is None or not self.routes:
+            # Between start and the first route, a request waits in the
+            # listen queue rather than getting a 404 for a service on its way.
             return
         while True:
             try:

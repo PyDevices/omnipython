@@ -204,6 +204,36 @@ class Descriptions(unittest.TestCase):
         self.assertIn(b"<presentationURL>http://x/</presentationURL>", body)
 
 
+class Starting(unittest.TestCase):
+    def test_a_request_before_the_first_route_waits_for_it(self):
+        from multimer import pump
+
+        port = _free_port()
+        srv = webserver.start(port)
+        try:
+            client = socket.create_connection(("127.0.0.1", port), timeout=2)
+            client.sendall(b"GET /late/ HTTP/1.1\r\nHost: x\r\n\r\n")
+            for _ in range(5):
+                srv.poll()
+                pump()
+                time.sleep(0.01)
+            route = webserver.route("/late", lambda req: req.reply("here"))
+            got = b""
+            client.settimeout(0.05)
+            end = time.time() + 3
+            while b"here" not in got and time.time() < end:
+                srv.poll()
+                try:
+                    got += client.recv(4096)
+                except socket.timeout:
+                    pass
+            client.close()
+            self.assertTrue(got.startswith(b"HTTP/1.1 200 OK"), got[:40])
+            route.remove()
+        finally:
+            srv.close()
+
+
 class Pieces(unittest.TestCase):
     def test_ws_parse(self):
         frame = _masked(b"abc")
