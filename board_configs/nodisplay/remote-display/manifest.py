@@ -6,7 +6,7 @@
 # It has no board_peripherals: each board's own package brings that.
 metadata(
     description="board_config for any board with no display: a RemoteDisplay in a web browser, on MicroPython",
-    version="0.1.0",
+    version="0.1.1",
 )
 
 require("omnipython")
