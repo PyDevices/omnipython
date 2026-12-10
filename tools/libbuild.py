@@ -733,14 +733,27 @@ def bundle_members(pinned: Pinned, source_root: Path) -> dict[str, tuple[str, ..
     lib = source_root / "lib"
     if not lib.is_dir():
         raise BuildError(f"{pinned.repository} at {pinned.ref} has no lib/")
-    folders = sorted(
-        (folder for folder in lib.iterdir()
-         if folder.is_dir() and not folder.name.startswith(".") and (folder / "__init__.py").is_file()),
-        key=lambda folder: folder.name,
-    )
-    if not folders:
+    found: dict[str, Path] = {}
+    for folder in sorted(lib.iterdir(), key=lambda folder: folder.name):
+        if not folder.is_dir() or folder.name.startswith("."):
+            continue
+        if (folder / "__init__.py").is_file():
+            found[folder.name] = folder
+            continue
+        # A namespace package (no __init__.py): each subpackage is a member,
+        # under its dotted import name, so a board installs only those it uses.
+        for sub in sorted(folder.iterdir(), key=lambda sub: sub.name):
+            if sub.is_dir() and not sub.name.startswith(".") and (sub / "__init__.py").is_file():
+                found[f"{folder.name}.{sub.name}"] = sub
+    if not found:
         raise BuildError(f"{pinned.repository} at {pinned.ref}: lib/ holds no package (a folder with an __init__.py)")
-    return {folder.name: member_requires(folder / "manifest.py", folder.name) for folder in folders}
+    return {name: member_requires(folder / "manifest.py", name) for name, folder in found.items()}
+
+
+def member_path(name: str) -> Path:
+    """Where bundle member *name* sits under lib/, and on a board under /lib:
+    ``touchkit``, or ``applibs/ui`` for the namespace member ``applibs.ui``."""
+    return Path(*name.split("."))
 
 
 def render_bundle_manifest(pinned: Pinned, members: dict[str, tuple[str, ...]], library: str) -> str:
@@ -860,15 +873,16 @@ def assemble_bundle(pinned: Pinned, source_root: Path, tree: Tree, library: str,
     (destination / "manifest.py").write_text(render_bundle_manifest(pinned, members, library), encoding="utf-8")
     here = local | set(members)
     for name, requires in members.items():
-        member = _claim(tree, name, f"{origin} lib/{name}")
-        shutil.copytree(source_root / "lib" / name, member / name, ignore=_ignore_member_extras)
+        path = member_path(name)
+        member = _claim(tree, name, f"{origin} lib/{path.as_posix()}")
+        shutil.copytree(source_root / "lib" / path, member / path, ignore=_ignore_member_extras)
         (member / "manifest.py").write_text(
             render_manifest(
-                description=_docstring_summary(member / name / "__init__.py") or f"{name}, from {pinned.name}",
+                description=_docstring_summary(member / path / "__init__.py") or f"{name}, from {pinned.name}",
                 version=pinned.version,
                 pypi=None,
                 requires=requires,
-                payloads=(f'package("{name}")',),
+                payloads=(f'package("{path.as_posix()}")',),
                 library=library,
                 local=here,
             ),
@@ -1034,7 +1048,7 @@ def assemble_apps(pinned: Pinned, source_root: Path, tree: Tree, library: str, l
     )
     if not apps:
         raise BuildError(f"{pinned.repository} at {pinned.ref}: {pinned.apps}/ holds no app (an app.json and a package.json)")
-    members = {name for name in local if (tree.path / name / name / "__init__.py").is_file()}
+    members = {name for name in local if (tree.path / name / member_path(name) / "__init__.py").is_file()}
     origin = f"{pinned.repository}@{pinned.ref}"
     assemble_folder_packages(pinned, folder, tree, library, local, origin)
     for name in apps:

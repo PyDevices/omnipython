@@ -920,6 +920,53 @@ class Bundle(unittest.TestCase):
         self.assertEqual(bundle["hashes"], [])
         self.assertEqual(bundle["deps"], [["one", "latest"], ["three", "latest"], ["two", "latest"]])
 
+    def namespace(self):
+        """lib/kit with no __init__.py, holding the subpackages kit.ui and kit.app."""
+        for sub in ("ui", "app"):
+            folder = self.scratch / "src" / "lib" / "kit" / sub
+            folder.mkdir(parents=True)
+            (folder / "__init__.py").write_text(f'"""The {sub} part of kit."""\n', encoding="utf-8")
+            (folder / "widgets.py").write_text("", encoding="utf-8")
+
+    def test_each_subpackage_of_a_namespace_is_a_package_at_its_own_path(self):
+        self.namespace()
+        libbuild.assemble_pinned(self.pinned, self.scratch / "src", self.tree, "lib", self.local)
+        self.assertEqual(sorted(self.tree.packages), ["all", "kit.app", "kit.ui", "one", "three", "two"])
+        self.assertTrue((self.tree.path / "kit.ui" / "kit" / "ui" / "widgets.py").is_file())
+        # Two packages sharing kit/__init__.py would each own it, and removing one would break the other.
+        self.assertFalse((self.tree.path / "kit.ui" / "kit" / "__init__.py").exists())
+        ui = (self.tree.path / "kit.ui" / "manifest.py").read_text(encoding="utf-8")
+        self.assertIn('package("kit/ui", opt=options.opt)', ui)
+        self.assertIn("The ui part of kit.", ui)
+        self.assertEqual(self.freeze(), (["kit.app", "kit.ui", "one", "three", "two"], []))
+
+    def test_applibs_json_and_an_app_name_a_subpackage_by_its_dotted_name(self):
+        self.namespace()
+        (self.scratch / "src" / "lib" / "applibs.json").write_text(json.dumps({"libraries": {
+            "kit.ui": {"deps": ["one"], "upstream": [], "circuitpython": []},
+        }}), encoding="utf-8")
+        pinned = self.with_apps()
+        package = self.scratch / "src" / "apps" / "perch" / "package.json"
+        package.write_text(json.dumps(dict(json.loads(package.read_text()), deps=[["all", "latest"]], all=["kit.ui"])), encoding="utf-8")
+        libbuild.assemble_pinned(pinned, self.scratch / "src", self.tree, "lib", self.local)
+        self.assertEqual(self.tree.needs["kit.ui"]["deps"], ["one"])
+        self.assertEqual(self.tree.needs["app-perch"]["deps"], ["kit.ui"])
+
+    def test_the_index_installs_a_subpackage_under_its_namespace(self):
+        self.namespace()
+        libbuild.assemble_pinned(self.with_apps(), self.scratch / "src", self.tree, "lib", self.local)
+
+        class FakeMpyCross:
+            mpy_version = channel = "6"
+
+            def compile(self, source, target_path, dest, opt):
+                dest.write_bytes(b"M" + source.read_bytes())
+
+        out = self.scratch / "index"
+        libbuild.compile_index(self.tree, out, [FakeMpyCross()], "lib", None, 8)
+        body = json.loads((out / "package" / "6" / "kit.ui" / "latest.json").read_text())
+        self.assertEqual(sorted(path for path, _ in body["hashes"]), ["kit/ui/__init__.mpy", "kit/ui/widgets.mpy"])
+
     def with_apps_init(self):
         """with_apps, where every app also needs the apps folder's apps-init.json."""
         pinned = self.with_apps()
