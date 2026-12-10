@@ -21,13 +21,8 @@ Run it:
     mpremote run hmilink_panel_simpletest.py
 On CircuitPython, copy it to the board as code.py.
 
-Tested on: ESP32-S3 boards on MicroPython 1.30 preview and CircuitPython
-11.0 alpha, each with the other running hmilink_device_simpletest.py,
-and CPython 3.14 on Windows.
-
-Also on OmniPython 0.8.2.dev9: micropython on Linux and micropython.exe on
-Windows 11, and with the device on its MicroPython firmware on a Waveshare
-ESP32-P4-WIFI6-DEV-KIT and the panel on desktop micropython.
+Tested on: CPython 3.12 and micropython 1.30 preview on Linux, with
+hmilink_device_simpletest.py on micropython.
 """
 
 import time
@@ -37,7 +32,7 @@ from hmilink import tcp
 
 # Change these to match your setup.
 DEVICE = "192.168.1.42"  # the address the device prints
-PORT = 9000
+PORT = 80  # 8080 when the device runs on a computer
 LISTEN_S = 20
 
 

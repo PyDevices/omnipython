@@ -62,7 +62,7 @@ class _Client:
         key = base64.b64encode(os.urandom(16)).decode()
         self.sock.sendall(
             (
-                "GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                "GET /display/ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                 "Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n" % key
             ).encode()
         )
@@ -168,7 +168,7 @@ class _Client:
         self.sock.close()
 
 
-def _get_page(port, path="/"):
+def _get_page(port, path="/display/"):
     s = _connect(port)
     s.sendall(b"GET %s HTTP/1.1\r\nHost: x\r\n\r\n" % path.encode())
     data = b""
@@ -226,22 +226,25 @@ class TestOnCPython(unittest.TestCase):
     def test_the_display_describes_itself_for_the_network_folder(self):
         entry = self.d.server.entry
         self.assertIsNotNone(entry, "the display is advertised by default")
-        self.assertEqual(entry.kind, "display")
+        self.assertEqual(entry.kind, "board", "the board's one entry")
         data = _get_page(self.port, "/description.xml")
         self.assertTrue(data.startswith(b"HTTP/1.1 200"), data[:40])
         self.assertIn(b"<presentationURL>http://x:%d/</presentationURL>" % self.port, data)
-        self.assertIn(b"<deviceType>urn:omnipython-org:device:display:1</deviceType>", data)
+        # The board's page opens its only service, the display.
+        self.assertIn(b"Location: /display/", _get_page(self.port, "/"))
         self._stop = True
         self._thread.join()
         self.d.server.close()
-        self.assertFalse(entry.advertised, "closing the display withdraws its entry")
+        self.assertFalse(entry.advertised, "the board's last service going withdraws its entry")
 
     def test_not_advertised_when_asked(self):
         from displaydev.remotedisplay import RemoteDisplay
 
-        port = _free_port()
-        d = RemoteDisplay(8, 8, port=port, quiet=True, advertise=False)
+        # A second display shares the board's one server, under its own path.
+        d = RemoteDisplay(8, 8, quiet=True, advertise=False, path="/second")
         try:
+            self.assertEqual(d.server.port, self.port)
+            self.assertIn(b"<canvas", _get_page(self.port, "/second/"))
             self.assertIsNone(d.server.entry)
             d.server.poll()
         finally:
@@ -345,7 +348,7 @@ class TestPassword(unittest.TestCase):
 
     def test_video_player_needs_it(self):
         s = _connect(self.port)
-        s.sendall(b"GET /stream.mjpg HTTP/1.1\r\nHost: x\r\n\r\n")
+        s.sendall(b"GET /display/stream.mjpg HTTP/1.1\r\nHost: x\r\n\r\n")
         s.settimeout(5)
         self.assertTrue(s.recv(100).startswith(b"HTTP/1.1 401"))
         s.close()
@@ -428,7 +431,7 @@ class TestOnMicroPython(unittest.TestCase):
         try:
             _line(proc, "crc")
             s = _connect(port)
-            s.sendall(b"GET /stream.mjpg HTTP/1.1\r\nHost: x\r\n\r\n")
+            s.sendall(b"GET /display/stream.mjpg HTTP/1.1\r\nHost: x\r\n\r\n")
             s.settimeout(10)
             data = b""
             # The response's head, then the first part's.

@@ -137,6 +137,7 @@
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/omnipython/orientation.py" = "/lib/omnipython/orientation.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/omnipython/sockets.py" = "/lib/omnipython/sockets.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/omnipython/ssdp.py" = "/lib/omnipython/ssdp.py"
+"https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/omnipython/webserver.py" = "/lib/omnipython/webserver.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/utils/pngio.py" = "/lib/pngio.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/utils/svgio.py" = "/lib/svgio.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/utils/tflite.py" = "/lib/tflite.py"

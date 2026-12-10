@@ -1,0 +1,297 @@
+# SPDX-FileCopyrightText: 2026 Brad Barnett
+#
+# SPDX-License-Identifier: MIT
+"""webserver: one port, a path per service, and the pieces services share.
+
+The server runs as webserver_server.py under CPython and under unix
+MicroPython, and the same requests go to each.
+"""
+
+import base64
+import os
+import socket
+import subprocess
+import sys
+import time
+import unittest
+
+import _env  # noqa: F401
+import _mprun
+from omnipython import webserver
+
+
+def _free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def _connect(port, timeout=10):
+    t0 = time.time()
+    while True:
+        try:
+            return socket.create_connection(("127.0.0.1", port), timeout=5)
+        except OSError:
+            if time.time() - t0 > timeout:
+                raise
+            time.sleep(0.05)
+
+
+def _ask(port, raw):
+    s = _connect(port)
+    s.sendall(raw)
+    data = b""
+    while True:
+        chunk = s.recv(4096)
+        if not chunk:
+            break
+        data += chunk
+    s.close()
+    head, _, body = data.partition(b"\r\n\r\n")
+    return head.split(b"\r\n"), body
+
+
+def _get(port, path):
+    return _ask(port, b"GET %s HTTP/1.1\r\nHost: x\r\n\r\n" % path.encode())
+
+
+def _masked(payload, opcode=1):
+    mask = b"\x01\x02\x03\x04"
+    return bytes((0x80 | opcode, 0x80 | len(payload))) + mask + bytes(b ^ mask[i & 3] for i, b in enumerate(payload))
+
+
+class _Served:
+    """The requests every interpreter must answer the same way."""
+
+    def start_server(self, interpreter, env):
+        self.port = _free_port()
+        self.proc = subprocess.Popen(
+            [interpreter, str(_mprun.TESTS / "webserver_server.py"), str(self.port), "20"],
+            stdout=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
+        line = self.proc.stdout.readline()
+        if line.strip() != "ready":
+            self.proc.kill()
+            raise AssertionError("the server didn't start: %r" % line)
+
+    def tearDown(self):
+        self.proc.kill()
+        self.proc.wait()
+        self.proc.stdout.close()
+
+    def test_the_list_names_each_titled_service(self):
+        head, body = _get(self.port, "/")
+        self.assertEqual(head[0], b"HTTP/1.1 200 OK")
+        self.assertIn(b'<a href="/echo/">Echo &lt;one&gt;</a>', body)
+        self.assertNotIn(b"/quiet", body, "a service without a title stays off the list")
+
+    def test_a_bare_path_goes_to_its_folder(self):
+        head, _ = _get(self.port, "/echo?x=1")
+        self.assertEqual(head[0], b"HTTP/1.1 301 Moved Permanently")
+        self.assertIn(b"Location: /echo/?x=1", head)
+
+    def test_paths_queries_and_forms(self):
+        _, body = _get(self.port, "/echo/a%20b?x=1&y=a+b%21")
+        self.assertEqual(body, b"GET /a b x=1,y=a b! ")
+        _, body = _ask(self.port, b"POST /echo/f HTTP/1.1\r\nContent-Length: 9\r\n\r\nk=v%26w&z")
+        self.assertEqual(body, b"POST /f  k=v&w,z=")
+        _, body = _get(self.port, "/quiet/")
+        self.assertEqual(body, b"shh")
+
+    def test_what_nobody_serves(self):
+        self.assertEqual(_get(self.port, "/nothing")[0][0], b"HTTP/1.1 404 Not Found")
+        self.assertEqual(_get(self.port, "/echoes/")[0][0], b"HTTP/1.1 404 Not Found", "a path is matched whole, not as a prefix of a word")
+
+    def test_a_service_that_raises_answers_500_and_the_server_goes_on(self):
+        self.assertEqual(_get(self.port, "/echo/boom")[0][0], b"HTTP/1.1 500 Internal Server Error")
+        self.assertEqual(_get(self.port, "/quiet/")[1], b"shh")
+
+    def test_limits(self):
+        head, _ = _ask(self.port, b"POST /echo/ HTTP/1.1\r\nContent-Length: 100000\r\n\r\n")
+        self.assertEqual(head[0], b"HTTP/1.1 413 Content Too Large")
+        head, _ = _ask(self.port, b"GET /echo/ HTTP/1.1\r\nX: " + b"a" * 5000 + b"\r\n\r\n")
+        self.assertEqual(head[0], b"HTTP/1.1 400 Bad Request")
+
+    def test_websocket(self):
+        s = _connect(self.port)
+        key = base64.b64encode(os.urandom(16))
+        s.sendall(b"GET /echo/ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " + key + b"\r\nSec-WebSocket-Version: 13\r\n\r\n")
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            buf += s.recv(1024)
+        head, _, buf = buf.partition(b"\r\n\r\n")
+        self.assertTrue(head.startswith(b"HTTP/1.1 101"))
+        self.assertIn(b"Sec-WebSocket-Accept: " + webserver.ws_accept(key), head)
+        s.sendall(_masked(b"ping me", 9) + _masked(b"hello"))
+        want = webserver.ws_header(7, webserver.PONG) + b"ping me" + webserver.ws_header(5, webserver.TEXT) + b"HELLO"
+        while len(buf) < len(want):
+            buf += s.recv(1024)
+        self.assertEqual(buf, want)
+        s.sendall(_masked(b"", 8))
+        self.assertEqual(s.recv(16), webserver.ws_header(0, webserver.CLOSE))
+        self.assertEqual(self.proc.stdout.readline().strip(), "ws closed")
+        s.close()
+
+
+class OnCPython(_Served, unittest.TestCase):
+    def setUp(self):
+        env = dict(os.environ, PYTHONPATH=str(_mprun.LIB) + os.pathsep + os.environ.get("PYTHONPATH", ""))
+        self.start_server(sys.executable, env)
+
+
+class OnMicroPython(_Served, unittest.TestCase):
+    def setUp(self):
+        mp = _mprun.need_micropython(self)
+        self.start_server(mp, dict(os.environ, MICROPYPATH=str(_mprun.LIB)))
+
+
+class Descriptions(unittest.TestCase):
+    """ssdp's entries and the board's own are served from the board's one server."""
+
+    def setUp(self):
+        from omnipython import ssdp
+
+        self.ssdp = ssdp
+        self.port = _free_port()
+        self.srv = webserver.start(self.port)
+        self.entry = ssdp.Entry(None, "Peer", None, "medialink", None, "/description.xml", None, None)
+        self.board = ssdp.Entry(None, "Board", "/", "board", self.port, "/description.xml", None, None)
+        self._entries = ssdp.entries
+        ssdp.entries = lambda: [self.entry]
+        self.route = webserver.route("/ssdp", ssdp._describe)
+        self.srv._entry = self.board
+
+    def tearDown(self):
+        self.ssdp.entries = self._entries
+        self.srv._entry = None
+        self.srv.close()
+
+    def _fetch(self, path):
+        import threading
+        from multimer import pump
+
+        got = []
+        t = threading.Thread(target=lambda: got.append(_get(self.port, path)))
+        t.start()
+        while t.is_alive():
+            pump()
+            time.sleep(0.01)
+        return got[0]
+
+    def test_one_service_opens_from_the_board_page(self):
+        route = webserver.route("/only", lambda req: req.reply("only"), title="Only")
+        try:
+            head, _ = self._fetch("/")
+            self.assertEqual(head[0], b"HTTP/1.1 302 Found")
+            self.assertIn(b"Location: /only/", head)
+        finally:
+            route.remove()
+
+    def test_an_entry_without_a_server_of_its_own(self):
+        self.assertEqual(self.entry.location("10.0.0.5"), "http://10.0.0.5:%d/ssdp/%s.xml" % (self.port, self.entry.uuid))
+        head, body = self._fetch("/ssdp/%s.xml" % self.entry.uuid)
+        self.assertEqual(head[0], b"HTTP/1.1 200 OK")
+        self.assertIn(b"<friendlyName>Peer</friendlyName>", body)
+        self.assertEqual(self._fetch("/ssdp/nobody.xml")[0][0], b"HTTP/1.1 404 Not Found")
+
+    def test_the_board_once_pointing_at_the_list(self):
+        head, body = self._fetch("/description.xml")
+        self.assertEqual(head[0], b"HTTP/1.1 200 OK")
+        self.assertIn(b"<presentationURL>http://x/</presentationURL>", body)
+
+
+class Starting(unittest.TestCase):
+    def test_a_request_before_the_first_route_waits_for_it(self):
+        from multimer import pump
+
+        port = _free_port()
+        srv = webserver.start(port)
+        try:
+            client = socket.create_connection(("127.0.0.1", port), timeout=2)
+            client.sendall(b"GET /late/ HTTP/1.1\r\nHost: x\r\n\r\n")
+            for _ in range(5):
+                srv.poll()
+                pump()
+                time.sleep(0.01)
+            route = webserver.route("/late", lambda req: req.reply("here"))
+            got = b""
+            client.settimeout(0.05)
+            end = time.time() + 3
+            while b"here" not in got and time.time() < end:
+                srv.poll()
+                try:
+                    got += client.recv(4096)
+                except socket.timeout:
+                    pass
+            client.close()
+            self.assertTrue(got.startswith(b"HTTP/1.1 200 OK"), got[:40])
+            route.remove()
+        finally:
+            srv.close()
+
+
+class Sleeping(unittest.TestCase):
+    """Where the stack says when a browser connects, an idle server runs no timer."""
+
+    def test_the_timer_runs_only_while_a_request_is_held(self):
+        heard = []
+        real = webserver._on_connect
+
+        def on_connect(pool, sock, callback):
+            heard.append(callback)
+            return True
+
+        webserver._on_connect = on_connect
+        try:
+            port = _free_port()
+            srv = webserver.start(port)
+        finally:
+            webserver._on_connect = real
+        route = webserver.route("/hi", lambda req: req.reply("hello"))
+        try:
+            self.assertIsNone(srv._timer)
+            client = socket.create_connection(("127.0.0.1", port), timeout=2)
+            time.sleep(0.05)  # the stack calls back once the connection is queued
+            heard[0](None)
+            self.assertIsNotNone(srv._timer)
+            client.sendall(b"GET /hi/ HTTP/1.1\r\nHost: x\r\n\r\n")
+            got = b""
+            client.settimeout(0.05)
+            end = time.time() + 3
+            while b"hello" not in got and time.time() < end:
+                srv.poll()
+                try:
+                    got += client.recv(4096)
+                except socket.timeout:
+                    pass
+            client.close()
+            self.assertTrue(got.startswith(b"HTTP/1.1 200 OK"), got[:40])
+            srv.poll()
+            self.assertIsNone(srv._timer)
+        finally:
+            route.remove()
+
+
+class Pieces(unittest.TestCase):
+    def test_ws_parse(self):
+        frame = _masked(b"abc")
+        self.assertEqual(webserver.ws_parse(frame), (1, b"abc", len(frame)))
+        self.assertIsNone(webserver.ws_parse(frame[:-1]))
+        self.assertIs(webserver.ws_parse(_masked(b"x" * 100), limit=10), False)
+        big = webserver.ws_header(70000) + b"z" * 70000
+        self.assertEqual(webserver.ws_parse(big, limit=100000)[1], b"z" * 70000)
+
+    def test_unquote_keeps_a_stray_percent(self):
+        self.assertEqual(webserver.unquote("100%"), "100%")
+        self.assertEqual(webserver.unquote("%e2%82%ac+x"), "€ x")
+
+    def test_mjpeg_part(self):
+        self.assertEqual(webserver.mjpeg_part(12), b"\r\n--frame\r\nContent-Type: image/jpeg\r\nContent-Length: 12\r\n\r\n")
+
+
+if __name__ == "__main__":
+    unittest.main()
