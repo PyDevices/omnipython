@@ -973,13 +973,20 @@ def _bundled(app_json: Path) -> bool:
         raise BuildError(f"{app_json} is not valid JSON: {exc}") from None
 
 
-def assemble_folder_packages(pinned: Pinned, folder: Path, tree: Tree, library: str, local: frozenset[str], origin: str) -> None:
+def assemble_folder_packages(
+    pinned: Pinned, folder: Path, tree: Tree, library: str, local: frozenset[str], origin: str, apps: list[str]
+) -> None:
     """Each JSON file in the apps folder but its package.json, as a package of its name.
 
     Such a package installs files of the folder itself, as ``apps-init.json``
     installs the folder's ``__init__.py``, which every app needs, so an app
     installed on its own leaves a folder that imports as a package.
+
+    One that also lists apps of the folder under ``deps`` is a set of apps,
+    as ``apps-small.json`` is for a board with less than 16 MB of flash: it
+    needs ``app-<name>`` for each, as ``apps`` does for every app.
     """
+    own = f"github:{pinned.repository}/{pinned.apps}/"
     for where in sorted(folder.glob("*.json")):
         if where.name == "package.json":
             continue
@@ -989,8 +996,12 @@ def assemble_folder_packages(pinned: Pinned, folder: Path, tree: Tree, library: 
             raise BuildError(f"{where} is not valid JSON: {exc}") from None
         if body.get("target") != pinned.apps:
             raise BuildError(f"{where}: installs into {body.get('target')!r}, not the apps folder {pinned.apps!r}")
-        if body.get("deps"):
-            raise BuildError(f"{where}: a package of the apps folder needs nothing")
+        needs: list[str] = []
+        for dep, _version in body.get("deps", ()):
+            app = dep[len(own):].strip("/") if dep.startswith(own) else None
+            if app not in apps:
+                raise BuildError(f"{where}: needs {dep}, but a package of the apps folder needs only apps of {pinned.apps}/")
+            needs.append(APP_PREFIX + app)
         package = where.name[: -len(".json")]
         destination = _claim(tree, package, f"{origin} {pinned.apps}/{where.name}")
         payloads = []
@@ -1014,7 +1025,7 @@ def assemble_folder_packages(pinned: Pinned, folder: Path, tree: Tree, library: 
             ),
             encoding="utf-8",
         )
-        tree.needs[package] = {"deps": [], "upstream": [], "circuitpython": []}
+        tree.needs[package] = {"deps": needs, "upstream": [], "circuitpython": []}
         tree.targets[package] = pinned.apps
 
 
@@ -1036,7 +1047,7 @@ def assemble_apps(pinned: Pinned, source_root: Path, tree: Tree, library: str, l
         raise BuildError(f"{pinned.repository} at {pinned.ref}: {pinned.apps}/ holds no app (an app.json and a package.json)")
     members = {name for name in local if (tree.path / name / name / "__init__.py").is_file()}
     origin = f"{pinned.repository}@{pinned.ref}"
-    assemble_folder_packages(pinned, folder, tree, library, local, origin)
+    assemble_folder_packages(pinned, folder, tree, library, local, origin, apps)
     for name in apps:
         where = folder / name / "package.json"
         try:
