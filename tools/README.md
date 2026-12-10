@@ -69,7 +69,7 @@ package holding every folder of that repository's `lib/` with an
 `__init__.py`, each under its own import name. It requires what each folder's
 own `manifest.py` require()s, so a folder added there is in the next build with
 nothing to edit here. A firmware can freeze some of it, and what those need:
-`require("applibs", library="omnipython-lib", packages=("appkit", "touchkit"))`.
+`require("applibs", library="omnipython-lib", packages=("applibs.app", "applibs.ui"))`.
 
 A package that requires one of micropython-lib's (the board configs that
 need `sdcard`, say) is built without it, and the build says so: install the

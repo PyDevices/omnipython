@@ -16,7 +16,7 @@ are listed under ``keys``, ``pointer`` and ``gamepad``, beside the USB ones::
     endpointkit.pair("bt-keys:a1b2c3d4e5f6")
     endpointkit.select("keys", "bt-keys:a1b2c3d4e5f6")
     while True:
-        endpointkit.poll()              # appkit's Shell does this for you
+        endpointkit.poll()              # applibs.app's Shell does this for you
         for event in bthid.read("keys"):
             print(event)                # events.Key, as a USB keyboard gives
 

@@ -7,7 +7,7 @@ Registers webserial's provider, so the serial ports the browser has let
 the page use appear as endpointkit endpoints. When one appears, it opens
 it, presses Enter, and prints what comes back: a board's REPL answers with
 its >>> prompt. With no port granted yet, it lists only "Choose a serial
-port"; pair that one (a tap in appkit's picker) and the browser asks.
+port"; pair that one (a tap in applibs.app's picker) and the browser asks.
 
 Needs: MicroPython's WebAssembly port in Chrome or Edge on a computer,
 with OmniPython's endpointkit, multimer and webserial, and a board on USB.

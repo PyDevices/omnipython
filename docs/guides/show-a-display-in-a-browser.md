@@ -99,8 +99,8 @@ mirror behind the board's WebREPL password (`PASS` in `webrepl_cfg.py`), and
 the endpoint's `caps["url"]` says where to look. A board with no WebREPL
 password lists it as unavailable, and never mirrors open. The choice isn't
 saved: after a restart the mirror is off. With LVGL, the browser's pointer
-becomes an LVGL input of its own; pass `push_key=` (`appkit.keys.push` in an
-appkit program) for its keys.
+becomes an LVGL input of its own; pass `push_key=` (`applibs.app.keys.push` in an
+applibs.app program) for its keys.
 
 ## Watch it in VLC
 

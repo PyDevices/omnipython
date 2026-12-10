@@ -51,7 +51,7 @@ _WHEEL_REWRITE = {
     "audioeffects": "omnipython-audioeffects",
     "audiodsp": "omnipython-audiodsp",
     "audioinstruments": "omnipython-audioinstruments",
-    "controlkit": "omnipython-applibs",
+    "applibs.ui": "omnipython-applibs",
     "display-driver": "omnipython-lvgl",
     "displaydev": "omnipython",
     "lvgl": "omnipython-lvgl",

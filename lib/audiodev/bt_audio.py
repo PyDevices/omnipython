@@ -973,7 +973,7 @@ class _Role:
         return unit
 
     def share(self, user, channels=2):
-        """The unit for *user* outside Connections, such as appkit's
+        """The unit for *user* outside Connections, such as applibs.app's
         Bluetooth speaker, which takes battery, signal and calls even where
         the controller can't carry a call's audio. The board has one unit, so
         sharing it keeps one user's ``deinit`` from stopping it under the

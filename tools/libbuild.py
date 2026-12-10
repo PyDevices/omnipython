@@ -752,7 +752,7 @@ def bundle_members(pinned: Pinned, source_root: Path) -> dict[str, tuple[str, ..
 
 def member_path(name: str) -> Path:
     """Where bundle member *name* sits under lib/, and on a board under /lib:
-    ``touchkit``, or ``applibs/ui`` for the namespace member ``applibs.ui``."""
+    ``songmodel``, or ``applibs/ui`` for the namespace member ``applibs.ui``."""
     return Path(*name.split("."))
 
 
@@ -761,7 +761,7 @@ def render_bundle_manifest(pinned: Pinned, members: dict[str, tuple[str, ...]], 
 
     On the index it installs everything. A firmware build can freeze some of
     it, and each member brings what it requires:
-    ``require("applibs", library="omnipython-lib", packages=("appkit", "touchkit"))``.
+    ``require("applibs", library="omnipython-lib", packages=("applibs.app", "applibs.ui"))``.
     """
     names = ", ".join(f'"{n}"' for n in sorted(members))
     lines = [

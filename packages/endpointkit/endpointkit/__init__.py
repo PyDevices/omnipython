@@ -54,9 +54,9 @@ the device's choice until it's lifted.
 A **subscription** calls you when a kind's endpoints, their states or its
 selection change.
 
-Nothing here runs on its own: call `poll` from a timer (appkit's Shell does)
+Nothing here runs on its own: call `poll` from a timer (applibs.app's Shell does)
 so slow providers can report. Nothing here draws either: the picker is
-appkit's, and a script uses these calls directly.
+applibs.app's, and a script uses these calls directly.
 """
 
 import sys

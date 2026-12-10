@@ -5,7 +5,7 @@
 
 Registers wifinet's provider, asks it for a scan, and prints each network
 it found with its state: the one the board is on is connected, and the
-rest are available. A picker (appkit's, say) shows the same list, and
+rest are available. A picker (applibs.app's, say) shows the same list, and
 choosing a network there joins it, as endpointkit.pair does here.
 
 Needs: a board with Wi-Fi and OmniPython's endpointkit and wifinet.

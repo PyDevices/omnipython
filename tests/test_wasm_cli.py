@@ -59,7 +59,7 @@ class TestWasmCli(unittest.TestCase):
             "audioeffects",
             "audiodsp",
             "audioinstruments",
-            "controlkit",
+            "applibs.ui",
             "lvgl",
             "palettes",
             "pdwidgets",

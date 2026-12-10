@@ -11,7 +11,7 @@ serves, and drops out when you pull it::
 
     endpoints.register()
     while True:
-        endpointkit.poll()          # appkit's Shell does this for you
+        endpointkit.poll()          # applibs.app's Shell does this for you
         for ep in endpointkit.endpoints("keys"):
             print(ep.label, ep.state)
 
