@@ -6,7 +6,7 @@
     ],
     [
       "board_peripherals.py",
-      "github:PyDevices/omnipython/board_configs/nodisplay/esp32-p4-wifi6-dev-kit/board_peripherals.py"
+      "github:PyDevices/omnipython/board_configs/fbdisplay/esp32-p4-wifi6-dev-kit_lt8912b-hdmi/board_peripherals.py"
     ],
     [
       "es8311.py",
@@ -31,7 +31,7 @@
       "latest"
     ]
   ],
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Waveshare ESP32-P4-WIFI6-DEV-KIT with an LT8912B DSI to HDMI board, 720p60 - MicroPython",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }

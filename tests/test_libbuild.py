@@ -243,8 +243,10 @@ class BuiltRepository(unittest.TestCase):
         self.assertEqual(self.paths("gt911"), ["gt911.py"])
         self.assertIn("esp32-s3-touch-lcd-4_3 requires sdcard", self.report.getvalue())
         self.assertEqual(sorted(self.paths("bma423")), ["bma423.py", "bma423_config.py"])
-        self.assertIn("esp32-p4-wifi6-dev-kit", self.deps("esp32-p4-wifi6-dev-kit_kedei-5in-dsi"))
-        self.assertIn("esp32-p4-wifi6-dev-kit", self.deps("esp32-p4-wifi6-dev-kit_pi-7in-dsi"))
+        for own in ("esp32-p4-wifi6-dev-kit_kedei-5in-dsi", "esp32-p4-wifi6-dev-kit_pi-7in-dsi",
+                    "esp32-p4-wifi6-dev-kit_lt8912b-hdmi"):
+            self.assertNotIn("esp32-p4-wifi6-dev-kit", self.deps(own))
+            self.assertIn("board_peripherals.py", self.paths(own))
 
     def test_the_driver_copies_are_gone_or_renamed(self):
         names = {p["name"] for p in self.everything["packages"]}

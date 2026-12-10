@@ -6,7 +6,7 @@
 
 The OLED is any 1.3" SH1106 module at I2C address 0x3C, plugged into the QT
 Py's STEMMA QT connector (I2C1: SDA GPIO22, SCL GPIO19). The audio roles and
-the Boot button come from the Audio BFF's `board_peripherals`.
+the Boot button are in `board_peripherals`.
 
 The driver keeps a one-bit copy of the panel and writes each change through,
 so there is nothing to show(). Text drawn a pixel at a time through

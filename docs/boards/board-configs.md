@@ -123,7 +123,7 @@ and `omnipython`; its `manifest.py` lists them.
 | ESP32-WROVER-E ST7789 + joystick | `busdisplay/spi/esp32_wrover_e_st7789_joystick` |  |  | `joystick` | `wlan` |
 | Adafruit FunHouse (no BLE on ESP32-S2) | `busdisplay/spi/funhouse` | yes |  | `touch`, `keypad` | `temperature`, `humidity`, `pressure`, `light`, `motion`, `pixels`, `audio_out`, `wlan` |
 | Adafruit HalloWing M4 | `busdisplay/spi/hallowing_m4` | yes |  | — | `pixels`, `accelerometer`, `audio_out`, `i2c` |
-| Ai-Thinker ESP32-Audio-Kit V2.2 + 2.8" ILI9341 IPS touch module | `busdisplay/spi/ili9341_esp32_audio_kit` |  | 240×320 ILI9341; touch FT6336G (`ft6x36`) | `touch` | from the `nodisplay/esp32_audio_kit` package |
+| Ai-Thinker ESP32-Audio-Kit V2.2 + 2.8" ILI9341 IPS touch module | `busdisplay/spi/ili9341_esp32_audio_kit` |  | 240×320 ILI9341; touch FT6336G (`ft6x36`) | `touch` | `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `sdcard`, `wlan`, `bt`, `ble` |
 | Adafruit QT Py ESP32 Pico + EyeSPI ILI9341 | `busdisplay/spi/ili9341_eyespi_qtpy_esp32` |  |  |  |  |
 | Adafruit ESP32-S3 QT Py + EyeSPI ILI9341 | `busdisplay/spi/ili9341_eyespi_qtpy_esp32s3` |  |  |  |  |
 | QT Py RP2040 + EyeSPI ILI9341 | `busdisplay/spi/ili9341_eyespi_qtpy_rp2040` |  |  |  |  |
@@ -135,7 +135,7 @@ and `omnipython`; its `manifest.py` lists them.
 | Pico LCD 1.8" | `busdisplay/spi/pico-lcd-1.8` |  |  |  |  |
 | Waveshare Pico-OLED-2.23 and Pico-Audio on a Pico | `busdisplay/spi/pico-oled-2.23-audio` |  | 128×32, SSD1305 SPI |  | `audio_out`, `pcm_out`, `audio_power` |
 | 3.5" TFT FeatherWing (HX8357D) (host-dependent STEMMA) | `busdisplay/spi/pitft_hx8357_featherwing` | yes |  | `touch` | `i2c` |
-| 3.5" TFT FeatherWing, HX8357D + STMPE610 on an Adafruit Feather ESP32 V2 | `busdisplay/spi/pitft_hx8357_featherwing_on_feather_esp32_v2` |  |  |  | from the `nodisplay/adafruit_feather_esp32_v2` package |
+| 3.5" TFT FeatherWing, HX8357D + STMPE610 on an Adafruit Feather ESP32 V2 | `busdisplay/spi/pitft_hx8357_featherwing_on_feather_esp32_v2` |  |  |  | `pixels`, `led`, `i2c`, `battery`, `wlan`, `ble` |
 | PiTFT ILI9341 FeatherWing (host-dependent STEMMA) | `busdisplay/spi/pitft_ili9341_featherwing` | yes |  | `touch` | `i2c` |
 | Adafruit PyBadge | `busdisplay/spi/pybadge` | yes |  | `keypad` | `pixels`, `accelerometer`, `audio_out`, `i2c` |
 | Adafruit PyGamer | `busdisplay/spi/pygamer` | yes |  | `joystick`, `keypad` | `pixels`, `accelerometer`, `sdcard`, `battery`, `audio_out`, `i2c` |
@@ -171,7 +171,7 @@ and `omnipython`; its `manifest.py` lists them.
 
 | Board | Config | CP | Display and touch | Eager UI | Lazy `PERIPHERALS` |
 |---|---|---|---|---|---|
-| SH1106 OLED 128×64 on the STEMMA QT port of a QT Py ESP32 Pico with an Audio BFF (MP + `i2cbus`; audio and the Boot button from the BFF config) | `busdisplay/i2c/sh1106_oled_on_qtpy_esp32_pico_audio_bff` |  |  |  |  |
+| SH1106 OLED 128×64 on the STEMMA QT port of a QT Py ESP32 Pico with an Audio BFF (MP + `i2cbus`) | `busdisplay/i2c/sh1106_oled_on_qtpy_esp32_pico_audio_bff` |  |  |  | `audio_out`, `pcm_out`, `audio_power`, `boot_button` |
 | SH1107 OLED 128×64 (MP + `i2cbus`) | `busdisplay/i2c/sh1107_oled_128x64` | yes |  |  |  |
 | FeatherWing OLED 128×32 (MP + `i2cbus`) | `busdisplay/i2c/ssd1306_oled_featherwing` | yes |  |  |  |
 
@@ -180,9 +180,9 @@ and `omnipython`; its `manifest.py` lists them.
 | Board | Config | CP | Display and touch | Eager UI | Lazy `PERIPHERALS` |
 |---|---|---|---|---|---|
 | Arduino GIGA R1 WiFi + GIGA Display Shield | `fbdisplay/arduino-giga-display-shield` |  | 480×800 (800×480 in LVGL), ST7701S MIPI DSI (`mipidsi`, STM32H747 DSI host + LTDC); touch GT911 @ `0x5D` | `touch` | `audio_out`, `pcm_out`, `pcm_in`, `accelerometer`, `gyroscope`, `led`, `boot_button`, `usb_device`, `usb_midi`, `wlan` |
-| Waveshare ESP32-P4-WIFI6-DEV-KIT + KeDei 5" DSI | `fbdisplay/esp32-p4-wifi6-dev-kit_kedei-5in-dsi` | yes | 800×480, ICN6211 bridge, MIPI DSI (`mipidsi`, `non_burst`, `continuous_clock`); touch FocalTech (`ft6x36`) | `touch` | `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `i2c`, `sdcard`, `camera`, `ethernet`, `radio`, `wlan`, `ble`, `boot_button`, `usb_device` (from the `nodisplay/esp32-p4-wifi6-dev-kit` package) |
-| Waveshare ESP32-P4-WIFI6-DEV-KIT + 7" Raspberry Pi DSI display | `fbdisplay/esp32-p4-wifi6-dev-kit_pi-7in-dsi` | yes | 800×480, DSI-to-RGB bridge set up by the display's own controller at `0x45` (RGB888, `continuous_clock`); backlight on `0x45`; touch FocalTech (`ft6x36`) @ `0x38` | `touch` | `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `i2c`, `sdcard`, `camera`, `ethernet`, `radio`, `wlan`, `ble`, `boot_button`, `usb_device` (from the `nodisplay/esp32-p4-wifi6-dev-kit` package) |
-| Waveshare ESP32-P4-WIFI6-DEV-KIT + LT8912B HDMI board (untested; [guide](../guides/hdmi-out.md)) | `fbdisplay/esp32-p4-wifi6-dev-kit_lt8912b-hdmi` |  | 1280×720 over HDMI/DVI, LT8912B bridge (`lt8912b`), MIPI DSI (`mipidsi`, RGB888) | — | from the `nodisplay/esp32-p4-wifi6-dev-kit` package |
+| Waveshare ESP32-P4-WIFI6-DEV-KIT + KeDei 5" DSI | `fbdisplay/esp32-p4-wifi6-dev-kit_kedei-5in-dsi` |  | 800×480, ICN6211 bridge, MIPI DSI (`mipidsi`, `non_burst`, `continuous_clock`); touch FocalTech (`ft6x36`) | `touch` | `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `i2c`, `sdcard`, `camera`, `ethernet`, `radio`, `wlan`, `ble`, `boot_button`, `usb_device` |
+| Waveshare ESP32-P4-WIFI6-DEV-KIT + 7" Raspberry Pi DSI display | `fbdisplay/esp32-p4-wifi6-dev-kit_pi-7in-dsi` | yes | 800×480, DSI-to-RGB bridge set up by the display's own controller at `0x45` (RGB888, `continuous_clock`); backlight on `0x45`; touch FocalTech (`ft6x36`) @ `0x38` | `touch` | `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `i2c`, `sdcard`, `camera`, `ethernet`, `radio`, `wlan`, `ble`, `boot_button`, `usb_device` |
+| Waveshare ESP32-P4-WIFI6-DEV-KIT + LT8912B HDMI board (untested; [guide](../guides/hdmi-out.md)) | `fbdisplay/esp32-p4-wifi6-dev-kit_lt8912b-hdmi` |  | 1280×720 over HDMI/DVI, LT8912B bridge (`lt8912b`), MIPI DSI (`mipidsi`, RGB888) | — | `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `i2c`, `sdcard`, `camera`, `ethernet`, `radio`, `wlan`, `ble`, `boot_button`, `usb_device` |
 | Waveshare ESP32-P4-WIFI6 + LT8912B HDMI board ([guide](../guides/hdmi-out.md)) | `fbdisplay/esp32-p4-wifi6_lt8912b-hdmi` |  | 1280×720 over HDMI/DVI, LT8912B bridge (`lt8912b`), MIPI DSI (`mipidsi`, RGB888); a USB keyboard and mouse on the host port | — | `audio_out`, `pcm_out`, `pcm_in`, `audio_power` (the board's ES8311, or a Pico-Audio), `i2c`, `sdcard`, `camera`, `radio`, `wlan`, `ble`, `boot_button`, `usb_device` |
 | Waveshare ESP32-P4-WIFI6-Touch-LCD-4B | `fbdisplay/esp32-p4-wifi6-touch-lcd-4b` |  | 720×720, ST7703 MIPI DSI (`mipidsi`); touch GT911 | `touch` | `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `audio_in_power`, `sdcard`, `camera`, `radio`, `wlan`, `ble`, `usb_device`, `boot_button` |
 | Waveshare ESP32-S3-Touch-LCD-4.3 | `fbdisplay/esp32-s3-touch-lcd-4_3` | yes | 800×480, ST7262 RGB DotClock; touch GT911 @ `0x5D`; CH422G | `touch`, `io_expander` | `sdcard`, `can`, `rs485`, `usb_device`, `wlan`, `ble` |

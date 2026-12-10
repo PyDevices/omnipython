@@ -30,7 +30,7 @@ config uses IO5, IO18, IO19, IO22 and IO23.
 
 It has no display. Install the ``remote-display`` board config beside this
 package for a screen in a web browser, or the 2.8" ILI9341 module's
-``ili9341_esp32_audio_kit``, which brings this package too.
+``ili9341_esp32_audio_kit`` in place of this package.
 
 Checked on a board, with the ILI9341 module fitted: ``audio_out`` and
 ``pcm_out`` on the headphone output, ``pcm_in`` from the line-in jack, and

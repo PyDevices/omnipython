@@ -23,8 +23,8 @@ drive it high. GPIO12 is a boot strap that must be low at reset.
 It has no display. Install the ``remote-display`` board config beside this
 package for a screen in a web browser, or a display's own board config
 when one is fitted: the 3.5" TFT FeatherWing has
-``pitft_hx8357_featherwing_on_feather_esp32_v2``, which brings this
-package too.
+``pitft_hx8357_featherwing_on_feather_esp32_v2`` in place of this
+package.
 
 It has no audio output of its own, so there is no ``audio_out`` or ``bt``
 receiver role: an I2S amplifier on its pins brings its own.
