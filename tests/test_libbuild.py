@@ -1119,7 +1119,7 @@ class Bundle(unittest.TestCase):
             libbuild.assemble_pinned(self.pinned, self.scratch / "src", self.tree, "lib", self.local)
 
     def test_the_lock_publishes_applibs_and_the_apps(self):
-        # deskkit asks the network through appkit.net: requests on MicroPython, from its own manifest.
+        # applibs.time asks the network through applibs.app.net: requests on MicroPython, from its own manifest.
         pinned = libbuild.read_lock(ROOT).pinned["applibs"]
         self.assertTrue(pinned.bundle)
         self.assertEqual(pinned.apps, "apps")

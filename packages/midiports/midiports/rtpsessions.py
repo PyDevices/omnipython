@@ -6,7 +6,7 @@
 
 `midiports.endpoints.register` lists one more endpoint under ``midi.in``
 and ``midi.out`` wherever there's a network and mDNS: "Find network MIDI
-sessions". Tapping it in appkit's picker (or `endpointkit.pair`) looks for
+sessions". Tapping it in applibs.app's picker (or `endpointkit.pair`) looks for
 RTP-MIDI sessions for `LOOK_MS`: a Mac's network session, rtpMIDI on a
 Windows PC, another board's own session. Each one that answers is listed
 by its name under both kinds, to choose like any other port, and the

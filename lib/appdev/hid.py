@@ -15,7 +15,7 @@ Every mouse in use moves the one `Mouse`, and every keyboard types on the
 one `Keyboard`. The ones in use are those chosen under endpointkit's
 ``pointer`` and ``keys`` kinds, or, while none is chosen, every one
 plugged into the host port. A Bluetooth one is read while it's chosen,
-once ``endpointkit.providers.bthid`` is registered (appkit's Shell registers it, with the devices
+once ``endpointkit.providers.bthid`` is registered (applibs.app's Shell registers it, with the devices
 paired before).
 
 The host port is followed on a board whose USB host has a port of its own

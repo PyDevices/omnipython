@@ -6,7 +6,7 @@
 
 In a browser page, `midiports.endpoints.register` lists one more endpoint
 under ``midi.in`` and ``midi.out``: "Choose a Bluetooth MIDI device".
-Pairing it (a tap in appkit's picker, or `endpointkit.pair`) opens the
+Pairing it (a tap in applibs.app's picker, or `endpointkit.pair`) opens the
 browser's device chooser for the BLE-MIDI service; the device the person
 picks connects and is listed under both kinds by its name, to choose like
 any other port. When the link drops, it connects to the same device again

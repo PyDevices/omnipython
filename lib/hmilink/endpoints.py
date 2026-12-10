@@ -177,7 +177,7 @@ def serve(device):
 
     It takes what arrives from the moment OSC is chosen, or at once if it
     already is. Returns a function that takes OSC back: call it when the
-    app closes (appkit's ``scope.on_close`` takes it as it is), and the app
+    app closes (applibs.app's ``scope.on_close`` takes it as it is), and the app
     before it, if one served, gets OSC again.
     """
     _devices.append(device)

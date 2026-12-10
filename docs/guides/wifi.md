@@ -271,7 +271,7 @@ It keeps 16 at most.
 ## Join from a picker
 
 `endpointkit.providers.wifi` puts the networks in range under endpointkit's `net` kind, so a
-picker, such as appkit's, lists them and joins one when you tap it:
+picker, such as applibs.app's, lists them and joins one when you tap it:
 
 ```python
 import endpointkit

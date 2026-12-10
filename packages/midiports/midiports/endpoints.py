@@ -41,7 +41,7 @@ choosing it.
 
 A browser offers no ports until the person allows MIDI for the page. Until
 then each direction lists one endpoint, "Allow MIDI", that needs pairing:
-pairing it (a tap in appkit's picker, or `endpointkit.pair`) has the browser
+pairing it (a tap in applibs.app's picker, or `endpointkit.pair`) has the browser
 ask. A page the person allowed before lists its ports at once. Where the
 browser has no Web MIDI, or the person said no, that endpoint is unavailable
 and its ``caps["why"]`` says why.

@@ -6,7 +6,7 @@
 
 In MicroPython's WebAssembly port, register the provider and the serial
 ports the person has let the page use appear under ``serial``, with one more
-endpoint, "Choose a serial port". Pairing that one (a tap in appkit's
+endpoint, "Choose a serial port". Pairing that one (a tap in applibs.app's
 picker, or `endpointkit.pair`) opens the browser's chooser, and the port
 picked joins the list. The browser remembers the ports it was given, so they
 are listed again when the page reloads::
