@@ -17,31 +17,23 @@ Touch reaches x from about 30 to 225 only: the display's CHSC6X can't see
 the outer 30 px or so at each side, and ``round_display_points`` corrects
 its x scale.
 
-The XIAO's own roles (``led``, ``boot_button``, ``battery``, ``i2c``,
-``wlan`` and ``ble``) come from the ``seeed_xiao_esp32c5`` package, which
-this one requires. This config adds the display's two: the microSD slot
-(``sdcard``, chip select D2) and the PCF8563 clock (``rtc``). Neither is
-opened until you ask for it. Mount the card yourself::
-
-    os.mount(board_config.sdcard, "/sd")
-
-``rtc.datetime()`` reads and sets the clock like ``machine.RTC``, and
-``rtc.lost_power`` turns True when its supply dropped since it was last set.
+``board_peripherals`` adds the microSD slot (``sdcard``), the clock (``rtc``),
+the battery (``battery``), the XIAO's LED (``led``) and BOOT button
+(``boot_button``), the I2C bus (``i2c``), Wi-Fi (``wlan``) and Bluetooth
+(``ble``).
 
 This config hasn't run on a board yet: the pins are Seeed's, from the XIAO
 ESP32C5's and the Round Display's pin tables, and the panel settings are the
 ones the same display uses on a XIAO nRF52840 and a QT Py ESP32-S3.
 """
 
-import board_peripherals
 from chsc6x import CHSC6X, round_display_points
 from gc9a01 import GC9A01
-from machine import I2C, Pin
+from machine import I2C
 from spibus import SPIBus
 
 # XIAO header pin to ESP32-C5 GPIO.
 _D1 = 0  # display chip select
-_D2 = 25  # microSD chip select
 _D3 = 7  # display data/command
 _D4 = 23  # I2C SDA
 _D5 = 24  # I2C SCL
@@ -92,28 +84,6 @@ touch_rotation_table = (0, 5, 6, 3)
 def touch_read():
     return round_display_points(touch.read_points())
 
-
-def _sdcard():
-    """The display's microSD slot, on the display's SPI bus."""
-    from sdcard import SDCard
-
-    # SDCard drives the SPI peripheral itself; the display's SPIBus re-applies
-    # its own settings before every transfer, so the two take turns safely.
-    return SDCard(display_bus._spi, Pin(_D2, Pin.OUT, value=1))
-
-
-def _rtc():
-    """The display's PCF8563 clock, on the touch controller's I2C bus."""
-    from pcf8563 import PCF8563
-
-    return PCF8563(i2c)
-
-
-# The display's roles join the XIAO's, so they're opened on first use and an
-# app finds them in PERIPHERALS like the board's own.
-board_peripherals.sdcard = _sdcard
-board_peripherals.rtc = _rtc
-board_peripherals.PERIPHERALS = board_peripherals.PERIPHERALS | {"sdcard", "rtc"}
 
 from board_peripherals import PERIPHERALS, load_peripherals
 
