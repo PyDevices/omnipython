@@ -47,7 +47,7 @@ class JpegEncoder:
         width: int,
         height: int,
         *,
-        format: int = 0,
+        format: int = 1,
         stride: int | None = None,
         swap: bool = False,
     ) -> bytes: ...
