@@ -6,7 +6,11 @@
     ],
     [
       "board_peripherals.py",
-      "github:PyDevices/omnipython/board_configs/nodisplay/esp32-p4-wifi6-dev-kit/board_peripherals.py"
+      "github:PyDevices/omnipython/board_configs/fbdisplay/esp32-p4-wifi6-dev-kit_pi-7in-dsi/board_peripherals.py"
+    ],
+    [
+      "ft6x36.py",
+      "github:PyDevices/omnipython/drivers/touch/ft6x36.py"
     ],
     [
       "es8311.py",
@@ -21,10 +25,6 @@
       "github:PyDevices/omnipython/drivers/camera/imx219.py"
     ],
     [
-      "ft6x36.py",
-      "github:PyDevices/omnipython/drivers/touch/ft6x36.py"
-    ],
-    [
       "keypad_gpio.py",
       "github:PyDevices/omnipython/drivers/input/keypad_gpio.py"
     ]
@@ -35,7 +35,7 @@
       ">=0.8.3.dev4"
     ]
   ],
-  "version": "0.4",
+  "version": "0.5",
   "description": "Waveshare ESP32-P4-WIFI6-DEV-KIT with a 7\" Raspberry Pi DSI display (800x480) - MicroPython",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }
