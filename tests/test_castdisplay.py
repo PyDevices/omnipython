@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Run castdisplay's own tests (packages/castdisplay/tests) under unittest.
 
-They cover pycast's MPEG-TS muxer against castif's and uibcinput's HID
+They cover pycast's MPEG-TS muxer against castio's and uibcinput's HID
 decoding, all on CPython without a network or ffmpeg.
 """
 

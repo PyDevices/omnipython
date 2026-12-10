@@ -9,7 +9,7 @@ and the same program finds it. The program prints the sensor's name and the
 size of the frame it got.
 
 Needs: an ESP32-P4 board with a MIPI-CSI camera, firmware built with
-cameraif, and camera_sensors on the board (with imx219 for an IMX219
+cameraio, and camera_sensors on the board (with imx219 for an IMX219
 camera). The pins below are for a board whose camera shares the board's
 I2C bus on pins 7 and 8.
 

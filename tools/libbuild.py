@@ -676,7 +676,7 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
             shutil.copy2(source / file_name, desktop / source.name / file_name)
         desktop_payloads.append(_files_payload(source.name, host_files))
     # The desktop board config is the "desktop" board package's, not this
-    # one's: a board package for another host (pgdisplay, windisplay) depends
+    # one's: a board package for another host (pygamedisplay, windisplay) depends
     # on this package, and mip installs deps last, so a board_config here
     # would overwrite the host's own.
     for folder in ("utils",):
@@ -2386,13 +2386,14 @@ STOCK_FILES = (
     ("lib/audiodev/accel.py", "audiodev/accel.py"),
     ("lib/audiodev/sample_out.py", "audiodev/sample_out.py"),
     ("lib/appdev", "appdev"),
-    ("lib/events.py", "events.py"),
-    ("lib/keys.py", "keys.py"),
+    ("lib/omnipython/__init__.py", "omnipython/__init__.py"),
+    ("lib/omnipython/events.py", "omnipython/events.py"),
+    ("lib/omnipython/keys.py", "omnipython/keys.py"),
     ("lib/boarddev.py", "boarddev.py"),
-    ("lib/sockets.py", "sockets.py"),
-    ("lib/ssdp.py", "ssdp.py"),
+    ("lib/omnipython/sockets.py", "omnipython/sockets.py"),
+    ("lib/omnipython/ssdp.py", "omnipython/ssdp.py"),
     ("lib/wifi_manager.py", "wifi_manager.py"),
-    ("lib/orientation.py", "orientation.py"),
+    ("lib/omnipython/orientation.py", "omnipython/orientation.py"),
     ("packages/pdwidgets/lib/pdwidgets", "pdwidgets"),
     ("packages/palettes/lib/palettes", "palettes"),
     ("drivers/bus/machinei2c.py", "machinei2c.py"),

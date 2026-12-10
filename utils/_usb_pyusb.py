@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Drive a PyUSB device with the usb.host packages, on a computer.
 
-The usb.host packages (``usb.host.dfu``, ``usb.host.hid``, ``usb.host.mtp``,
-``usb.host.cdc``, ``usb.host.msc``) are written against a board's
+The usb.host packages (``usbdev.host.dfu``, ``usbdev.host.hid``, ``usbdev.host.mtp``,
+``usbdev.host.cdc``, ``usbdev.host.msc``) are written against a board's
 ``usb.core``. On a computer ``usb.core`` is PyUSB's, and each package wraps
 the device it is given in `Device`, which makes the calls a board's
 ``usb.core`` has on top of PyUSB:

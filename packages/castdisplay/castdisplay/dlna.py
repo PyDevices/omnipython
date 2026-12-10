@@ -22,7 +22,7 @@ behind, so it's for things you watch (a clock, a dashboard, a camera), not
 drive. Whether a renderer plays HLS is up to the renderer; every one plays
 MP4 and MP3 files.
 
-`find` asks the network with SSDP (`ssdp.search`) and reads each answer's
+`find` asks the network with SSDP (`omnipython.ssdp.search`) and reads each answer's
 description. Everything here is sockets and string searches, so it runs on
 CPython, on MicroPython on a computer, and on a board with Wi-Fi.
 """
@@ -30,7 +30,7 @@ CPython, on MicroPython on a computer, and on a board with Wi-Fi.
 import socket
 import time
 
-import ssdp
+from omnipython import ssdp
 
 #: The SSDP search target a renderer answers.
 MEDIA_RENDERER = "urn:schemas-upnp-org:device:MediaRenderer:1"

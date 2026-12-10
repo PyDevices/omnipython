@@ -7,17 +7,17 @@ displays take, and how each way of casting does on each runtime.
 
 | Module | What it holds | Runs on |
 |---|---|---|
-| `castdisplay.cast_display` | `CastDisplay`: Miracast to a Roku or a Windows laptop, registered as the `cast` display backend | ESP32-P4 with `castif`; CPython with ffmpeg |
-| `castdisplay.hls_display` | `HlsDisplay`: live HLS, registered as `hls` | ESP32-P4 with `castif`; CPython with ffmpeg |
-| `castdisplay.camcast` | `CameraCast`: a camera on a Roku or a Windows PC, its frames straight into the encoder; `SIZES`, `crop`, `turn` | ESP32-P4 with `castif` and `cameraif`; CPython with ffmpeg and `hostcamera` |
-| `castdisplay.roku_cast` | `RokuScreen`: a Roku's power, keys and inputs, and a Miracast cast to it that blocks or runs in the background | ESP32-P4 with `castif` to cast; TV control anywhere with sockets |
+| `castdisplay.cast_display` | `CastDisplay`: Miracast to a Roku or a Windows laptop, registered as the `cast` display backend | ESP32-P4 with `castio`; CPython with ffmpeg |
+| `castdisplay.hls_display` | `HlsDisplay`: live HLS, registered as `hls` | ESP32-P4 with `castio`; CPython with ffmpeg |
+| `castdisplay.camcast` | `CameraCast`: a camera on a Roku or a Windows PC, its frames straight into the encoder; `SIZES`, `crop`, `turn` | ESP32-P4 with `castio` and `cameraio`; CPython with ffmpeg and `hostcamera` |
+| `castdisplay.roku_cast` | `RokuScreen`: a Roku's power, keys and inputs, and a Miracast cast to it that blocks or runs in the background | ESP32-P4 with `castio` to cast; TV control anywhere with sockets |
 | `castdisplay.dlna` | `Renderer`: play a link on a DLNA TV or speaker, pause, stop, volume, and `show` an `HlsDisplay`; `find`, `didl`, `mime_for` | MicroPython, CPython |
 | `castdisplay.fileserve` | `FileServer`: serve this device's files to a renderer over HTTP, with ranges, from `poll` | MicroPython, CPython |
 | `castdisplay.mediaserver` | `MediaServer`: a DLNA media server for shared folders, which a TV's media player browses and plays from | MicroPython, CPython |
-| `castdisplay.endpoints` | `cast.target` providers: `Rokus`, `Renderers` (DLNA), `Receivers` (what castif sends to) and `Mirror` | MicroPython, CPython |
+| `castdisplay.endpoints` | `cast.target` providers: `Rokus`, `Renderers` (DLNA), `Receivers` (what castio sends to) and `Mirror` | MicroPython, CPython |
 | `castdisplay.micecast` | `Session`: the Wi-Fi Display session over MS-MICE and RTSP | MicroPython, CPython |
-| `castdisplay.castfast` | the `castif` task's Python side: `make_caster`, `CastifStreamer`, `PumpFeed`, `TapFeed`, `pump_out` | ESP32-P4 with `castif` |
-| `castdisplay.pycast` | `castif` on CPython: `FfmpegCaster`, `FfmpegStreamer`, `TsMux`, `CastAudio`, `CastAudioOut` | CPython with ffmpeg |
+| `castdisplay.castfast` | the `castio` task's Python side: `make_caster`, `CastifStreamer`, `PumpFeed`, `TapFeed`, `pump_out` | ESP32-P4 with `castio` |
+| `castdisplay.pycast` | `castio` on CPython: `FfmpegCaster`, `FfmpegStreamer`, `TsMux`, `CastAudio`, `CastAudioOut` | CPython with ffmpeg |
 | `castdisplay.uibcinput` | `UibcInput`: a laptop's mouse, keys, touchscreen and remote as touches and keys | MicroPython, CPython |
 
 ## CastDisplay

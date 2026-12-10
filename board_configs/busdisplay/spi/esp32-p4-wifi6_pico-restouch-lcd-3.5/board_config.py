@@ -51,7 +51,7 @@ display_bus = SPIBus(
     swap_bytes=True,  # the bus swaps each colour as it copies it
     # 64 KB of internal RAM per queued write: a 480x320 frame (300 KB) goes in
     # five. The P4's default, 128 KB, leaves too little in one piece for the
-    # H.264 encoder (castif) once Home is running.
+    # H.264 encoder (castio) once Home is running.
     dma=65536,
 )
 

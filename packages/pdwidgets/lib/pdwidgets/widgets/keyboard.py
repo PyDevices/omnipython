@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """On-screen keyboard widget."""
 
-import events
+from omnipython import events
 
 from .._constants import ALIGN, PAD, TEXT_SIZE
 from .._util import _root_screen
@@ -41,7 +41,7 @@ class Keyboard(Widget):
         On-screen QWERTY keyboard that feeds the focused field.
 
         Attach to a screen, call `show` when an input is focused (or pass
-        ``target``). Keys synthesize ``events.Key`` and forward them to the
+        ``target``). Keys synthesize ``omnipython.events.Key`` and forward them to the
         target's ``_key`` handler. The default target is
         ``display.focus_manager.focused`` (with ``TextInput._focused`` as
         fallback).

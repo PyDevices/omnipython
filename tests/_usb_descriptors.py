@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 """Descriptor fixtures for the host package tests: two captured from real
-hardware, and a USB Audio 2.0 speaker built the way usb-device-audio's is.
+hardware, and a USB Audio 2.0 speaker built the way usbdev-device-audio's is.
 Copied from test_usbhost.py, whose parsers these packages carry."""
 
 # Captured 2026-09-03 from real hardware (08bb:2900), 1191 bytes.
@@ -129,7 +129,7 @@ _USB_MIC = bytes.fromhex(
 
 def _uac2_blob(channels=2, bits=16, ep=0x03, max_packet=196, clock_id=0x04,
                terminal_link=0x01, name_clock_in_terminal=True, feature=None):
-    """A realistic USB Audio 2.0 speaker blob, the shape usb-device-audio
+    """A realistic USB Audio 2.0 speaker blob, the shape usbdev-device-audio
     emits: AudioControl with a 2.0 header, a clock source, an input terminal
     naming that clock, an output terminal; then AudioStreaming alt 0 and alt
     1 with the 2.0 AS_GENERAL (channels inside it), the six-byte Type I

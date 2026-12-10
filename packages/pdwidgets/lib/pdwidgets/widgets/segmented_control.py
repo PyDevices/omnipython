@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """SegmentedControl — exclusive pill buttons."""
 
-import events
+from omnipython import events
 
 from .._constants import PAD, TEXT_SIZE, TEXT_WIDTH
 from ..widget import Widget

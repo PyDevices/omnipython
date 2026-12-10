@@ -1,0 +1,8 @@
+{
+  "urls": [
+    ["usbdev/host/video.py", "github:PyDevices/omnipython/packages/usb/usbdev-host-video/usbdev/host/video.py"],
+    ["usbdev/host/_uvc.py", "github:PyDevices/omnipython/packages/usb/usbdev-host-video/usbdev/host/_uvc.py"]
+  ],
+  "deps": [["github:PyDevices/omnipython/packages/usb/usb-core", "main"]],
+  "version": "0.1.0"
+}

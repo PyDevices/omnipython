@@ -109,32 +109,40 @@
       "github:PyDevices/omnipython/lib/appdev/hid.py"
     ],
     [
-      "events.py",
-      "github:PyDevices/omnipython/lib/events.py"
+      "appdev/lvgl.py",
+      "github:PyDevices/omnipython/lib/appdev/lvgl.py"
     ],
     [
-      "keys.py",
-      "github:PyDevices/omnipython/lib/keys.py"
+      "omnipython/__init__.py",
+      "github:PyDevices/omnipython/lib/omnipython/__init__.py"
+    ],
+    [
+      "omnipython/events.py",
+      "github:PyDevices/omnipython/lib/omnipython/events.py"
+    ],
+    [
+      "omnipython/keys.py",
+      "github:PyDevices/omnipython/lib/omnipython/keys.py"
     ],
     [
       "boarddev.py",
       "github:PyDevices/omnipython/lib/boarddev.py"
     ],
     [
-      "sockets.py",
-      "github:PyDevices/omnipython/lib/sockets.py"
+      "omnipython/sockets.py",
+      "github:PyDevices/omnipython/lib/omnipython/sockets.py"
     ],
     [
-      "ssdp.py",
-      "github:PyDevices/omnipython/lib/ssdp.py"
+      "omnipython/ssdp.py",
+      "github:PyDevices/omnipython/lib/omnipython/ssdp.py"
     ],
     [
       "wifi_manager.py",
       "github:PyDevices/omnipython/lib/wifi_manager.py"
     ],
     [
-      "orientation.py",
-      "github:PyDevices/omnipython/lib/orientation.py"
+      "omnipython/orientation.py",
+      "github:PyDevices/omnipython/lib/omnipython/orientation.py"
     ],
     [
       "pdwidgets/__init__.py",

@@ -181,26 +181,26 @@ def sdcard():
 
 
 def camera(**kwargs):
-    """MIPI-CSI camera on the camera connector, through cameraif.
+    """MIPI-CSI camera on the camera connector, through cameraio.
 
-    Any ``cameraif.Camera`` keyword passes straight through. The SCCB bus is
+    Any ``cameraio.Camera`` keyword passes straight through. The SCCB bus is
     the board I2C, shared rather than opened a second time on the same pins.
     The module sits upside down in this panel, so the picture is flipped and
     mirrored to arrive upright.
 
     Unproven on CircuitPython: the firmware this was written against has no
-    cameraif, so this raises ``NotImplementedError``.
+    cameraio, so this raises ``NotImplementedError``.
     """
-    import cameraif
+    import cameraio
 
-    if not cameraif.available():
-        raise NotImplementedError("cameraif is not in this firmware, or it has no camera sensor driver")
+    if not cameraio.available():
+        raise NotImplementedError("cameraio is not in this firmware, or it has no camera sensor driver")
     kwargs.setdefault("sda", 7)
     kwargs.setdefault("scl", 8)
     kwargs.setdefault("i2c", i2c())
     kwargs.setdefault("flip", True)
     kwargs.setdefault("mirror", True)
-    return cameraif.Camera(**kwargs)
+    return cameraio.Camera(**kwargs)
 
 
 def boot_button():

@@ -70,7 +70,7 @@ import time
 
 from audiodev import AudioFormat, PCMInput, PCMOutput, check_latency
 from audiodev.bytequeue import ByteQueue
-import usdl2 as sdl
+import _sdl2 as sdl
 
 try:
     import threading

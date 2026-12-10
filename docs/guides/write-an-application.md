@@ -49,7 +49,8 @@ app = appdev.App(
 LVGL supplies its own coordinator:
 
 ```python
-from display_driver import app
+from appdev import lvgl
+app = lvgl.start()
 ```
 
 That implementation bridges LVGL to `displaydev` and `multimer`, owns LVGL

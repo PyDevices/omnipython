@@ -58,7 +58,7 @@ omip.install("github:PyDevices/omnipython/board_configs/busdisplay/spi/esp32-p4-
 | `touch`, `touch_read` | the XPT2046 resistive touch, one finger |
 | `pcm_out(format=None)`, `audio_out` | the ES8311, 24 kHz 16-bit mono; or a stacked Pico-Audio, 48 kHz 16-bit stereo |
 | `pcm_in(format=None)` | the board's microphone through the ES8311, 24 kHz 16-bit mono |
-| `camera` | the camera on the CSI connector, through `camera_sensors` and `cameraif` |
+| `camera` | the camera on the CSI connector, through `camera_sensors` and `cameraio` |
 | `sdcard` | the board's own microSD slot as `machine.SDCard`; mount it yourself |
 | `i2c` | the I2C bus the camera and the ES8311 share |
 | `boot_button` | the BOOT button, low when pressed |

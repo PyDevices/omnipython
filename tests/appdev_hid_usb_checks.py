@@ -7,7 +7,7 @@
     micropython tests/appdev_hid_usb_checks.py
 
 The stand-in is the firmware's _usbhost C module, so the real usb.core,
-usb.host.endpoints and usb.host.hid run on top of it, with appdev.hid's
+usbdev.host.endpoints and usbdev.host.hid run on top of it, with appdev.hid's
 follower over them. Keyboards and mice are plugged in and pulled out by
 changing its list and counters, and type or move by queueing boot-protocol
 reports on their interrupt endpoint. test_appdev_hid_usb.py runs this under
@@ -42,9 +42,9 @@ def _copy(src, dst):
         f.write(data)
 
 
-_PARTS = (("usb-core", "usb/core.py"), ("usb-core", "usb/util.py"), ("usb-host-endpoints", "usb/host/endpoints.py"),
-          ("usb-host-hid", "usb/host/hid.py"))
-for _d in ("", "/usb", "/usb/host"):
+_PARTS = (("usb-core", "usb/core.py"), ("usb-core", "usb/util.py"), ("usbdev-host-endpoints", "usbdev/host/endpoints.py"),
+          ("usbdev-host-hid", "usbdev/host/hid.py"))
+for _d in ("", "/usb", "/usbdev", "/usbdev/host"):
     _mkdir(_tree + _d)
 for _pkg, _path in _PARTS:
     _copy(_root + "/packages/usb/" + _pkg + "/" + _path, _tree + "/" + _path)
@@ -192,10 +192,10 @@ fake = FakeUsbHost()
 sys.modules["_usbhost"] = fake
 
 import endpointkit  # noqa: E402
-import events  # noqa: E402
-import keys  # noqa: E402
+from omnipython import events  # noqa: E402
+from omnipython import keys  # noqa: E402
 import usb.core  # noqa: E402
-from usb.host import endpoints  # noqa: E402
+from usbdev.host import endpoints  # noqa: E402
 
 from appdev import KEYPAD, MOUSE  # noqa: E402
 from appdev import hid as follow  # noqa: E402
@@ -449,7 +449,7 @@ finally:
             os.remove(_tree + "/" + _path)
         except OSError:
             pass
-    for _d in ("/usb/host", "/usb", ""):
+    for _d in ("/usbdev/host", "/usbdev", "/usb", ""):
         try:
             os.rmdir(_tree + _d)
         except OSError:

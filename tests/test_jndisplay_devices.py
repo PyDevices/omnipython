@@ -23,24 +23,24 @@ def _has(module: str) -> bool:
 HAS_JN = _has("IPython") and _has("PIL") and _has("ipywidgets") and _has("ipyevents")
 
 if HAS_JN:
-    import events
-    from displaydev.jndisplay import JNDevices, JNDisplay
+    from omnipython import events
+    from displaydev.jupyterdisplay import JNDevices, JNDisplay
 
 
 @unittest.skipUnless(HAS_JN, "IPython, Pillow, ipywidgets, and ipyevents required")
 class TestJNDisplayDevices(unittest.TestCase):
     def setUp(self):
-        with mock.patch("displaydev.jndisplay.display"), mock.patch("displaydev.jndisplay.update_display"):
+        with mock.patch("displaydev.jupyterdisplay.display"), mock.patch("displaydev.jupyterdisplay.update_display"):
             self.display = JNDisplay(320, 240, quiet=True)
 
     def test_ensure_devices_eager(self):
-        with mock.patch("displaydev.jndisplay.display"):
+        with mock.patch("displaydev.jupyterdisplay.display"):
             dev = self.display._ensure_devices()
             self.assertIsNotNone(dev)
             self.assertIs(self.display._jn_devices, dev)
 
     def test_mouse_events(self):
-        with mock.patch("displaydev.jndisplay.display"):
+        with mock.patch("displaydev.jupyterdisplay.display"):
             dev = self.display._ensure_devices()
             
             # mousedown
@@ -66,7 +66,7 @@ class TestJNDisplayDevices(unittest.TestCase):
             self.assertEqual(evs[0].type, events.MOUSEBUTTONUP)
 
     def test_touch_events(self):
-        with mock.patch("displaydev.jndisplay.display"):
+        with mock.patch("displaydev.jupyterdisplay.display"):
             dev = self.display._ensure_devices()
 
             # touchstart

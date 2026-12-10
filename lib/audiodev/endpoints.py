@@ -39,7 +39,7 @@ On a board, `route` lists the board's own output and makes its
 
 ``audio_out`` opens the first chosen endpoint that is connected, through
 its provider's ``open_out``; the USB host's and the Bluetooth providers
-(``usb.host.endpoints`` and `audiodev.bt_audio`) have one. With none
+(``usbdev.host.endpoints`` and `audiodev.bt_audio`) have one. With none
 connected, it opens the board's own output, as it did before anything was
 chosen. A program that plays follows ``audio.out`` and opens ``audio_out``
 again when the choice moves.

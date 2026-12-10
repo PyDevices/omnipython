@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""The UAC and UVC descriptor parsers in usb.host.audio and usb.host.video.
+"""The UAC and UVC descriptor parsers in usbdev.host.audio and usbdev.host.video.
 
-``usb/host/_uac.py`` and ``usb/host/_uvc.py`` walk a configuration blob to
+``usbdev/host/_uac.py`` and ``usbdev/host/_uvc.py`` walk a configuration blob to
 learn what an audio or video device offers before anything streams. They
 import nothing from usb.core, so they're loaded here straight from their
 files: no fake host is needed, and nothing goes into ``sys.modules`` that
@@ -31,8 +31,8 @@ def _load(name, path):
     return module
 
 
-uac = _load("_uac_under_test", "packages/usb/usb-host-audio/usb/host/_uac.py")
-uvc = _load("_uvc_under_test", "packages/usb/usb-host-video/usb/host/_uvc.py")
+uac = _load("_uac_under_test", "packages/usb/usbdev-host-audio/usbdev/host/_uac.py")
+uvc = _load("_uvc_under_test", "packages/usb/usbdev-host-video/usbdev/host/_uvc.py")
 
 
 def _uac_blob(rates=(48000,), channels=1, bits=16, ep=0x81, attrs=0x05,
@@ -107,7 +107,7 @@ class TestUac2DescriptorParsing(unittest.TestCase):
         self.assertEqual(len(found), 1)
 
     def test_rates_from_a_clock_range_answer(self):
-        # One discrete rate, the way usb-device-audio answers.
+        # One discrete rate, the way usbdev-device-audio answers.
         self.assertEqual(uac.rates_from_ranges((48000, 48000, 0)), (48000,))
         # Two discrete subranges.
         self.assertEqual(uac.rates_from_ranges((44100, 44100, 0, 48000, 48000, 0)),

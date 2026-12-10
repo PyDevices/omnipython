@@ -61,7 +61,7 @@ def _pool():
 def _address():
     """This device's IPv4 address, to tell the OSC app where to send; None when unknown."""
     try:
-        import ssdp
+        from omnipython import ssdp
     except ImportError:
         return None
     try:

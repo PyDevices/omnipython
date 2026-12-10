@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Slider widget."""
 
-import events
+from omnipython import events
 
 from .._constants import ALIGN, ICON_SIZE
 from ..widget import Widget

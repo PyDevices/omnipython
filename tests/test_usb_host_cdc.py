@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.host.cdc must match CDC-ACM serial ports and nothing else.
+"""usbdev.host.cdc must match CDC-ACM serial ports and nothing else.
 
 The descriptors are built the way a MicroPython board's console (ACM with a
 Union descriptor), a bare adapter (ACM with no Union), a CDC-ECM Ethernet
@@ -14,19 +14,27 @@ import types
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "packages" / "usb" / "usb-host-cdc"))
+sys.path.insert(0, str(ROOT / "packages" / "usb" / "usbdev-host-cdc"))
 
 for _name in [m for m in sys.modules if m == "usb" or m.startswith("usb.")]:
     del sys.modules[_name]
 core = types.ModuleType("usb.core")
 core.USBTimeoutError = OSError
 usb = types.ModuleType("usb")
-usb.__path__ = [str(ROOT / "packages" / "usb" / "usb-host-cdc" / "usb")]
+usb.__path__ = []
 usb.core = core
 sys.modules["usb"] = usb
+for _name in [m for m in sys.modules if m == "usbdev" or m.startswith("usbdev.")]:
+    del sys.modules[_name]
+usbdev = types.ModuleType("usbdev")
+usbdev.__path__ = []
+usbdev_host = types.ModuleType("usbdev.host")
+usbdev_host.__path__ = [str(ROOT / "packages" / "usb" / "usbdev-host-cdc" / "usbdev" / "host")]
+usbdev.host = usbdev_host
+sys.modules.update({"usbdev": usbdev, "usbdev.host": usbdev_host})
 sys.modules["usb.core"] = core
 
-from usb.host.cdc import Serial, _find  # noqa: E402
+from usbdev.host.cdc import Serial, _find  # noqa: E402
 
 
 def interface(number, alt, eps, cls, sub, proto=0):

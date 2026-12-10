@@ -364,7 +364,7 @@ def led():
 
 def keypad():
     """KEY1 to KEY6 as the keys 1 to 6, for a board config to give the app as ``keypad``."""
-    import keys
+    from omnipython import keys
     from keypad_gpio import GPIOButtons
     from machine import Pin
 

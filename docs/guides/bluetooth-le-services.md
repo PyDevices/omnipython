@@ -224,9 +224,9 @@ and advertises again, and `midi_in.refused` counts the ones it turned away.
 ## Keyboards, mice and gamepads (HID)
 
 `bledev.hid` turns a BLE keyboard, mouse, media remote or game controller
-into the same `events` SDL gives you on the desktop: `events.Key` with `keys.K_*` codes and modifiers,
-`events.Motion`, `Button` and `Wheel` for a mouse, and
-`events.JoyAxisMotion`, `JoyHatMotion`, `JoyButtonDown` and `JoyButtonUp`.
+into the same `omnipython.events` SDL gives you on the desktop: `omnipython.events.Key` with `keys.K_*` codes and modifiers,
+`omnipython.events.Motion`, `Button` and `Wheel` for a mouse, and
+`omnipython.events.JoyAxisMotion`, `JoyHatMotion`, `JoyButtonDown` and `JoyButtonUp`.
 Your app can't tell which one it's talking to.
 
 ```python
@@ -240,7 +240,7 @@ while True:
 
 `host.poll()` returns whatever has arrived without waiting, so it fits a frame
 loop. Media keys arrive as `Key` events
-too (`keys.K_VOLUMEUP`, `K_AUDIOPLAY`). Axes run from -1.0 to 1.0 and are
+too (`omnipython.keys.K_VOLUMEUP`, `K_AUDIOPLAY`). Axes run from -1.0 to 1.0 and are
 numbered X, Y, Z, Rx, Ry, Rz, then triggers; buttons count from 0; a hat is
 an `(x, y)` tuple with y up. A mouse's buttons are numbered as SDL does
 (1 left, 2 middle, 3 right), and since a mouse only reports movement, `pos`

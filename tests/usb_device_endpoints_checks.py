@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.device.endpoints against a stand-in USB device port, runnable on MicroPython and CPython.
+"""usbdev.device.endpoints against a stand-in USB device port, runnable on MicroPython and CPython.
 
     python tests/usb_device_endpoints_checks.py        # from the repo root, or
     micropython tests/usb_device_endpoints_checks.py
@@ -168,7 +168,7 @@ class FakeVideo:
 
 
 class Camera:
-    """``cameraif.Camera`` as the board config opens it: a tall first mode."""
+    """``cameraio.Camera`` as the board config opens it: a tall first mode."""
 
     FORMATS = [("tall", 800, 1280), ("square", 800, 800), ("wide", 1920, 1080), ("binned", 1280, 960)]
     opened = []
@@ -386,15 +386,24 @@ FakeUsbDevice.video = FakeVideo
 FakeUsbDevice.audio = FakeAudio
 sys.modules["usb"] = FakeUsb
 sys.modules["usb.device"] = FakeUsbDevice
-sys.modules["usb.device.msc"] = FakeMsc
-sys.modules["usb.device.mtp"] = FakeMtp
-sys.modules["usb.device.net"] = FakeNet
-sys.modules["usb.device.video"] = FakeVideo
-sys.modules["usb.device.audio"] = FakeAudio
+
+
+class FakeUsbdev:
+    # usbdev.device holds the functions; the same stand-in serves for both.
+    device = FakeUsbDevice
+
+
+sys.modules["usbdev"] = FakeUsbdev
+sys.modules["usbdev.device"] = FakeUsbDevice
+sys.modules["usbdev.device.msc"] = FakeMsc
+sys.modules["usbdev.device.mtp"] = FakeMtp
+sys.modules["usbdev.device.net"] = FakeNet
+sys.modules["usbdev.device.video"] = FakeVideo
+sys.modules["usbdev.device.audio"] = FakeAudio
 sys.modules["audiodev"] = FakeAudiodev
 sys.modules["audiopump"] = FakeAudiopump
 sys.modules["jpegio"] = FakeJpegio
-sys.modules["cameraif"] = FakeCameraif
+sys.modules["cameraio"] = FakeCameraif
 sys.modules["usb_hid"] = FakeUsbHid
 sys.modules["machine"] = FakeMachine
 sys.modules["network"] = FakeNetwork
@@ -403,7 +412,7 @@ sys.modules["boarddev"] = FakeBoarddev
 
 # usb.device is a stand-in here, so the module is run from its file.
 endpoints = {"__name__": "usb_device_endpoints"}
-with open(_root + "/packages/usb/usb-device-endpoints/usb/device/endpoints.py") as _f:
+with open(_root + "/packages/usb/usbdev-device-endpoints/usbdev/device/endpoints.py") as _f:
     exec(_f.read(), endpoints)
 
 

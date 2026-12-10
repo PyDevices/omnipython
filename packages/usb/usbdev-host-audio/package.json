@@ -1,0 +1,9 @@
+{
+  "urls": [
+    ["usbdev/host/audio.py", "github:PyDevices/omnipython/packages/usb/usbdev-host-audio/usbdev/host/audio.py"],
+    ["usbdev/host/_uac.py", "github:PyDevices/omnipython/packages/usb/usbdev-host-audio/usbdev/host/_uac.py"],
+    ["usbdev/host/_pcm.py", "github:PyDevices/omnipython/packages/usb/usbdev-host-audio/usbdev/host/_pcm.py"]
+  ],
+  "deps": [["github:PyDevices/omnipython/packages/usb/usb-core", "main"]],
+  "version": "0.2.0"
+}

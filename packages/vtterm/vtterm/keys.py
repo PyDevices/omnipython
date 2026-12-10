@@ -4,7 +4,7 @@
 """Turn key presses into the bytes a VT100 sends.
 
 `key_bytes` maps one key code and modifier mask (the SDL-style codes in
-OmniPython's ``keys`` module) to bytes: letters and symbols on a US layout,
+OmniPython's ``omnipython.keys`` module) to bytes: letters and symbols on a US layout,
 Ctrl+letter as a control code, and the arrows, Home, End, Page Up, Page Down,
 Insert, Delete and F1 to F4 as escape sequences. `KeyEvents` reads key-down
 events from a function such as a desktop display's ``get_events``, and mouse
@@ -71,8 +71,8 @@ def key_bytes(key, mod=0, app_cursor=False):
     """Return the bytes a VT100 sends for a key, or ``None`` for a key it doesn't send.
 
     Args:
-        key (int): An SDL-style key code (``keys.K_a`` is ``97``).
-        mod (int): Modifier mask (``keys.KMOD_SHIFT`` and so on).
+        key (int): An SDL-style key code (``omnipython.keys.K_a`` is ``97``).
+        mod (int): Modifier mask (``omnipython.keys.KMOD_SHIFT`` and so on).
         app_cursor (bool): The program asked for application cursor keys
             (``ESC [ ? 1 h``), so arrows send ``ESC O A`` instead of ``ESC [ A``.
 

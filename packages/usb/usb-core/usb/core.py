@@ -33,7 +33,7 @@
 # On an ESP32-S2 or S3 the host and the USB device are one port
 # (shares_port()): while the host runs, the board isn't a USB device to a
 # computer and its USB serial port is gone. start() there refuses while the
-# board offers a computer something over USB (usb.device.endpoints).
+# board offers a computer something over USB (usbdev.device.endpoints).
 import errno
 import sys
 import time
@@ -117,8 +117,8 @@ def shares_port():
 
 def _device_roles():
     """What this board offers a computer over its USB port now, as names, from
-    `usb.device.endpoints` when a program has imported it."""
-    endpoints = sys.modules.get("usb.device.endpoints")
+    `usbdev.device.endpoints` when a program has imported it."""
+    endpoints = sys.modules.get("usbdev.device.endpoints")
     if endpoints is None:
         return []
     return endpoints.port.names()
@@ -193,7 +193,7 @@ def start(full_speed=None, classes=None, force=False):
     (`shares_port`), starting the host takes the port from the computer and
     from the board's USB serial port. There ``start()`` raises ``USBError``
     while the board offers the computer something over USB through
-    `usb.device.endpoints` ("Computer over USB" chosen in Connections),
+    `usbdev.device.endpoints` ("Computer over USB" chosen in Connections),
     before it touches the port."""
     global _started, _full_speed, _classes, _ran_full_speed
     if full_speed is None:

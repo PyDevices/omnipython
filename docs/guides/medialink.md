@@ -35,9 +35,9 @@ described below.
 medialink comes with OmniPython: OmniPython firmware has it built in,
 `omip.install("omnipython")` puts it on a board, and `pip install omnipython`
 on a computer. Finding a peer by name uses the `mdns` module
-([mdns](mdns.md)), OmniPython's `ssdp`, or both. `mdns` is built into
+([mdns](mdns.md)), OmniPython's `omnipython.ssdp`, or both. `mdns` is built into
 CircuitPython and into MicroPython firmware that carries it, and comes from
-`omnipython-desktop` with python-zeroconf on CPython. `ssdp` comes with
+`omnipython-desktop` with python-zeroconf on CPython. `omnipython.ssdp` comes with
 OmniPython, and works on a computer with nothing else installed.
 
 ## Finding each other
@@ -322,8 +322,8 @@ out between a picture's packets and a board's network buffers don't
 overflow. At that rate a 20 KB picture takes about 80 ms to send; a 300 KB
 photo takes over a second. Keep pictures small: a camera's lower
 resolution and a JPEG quality around 60 do more than a faster link. On an
-ESP32-P4, `camera.reconfigure(pixel_format=cameraif.PixelFormat.JPEG,
-frame_size=cameraif.FrameSize.VGA)` has the chip scale the picture to
+ESP32-P4, `camera.reconfigure(pixel_format=cameraio.PixelFormat.JPEG,
+frame_size=cameraio.FrameSize.VGA)` has the chip scale the picture to
 640x480 and encode it, about 7 KB, and `camera.take()` returns it. A
 320x180 picture is 115 KB as raw pixels and about 3 KB as JPEG at quality
 60, so JPEG is the codec, even where the encoding is done in software.

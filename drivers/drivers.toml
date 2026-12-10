@@ -208,7 +208,7 @@ modules = ["display/ili9488_restouch.py"]
 
 [imx219]
 version = "0.1.0"
-description = "Sony IMX219 (Raspberry Pi Camera v2) described for `cameraif.Camera(sensor=...)`: modes, controls and tuning"
+description = "Sony IMX219 (Raspberry Pi Camera v2) described for `cameraio.Camera(sensor=...)`: modes, controls and tuning"
 modules = ["camera/imx219.py"]
 
 [ir_nec]

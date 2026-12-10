@@ -102,7 +102,7 @@ def replace_role(peripherals_mod, name, role):
     Example:
         import board_peripherals
         import boarddev
-        from usb.host import audio
+        from usbdev.host import audio
 
         boarddev.replace_role(board_peripherals, "audio_out", audio.audio_out)
     """

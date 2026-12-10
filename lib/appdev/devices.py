@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Device adapters and input mappers for appdev."""
 
-import events
-import keys
+from omnipython import events
+from omnipython import keys
 
 try:
     from micropython import const
@@ -365,7 +365,7 @@ class Keyboard(Device):
     """A keyboard, posting ``KEYDOWN`` and ``KEYUP`` with key codes and modifiers.
 
     It is a `KEYPAD`, so LVGL takes it as a keypad and `App` posts its keys.
-    Keys come as ``events.Key`` records, from *read* on each poll and from
+    Keys come as ``omnipython.events.Key`` records, from *read* on each poll and from
     `feed`; `feed_hid` takes a HID keyboard usage and modifier byte instead.
     Caps Lock is kept here, across every source: it adds ``KMOD_CAPS`` to
     the keys that follow, and *on_caps* hears it change, to light a
@@ -375,7 +375,7 @@ class Keyboard(Device):
 
     Args:
         read: called with no arguments on each poll, returning a list of
-            ``events.Key``, or None.
+            ``omnipython.events.Key``, or None.
         on_caps: called with True or False when Caps Lock turns on or off.
     """
 
@@ -398,7 +398,7 @@ class Keyboard(Device):
         return bool(self._fifo)
 
     def feed(self, event):
-        """Queue one ``events.Key``."""
+        """Queue one ``omnipython.events.Key``."""
         self._keys.append(event)
 
     def feed_hid(self, down, usage, modifiers=0):

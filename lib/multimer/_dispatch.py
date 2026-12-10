@@ -670,7 +670,7 @@ def defer_while(check):
     work, where a timer callback must not reach it: LVGL halts the board
     when a widget changes while it draws, and a callback could otherwise run
     between the bytecodes of its flush callback. Due timers run as soon as
-    ``check()`` is false again. ``display_driver`` passes LVGL's nesting
+    ``check()`` is false again. ``appdev.lvgl`` passes LVGL's nesting
     count; pass None to remove the check.
 
     Args:
@@ -713,7 +713,7 @@ def uninterrupted():
 
     Example:
         with multimer.uninterrupted():
-            usdl2.SDL_RenderPresent(renderer)
+            _sdl2.SDL_RenderPresent(renderer)
     """
     return _Uninterrupted()
 

@@ -15,8 +15,8 @@ that wants to block.
 
 import sys
 
-import events
-import keys
+from omnipython import events
+from omnipython import keys
 import multimer
 from multimer import _hostloop
 
@@ -343,7 +343,7 @@ class App:
     def on_device(self, callback):
         """Call ``callback(dev, added)`` when a device is registered (*added*
         True) or unregistered, as a mouse or keyboard is plugged in or pulled
-        out. ``display_driver`` gives LVGL an input for each one this way.
+        out. ``appdev.lvgl`` gives LVGL an input for each one this way.
         Returns *callback*, for `off_device`."""
         if not callable(callback):
             raise ValueError("on_device needs a callable")

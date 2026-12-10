@@ -50,12 +50,12 @@ Omit the name entirely when the hardware is absent. Canonical symbols:
 | Expansion I2C | `i2c` | Dedicated STEMMA/Qwiic/Grove only (not internal-only) |
 | Power | `battery` | Properties, not methods: `voltage` in volts, and `percent` (0 to 100) and `charging` where the chip knows them; a fuel gauge reads `None` with no battery (`battery_adc.BatteryADC`, `bq27220.BQ27220`, `axp2101.AXP2101`) |
 | Field / PHY | `can`, `rs485`, `ethernet` | Dedicated board hardware |
-| UART | `uart`, or named for what it's wired to: `gps_uart` | A UART brought out to a labelled header or connector, set up as a `machine.UART` (`busio.UART` on CircuitPython) at its usual speed. `boardserial` lists these and `rs485` under `serial`; omit when the pins aren't labelled for one |
+| UART | `uart`, or named for what it's wired to: `gps_uart` | A UART brought out to a labelled header or connector, set up as a `machine.UART` (`busio.UART` on CircuitPython) at its usual speed. `endpointkit.providers.boardserial` lists these and `rs485` under `serial`; omit when the pins aren't labelled for one |
 | Wi‑Fi | `wlan` | Station/AP handle; leave high-level `wifi` for utils / CP |
 | Bluetooth LE | `ble` | Omit when absent |
 | Bluetooth Classic | `bt` | BR/EDR; omit when absent |
 | RF co-processor | `radio` | AirLift/C6/etc.; may coexist with `wlan`/`ble` |
-| LoRa transceiver | `lora` | A LoRa radio chip (SX1262, …) driven by the board's own SPI: `configure(freq_mhz, …)`, `send(data)`, `receive(timeout_ms)`, `channel_active()`; omit when absent. `loraradio` lists it under `lora.radio` |
+| LoRa transceiver | `lora` | A LoRa radio chip (SX1262, …) driven by the board's own SPI: `configure(freq_mhz, …)`, `send(data)`, `receive(timeout_ms)`, `channel_active()`; omit when absent. `endpointkit.providers.lora` lists it under `lora.radio` |
 | Sleep | `sleep` | `sleep(ms=None, *, deep=False, wake=(…))`: light or deep sleep until the time passes or a named wake source fires (the board lists them in `WAKE_SOURCES`); light sleep returns the source's name. A factory role: list it in `FACTORY_ROLES` |
 | Runtime USB device | `usb_device` | Non-tooling `machine.USBDevice`; omit tooling CDC bridge |
 | USB MIDI device | `usb_midi` | `(midi_in, midi_out)` from `midiports.usb_device.ports()`: the board's USB port as a MIDI device a computer plays, keeping the REPL's serial port. List it only where an app may re-enumerate that port as MIDI on its own (Synth Station does) |
@@ -155,7 +155,7 @@ You can put something else in place of any role, for every app, from
 ```python
 import board_peripherals
 import boarddev
-from usb.host import audio
+from usbdev.host import audio
 
 boarddev.replace_role(board_peripherals, "audio_out", audio.audio_out)
 boarddev.replace_role(board_peripherals, "pcm_out", audio.pcm_out)
@@ -287,7 +287,7 @@ the neutral callable used by an application coordinator.
 3. **Adapters:** `appdev.Touch` rotates all points, emits primary-finger
    `MOUSE*`, exposes `touch_dev.points`. Where `touch_fingers` is above 1 it
    also emits `FINGERDOWN`, `FINGERMOTION` and `FINGERUP` for every finger,
-   and marks its `MOUSE*` events `touch`. LVGL `display_driver` feeds gesture
+   and marks its `MOUSE*` events `touch`. LVGL `appdev.lvgl` feeds gesture
    recognizers when those APIs exist. Non-LVGL apps keep using primary `MOUSE*`.
 4. **Board wrappers:** do not collapse multi-touch to `points[0]` in
    `board_config`. Keep only sequence-preserving maps (e.g. diagonal rescale).

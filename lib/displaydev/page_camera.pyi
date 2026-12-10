@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""A browser page's camera, read the way cameraif reads a board's."""
+"""A browser page's camera, read the way cameraio reads a board's."""
 
 from typing import Any
 

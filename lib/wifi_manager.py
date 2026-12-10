@@ -92,7 +92,7 @@ maintenance.
 
 The screen
 ----------
-With LVGL compiled in (``lvgl`` and ``display_driver``), the page is drawn in
+With LVGL compiled in (``lvgl`` and ``appdev.lvgl``), the page is drawn in
 LVGL with an ``lv.qrcode``.  Otherwise it is drawn with ``pygraphics`` straight
 onto ``display_drv``, text scaled to the panel, and the QR code comes from
 ``adafruit_miniqr`` when that is installed (optional)::
@@ -1762,7 +1762,8 @@ class _LvUI(_ReplUI):
     """The same page in LVGL, with lv.qrcode."""
 
     def __init__(self):
-        import display_driver  # noqa: F401  wires LVGL to board_config's display
+        from appdev import lvgl
+        lvgl.start()  # wires LVGL to board_config's display
         import lvgl as lv
 
         self.lv = lv

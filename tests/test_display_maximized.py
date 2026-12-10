@@ -21,7 +21,7 @@ import _env  # noqa: E402, F401
 
 try:
     from displaydev import sdldisplay
-except Exception as exc:  # usdl2 / SDL2 missing on this host
+except Exception as exc:  # _sdl2 / SDL2 missing on this host
     sdldisplay = None
     _SDL_SKIP = str(exc)
 else:
@@ -30,9 +30,9 @@ else:
 try:
     import pygame as pg
 
-    from displaydev import pgdisplay
+    from displaydev import pygamedisplay
 except Exception as exc:  # pygame-ce missing on this host
-    pgdisplay = None
+    pygamedisplay = None
     _PG_SKIP = str(exc)
 else:
     _PG_SKIP = ""
@@ -82,7 +82,7 @@ class AutoScale(unittest.TestCase):
 class SDLMaximized(unittest.TestCase):
     def _open(self, then=_MAXIMISED, **kwargs):
         created = []
-        real_create = sdldisplay.usdl2.SDL_CreateWindow
+        real_create = sdldisplay._sdl2.SDL_CreateWindow
 
         def create(title, x, y, w, h, flags):
             created.append((w, h, flags))
@@ -94,7 +94,7 @@ class SDLMaximized(unittest.TestCase):
             return self._play()
 
         self._play = None
-        with mock.patch.object(sdldisplay.usdl2, "SDL_CreateWindow", side_effect=create), mock.patch.object(
+        with mock.patch.object(sdldisplay._sdl2, "SDL_CreateWindow", side_effect=create), mock.patch.object(
             sdldisplay.SDLDisplay, "_output_size", output_size
         ):
             display = sdldisplay.SDLDisplay(800, 480, quiet=True, maximized=True, **kwargs)
@@ -121,8 +121,8 @@ class SDLMaximized(unittest.TestCase):
     def test_the_window_is_resizable_and_asked_to_maximise(self):
         self._open(scale=2)
         flags = self.created[2]
-        self.assertTrue(flags & sdldisplay.usdl2.SDL_WINDOW_MAXIMIZED)
-        self.assertTrue(flags & sdldisplay.usdl2.SDL_WINDOW_RESIZABLE)
+        self.assertTrue(flags & sdldisplay._sdl2.SDL_WINDOW_MAXIMIZED)
+        self.assertTrue(flags & sdldisplay._sdl2.SDL_WINDOW_RESIZABLE)
 
     def test_a_window_never_maximised_gives_its_own_size(self):
         d = self._open(scale=2)
@@ -153,7 +153,7 @@ class SDLMaximized(unittest.TestCase):
             sdldisplay.SDLDisplay(800, 480, quiet=True, scale=None)
 
 
-@unittest.skipIf(pgdisplay is None, _PG_SKIP)
+@unittest.skipIf(pygamedisplay is None, _PG_SKIP)
 class PGMaximized(unittest.TestCase):
     def _fake_window(self, then=_MAXIMISED):
         test = self
@@ -174,8 +174,8 @@ class PGMaximized(unittest.TestCase):
         return Window
 
     def _open(self, then=_MAXIMISED, **kwargs):
-        with mock.patch.object(pgdisplay, "_pg_window_cls", return_value=self._fake_window(then)):
-            display = pgdisplay.PGDisplay(800, 480, quiet=True, maximized=True, **kwargs)
+        with mock.patch.object(pygamedisplay, "_pg_window_cls", return_value=self._fake_window(then)):
+            display = pygamedisplay.PGDisplay(800, 480, quiet=True, maximized=True, **kwargs)
         return display
 
     def test_the_panel_is_the_window_over_the_scale(self):
@@ -202,7 +202,7 @@ class PGMaximized(unittest.TestCase):
 
     def test_no_scale_needs_maximized(self):
         with self.assertRaises(ValueError):
-            pgdisplay.PGDisplay(800, 480, quiet=True, scale=None)
+            pygamedisplay.PGDisplay(800, 480, quiet=True, scale=None)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ from unittest import mock
 _TESTS = Path(__file__).resolve().parent
 if str(_TESTS) not in sys.path:
     sys.path.insert(0, str(_TESTS))
-import _env  # noqa: E402, F401 — lib/ + drivers/ (audiodev, usdl2, …)
+import _env  # noqa: E402, F401 — lib/ + drivers/ (audiodev, _sdl2, …)
 
 ROOT = _env.ROOT
 DESKTOP = ROOT / "board_configs" / "desktop"

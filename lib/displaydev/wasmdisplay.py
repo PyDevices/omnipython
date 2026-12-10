@@ -7,8 +7,8 @@
 import json
 
 import _wasm_bridge
-import events
-import keys
+from omnipython import events
+from omnipython import keys
 
 from displaydev._desktop import DesktopDisplay
 from displaydev._domkeys import enrich_mod, key_to_keycode, mod_mask
@@ -22,7 +22,7 @@ def _buttons_tuple(buttons):
 
 
 class WasmDevices:
-    """Translate neutral bridge records into the project-wide ``events`` contract."""
+    """Translate neutral bridge records into the project-wide ``omnipython.events`` contract."""
 
     def __init__(self, canvas_id):
         self._canvas_id = canvas_id

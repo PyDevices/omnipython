@@ -140,7 +140,7 @@ coordinates — see [Displays — Browser / notebook](../guides/displays.md#brow
 
 | Backend | Typical interpreter | Why it exists |
 |---------|-----------------|---------------|
-| **SDLDisplay** | CPython, MicroPython Unix, CircuitPython Unix | Native SDL2 / `usdl2`; default on MP Unix |
+| **SDLDisplay** | CPython, MicroPython Unix, CircuitPython Unix | Native SDL2 / `_sdl2`; default on MP Unix |
 | **WinDisplay** | Windows CPython | Native HWND via `uwin32`; preferred by `AutoDisplay` on `win32` |
 | **PGDisplay** | CPython desktop | Easier install on Windows; avoids some SDL glitches on Chromebooks; fallback after `WinDisplay` |
 | **PSDisplay** | PyScript | HTML Canvas 2D; no SDL/pygame in the browser |

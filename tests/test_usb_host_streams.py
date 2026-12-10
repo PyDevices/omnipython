@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.host.audio and usb.host.video on the isochronous host streams.
+"""usbdev.host.audio and usbdev.host.video on the isochronous host streams.
 
 The class logic is Python now: the alternate setting (claimed on the host
 and sent to the device as SET_INTERFACE), the sample rate, a 2.0 clock's
@@ -228,15 +228,19 @@ sys.modules["usb"] = usb
 import usb.core  # noqa: E402
 import usb.util  # noqa: E402
 
-usb_host = types.ModuleType("usb.host")
-usb_host.__path__ = [str(ROOT  / "packages" / "usb" / "usb-host-audio" / "usb" / "host"),
-                     str(ROOT  / "packages" / "usb" / "usb-host-video" / "usb" / "host")]
-sys.modules["usb.host"] = usb_host
-usb.host = usb_host
+for _name in [m for m in sys.modules if m == "usbdev" or m.startswith("usbdev.")]:
+    del sys.modules[_name]
+usbdev = types.ModuleType("usbdev")
+usbdev.__path__ = []
+usb_host = types.ModuleType("usbdev.host")
+usb_host.__path__ = [str(ROOT  / "packages" / "usb" / "usbdev-host-audio" / "usbdev" / "host"),
+                     str(ROOT  / "packages" / "usb" / "usbdev-host-video" / "usbdev" / "host")]
+usbdev.host = usb_host
+sys.modules.update({"usbdev": usbdev, "usbdev.host": usb_host})
 
-from usb.host import audio  # noqa: E402
-from usb.host.audio import Microphone, Speaker  # noqa: E402
-from usb.host.video import Camera  # noqa: E402
+from usbdev.host import audio  # noqa: E402
+from usbdev.host.audio import Microphone, Speaker  # noqa: E402
+from usbdev.host.video import Camera  # noqa: E402
 
 SET_INTERFACE = (0x01, 0x0B)
 
@@ -736,7 +740,7 @@ class TestAudiodev(unittest.TestCase):
         out.close()
 
     def test_a_ring_that_stays_full_is_a_stopped_stream(self):
-        from usb.host import _pcm
+        from usbdev.host import _pcm
 
         out = self.speaker(ring_ms=10)
         out.open()

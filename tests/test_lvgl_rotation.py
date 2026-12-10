@@ -1,10 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""``lvgl_rotation``: LVGL lays out a rotated screen and display_driver turns
+"""``lvgl_rotation``: LVGL lays out a rotated screen and appdev.lvgl turns
 each flushed area back into the panel's own orientation.
 
-Runs `DisplayDriver` from ``lib/display_driver.py`` against real LVGL (the
+Runs `DisplayDriver` from ``lib/appdev/lvgl.py`` against real LVGL (the
 CPython binding) and a framebuffer panel, and checks where a block drawn at
 the screen's top-left lands on the panel. Skipped where LVGL isn't installed.
 """
@@ -25,7 +25,7 @@ RED = b"\x00\xf8"  # RGB565 0xF800, little-endian
 
 
 def _driver_class():
-    path = _env.ROOT / "lib" / "display_driver.py"
+    path = _env.ROOT / "lib" / "appdev" / "lvgl.py"
     source = path.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(path))
     node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "DisplayDriver")

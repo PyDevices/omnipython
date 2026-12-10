@@ -1,0 +1,10 @@
+{
+  "urls": [
+    ["usbdev/device/endpoints.py", "github:PyDevices/omnipython/packages/usb/usbdev-device-endpoints/usbdev/device/endpoints.py"]
+  ],
+  "deps": [
+    ["usb-device", "latest"],
+    ["github:PyDevices/omnipython/packages/endpointkit", "main"]
+  ],
+  "version": "0.1.0"
+}

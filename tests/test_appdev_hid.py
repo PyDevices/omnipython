@@ -12,7 +12,7 @@
 * **The follower** registers a Mouse while a USB mouse is in use and a
   Keyboard while a keyboard is, reads them, and takes them away when they're
   pulled out; a Bluetooth one is read while it's chosen.
-* **display_driver** gives a Mouse a pointer input with a cursor, made when
+* **appdev.lvgl** gives a Mouse a pointer input with a cursor, made when
   the follower's device first comes, and switched off while it's gone.
 """
 
@@ -27,8 +27,8 @@ from unittest import mock
 
 import _env
 
-import events
-import keys
+from omnipython import events
+from omnipython import keys
 
 import appdev
 from appdev import App, Keyboard, Mouse
@@ -222,7 +222,7 @@ class _UsbError(OSError):
 
 
 class _HidDevice:
-    """A ``usb.host.hid.Device`` reading from a list of events."""
+    """A ``usbdev.host.hid.Device`` reading from a list of events."""
 
     opened = []
 
@@ -259,11 +259,11 @@ def _fake_usb():
     core.USBError = _UsbError
     core.count = [0]
     core.counters = lambda: core.count[0]
-    hid = types.ModuleType("usb.host.hid")
+    hid = types.ModuleType("usbdev.host.hid")
     hid.KEYBOARD, hid.MOUSE = 1, 2
     hid.KEY_DOWN, hid.KEY_UP, hid.MOUSE_EVENT = 1, 2, 5
     hid.Device = _HidDevice
-    endpoints = types.ModuleType("usb.host.endpoints")
+    endpoints = types.ModuleType("usbdev.host.endpoints")
     endpoints.device = lambda ep: ep.dev
     endpoints.interface = lambda ep: 0
     return core, hid, endpoints
@@ -282,15 +282,16 @@ class FollowerTest(unittest.TestCase):
         self.timers = []
         patches = [
             mock.patch.object(appdev_hid, "register_usb", lambda registry=None: True),
-            mock.patch.dict(sys.modules, {"usb.core": self.core, "usb.host.hid": self.hid,
-                                          "usb.host.endpoints": self.endpoints}),
+            mock.patch.dict(sys.modules, {"usb.core": self.core, "usbdev.host.hid": self.hid,
+                                          "usbdev.host.endpoints": self.endpoints}),
         ]
         usb = types.ModuleType("usb")
         usb.core = self.core
-        host = types.ModuleType("usb.host")
+        usbdev = types.ModuleType("usbdev")
+        host = types.ModuleType("usbdev.host")
         host.hid, host.endpoints = self.hid, self.endpoints
-        usb.host = host
-        patches.append(mock.patch.dict(sys.modules, {"usb": usb, "usb.host": host}))
+        usbdev.host = host
+        patches.append(mock.patch.dict(sys.modules, {"usb": usb, "usbdev": usbdev, "usbdev.host": host}))
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
@@ -419,7 +420,7 @@ class FollowerTest(unittest.TestCase):
         bthid.registered = lambda: True
         bthid.links = lambda: [link]
         bthid.read = lambda kind: queue[kind] and [queue[kind].pop(0) for _ in range(len(queue[kind]))]
-        with mock.patch.dict(sys.modules, {"bthid": bthid}):
+        with mock.patch.dict(sys.modules, {"endpointkit.providers.bthid": bthid}):
             self.follower._look()
             self.assertIn(self.follower.mouse, self.app.devices)
             self.assertIn(self.follower.keyboard, self.app.devices)
@@ -432,7 +433,7 @@ class FollowerTest(unittest.TestCase):
         # A look can fire while bthid is being imported: it's in sys.modules
         # before registered() is defined.
         bthid = types.ModuleType("bthid")
-        with mock.patch.dict(sys.modules, {"bthid": bthid}):
+        with mock.patch.dict(sys.modules, {"endpointkit.providers.bthid": bthid}):
             self.follower._look()
             self.assertIsNone(self.follower._bthid)
             link = types.SimpleNamespace(chosen={"pointer": ["bt"]})
@@ -445,19 +446,20 @@ class FollowerTest(unittest.TestCase):
 
 
 # The modules the first look imports, as source files: the stand-in for
-# usb.host.endpoints reads endpointkit.MANY as it's imported, as the real one does.
+# usbdev.host.endpoints reads endpointkit.MANY as it's imported, as the real one does.
 _USB_TREE = {
     "endpointkit.py": "MANY = 0\n",
     "usb/__init__.py": "",
     "usb/core.py": "def stats():\n    return (True, 0, 0, 0, 0, 1)\n\n"
                    "def running():\n    return True\n\n"
                    "def counters():\n    return 0\n",
-    "usb/host/__init__.py": "",
-    "usb/host/endpoints.py": "import endpointkit\n\nNEW_KINDS = {'storage': endpointkit.MANY}\n\n"
+    "usbdev/__init__.py": "",
+    "usbdev/host/__init__.py": "",
+    "usbdev/host/endpoints.py": "import endpointkit\n\nNEW_KINDS = {'storage': endpointkit.MANY}\n\n"
                              "class UsbProvider:\n    pass\n\n"
                              "def register(registry, start=True):\n    pass\n\n"
                              "def device(ep):\n    return ep.dev\n",
-    "usb/host/hid.py": "",
+    "usbdev/host/hid.py": "",
 }
 
 
@@ -473,7 +475,7 @@ class FirstLookDuringAnImportTest(unittest.TestCase):
             full = pathlib.Path(tree.name) / path
             full.parent.mkdir(parents=True, exist_ok=True)
             full.write_text(text)
-        names = ("endpointkit", "usb", "usb.core", "usb.host", "usb.host.endpoints", "usb.host.hid")
+        names = ("endpointkit", "usb", "usb.core", "usbdev", "usbdev.host", "usbdev.host.endpoints", "usbdev.host.hid")
         saved = {n: sys.modules[n] for n in names if n in sys.modules}
         for n in names:
             sys.modules.pop(n, None)
@@ -514,9 +516,9 @@ class OnBoardTest(unittest.TestCase):
         self.assertFalse(appdev_hid.register_usb(_Registry()))
 
 
-# -- display_driver: a pointer input with a cursor, made as devices come ----------
+# -- appdev.lvgl: a pointer input with a cursor, made as devices come ----------
 
-DISPLAY_DRIVER = _env.ROOT / "lib" / "display_driver.py"
+DISPLAY_DRIVER = _env.ROOT / "lib" / "appdev" / "lvgl.py"
 
 
 def _function_source(name):

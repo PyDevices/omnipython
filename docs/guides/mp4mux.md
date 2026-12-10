@@ -6,7 +6,7 @@ microphone, with the time each was captured, and close it when you stop.
 Pure Python, for MicroPython, CircuitPython and CPython.
 
 ```python
-import mp4mux
+from omnipython import mp4mux
 
 mp4 = mp4mux.Writer("/sd/clip.mp4", 1280, 720, fps_hint=25, audio_rate=16000)
 mp4.add_video(access_unit, pts_ms, keyframe)   # Annex B, as h264enc gives it
@@ -27,7 +27,7 @@ so measure the frame rate it keeps before you rely on it.
 import time
 import board_config
 import h264enc
-import mp4mux
+from omnipython import mp4mux
 
 camera = board_config.camera()              # set up for 1280x720 RGB565
 mic = board_config.pcm_in().open()          # 16 kHz, 16-bit mono

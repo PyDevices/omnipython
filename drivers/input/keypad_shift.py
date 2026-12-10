@@ -4,7 +4,7 @@
 
 """74HC165 shift-register keypad helper for PyBadge / PyGamer."""
 
-import keys
+from omnipython import keys
 
 
 def _as_out(pin):

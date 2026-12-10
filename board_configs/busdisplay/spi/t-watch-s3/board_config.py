@@ -28,7 +28,7 @@ so the system clock starts from it here, when it has a time it can trust.
 
 import time
 
-import keys
+from omnipython import keys
 from ft6x36 import FT6x36
 from keypad_gpio import GPIOButtons
 from machine import I2C, Pin

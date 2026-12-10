@@ -15,7 +15,7 @@
 # a dashboard, a camera, a status board. For an interactive app on a TV, use
 # CastDisplay (cast_display.py: Miracast, about a frame behind).
 #
-# On an ESP32-P4 the stream is castif.Hls, a task on core 0 that encodes
+# On an ESP32-P4 the stream is castio.Hls, a task on core 0 that encodes
 # (h264enc), segments (tsmux) and serves without the interpreter, so an app
 # holding it for a long redraw can't starve the stream. On CPython (python,
 # python.exe) ffmpeg encodes and segments, and a thread serves. All this class
@@ -31,9 +31,9 @@ except ImportError:  # CPython: pygraphics has the same FrameBuffer
 from displaydev.fbdisplay import FBDisplay
 
 try:
-    import castif
+    import castio
 except ImportError:
-    castif = None
+    castio = None
 
 
 def _ms():
@@ -44,7 +44,7 @@ def _ms():
 
 
 class _FfmpegHls:
-    """castif.Hls's interface on CPython: ffmpeg encodes H.264 and cuts
+    """castio.Hls's interface on CPython: ffmpeg encodes H.264 and cuts
     one-second segments, a feeder thread gives it the latest frame at a fixed
     rate (so a keyframe, and a segment, lands every second whatever the app
     draws), and a threaded HTTP server serves the playlist and segments."""
@@ -195,14 +195,14 @@ class HlsDisplay(FBDisplay):
         self._fbuf = framebuf.FrameBuffer(self._buf, width, height, framebuf.RGB565)
         self.log = log
         self.path = "/r%d" % (_ms() & 0xFFFFFF)   # a player caches by URL: each run its own
-        if castif is not None:
-            self.hls = castif.Hls(width, height, fps=fps, bitrate=bitrate, port=port, path=self.path,
+        if castio is not None:
+            self.hls = castio.Hls(width, height, fps=fps, bitrate=bitrate, port=port, path=self.path,
                                   segments=segments)
         elif sys.implementation.name == "cpython":
             self.hls = _FfmpegHls(width, height, fps=fps, bitrate=bitrate, port=port, path=self.path,
                                   segments=segments)
         else:
-            raise RuntimeError("HlsDisplay needs an ESP32-P4 (castif) or CPython with ffmpeg; "
+            raise RuntimeError("HlsDisplay needs an ESP32-P4 (castio) or CPython with ffmpeg; "
                                "desktop MicroPython has no H.264 encoder")
         self.hls.start()
         self.ip = self._local_ip()
@@ -267,8 +267,8 @@ class HlsDisplay(FBDisplay):
 
 
 def _can_encode():
-    # castif on a P4, ffmpeg on a desktop; elsewhere HlsDisplay raises
-    if castif is not None:
+    # castio on a P4, ffmpeg on a desktop; elsewhere HlsDisplay raises
+    if castio is not None:
         return True
     if sys.implementation.name != "cpython":
         return False
@@ -283,7 +283,7 @@ def _can_encode():
 # gets it from AutoDisplay(width, height). OmniPython before
 # 0.7.7 has no registry; there the display is still built by hand.
 try:
-    import backends
+    from omnipython import backends
 except ImportError:
     pass
 else:

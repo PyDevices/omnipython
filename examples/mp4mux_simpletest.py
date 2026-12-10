@@ -26,7 +26,7 @@ CircuitPython 11 beta firmware on the same board.
 import math
 from array import array
 
-import mp4mux
+from omnipython import mp4mux
 
 # Change these to match your setup.
 FILENAME = "tone.mp4"

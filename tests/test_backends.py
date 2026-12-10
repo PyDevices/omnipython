@@ -12,7 +12,7 @@ from unittest import mock
 
 import _env  # noqa: F401
 
-import backends
+from omnipython import backends
 import boarddev
 from audiodev import auto as audio_auto
 from displaydev import auto as ad
@@ -90,13 +90,13 @@ class TestRequire(RegistryCase):
         self.addCleanup(sys.modules.pop, name, None)
 
     def test_require_imports_the_module_which_registers(self):
-        self.write("bk_hls", "import backends\nbackends.register('display', 'hls', 'bk_hls:Hls')\nclass Hls: pass\n")
+        self.write("bk_hls", "from omnipython import backends\nbackends.register('display', 'hls', 'bk_hls:Hls')\nclass Hls: pass\n")
         backends.require("display", "hls", module="bk_hls")
         self.assertIn("bk_hls", sys.modules)
         self.assertEqual(self.order("display")[0], "hls")
 
     def test_module_defaults_to_the_name(self):
-        self.write("bk_same", "import backends\nbackends.register('display', 'bk_same', 'bk_same:X')\n")
+        self.write("bk_same", "from omnipython import backends\nbackends.register('display', 'bk_same', 'bk_same:X')\n")
         backends.require("display", "bk_same")
         self.assertIn("bk_same", backends._required["display"])
 
@@ -222,9 +222,9 @@ class TestAutoDisplayRegistry(RegistryCase):
         self.addCleanup(patcher.stop)
         sdl = types.ModuleType("displaydev.sdldisplay")
         sdl.SDLDisplay = mock.Mock(return_value="sdl-display")
-        pg = types.ModuleType("displaydev.pgdisplay")
+        pg = types.ModuleType("displaydev.pygamedisplay")
         pg.PGDisplay = mock.Mock(return_value="pg-display")
-        patcher = mock.patch.dict(sys.modules, {"displaydev.sdldisplay": sdl, "displaydev.pgdisplay": pg})
+        patcher = mock.patch.dict(sys.modules, {"displaydev.sdldisplay": sdl, "displaydev.pygamedisplay": pg})
         patcher.start()
         self.addCleanup(patcher.stop)
         patcher = mock.patch.object(ad, "host_kind", return_value="desktop")
@@ -274,12 +274,12 @@ class TestAutoDisplayRegistry(RegistryCase):
         self.assertEqual(self.made, [])
 
     def test_env_override_that_declines_is_an_error_not_a_fallback(self):
-        pg = sys.modules["displaydev.pgdisplay"]
-        sys.modules["displaydev.pgdisplay"] = None
+        pg = sys.modules["displaydev.pygamedisplay"]
+        sys.modules["displaydev.pygamedisplay"] = None
         self.set_env("OMNIPYTHON_DISPLAY", "pygame")
         with self.assertRaisesRegex(ImportError, "pygame.*OMNIPYTHON_DISPLAY"):
             ad.AutoDisplay(10, 20)
-        sys.modules["displaydev.pgdisplay"] = pg
+        sys.modules["displaydev.pygamedisplay"] = pg
 
     def test_unknown_env_override_names_what_is_missing(self):
         self.set_env("OMNIPYTHON_DISPLAY", "bk_no_such_backend")
@@ -329,7 +329,7 @@ class TestAutoDisplayRegistry(RegistryCase):
 
     def test_box_backends_are_still_called_positionally(self):
         ad.AutoDisplay(10, 20, rotation=90, scale=2.0, title="t", quiet=True)
-        sys.modules["displaydev.pgdisplay"].PGDisplay.assert_called_once_with(
+        sys.modules["displaydev.pygamedisplay"].PGDisplay.assert_called_once_with(
             width=10, height=20, rotation=90, title="t", scale=2.0, quiet=True, maximized=False
         )
 
@@ -381,7 +381,7 @@ class TestAudioRegistry(RegistryCase):
         for patch in (
             mock.patch.object(audio_auto, "_is_micropython", return_value=False),
             mock.patch.object(audio_auto, "_uwin32_available", return_value=False),
-            mock.patch.object(audio_auto, "_module_available", side_effect=lambda n: n == "usdl2"),
+            mock.patch.object(audio_auto, "_module_available", side_effect=lambda n: n == "_sdl2"),
         ):
             patch.start()
             self.addCleanup(patch.stop)

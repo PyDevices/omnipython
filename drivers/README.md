@@ -36,7 +36,7 @@ SPI sends only from RAM; it has its own name so it can't shadow upstream's.
 | [`ir/ir_nec.py`](ir/ir_nec.py) | NEC infrared remote codes over an IR LED (`esp32.RMT` or `pulseio.PulseOut`) |
 | [`haptic/drv2605.py`](haptic/drv2605.py) | TI DRV2605 haptic motor driver |
 | [`camera/camera_sensors.py`](camera/camera_sensors.py) | Opens whichever camera is fitted: the firmware's own sensors, then each described one installed (P4 board configs' `camera()` use it) |
-| [`camera/imx219.py`](camera/imx219.py) | Sony IMX219 (Raspberry Pi Camera v2) described for `cameraif.Camera(sensor=...)`: modes, controls and tuning |
+| [`camera/imx219.py`](camera/imx219.py) | Sony IMX219 (Raspberry Pi Camera v2) described for `cameraio.Camera(sensor=...)`: modes, controls and tuning |
 | [`bus/rs485.py`](bus/rs485.py) | UART (+ optional DE) |
 | [`bus/canbus.py`](bus/canbus.py) | `machine.CAN` helper when firmware exposes TWAI |
 | [`bus/machine.py`](bus/machine.py) | `machine.Pin`, `I2C` and `SPI` on CircuitPython, or on a PC through a USB bridge, so these drivers run there |
@@ -113,7 +113,7 @@ clock, slow for a display, where filling a 240x240 screen takes about 20
 seconds. There are no pin interrupts, as on CircuitPython.
 
 The audio backends aren't drivers here: they're in [`lib/audiodev/`](../lib/audiodev/),
-with the desktop bindings they use in [`utils/usdl2.py`](../utils/usdl2.py) (SDL2) and
+with the desktop bindings they use in [`utils/_sdl2.py`](../utils/_sdl2.py) (SDL2) and
 [`utils/uwin32.py`](../utils/uwin32.py) (Win32/WASAPI). They subclass the `audiodev` bases and carry host-specific workarounds
 that are easy to undo by accident — read the
 [`audiodev` README](../lib/audiodev/README.md) before changing them.

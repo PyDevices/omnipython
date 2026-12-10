@@ -190,7 +190,7 @@ keyboard, and the display's own keys: a desktop window's keyboard, or the
 one in the browser [showing the display](show-a-display-in-a-browser.md).
 Each is found on its own, and the USB and BLE ones are found again after
 they're unplugged or switched off. While the display's keys come here,
-LVGL's focused widget doesn't get them (`display_driver.take_keys`). `vtterm.keys.key_bytes` turns each key press into the bytes a
+LVGL's focused widget doesn't get them (`appdev.lvgl.take_keys`). `vtterm.keys.key_bytes` turns each key press into the bytes a
 VT100 sends; [Keys](../reference/vtterm-keys.md) lists them.
 
 ```python
@@ -334,7 +334,7 @@ async def main():
 asyncio.run(main())
 ```
 
-The other board runs `bledev.repl.start(name="mpy-repl")`. `keys` is any
+The other board runs `bledev.repl.start(name="mpy-repl")`. `omnipython.keys` is any
 object whose `read()` returns the bytes typed since the last call, or `None`.
 `run` returns when the link closes, or when an `asyncio.Event` you pass as
 `stop` is set. On MicroPython, `bledev.repl.connect` stops at the password

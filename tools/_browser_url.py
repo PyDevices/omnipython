@@ -14,10 +14,10 @@ from urllib.parse import urlencode
 RUNTIMES = ("wasm", "pyodide")
 
 # Present in the direct-WebAssembly runtime without being installed: compiled
-# in as a usermod (displayif, audiodsp, pygraphics, lvgl, usdl2), frozen from
+# in as a usermod (displayif, audiodsp, pygraphics, lvgl, _sdl2), frozen from
 # the aggregator's manifest (palettes), or installed unconditionally by every
 # host as part of omnipython-desktop (appdev, displaydev, multimer,
-# board_config, display_driver).
+# board_config).
 #
 # pdwidgets was frozen here until 2026-09-04, when it left the aggregator to
 # win back flash on a 3.5 MB ESP32 partition. It is pure Python and it is in
@@ -29,15 +29,14 @@ _DIRECT_BUILTINS = frozenset(
         "appdev",
         "audiodsp",
         "board_config",
-        "display_driver",
         "displaydev",
         "lvgl",
         "multimer",
         "palettes",
         "omnipython-lvgl",
         "pygraphics",
-        "usdl2",
-        "usdl2-py",
+        "_sdl2",
+        "_sdl2-py",
     }
 )
 _PYODIDE_BASE = frozenset({"appdev", "board_config", "displaydev", "multimer"})
@@ -45,7 +44,7 @@ _MIP_REWRITE = {
     "display-driver": None,
     "lvgl": None,
     "omnipython-lvgl": None,
-    "usdl2-py": "usdl2",
+    "_sdl2-py": "_sdl2",
 }
 _WHEEL_REWRITE = {
     "appdev": "omnipython",
@@ -61,7 +60,7 @@ _WHEEL_REWRITE = {
     "pdwidgets": "omnipython-pdwidgets",
     "omnipython-lvgl": "omnipython-lvgl",
     "pygraphics": "omnipython-pygraphics",
-    "usdl2-py": "usdl2",
+    "_sdl2-py": "_sdl2",
 }
 
 

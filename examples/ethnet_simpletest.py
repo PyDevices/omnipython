@@ -23,8 +23,8 @@ with no Ethernet link, so the port listed as available with no address.
 import time
 
 import endpointkit
-import ethnet
-import wifinet
+from endpointkit.providers import eth as ethnet
+from endpointkit.providers import wifi as wifinet
 
 # Change these to match your setup.
 USE_ETHERNET = False  # True moves the board's traffic onto Ethernet

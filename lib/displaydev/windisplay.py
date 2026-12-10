@@ -12,8 +12,8 @@ import uwin32 as win
 
 from displaydev import _DESKTOP_WINDOW_CHROME_H, _windowicon
 from displaydev._desktop import DesktopDisplay, desktop_work_area, maximized_auto_scale
-import events
-import keys
+from omnipython import events
+from omnipython import keys
 
 __all__ = ["WinDisplay", "get_events", "maximized_scale", "maximized_size", "poll_event"]
 

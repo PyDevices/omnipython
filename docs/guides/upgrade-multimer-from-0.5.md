@@ -51,7 +51,7 @@ it already.
 
 ## LVGL programs
 
-Nothing changes in a program's own code: `import display_driver`, build the
+Nothing changes in a program's own code: `appdev.lvgl.start()`, build the
 UI, end the script. The driver's `event_loop(freq=..., asynchronous=...)`
 still accepts its old arguments; `asynchronous` is ignored. Programs that
 called `app.stop_timer()` around draw-buffer creation use

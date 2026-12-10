@@ -36,7 +36,7 @@ import time
 import board_peripherals
 import boarddev
 import synthio
-from usb.host import audio
+from usbdev.host import audio
 
 # Change these to match your setup.
 APP = None  # the module to import afterwards, such as "my_app"; None to stop here

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Accordion — header + expandable body."""
 
-import events
+from omnipython import events
 
 from .._constants import ALIGN, PAD, TEXT_SIZE, TEXT_WIDTH
 from ..widget import Widget

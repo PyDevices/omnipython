@@ -13,7 +13,7 @@ the board: what a computer plays into the board is ``midi.in``.
     The board is a USB-MIDI device that a computer plays and hears
     (`midiports.usb_device`). Listed where the firmware can be one:
     MicroPython with ``machine.USBDevice``, micropython-lib's
-    ``usb-device-midi`` and ``usb-device-endpoints``, which shares the port
+    ``usb-device-midi`` and ``usbdev-device-endpoints``, which shares the port
     with the board's other USB device roles; or CircuitPython with
     ``usb_midi`` on. Choosing it re-enumerates the board on the computer,
     keeping its serial port.
@@ -34,7 +34,7 @@ On the first two the board is the device another one connects to, and their
 endpoints say so with ``caps["role"] == "device"``. Choosing one isn't kept
 across a restart: a board that came back as a MIDI device by itself would
 surprise the computer or phone it's near. A USB MIDI keyboard
-plugged into the board's USB host port isn't here: ``usb.host.endpoints``
+plugged into the board's USB host port isn't here: ``usbdev.host.endpoints``
 lists that.
 
 Bluetooth MIDI controllers advertising near the board are listed after these,
@@ -196,7 +196,7 @@ def _usb_possible():
         return False
     try:
         import usb.device.midi  # noqa: F401 - usb-device-midi, what usb_device needs
-        import usb.device.endpoints  # noqa: F401 - shares the port with the other roles
+        import usbdev.device.endpoints  # noqa: F401 - shares the port with the other roles
     except ImportError:
         return False
     return True
@@ -207,7 +207,7 @@ def _usb_open():
 
     if _usb_midi() is not None:
         return usb_device.ports()  # CircuitPython made the interface in boot.py
-    from usb.device import endpoints
+    from usbdev.device import endpoints
 
     itf = usb_device.MIDIPortsInterface()
     endpoints.port.add(USB_KEY, itf)
@@ -217,7 +217,7 @@ def _usb_open():
 def _usb_close(link):
     if _usb_midi() is not None:
         return  # boot.py's interface stays
-    from usb.device import endpoints
+    from usbdev.device import endpoints
 
     endpoints.port.remove(USB_KEY)
 

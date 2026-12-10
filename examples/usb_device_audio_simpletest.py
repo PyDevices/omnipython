@@ -10,7 +10,7 @@ level meter shows the tone. Replace ``PERIOD`` with frames from a real source
 to send your own sound.
 
 Needs: an ESP32-S2, S3 or P4 board running MicroPython with the OmniPython
-streaming endpoints, with ``usb-device`` and ``usb-device-audio`` installed.
+streaming endpoints, with ``usb-device`` and ``usbdev-device-audio`` installed.
 Plug the board's USB device port into your computer. The program keeps the
 board's serial port, so the REPL stays on the same cable.
 
@@ -31,7 +31,7 @@ import struct
 import time
 
 import usb.device
-from usb.device.audio import MicrophoneInterface
+from usbdev.device.audio import MicrophoneInterface
 
 # Change these to match your setup.
 SECONDS = 30  # how long to keep the microphone attached

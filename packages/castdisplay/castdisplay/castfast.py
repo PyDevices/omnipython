@@ -2,10 +2,10 @@
 #
 # SPDX-License-Identifier: MIT
 
-# castfast.py -- cast with the castif C task.
+# castfast.py -- cast with the castio C task.
 #
 # Same MICE + RTSP session as micecast, but on PLAY the streaming loop is the
-# castif FreeRTOS task on core 0 instead of a Python pump: the Python side only
+# castio FreeRTOS task on core 0 instead of a Python pump: the Python side only
 # answers RTSP keepalives, forwards keyframe requests, steps an optional scene
 # and keeps the sound moving. Sound: a PumpFeed keeps the audio
 # pump's stream topped up from a block source and hands the cast the same
@@ -21,7 +21,7 @@ import micropython
 import time
 
 from .micecast import Session
-import castif
+import castio
 
 
 BLOCK_BYTES = 1920          # 10 ms of 48 kHz stereo s16
@@ -272,10 +272,10 @@ class TapFeed:
         if self.c_path:
             return 0                      # the cast task reads the tap itself
         if c is not None and hasattr(c, "set_tap"):
-            # castif reads the tap in C: no interpreter in the audio path
+            # castio reads the tap in C: no interpreter in the audio path
             c.set_tap(self.tap, self.rate, self.channels)
             self.c_path = True
-            self.log("tapfeed: castif reads the tap in C")
+            self.log("tapfeed: castio reads the tap in C")
             return 0
         w = self.tap.stats()[0]
         new = (w - self.cursor) & 0xFFFFFFFF
@@ -315,7 +315,7 @@ class TapFeed:
 
 
 class CastifStreamer:
-    """Adapts the castif task to the micecast streamer interface (pump/done/
+    """Adapts the castio task to the micecast streamer interface (pump/done/
     force_idr/close) so micecast.Session drives it unchanged."""
 
     def __init__(self, cast, fb, dst_ip, dst_port, server_port, seconds, log, scene=None, audio=None):
@@ -330,7 +330,7 @@ class CastifStreamer:
         self.done = False
         self.idle_poll = True   # the C task streams; the Session loop can block, not spin
         cast.start(fb, dst_ip, dst_port, server_port)
-        log("castif task -> %s:%d from :%d" % (dst_ip, dst_port, server_port))
+        log("castio task -> %s:%d from :%d" % (dst_ip, dst_port, server_port))
 
     def pump(self, budget_us):
         # the C task does the streaming; here we step the scene (if any), enforce
@@ -343,7 +343,7 @@ class CastifStreamer:
         if now - getattr(self, "_beat", 0) > 3000:
             self._beat = now
             s = self.cast.stats()
-            line = "castif: %d frames, %.1f fps, %d sent, %d stalls, enc %d us, ppa %d us, mux %d us, %d B/f" % (
+            line = "castio: %d frames, %.1f fps, %d sent, %d stalls, enc %d us, ppa %d us, mux %d us, %d B/f" % (
                 s["frames"], s["fps"] / 1000.0, s["sent"], s["stalls"],
                 s["enc_us"], s["ppa_us"], s["mux_us"], s["length"])
             if self.audio is not None and "audio_fed" in s:
@@ -364,15 +364,15 @@ class CastifStreamer:
     def close(self):
         s = self.cast.stats()
         self.cast.stop()
-        self.log("castif stopped: %d frames, %.1f fps, %d sent, %d stalls" % (
+        self.log("castio stopped: %d frames, %.1f fps, %d sent, %d stalls" % (
             s["frames"], s["fps"] / 1000.0, s["sent"], s["stalls"]))
 
 
 def make_caster(w, h, canvas=(1280, 720), fps=30, bitrate=3_000_000, audio=False):
-    """A reusable castif.Cast (the encoder + PPA are set up once); audio=True adds the LPCM ring."""
+    """A reusable castio.Cast (the encoder + PPA are set up once); audio=True adds the LPCM ring."""
     if audio:
-        return castif.Cast(w, h, canvas_w=canvas[0], canvas_h=canvas[1], fps=fps, bitrate=bitrate, audio=True)
-    return castif.Cast(w, h, canvas_w=canvas[0], canvas_h=canvas[1], fps=fps, bitrate=bitrate)
+        return castio.Cast(w, h, canvas_w=canvas[0], canvas_h=canvas[1], fps=fps, bitrate=bitrate, audio=True)
+    return castio.Cast(w, h, canvas_w=canvas[0], canvas_h=canvas[1], fps=fps, bitrate=bitrate)
 
 
 def cast(fb, sink_ip, w, h, canvas=(1280, 720), fps=30, bitrate=3_000_000,

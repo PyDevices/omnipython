@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.host.cdc must drive CH34x, CP210x, FTDI and PL2303 adapters through Serial.
+"""usbdev.host.cdc must drive CH34x, CP210x, FTDI and PL2303 adapters through Serial.
 
 The fake device records every control request and serves bulk reads from a
 queue, so each chip's start-up, baud rate, format and DTR/RTS requests can be
@@ -15,7 +15,7 @@ import types
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "packages" / "usb" / "usb-host-cdc"))
+sys.path.insert(0, str(ROOT / "packages" / "usb" / "usbdev-host-cdc"))
 
 import time as _time  # noqa: E402
 
@@ -36,13 +36,21 @@ class USBTimeoutError(OSError):
 
 core.USBTimeoutError = USBTimeoutError
 usb = types.ModuleType("usb")
-usb.__path__ = [str(ROOT / "packages" / "usb" / "usb-host-cdc" / "usb")]
+usb.__path__ = []
 usb.core = core
 sys.modules["usb"] = usb
+for _name in [m for m in sys.modules if m == "usbdev" or m.startswith("usbdev.")]:
+    del sys.modules[_name]
+usbdev = types.ModuleType("usbdev")
+usbdev.__path__ = []
+usbdev_host = types.ModuleType("usbdev.host")
+usbdev_host.__path__ = [str(ROOT / "packages" / "usb" / "usbdev-host-cdc" / "usbdev" / "host")]
+usbdev.host = usbdev_host
+sys.modules.update({"usbdev": usbdev, "usbdev.host": usbdev_host})
 sys.modules["usb.core"] = core
 
-from usb.host import _chips  # noqa: E402
-from usb.host.cdc import Serial, _strip_status  # noqa: E402
+from usbdev.host import _chips  # noqa: E402
+from usbdev.host.cdc import Serial, _strip_status  # noqa: E402
 
 
 def vendor_config(interfaces=1):

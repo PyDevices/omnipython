@@ -1,0 +1,7 @@
+{
+  "urls": [
+    ["usbdev/device/audio.py", "github:PyDevices/omnipython/packages/usb/usbdev-device-audio/usbdev/device/audio.py"]
+  ],
+  "deps": [["usb-device", "latest"]],
+  "version": "0.2.0"
+}

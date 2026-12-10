@@ -1,9 +1,9 @@
 # Bluetooth keyboards, mice and gamepads
 
 A board can take a Bluetooth keyboard, mouse or gamepad the way it takes a USB
-one: pair it from a picker, choose it, and read it. `bthid` lists them as
+one: pair it from a picker, choose it, and read it. `endpointkit.providers.bthid` lists them as
 `endpointkit` endpoints under `keys`, `pointer` and `gamepad`, beside the USB
-ones [`usb.host.endpoints`](usb.md#find-whats-plugged-in) lists.
+ones [`usbdev.host.endpoints`](usb.md#find-whats-plugged-in) lists.
 
 ## Pair one from the apps
 
@@ -18,14 +18,14 @@ A chosen device stays chosen. After a restart, or when it wakes from sleep,
 the board connects to it again.
 
 A chosen keyboard and mouse work in every program on the board, not only the
-apps: an `appdev.App` adds them as a `Keyboard` and a `Mouse` once `bthid` is
+apps: an `appdev.App` adds them as a `Keyboard` and a `Mouse` once `endpointkit.providers.bthid` is
 registered ([mice and keyboards on a board](the-app-loop.md#mice-and-keyboards-on-a-board)).
 
 ## From your own program
 
 ```python
 import endpointkit
-import bthid
+from endpointkit.providers import bthid
 
 bthid.register(store="/data/bluetooth-hid.json")   # keeps the paired list
 endpointkit.refresh("keys")                         # turns the radio on and looks
@@ -44,9 +44,9 @@ while True:
         print(event)                      # events.Key, as a USB keyboard gives
 ```
 
-`bthid.read("pointer")` gives mouse movement, buttons and the wheel, and
-`bthid.pad()` gives the chosen gamepad's buttons, axes and hats as they stand.
-The [module's docstrings](https://github.com/PyDevices/omnipython/blob/main/lib/bthid.py)
+`endpointkit.providers.bthid.read("pointer")` gives mouse movement, buttons and the wheel, and
+`endpointkit.providers.bthid.pad()` gives the chosen gamepad's buttons, axes and hats as they stand.
+The [module's docstrings](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/bthid.py)
 have the rest.
 
 ## What each board does

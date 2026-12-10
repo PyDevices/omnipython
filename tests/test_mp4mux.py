@@ -252,7 +252,7 @@ class TestDefaultBytes(unittest.TestCase):
 
     def setUp(self):
         sys.path.insert(0, LIB)
-        import mp4mux
+        from omnipython import mp4mux
 
         self.mp4mux = mp4mux
         self.path = tempfile.mktemp(suffix=".mp4")
@@ -274,7 +274,7 @@ class TestDefaultBytes(unittest.TestCase):
 class TestWriter(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, LIB)
-        import mp4mux
+        from omnipython import mp4mux
 
         self.mp4mux = mp4mux
         self.path = tempfile.mktemp(suffix=".mp4")

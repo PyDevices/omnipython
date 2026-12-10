@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Device adapters and input mappers for appdev."""
 
-import events
+from omnipython import events
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from typing import Any, Protocol, TypeAlias
 

@@ -14,7 +14,7 @@ from spibus import SPIBus
 from st7789 import ST7789
 
 
-import keys
+from omnipython import keys
 
 display_bus = SPIBus(
     id=1,

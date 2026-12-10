@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Run usb.device.endpoints' checks (tests/usb_device_endpoints_checks.py) on CPython and unix MicroPython."""
+"""Run usbdev.device.endpoints' checks (tests/usb_device_endpoints_checks.py) on CPython and unix MicroPython."""
 
 import os
 import subprocess

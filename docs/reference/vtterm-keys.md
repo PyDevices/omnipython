@@ -1,7 +1,7 @@
 # vtterm keys
 
 What `vtterm.keys.key_bytes` returns for each key. Key codes are the
-SDL-style codes of OmniPython's `keys` module, and letters and symbols follow
+SDL-style codes of OmniPython's `omnipython.keys` module, and letters and symbols follow
 a US layout.
 
 | Key | Bytes |

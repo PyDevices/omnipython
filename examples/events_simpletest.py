@@ -25,7 +25,7 @@ firmware on a Waveshare ESP32-P4-WIFI6-DEV-KIT. And on OmniPython's
 CircuitPython 11 beta firmware on the same board.
 """
 
-import events
+from omnipython import events
 
 # Add an event type of your own, with its own fields.
 events.register_event("ALARM", fields="type minutes")

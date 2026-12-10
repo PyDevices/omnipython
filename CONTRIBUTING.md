@@ -7,7 +7,7 @@
 | [board_configs/](board_configs/) | MicroPython board configurations; CircuitPython boards are under [board_configs/cp/](board_configs/cp/). |
 | [drivers/](drivers/) | Bus, display, touch, input, codec, sensor, power and storage drivers. |
 | [lib/](lib/) | The libraries that make up the `omnipython` package (`displaydev`, `audiodev`, `appdev`, `multimer`, `bledev` and the rest). |
-| [utils/](utils/) | Desktop helpers that ship in `omnipython-desktop` (`mdns`, `micropython`, `usdl2`, `uwin32` and more). |
+| [utils/](utils/) | Desktop helpers that ship in `omnipython-desktop` (`mdns`, `micropython`, `_sdl2`, `uwin32` and more). |
 | `packages/usb/usb-core/`, `usb-host-*/`, `usb-device-*/` | The USB packages ([docs/guides/usb.md](docs/guides/usb.md)). |
 | [packages/palettes/](packages/palettes/), [packages/pdwidgets/](packages/pdwidgets/), [packages/midiports/](packages/midiports/), [packages/endpointkit/](packages/endpointkit/), [packages/vtterm/](packages/vtterm/), [packages/castdisplay/](packages/castdisplay/) | Packages that publish on their own, each with its own README. |
 | [docs/](docs/) | The documentation site's source. |
@@ -171,8 +171,8 @@ These hold the design together. Some are checked by a test or by `libbuild.py ch
 **Package names and what ships**
 
 - `lib/` is the core, and it installs as the `omnipython` package. Each folder under `packages/` publishes on its own, under its own name, with its own version.
-- MIP names and Python imports are unprefixed (`displaydev`, `audiodev`, `appdev`, `events`, `keys`, `multimer`). PyPI distribution names are always `omnipython-*`.
-- `displaydev` needs `events` and `keys`; `appdev` needs `events`, `keys` and `multimer`.
+- MIP names and Python imports are unprefixed (`displaydev`, `audiodev`, `appdev`, `omnipython.events`, `omnipython.keys`, `multimer`). PyPI distribution names are always `omnipython-*`.
+- `displaydev` needs `omnipython.events` and `omnipython.keys`; `appdev` needs `omnipython.events`, `omnipython.keys` and `multimer`.
 - Every top-level component in `lib/` ships inside the `omnipython` MIP package. Only a directory marked `own-package` in [`mip-split.toml`](mip-split.toml) also publishes on its own; `bledev` is the one that does (install aioble from micropython-lib first). Every library component in `utils/` is bundled into `omnipython-desktop`, which depends on `omnipython`. A top-level package's `host-only` modules in `mip-split.toml` publish as `<name>-desktop` (`midiports-desktop`), which `omnipython-desktop` also depends on.
 - Don't rename the GitHub repository: MIP URLs and the docs pin its name.
 

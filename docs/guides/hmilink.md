@@ -84,7 +84,7 @@ browser app lists the page, and so does the Network folder in Windows' File
 Explorer. On a panel, `tcp.find()` returns `(name, (ip, port))` for each
 device it hears, and `tcp.find("kitchen")` just that one. It uses each of the
 `mdns` module (built into CircuitPython and OmniPython firmware, and brought
-to a computer by `omnipython-desktop`) and OmniPython's `ssdp` that the device
+to a computer by `omnipython-desktop`) and OmniPython's `omnipython.ssdp` that the device
 has. CircuitPython finds over SSDP but can't announce over it.
 
 With OSC, the controller app needs no code from you. Point it at the

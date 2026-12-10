@@ -4,13 +4,13 @@
 """Keyboards on the USB host port, over BLE and on the display itself, read from a timer.
 
 Each source has ``poll()``, which never waits and returns a list of
-``events.Key`` records (possibly empty), ``status``, a line saying what it's
+``omnipython.events.Key`` records (possibly empty), ``status``, a line saying what it's
 connected to, and ``close()``. Sources look for a keyboard on their own and
 find it again after it's unplugged or switched off.
 """
 
-import events
-import keys
+from omnipython import events
+from omnipython import keys
 
 # Imported once here: on MicroPython, importing a built-in module such as
 # time inside a function looks for a file of that name on every call, which
@@ -38,7 +38,7 @@ class UsbKeyboard:
 
     def __init__(self):
         import usb.core
-        from usb.host import hid
+        from usbdev.host import hid
 
         self._core = usb.core
         self._hid = hid
@@ -187,13 +187,14 @@ class DisplayKeyboard:
     """
 
     def __init__(self):
-        import display_driver
+        from appdev import lvgl
+        lvgl.start()
 
-        self._driver = display_driver
+        self._driver = lvgl
         self._events = []
         # One bound method, kept: give_back_keys finds it by equality.
         self._take = self._events.append
-        if not display_driver.take_keys(self._take):
+        if not lvgl.take_keys(self._take):
             raise ImportError("this display has no keyboard of its own")
         self.status = "Display: typing here"
 

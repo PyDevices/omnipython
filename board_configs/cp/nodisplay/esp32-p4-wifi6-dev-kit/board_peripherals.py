@@ -16,7 +16,7 @@ programs, so any rate plays. The speaker header and the 3.5 mm jack carry
 the same DAC; headphones in the jack cut the speaker in hardware.
 
 ``camera()`` is the OV5647 (or another MIPI-CSI sensor) on the CSI connector,
-through cameraif, when the firmware has it.
+through cameraio, when the firmware has it.
 
 ``ethernet()`` is listed but unproven: CircuitPython's espressif port has no
 Ethernet backend for the board's IP101 PHY.
@@ -158,19 +158,19 @@ def sdcard(width=4):
 def camera(**kwargs):
     """MIPI-CSI camera on the CSI connector (an OV5647 has run on it).
 
-    Any ``cameraif.Camera`` keyword passes straight through. The SCCB bus is
-    the board I2C: cameraif joins the ``board.I2C()`` bus rather than opening
+    Any ``cameraio.Camera`` keyword passes straight through. The SCCB bus is
+    the board I2C: cameraio joins the ``board.I2C()`` bus rather than opening
     a second master on the same pins, which would leave the codec and touch
     controller timing out.
     """
-    import cameraif
+    import cameraio
 
-    if not cameraif.available():
-        raise NotImplementedError("cameraif is not in this firmware, or it has no camera sensor driver")
+    if not cameraio.available():
+        raise NotImplementedError("cameraio is not in this firmware, or it has no camera sensor driver")
     kwargs.setdefault("sda", 7)
     kwargs.setdefault("scl", 8)
     kwargs.setdefault("i2c", i2c())
-    return cameraif.Camera(**kwargs)
+    return cameraio.Camera(**kwargs)
 
 
 def boot_button():

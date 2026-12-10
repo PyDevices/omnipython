@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.host.dfu must read a DfuSe bootloader's flash and send nothing that writes.
+"""usbdev.host.dfu must read a DfuSe bootloader's flash and send nothing that writes.
 
 The fake is an STM32-style bootloader as the GIGA presents one: three
 alternate settings named by DfuSe memory strings, a functional descriptor
@@ -23,12 +23,20 @@ for _name in [m for m in sys.modules if m == "usb" or m.startswith("usb.")]:
 core = types.ModuleType("usb.core")
 core.USBError = OSError
 usb = types.ModuleType("usb")
-usb.__path__ = [str(ROOT / "packages" / "usb" / "usb-host-dfu" / "usb")]
+usb.__path__ = []
 usb.core = core
 sys.modules["usb"] = usb
+for _name in [m for m in sys.modules if m == "usbdev" or m.startswith("usbdev.")]:
+    del sys.modules[_name]
+usbdev = types.ModuleType("usbdev")
+usbdev.__path__ = []
+usbdev_host = types.ModuleType("usbdev.host")
+usbdev_host.__path__ = [str(ROOT / "packages" / "usb" / "usbdev-host-dfu" / "usbdev" / "host")]
+usbdev.host = usbdev_host
+sys.modules.update({"usbdev": usbdev, "usbdev.host": usbdev_host})
 sys.modules["usb.core"] = core
 
-from usb.host.dfu import Dfu  # noqa: E402
+from usbdev.host.dfu import Dfu  # noqa: E402
 
 NAMES = {
     4: "@Internal Flash  /0x08000000/04*016Kg,01*064Kg,15*128Kg",

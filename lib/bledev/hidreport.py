@@ -7,9 +7,9 @@
 A HID device describes its own reports: the *report descriptor* (Bluetooth
 calls it the Report Map) says which bits of which report carry which control.
 This module reads one, and turns the device's input reports into the same
-``events.Key``, ``events.Motion``, ``events.Button``, ``events.Wheel``,
-``events.JoyAxisMotion``, ``events.JoyHatMotion`` and
-``events.JoyButtonDown``/``Up`` records a keyboard, a mouse or a joystick
+``omnipython.events.Key``, ``omnipython.events.Motion``, ``omnipython.events.Button``, ``omnipython.events.Wheel``,
+``omnipython.events.JoyAxisMotion``, ``omnipython.events.JoyHatMotion`` and
+``omnipython.events.JoyButtonDown``/``Up`` records a keyboard, a mouse or a joystick
 produces on the desktop through SDL::
 
     from bledev.hidreport import ReportMap, Decoder
@@ -30,7 +30,7 @@ difference between successive reports: modifier releases, key releases, key
 presses, then modifier presses. An ErrorRollOver report is ignored, so the
 eventual releases still balance.
 
-The keyboard table is ``keys.hid_keycode``, the one a USB keyboard's keys use too.
+The keyboard table is ``omnipython.keys.hid_keycode``, the one a USB keyboard's keys use too.
 
 **Mice** (the mouse and pointer collections) produce ``MOUSEMOTION``,
 ``MOUSEBUTTONDOWN``/``UP`` and ``MOUSEWHEEL``, in that order within a report,
@@ -42,8 +42,8 @@ numbered as SDL does: 1 left, 2 middle, 3 right (HID calls right 2 and middle
 event's ``buttons`` is the ``(left, middle, right)`` held before that report,
 so a press that arrives with a move reads as the move, then the press.
 
-**Consumer controls** (media keys, remotes) become ``events.Key`` as well,
-with ``keys.K_VOLUMEUP`` and friends, and ``scancode`` set to the extended
+**Consumer controls** (media keys, remotes) become ``omnipython.events.Key`` as well,
+with ``omnipython.keys.K_VOLUMEUP`` and friends, and ``scancode`` set to the extended
 usage (``0x000C00E9`` for volume up). A usage with no key constant arrives
 with ``key=None`` and name ``"Unknown"``, as a USB keyboard's do.
 
@@ -55,8 +55,8 @@ Buttons are numbered from 0 (Button 1 is button 0). A hat is an ``(x, y)``
 tuple, y up, ``(0, 0)`` when centred, like pygame.
 """
 
-import events
-import keys
+from omnipython import events
+from omnipython import keys
 
 # Main item kinds, numbered as the HOGP Report Reference descriptor numbers them.
 INPUT = 1

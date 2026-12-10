@@ -42,7 +42,7 @@ omip.install("github:PyDevices/omnipython/board_configs/busdisplay/spi/esp32-p4-
 | `display_drv` | the 160x128 screen, 16-bit, landscape |
 | `pcm_out(format=None)`, `audio_out` | the Pico-Audio, 48 kHz 16-bit stereo by default; or the ES8311, 24 kHz 16-bit mono |
 | `pcm_in(format=None)` | the board's microphone through the ES8311, 24 kHz 16-bit mono |
-| `camera` | the camera on the CSI connector, through `camera_sensors` and `cameraif`; for other settings, `board_peripherals.camera(**kw)` passes keywords through |
+| `camera` | the camera on the CSI connector, through `camera_sensors` and `cameraio`; for other settings, `board_peripherals.camera(**kw)` passes keywords through |
 | `sdcard` | the microSD slot as `machine.SDCard`; mount it yourself |
 | `i2c` | the I2C bus the camera and the ES8311 share |
 | `boot_button` | the BOOT button, low when pressed |

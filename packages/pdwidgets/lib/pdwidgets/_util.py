@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Internal helpers for pdwidgets."""
 
-import events
+from omnipython import events
 
 
 def _log(*args, **kwargs):

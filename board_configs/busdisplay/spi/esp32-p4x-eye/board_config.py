@@ -31,7 +31,7 @@ going in or out without trying to mount it.
 
 import time
 
-import keys
+from omnipython import keys
 from board_peripherals import PERIPHERALS, load_peripherals, sdcard_present  # noqa: F401
 from keypad_gpio import GPIOButtons
 from machine import Encoder, Pin

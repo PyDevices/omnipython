@@ -7,19 +7,19 @@ directory each, installed with `omip`:
 | Package | Import | What it gives you |
 |---|---|---|
 | [`usb-core`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-core) | `usb.core`, `usb.util`, `usb_host` | Talk to USB devices from the board's host port, in PyUSB's and CircuitPython's shape |
-| [`usb-host-msc`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-host-msc) | `usb.host.msc` | Mount a flash drive |
-| [`usb-host-hid`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-host-hid) | `usb.host.hid` | Read a keyboard or mouse: keys, buttons and movement named the way `adafruit_hid` names them. `usb.host.hid_generic` reads a gamepad or joystick |
-| [`usb-host-cdc`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-host-cdc) | `usb.host.cdc` | A USB serial device: a CDC-ACM port, or a CH340, CP210x, FTDI or PL2303 adapter |
-| [`usb-host-audio`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-host-audio) | `usb.host.audio` | Play to a USB speaker, record from a USB microphone |
-| [`usb-host-video`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-host-video) | `usb.host.video` | Frames from a USB webcam |
-| [`usb-host-mtp`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-host-mtp) | `usb.host.mtp` | Photos and files off a phone or a camera, over MTP |
-| [`usb-host-dfu`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-host-dfu) | `usb.host.dfu` | Read the flash of a board sitting in its DFU bootloader |
-| [`usb-host-net`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-host-net) | `usb.host.net` | The internet through a phone's USB tethering |
-| [`usb-device-audio`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-device-audio) | `usb.device.audio` | The board as a USB sound card, a microphone, or both as a headset |
-| [`usb-device-video`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-device-video) | `usb.device.video` | The board as a USB webcam, YUY2 or MJPEG |
-| [`usb-device-mtp`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-device-mtp) | `usb.device.mtp` | The board's files on the computer, while the board keeps using them |
-| [`usb-device-msc`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-device-msc) | `usb.device.msc` | The board as a USB drive, from any block device |
-| [`usb-device-net`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usb-device-net) | `usb.device.net` | A network link to the computer over the cable, with no Wi-Fi |
+| [`usbdev-host-msc`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usbdev-host-msc) | `usbdev.host.msc` | Mount a flash drive |
+| [`usbdev-host-hid`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usbdev-host-hid) | `usbdev.host.hid` | Read a keyboard or mouse: keys, buttons and movement named the way `adafruit_hid` names them. `usbdev.host.hid_generic` reads a gamepad or joystick |
+| [`usbdev-host-cdc`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usbdev-host-cdc) | `usbdev.host.cdc` | A USB serial device: a CDC-ACM port, or a CH340, CP210x, FTDI or PL2303 adapter |
+| [`usbdev-host-audio`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usbdev-host-audio) | `usbdev.host.audio` | Play to a USB speaker, record from a USB microphone |
+| [`usbdev-host-video`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usbdev-host-video) | `usbdev.host.video` | Frames from a USB webcam |
+| [`usbdev-host-mtp`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usbdev-host-mtp) | `usbdev.host.mtp` | Photos and files off a phone or a camera, over MTP |
+| [`usbdev-host-dfu`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usbdev-host-dfu) | `usbdev.host.dfu` | Read the flash of a board sitting in its DFU bootloader |
+| [`usbdev-host-net`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usbdev-host-net) | `usbdev.host.net` | The internet through a phone's USB tethering |
+| [`usbdev-device-audio`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usbdev-device-audio) | `usbdev.device.audio` | The board as a USB sound card, a microphone, or both as a headset |
+| [`usbdev-device-video`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usbdev-device-video) | `usbdev.device.video` | The board as a USB webcam, YUY2 or MJPEG |
+| [`usbdev-device-mtp`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usbdev-device-mtp) | `usbdev.device.mtp` | The board's files on the computer, while the board keeps using them |
+| [`usbdev-device-msc`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usbdev-device-msc) | `usbdev.device.msc` | The board as a USB drive, from any block device |
+| [`usbdev-device-net`](https://github.com/PyDevices/omnipython/tree/main/packages/usb/usbdev-device-net) | `usbdev.device.net` | A network link to the computer over the cable, with no Wi-Fi |
 
 CircuitPython's `usb_hid`, so `adafruit_hid` types and moves the mouse, is
 [`usb_hid`](https://github.com/PyDevices/omnipython/blob/main/lib/usb_hid.py), which comes with OmniPython and runs over
@@ -34,15 +34,15 @@ micropython-lib for the device packages:
 
 ```python
 import omip
-omip.install("usb-host-msc")     # brings usb-core with it
-omip.install("usb-device-msc")   # brings usb-device with it
+omip.install("usbdev-host-msc")     # brings usb-core with it
+omip.install("usbdev-device-msc")   # brings usb-device with it
 ```
 
 A board config or your own `manifest.py` can `require("usb-core")` by the same
 names. To install whatever is on `main`, fetch the directory from GitHub instead:
 
 ```python
-omip.install("github:PyDevices/omnipython/packages/usb/usb-host-msc")
+omip.install("github:PyDevices/omnipython/packages/usb/usbdev-host-msc")
 ```
 
 ## What your firmware needs
@@ -63,7 +63,7 @@ can't do are in two tables: [USB support](../reference/usb-support.md), one sect
 
 ```python
 import usb.device
-from usb.device.audio import SpeakerInterface
+from usbdev.device.audio import SpeakerInterface
 
 spk = SpeakerInterface()                         # 48 kHz stereo 16-bit
 usb.device.get().init(spk, builtin_driver=True)  # the REPL stays on the cable
@@ -106,14 +106,14 @@ and
 run each through its controls. Windows ignores a pointer report that is all
 zeros, so ask for 1, 1 where you mean the top-left corner.
 
-`usb-device-net` gives the computer a network link to the board over the
+`usbdev-device-net` gives the computer a network link to the board over the
 cable. The board runs a DHCP server on the link, so the computer gets an
 address by itself, and sockets, WebREPL and web servers on the board work over
 it as over Wi-Fi:
 
 ```python
 import usb.device
-from usb.device.net import NCMInterface
+from usbdev.device.net import NCMInterface
 
 net = NCMInterface()
 usb.device.get().init(net, builtin_driver=True)
@@ -126,12 +126,12 @@ non-blocking sockets with `select`: USB is serviced between Python steps, and a
 blocking `send` holds it up. On an ESP32-P4, 200 KB took about 30 seconds
 through a blocking socket and 2 seconds through a non-blocking one.
 
-`usb-device-msc` serves a RAM disk, an SD card or a flash partition: anything
+`usbdev-device-msc` serves a RAM disk, an SD card or a flash partition: anything
 with `readblocks`, `writeblocks` and `ioctl`. When the computer ejects it,
 the board can mount it again.
 
 A drive hands the whole card to the computer, so the board can't use it
-meanwhile. `usb-device-mtp` shares files instead: the board shows up on the
+meanwhile. `usbdev-device-mtp` shares files instead: the board shows up on the
 computer as a portable device under its name, like a phone or a camera, with
 its flash and, while they're mounted, its SD card and USB drive. The computer
 browses, copies, deletes, renames and makes folders, one request at a time,
@@ -139,7 +139,7 @@ while the board's programs keep reading and writing the same files:
 
 ```python
 import usb.device
-from usb.device.mtp import MTPInterface
+from usbdev.device.mtp import MTPInterface
 
 mtp = MTPInterface()                   # named after the board
 usb.device.get().init(mtp, builtin_driver=True)
@@ -156,8 +156,8 @@ time: a large one slows the board's program a little and doesn't stop it.
 On an ESP32-S3 at full speed, a copy from the board runs at about 250 KB/s,
 and a copy to it as fast as the board writes its flash, about 40 KB/s.
 
-To let a picker turn these on, register `usb.device.endpoints`, from the
-`usb-device-endpoints` package. The board's keyboard, mouse, gamepad and
+To let a picker turn these on, register `usbdev.device.endpoints`, from the
+`usbdev-device-endpoints` package. The board's keyboard, mouse, gamepad and
 network adapter are listed under `keys.out`, `pointer.out`, `gamepad.out` and
 `net.out`, each as "Computer over USB". "Share over USB" (`storage.out`)
 lists the two ways to share files: "Files, as a portable device" and, on a
@@ -167,7 +167,7 @@ shared files run together:
 
 ```python
 import endpointkit
-from usb.device import endpoints
+from usbdev.device import endpoints
 
 endpoints.register()
 endpointkit.select("storage.out", "usb-device-storage-out:files")  # the board's files
@@ -198,7 +198,7 @@ them. A headset is both in one device, and `ring` and `mic` are the two
 directions:
 
 ```python
-from usb.device.audio import HeadsetInterface, MicrophoneInterface
+from usbdev.device.audio import HeadsetInterface, MicrophoneInterface
 
 mic = MicrophoneInterface()      # the computer records from the board
 headset = HeadsetInterface()     # it plays to the board and records from it
@@ -237,7 +237,7 @@ record in RAM and write it out after the stream stops.
 
 ```python
 import usb.core
-from usb.host.msc import Drive
+from usbdev.host.msc import Drive
 import vfs
 
 drive = Drive(usb.core.find(custom_match=Drive.match))
@@ -263,7 +263,7 @@ A board with no radio can get online through a phone. Turn on USB tethering
 on an Android phone, plug it into the board's high-speed host port, and:
 
 ```python
-from usb.host.net import Tether
+from usbdev.host.net import Tether
 
 net = Tether()
 net.active(True)        # the phone gives the board an address by DHCP
@@ -283,7 +283,7 @@ adapter, and asks the chip for the baud rate and for DTR and RTS in the way that
 
 ```python
 import usb.core
-from usb.host.cdc import Serial
+from usbdev.host.cdc import Serial
 
 port = Serial(usb.core.find(custom_match=Serial.match), baudrate=115200)
 print(port.chip)                     # "CH34x", "CP210x", "FT232R", "CDC-ACM", ...
@@ -303,8 +303,8 @@ here compares against the same `Keycode.A` that code sending one uses:
 
 ```python
 import usb.core
-from usb.host.hid import Device, KEYBOARD, KEY_DOWN
-from usb.host.hid_codes import Keycode
+from usbdev.host.hid import Device, KEYBOARD, KEY_DOWN
+from usbdev.host.hid_codes import Keycode
 
 kbd = Device(usb.core.find(custom_match=Device.match(KEYBOARD)), KEYBOARD)
 while True:
@@ -323,7 +323,7 @@ that drains them calls `read()` until it gets `None`.
 | `(CONSUMER_DOWN, code, 0)` and `(CONSUMER_UP, code, 0)` | A media key, as a `ConsumerControlCode` value: volume, mute, play/pause, next track. |
 | `(MOUSE_EVENT, buttons, dx, dy, wheel)` | `buttons` is the mask of `Mouse.LEFT_BUTTON`, `RIGHT_BUTTON`, `MIDDLE_BUTTON`, `BACK_BUTTON` and `FORWARD_BUTTON` held; `dx`, `dy` and `wheel` are how far it moved since the last report. A report that changes nothing makes no event. |
 
-`usb.host.hid_codes` carries `Keycode`, `ConsumerControlCode` and `Mouse`'s
+`usbdev.host.hid_codes` carries `Keycode`, `ConsumerControlCode` and `Mouse`'s
 button names with `adafruit_hid`'s values (a test compares them), so you don't
 need `adafruit_hid` installed on the board; if it is, its constants are the
 same numbers. `kbd.modifiers` and `kbd.buttons` hold what is down right now,
@@ -345,12 +345,12 @@ whose descriptor it can't, such as a keyboard that reports a bit per key; use
 boot protocol for that one.
 
 A gamepad or joystick comes back as events too, whatever its report layout, because
-`usb.host.hid_generic` reads the buttons, axes and hats from the device's own report
+`usbdev.host.hid_generic` reads the buttons, axes and hats from the device's own report
 descriptor:
 
 ```python
 import usb.core
-from usb.host.hid_generic import Gamepad, BUTTON_DOWN, AXIS, HAT, Axis
+from usbdev.host.hid_generic import Gamepad, BUTTON_DOWN, AXIS, HAT, Axis
 
 pad = Gamepad(usb.core.find(custom_match=Gamepad.match))
 while True:
@@ -390,7 +390,7 @@ for an STM32 the address is a flash address:
 ```python
 import hashlib
 import usb.core
-from usb.host.dfu import Dfu
+from usbdev.host.dfu import Dfu
 
 dfu = Dfu(usb.core.find(custom_match=Dfu.match))
 print(dfu.alternates())                         # [(0, "Internal Flash"), (1, "External Flash"), ...]
@@ -400,7 +400,7 @@ for chunk in dfu.chunks(0x08000000, 0x1000):    # a multiple of dfu.transfer_siz
 print(digest.hexdigest())
 ```
 
-`usb.host.dfu` only reads. It sends no download or erase and doesn't tell the bootloader to leave, so the
+`usbdev.host.dfu` only reads. It sends no download or erase and doesn't tell the bootloader to leave, so the
 board stays in its bootloader, and unchanged, until it's reset.
 
 A bootloader reads from its own address pointer, and only a download can move
@@ -413,7 +413,7 @@ audiodev output or input, so code written for `audio_out` and `pcm_in` runs
 on it unchanged:
 
 ```python
-from usb.host import audio
+from usbdev.host import audio
 
 out = audio.audio_out()       # an audiodev AudioOut on the first USB speaker
 out.play(synth)               # a synthio.Synthesizer, a RawSample, an audiodsp graph
@@ -486,15 +486,15 @@ are on the host's own page, in omnipython-builds'
 
 ### Find what's plugged in
 
-`usb.host.endpoints` lists every device on the host port under the role it
+`usbdev.host.endpoints` lists every device on the host port under the role it
 plays, and keeps the list current as you plug things in and pull them out.
-It's the `usb-host-endpoints` package, and the lists are `endpointkit`'s, so
+It's the `usbdev-host-endpoints` package, and the lists are `endpointkit`'s, so
 a picker or the status bar shows them with everything else the board can
 connect to:
 
 ```python
 import endpointkit
-from usb.host import endpoints
+from usbdev.host import endpoints
 
 endpoints.register()            # starts the host port if it isn't running
 while True:
@@ -523,7 +523,7 @@ board's audio roles in `main.py`, before the app is imported:
 ```python
 import board_peripherals
 import boarddev
-from usb.host import audio
+from usbdev.host import audio
 
 boarddev.replace_role(board_peripherals, "audio_out", audio.audio_out)
 boarddev.replace_role(board_peripherals, "pcm_out", audio.pcm_out)
@@ -570,7 +570,7 @@ package as you would on a board:
 
 ```python
 import usb.core
-from usb.host.dfu import Dfu
+from usbdev.host.dfu import Dfu
 
 dfu = Dfu(usb.core.find(custom_match=Dfu.match))
 print(dfu.alternates())      # an Arduino GIGA: [(0, 'Internal Flash  2MB'), (1, 'Ext RAW  Flash 16MB'), ...]
@@ -589,7 +589,7 @@ arguments and brings the libusb DLL that `omnipython-desktop` installs there:
 
 ```python
 import libusb_package
-from usb.host.dfu import Dfu
+from usbdev.host.dfu import Dfu
 
 dfu = Dfu(libusb_package.find(custom_match=Dfu.match))
 ```
@@ -603,7 +603,7 @@ there: read those from Linux or from a board.
 A phone over MTP opens a session and gives its `device_info()` on a computer,
 but a Samsung phone may not share its files there. It shares its storage only
 with a host its MTP service recognises, and Windows' own MTP driver presents
-itself as one. `usb.host.mtp` doesn't, and neither does libmtp, so the phone
+itself as one. `usbdev.host.mtp` doesn't, and neither does libmtp, so the phone
 asks "Allow access to phone data?" on every connection, and anything that lists
 files raises `NoStorageError` until it's answered. In testing, the phone's
 handling of that answer kept its storage from appearing, so reading a Samsung

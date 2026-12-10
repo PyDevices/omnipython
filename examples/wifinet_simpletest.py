@@ -22,7 +22,7 @@ ESP32-P4-WIFI6-DEV-KIT.
 """
 
 import endpointkit
-import wifinet
+from endpointkit.providers import wifi as wifinet
 
 # Register the provider and scan. The scan holds the board for a second or
 # two, so it runs from poll, never on its own.

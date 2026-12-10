@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Tab bar with per-tab content pages."""
 
-import events
+from omnipython import events
 
 from .._constants import ALIGN, ICON_SIZE, PAD, TEXT_SIZE, TEXT_WIDTH
 from ..widget import Widget

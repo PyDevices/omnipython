@@ -32,7 +32,7 @@ Timer architecture:
     the app keeps itself alive past the end of the script.
 """
 
-import events
+from omnipython import events
 from pygraphics import Area
 
 from . import pct

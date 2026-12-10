@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.host.hid_generic turns gamepad reports into button, axis and hat events.
+"""usbdev.host.hid_generic turns gamepad reports into button, axis and hat events.
 
 The descriptors are the ones real gamepads carry (a DragonRise-style generic
 pad, adafruit_ble's gamepad map), plus a pad with report IDs, sixteen-bit
@@ -18,7 +18,7 @@ from binascii import unhexlify
 from _mprun import need_micropython, run
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-PKG = ROOT / "packages" / "usb" / "usb-host-hid"
+PKG = ROOT / "packages" / "usb" / "usbdev-host-hid"
 
 # Other test modules install their own usb packages under these names.
 for _name in [m for m in sys.modules if m == "usb" or m.startswith("usb.")]:
@@ -36,12 +36,20 @@ class USBTimeoutError(USBError):
 
 core.USBError, core.USBTimeoutError = USBError, USBTimeoutError
 usb = types.ModuleType("usb")
-usb.__path__ = [str(PKG / "usb")]
+usb.__path__ = []
 usb.core = core
 sys.modules["usb"] = usb
+for _name in [m for m in sys.modules if m == "usbdev" or m.startswith("usbdev.")]:
+    del sys.modules[_name]
+usbdev = types.ModuleType("usbdev")
+usbdev.__path__ = []
+usbdev_host = types.ModuleType("usbdev.host")
+usbdev_host.__path__ = [str(PKG / "usbdev" / "host")]
+usbdev.host = usbdev_host
+sys.modules.update({"usbdev": usbdev, "usbdev.host": usbdev_host})
 sys.modules["usb.core"] = core
 
-from usb.host.hid_generic import (  # noqa: E402
+from usbdev.host.hid_generic import (  # noqa: E402
     AXIS, BUTTON_DOWN, BUTTON_UP, HAT, Axis, Gamepad, Hat, parse)
 
 

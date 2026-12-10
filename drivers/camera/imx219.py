@@ -1,14 +1,14 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Sony IMX219: the Raspberry Pi Camera Module v2 and its clones, for cameraif.
+"""Sony IMX219: the Raspberry Pi Camera Module v2 and its clones, for cameraio.
 
-    import cameraif
+    import cameraio
     from imx219 import SENSOR
 
-    cam = cameraif.Camera(7, 8, i2c=1, reset=21, sensor=SENSOR)
+    cam = cameraio.Camera(7, 8, i2c=1, reset=21, sensor=SENSOR)
 
-The sensor is data, not code: cameraif reads this description and drives the
+The sensor is data, not code: cameraio reads this description and drives the
 chip from it, so a camera needs a file like this one and no firmware build.
 
 Registers and PLL settings follow Zephyr's IMX219 driver
@@ -25,7 +25,7 @@ the camera: `digital_gain` (8.8 fixed point, 256 is x1) and `brightness`, the
 data-type pedestal added to every pixel in 10-bit steps. `test_pattern(n)`
 takes a number from 0 to 9, listed in `TEST_PATTERNS`.
 
-The IMX219 has no exposure control of its own, so cameraif's auto-exposure
+The IMX219 has no exposure control of its own, so cameraio's auto-exposure
 runs it. The tuning at the end was made on an ESP32-P4 panel indoors.
 """
 

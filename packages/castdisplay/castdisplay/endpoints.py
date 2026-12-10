@@ -7,7 +7,7 @@ browser mirror of this board's screen, as endpointkit ``cast.target`` endpoints.
 
 `Mirror` (`register_mirror`) is the browser: choosing it starts the mirror,
 behind the board's WebREPL password. `Receivers` (`register_receivers`) is
-what a P4's castif sends to: Miracast receivers, and the board's own HLS and
+what a P4's castio sends to: Miracast receivers, and the board's own HLS and
 RTSP streams. `Renderers` (`register_renderers`) is the DLNA renderers:
 TVs and speakers that play a URL they're given, through `castdisplay.dlna`.
 The rest of this page is the Rokus.
@@ -24,7 +24,7 @@ answers appears with its own name::
     if tv:
         RokuScreen(tv[0].caps["host"]).cast(fb)
 
-The provider asks with SSDP (``roku:ecp``, through `ssdp.Search`) every
+The provider asks with SSDP (``roku:ecp``, through `omnipython.ssdp.Search`) every
 ``rescan_ms`` and reads the answers without blocking. It asks each new Roku for its name once, with a
 short HTTP request, and keeps an endpoint until it misses ``MISSES`` rounds
 in a row. An endpoint's id holds the Roku's serial number, from the SSDP
@@ -39,7 +39,7 @@ import socket
 import time
 
 import endpointkit
-import ssdp
+from omnipython import ssdp
 
 from . import dlna
 
@@ -93,7 +93,7 @@ def device_info(host, timeout=1.5):
 
 
 def _parse(answer):
-    """``(host, serial)`` from an SSDP answer (a dict from `ssdp.Search.read`); either may be None."""
+    """``(host, serial)`` from an SSDP answer (a dict from `omnipython.ssdp.Search.read`); either may be None."""
     host = serial = None
     url = answer.get("location")
     if url:
@@ -275,10 +275,10 @@ def register_renderers(registry=None):
     return _renderers[0]
 
 
-# -- what castif sends to ------------------------------------------------------
+# -- what castio sends to ------------------------------------------------------
 
 #: The streams an ESP32-P4 serves itself, for a player to open: the endpoint's
-#: id and label, the castif class that serves it, and its port.
+#: id and label, the castio class that serves it, and its port.
 STREAMS = (
     ("hls", "HLS from this board (VLC, a browser)", "Hls", 8090),
     ("rtsp", "RTSP from this board (VLC, ffplay)", "Rtsp", 8554),
@@ -286,12 +286,12 @@ STREAMS = (
 
 
 class Receivers(endpointkit.Provider):
-    """What an ESP32-P4's castif sends to, as ``cast.target`` endpoints.
+    """What an ESP32-P4's castio sends to, as ``cast.target`` endpoints.
 
     Two kinds of target. A Miracast receiver (a Roku's Screen mirroring, a
     Windows PC's Wireless Display app) gets the stream sent to it, through
-    castif's ``Cast``. A stream from this board (castif's ``Hls`` and
-    ``Rtsp``) is served for a player to open. Each one castif has is listed.
+    castio's ``Cast``. A stream from this board (castio's ``Hls`` and
+    ``Rtsp``) is served for a player to open. Each one castio has is listed.
 
     It looks for nothing itself: a search costs a board time on every
     screen. It lists the receivers a casting program remembers in *keep*,
@@ -306,21 +306,21 @@ class Receivers(endpointkit.Provider):
         keep (str): a JSON file of remembered receivers,
             ``{"receivers": [{"name", "host", "kind"}, ...]}``, read at each
             scan. A missing file lists none.
-        castif (module): castif, or a stand-in for a test; the firmware's
+        castio (module): castio, or a stand-in for a test; the firmware's
             when None.
 
     Raises:
-        ImportError: there's no castif here (only an ESP32-P4 has it).
+        ImportError: there's no castio here (only an ESP32-P4 has it).
     """
 
     kind = "cast.target"
-    name = "castif"
+    name = "castio"
 
-    def __init__(self, keep=None, castif=None):
+    def __init__(self, keep=None, castio=None):
         endpointkit.Provider.__init__(self)
-        if castif is None:
-            import castif
-        self._castif = castif
+        if castio is None:
+            import castio
+        self._castif = castio
         self.keep = keep
         self._found = []  # receivers handed to add, in the order they came
         self._dirty = False
@@ -380,9 +380,9 @@ _receivers = []
 
 
 def register_receivers(registry=None, keep=None):
-    """Register what castif sends to; registering again returns the one already registered.
+    """Register what castio sends to; registering again returns the one already registered.
 
-    Raises ``ImportError`` where there's no castif (anything but an ESP32-P4).
+    Raises ``ImportError`` where there's no castio (anything but an ESP32-P4).
     """
     if not _receivers:
         _receivers.append((registry or endpointkit.registry).register(Receivers(keep=keep)))
@@ -391,7 +391,7 @@ def register_receivers(registry=None, keep=None):
 
 # -- sending to a chosen target -------------------------------------------------
 
-#: The ``type`` of each target a board with castif sends a picture to.
+#: The ``type`` of each target a board with castio sends a picture to.
 SENDS = ("roku", "windows", "rtsp", "hls", "dlna")
 
 
@@ -453,7 +453,7 @@ def open_mirror(caps, display, name="PyDevices", fps=25, audio=None, log=None):
 
     Raises:
         ValueError: The target is of a type this can't send to.
-        RuntimeError: There's no castif here.
+        RuntimeError: There's no castio here.
     """
     from . import mirror
 
@@ -518,7 +518,7 @@ class _Input:
     # through push_key, read each time LVGL reads the pointer.
 
     def __init__(self, server, push_key):
-        import keys
+        from omnipython import keys
         import lvgl as lv
 
         self._lv = lv
@@ -552,7 +552,7 @@ class _Input:
         return None
 
     def _read(self, indev, data):
-        import events
+        from omnipython import events
 
         # One button change a read: a quick click's press and release can
         # arrive together, and LVGL has to see the press to click. What is

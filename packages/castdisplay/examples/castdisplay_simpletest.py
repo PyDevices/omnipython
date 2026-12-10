@@ -9,7 +9,7 @@ can watch it, about ten seconds behind. This draws three boxes and a
 counter that changes every second, and prints the address to open.
 
 Needs: castdisplay and pygraphics, plus an ESP32-P4 whose firmware has
-castif, or CPython with ffmpeg on the PATH. On a board, join Wi-Fi first.
+castio, or CPython with ffmpeg on the PATH. On a board, join Wi-Fi first.
 
 Run it:
 

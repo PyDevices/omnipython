@@ -4,14 +4,14 @@
 """Browser / DOM keyboard helpers for host display backends.
 
 Translate values from a JavaScript ``KeyboardEvent`` (PyScript or ipyevents)
-into SDL-style key codes and modifier masks from ``keys``.
+into SDL-style key codes and modifier masks from ``omnipython.keys``.
 """
 
-import keys
+from omnipython import keys
 
 # ---------------------------------------------------------------------------
 # Translate ``KeyboardEvent.key`` into ``keys.K_*`` codes so web/notebook
-# backends emit the same ``events.Key`` records as desktop SDL2 / PyGame.
+# backends emit the same ``omnipython.events.Key`` records as desktop SDL2 / PyGame.
 # ---------------------------------------------------------------------------
 
 _DOM_NAMED_KEYS = {
@@ -101,10 +101,10 @@ def key_to_keycode(key, location=0):
     Args:
         key (str): The ``KeyboardEvent.key`` value (e.g. ``"a"`` or ``"ArrowUp"``).
         location (int): The ``KeyboardEvent.location`` value.  ``2`` selects the
-            right-hand variant of a modifier key (e.g. ``keys.K_RCTRL``).
+            right-hand variant of a modifier key (e.g. ``omnipython.keys.K_RCTRL``).
 
     Returns:
-        int: The matching ``keys.K_*`` code, or ``keys.K_UNKNOWN``.
+        int: The matching ``keys.K_*`` code, or ``omnipython.keys.K_UNKNOWN``.
     """
     if location == 2:
         code = _DOM_RIGHT_KEYS.get(key)
@@ -127,8 +127,8 @@ def mod_mask(ctrl, shift, alt, meta):
 
     DOM only reports that a modifier *group* is held, not left vs right.
     This returns the **left-hand** ``KMOD_L*`` bits. Prefer matching with
-    group masks (``keys.KMOD_SHIFT`` / ``keys.KMOD_CTRL`` / …) or
-    `keys.chord_matches`, or enrich with `enrich_mod` when pressed
+    group masks (``omnipython.keys.KMOD_SHIFT`` / ``omnipython.keys.KMOD_CTRL`` / …) or
+    `omnipython.keys.chord_matches`, or enrich with `enrich_mod` when pressed
     keycodes are known.
 
     Args:

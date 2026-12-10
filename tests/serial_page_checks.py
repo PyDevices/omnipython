@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""A browser page's serial ports (`webserial`) in endpointkit, against a fake Web Serial.
+"""A browser page's serial ports (`endpointkit.providers.webserial`) in endpointkit, against a fake Web Serial.
 
 Runs on the MicroPython WebAssembly build under node (``wasm_node_run.mjs``),
 where ``js`` is the real FFI and ``navigator.serial`` is a JavaScript
@@ -23,7 +23,7 @@ import asyncio
 import js
 
 import endpointkit
-import webserial
+from endpointkit.providers import webserial
 
 TESTS = []
 

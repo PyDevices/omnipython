@@ -24,10 +24,10 @@ class TestDisplaydevCapabilities(unittest.TestCase):
             "busdisplay",
             "fbdisplay",
             "sdldisplay",
-            "pgdisplay",
+            "pygamedisplay",
             "windisplay",
-            "psdisplay",
-            "jndisplay",
+            "pyscriptdisplay",
+            "jupyterdisplay",
             "auto",
         ):
             self.assertIn(name, modules)
@@ -38,7 +38,7 @@ class TestDisplaydevCapabilities(unittest.TestCase):
     def test_no_backend_import_side_effects(self):
         """``capabilities()`` must not import concrete display backends.
 
-        Other tests may already have loaded ``pgdisplay`` / ``sdldisplay`` into
+        Other tests may already have loaded ``pygamedisplay`` / ``sdldisplay`` into
         ``sys.modules`` (especially when pygame is installed). Assert only that
         *this* call does not pull them in.
         """
@@ -47,7 +47,7 @@ class TestDisplaydevCapabilities(unittest.TestCase):
         before = set(sys.modules)
         _ = displaydev.capabilities()
         newly = set(sys.modules) - before
-        self.assertNotIn("displaydev.pgdisplay", newly)
+        self.assertNotIn("displaydev.pygamedisplay", newly)
         self.assertNotIn("displaydev.sdldisplay", newly)
         self.assertNotIn("displaydev.windisplay", newly)
 

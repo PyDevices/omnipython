@@ -48,7 +48,7 @@ def _peripherals(with_keypad):
     if with_keypad:
 
         def keypad():
-            import keys
+            from omnipython import keys
             from keypad_gpio import GPIOButtons
 
             return GPIOButtons({"a": (mod.pin, keys.K_RETURN)})
@@ -171,7 +171,7 @@ class RemoteDisplayConfigTests(unittest.TestCase):
         self.assertEqual(self.made, [])
 
     def test_board_buttons_become_keypad(self):
-        import keys
+        from omnipython import keys
 
         peripherals = _peripherals(True)
         config = self._load(peripherals, webrepl_pass="secret")
@@ -194,7 +194,7 @@ class RemoteDisplayConfigTests(unittest.TestCase):
         self.assertIn("no_such_driver", str(caught.exception))
 
     def test_bare_qtpy_esp32_pico_runs_remote_display(self):
-        import keys
+        from omnipython import keys
 
         machine = _FakeMachine()
         with mock.patch.dict(sys.modules, {"machine": machine}):

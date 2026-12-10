@@ -21,7 +21,7 @@ flowchart TB
   subgraph app [Application / GUI Layer]
     APP[Custom Application / User GUI]
     AR[appdev.App / App Loop]
-    LR[display_driver - LVGL Coordinator]
+    LR[appdev.lvgl - LVGL Coordinator]
   end
   subgraph showcase [Companion Showcase]
     EX[gallery Gallery & Demos]
@@ -56,10 +56,10 @@ flowchart TB
 | `board_peripherals.py` / `boarddev` | Board Contract extension: provides lazy, on-demand access to extra hardware (sensors, battery monitors, external storage). |
 | `displaydev` | Cross-platform display interfaces (`BusDisplay`, `FBDisplay`, `SDLDisplay`, `PSDisplay`). |
 | `audiodev` | Cross-platform audio output/input interfaces (`I2SPCMOutput`, `SDLPCMOutput`, …). |
-| `events` / `keys` | Neutral event definitions, key codes, modifier keys, and touch gestures. |
+| `omnipython.events` / `omnipython.keys` | Neutral event definitions, key codes, modifier keys, and touch gestures. |
 | `multimer` | One `machine.Timer`-shaped `Timer` on every host, with the clock, `sleep_ms`, `schedule`, `hold` and `report`. |
 | `appdev` | Optional event traffic controller and input queue for applications using native OmniPython dispatch. |
-| `display_driver` | LVGL coordinator bridging LVGL widgets to `displaydev` and `multimer`. |
+| `appdev.lvgl` | LVGL coordinator bridging LVGL widgets to `displaydev` and `multimer`. |
 
 ## Standard Application Boot Sequence
 

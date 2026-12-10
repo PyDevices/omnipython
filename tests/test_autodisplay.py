@@ -49,10 +49,10 @@ class TestAutoDisplay(unittest.TestCase):
     def test_pyscript_returns_display(self):
         display = mock.Mock(name="PSDisplay")
         display.get_events = mock.Mock(name="ps_get_events")
-        ps_mod = types.ModuleType("displaydev.psdisplay")
+        ps_mod = types.ModuleType("displaydev.pyscriptdisplay")
         ps_mod.PSDisplay = mock.Mock(return_value=display)
         with mock.patch.object(ad, "host_kind", return_value="pyscript"), mock.patch.dict(
-            sys.modules, {"displaydev.psdisplay": ps_mod}
+            sys.modules, {"displaydev.pyscriptdisplay": ps_mod}
         ):
             result = AutoDisplay(width=100, height=200, canvas_id="c1", quiet=True)
         self.assertIs(result, display)
@@ -62,10 +62,10 @@ class TestAutoDisplay(unittest.TestCase):
     def test_jupyter_returns_display(self):
         display = mock.Mock(name="JNDisplay")
         display.get_events = mock.Mock(name="jn_get_events")
-        jn_mod = types.ModuleType("displaydev.jndisplay")
+        jn_mod = types.ModuleType("displaydev.jupyterdisplay")
         jn_mod.JNDisplay = mock.Mock(return_value=display)
         with mock.patch.object(ad, "host_kind", return_value="jupyter"), mock.patch.dict(
-            sys.modules, {"displaydev.jndisplay": jn_mod}
+            sys.modules, {"displaydev.jupyterdisplay": jn_mod}
         ):
             result = AutoDisplay(width=80, height=60, quiet=True)
         self.assertIs(result, display)
@@ -74,11 +74,11 @@ class TestAutoDisplay(unittest.TestCase):
     def test_desktop_pg_first(self):
         display = mock.Mock(name="PGDisplay")
         display.get_events = mock.Mock(name="pg_get_events")
-        pg_mod = types.ModuleType("displaydev.pgdisplay")
+        pg_mod = types.ModuleType("displaydev.pygamedisplay")
         pg_mod.PGDisplay = mock.Mock(return_value=display)
         with mock.patch.object(ad, "host_kind", return_value="desktop"), mock.patch.object(
             ad.sys, "platform", "linux"
-        ), mock.patch.dict(sys.modules, {"displaydev.pgdisplay": pg_mod}):
+        ), mock.patch.dict(sys.modules, {"displaydev.pygamedisplay": pg_mod}):
             result = AutoDisplay(
                 width=320,
                 height=480,
@@ -108,7 +108,7 @@ class TestAutoDisplay(unittest.TestCase):
             ad.sys, "platform", "linux"
         ), mock.patch.dict(
             sys.modules,
-            {"displaydev.pgdisplay": None, "displaydev.sdldisplay": sdl_mod},
+            {"displaydev.pygamedisplay": None, "displaydev.sdldisplay": sdl_mod},
         ):
             result = AutoDisplay(
                 width=160,
@@ -129,16 +129,16 @@ class TestAutoDisplay(unittest.TestCase):
         and the other of WAYLAND_DISPLAY and DISPLAY unset."""
         sdl_mod = types.ModuleType("displaydev.sdldisplay")
         sdl_mod.SDLDisplay = mock.Mock(return_value=mock.Mock(name="SDLDisplay"))
-        usdl2 = types.ModuleType("usdl2")
-        usdl2.SDL_WINDOW_FULLSCREEN_DESKTOP = 0x1001
-        usdl2.SDL_WINDOW_ALLOW_HIGHDPI = 0x2000
+        _sdl2 = types.ModuleType("_sdl2")
+        _sdl2.SDL_WINDOW_FULLSCREEN_DESKTOP = 0x1001
+        _sdl2.SDL_WINDOW_ALLOW_HIGHDPI = 0x2000
         saved = {name: os.environ.pop(name, None) for name in ("WAYLAND_DISPLAY", "DISPLAY")}
         try:
             with mock.patch.object(ad, "host_kind", return_value="desktop"), mock.patch.object(
                 ad.sys, "platform", "linux"
             ), mock.patch.dict(
                 sys.modules,
-                {"displaydev.pgdisplay": None, "displaydev.sdldisplay": sdl_mod, "usdl2": usdl2},
+                {"displaydev.pygamedisplay": None, "displaydev.sdldisplay": sdl_mod, "_sdl2": _sdl2},
             ), mock.patch.dict(os.environ, env):
                 AutoDisplay(
                     width=800, height=480, title="sdl", scale=2.0, quiet=True, maximized=maximized
@@ -176,12 +176,12 @@ class TestAutoDisplay(unittest.TestCase):
         display.get_events = mock.Mock()
         win_mod = types.ModuleType("displaydev.windisplay")
         win_mod.WinDisplay = mock.Mock(return_value=display)
-        pg_mod = types.ModuleType("displaydev.pgdisplay")
+        pg_mod = types.ModuleType("displaydev.pygamedisplay")
         pg_mod.PGDisplay = mock.Mock(name="PGDisplay_should_not_be_used")
         with mock.patch.object(ad, "host_kind", return_value="desktop"), mock.patch.object(
             ad.sys, "platform", "win32"
         ), mock.patch("boarddev.env_set") as env_set, mock.patch.dict(
-            sys.modules, {"displaydev.windisplay": win_mod, "displaydev.pgdisplay": pg_mod}
+            sys.modules, {"displaydev.windisplay": win_mod, "displaydev.pygamedisplay": pg_mod}
         ):
             result = AutoDisplay(width=10, height=10, quiet=True)
         self.assertIs(result, display)
@@ -203,14 +203,14 @@ class TestAutoDisplay(unittest.TestCase):
     def test_win32_sets_directsound_when_windisplay_unavailable(self):
         display = mock.Mock(name="PGDisplay")
         display.get_events = mock.Mock()
-        pg_mod = types.ModuleType("displaydev.pgdisplay")
+        pg_mod = types.ModuleType("displaydev.pygamedisplay")
         pg_mod.PGDisplay = mock.Mock(return_value=display)
         with mock.patch.object(ad, "host_kind", return_value="desktop"), mock.patch.object(
             ad.sys, "platform", "win32"
         ), mock.patch("boarddev.env_get", return_value=None) as env_get, mock.patch(
             "boarddev.env_set"
         ) as env_set, mock.patch.dict(
-            sys.modules, {"displaydev.windisplay": None, "displaydev.pgdisplay": pg_mod}
+            sys.modules, {"displaydev.windisplay": None, "displaydev.pygamedisplay": pg_mod}
         ):
             AutoDisplay(width=10, height=10, quiet=True)
         env_get.assert_called_with("SDL_AUDIODRIVER")
@@ -222,11 +222,11 @@ class TestAutoDisplay(unittest.TestCase):
         # a reason to open a window some other way (or fail later in SDL).
         win_mod = types.ModuleType("displaydev.windisplay")
         win_mod.WinDisplay = mock.Mock(side_effect=OSError("no window class"))
-        pg_mod = types.ModuleType("displaydev.pgdisplay")
+        pg_mod = types.ModuleType("displaydev.pygamedisplay")
         pg_mod.PGDisplay = mock.Mock(name="PGDisplay_should_not_be_used")
         with mock.patch.object(ad, "host_kind", return_value="desktop"), mock.patch.object(
             ad.sys, "platform", "win32"
-        ), mock.patch.dict(sys.modules, {"displaydev.windisplay": win_mod, "displaydev.pgdisplay": pg_mod}):
+        ), mock.patch.dict(sys.modules, {"displaydev.windisplay": win_mod, "displaydev.pygamedisplay": pg_mod}):
             with self.assertRaisesRegex(OSError, "no window class"):
                 AutoDisplay(width=10, height=10, quiet=True)
         pg_mod.PGDisplay.assert_not_called()
@@ -252,7 +252,7 @@ class TestAutoDisplay(unittest.TestCase):
         with mock.patch.object(ad, "host_kind", return_value="desktop"), mock.patch.object(
             ad.sys, "platform", "win32"
         ), mock.patch("boarddev.env_set"), mock.patch.dict(
-            sys.modules, {"displaydev.windisplay": None, "displaydev.pgdisplay": None}
+            sys.modules, {"displaydev.windisplay": None, "displaydev.pygamedisplay": None}
         ), mock.patch.object(ad, "_make_sdl", side_effect=ad.backends.Decline("no SDL2 here")):
             with self.assertRaises(ImportError) as caught:
                 AutoDisplay(width=10, height=10, quiet=True)
@@ -263,12 +263,12 @@ class TestAutoDisplay(unittest.TestCase):
     def test_win32_skips_directsound_for_pyscript(self):
         display = mock.Mock(name="PSDisplay")
         display.get_events = mock.Mock()
-        ps_mod = types.ModuleType("displaydev.psdisplay")
+        ps_mod = types.ModuleType("displaydev.pyscriptdisplay")
         ps_mod.PSDisplay = mock.Mock(return_value=display)
         with mock.patch.object(ad, "host_kind", return_value="pyscript"), mock.patch.object(
             ad.sys, "platform", "win32"
         ), mock.patch("boarddev.env_set") as env_set, mock.patch.dict(
-            sys.modules, {"displaydev.psdisplay": ps_mod}
+            sys.modules, {"displaydev.pyscriptdisplay": ps_mod}
         ):
             AutoDisplay(width=10, height=10, canvas_id="c", quiet=True)
         env_set.assert_not_called()
@@ -278,17 +278,17 @@ class TestAutoDisplay(unittest.TestCase):
         display.get_events = mock.Mock(name="sdl_get_events")
         android_mod = types.ModuleType("displaydev.androidsdl")
         android_mod.AndroidSDLDisplay = mock.Mock(return_value=display)
-        usdl2_mod = types.ModuleType("usdl2")
+        usdl2_mod = types.ModuleType("_sdl2")
         usdl2_mod.SDL_WINDOW_SHOWN = 0x4
         usdl2_mod.SDL_WINDOW_ALLOW_HIGHDPI = 0x2000
-        pg_mod = types.ModuleType("displaydev.pgdisplay")
+        pg_mod = types.ModuleType("displaydev.pygamedisplay")
         pg_mod.PGDisplay = mock.Mock(name="PGDisplay_should_not_be_used")
         with mock.patch.object(ad, "host_kind", return_value="android"), mock.patch.dict(
             sys.modules,
             {
-                "usdl2": usdl2_mod,
+                "_sdl2": usdl2_mod,
                 "displaydev.androidsdl": android_mod,
-                "displaydev.pgdisplay": pg_mod,
+                "displaydev.pygamedisplay": pg_mod,
             },
         ):
             result = AutoDisplay(

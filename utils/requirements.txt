@@ -9,6 +9,6 @@ zeroconf>=0.132; sys_platform != 'emscripten'  # mdns.py; a browser page can't r
 Pillow>=9  # jpegio.py, pngio.py and svgio.py, over Pillow on CPython; ttfio.py's FreeType on Pyodide
 resvg-py>=0.5; sys_platform != 'emscripten'  # svgio.py draws with resvg; on Pyodide, with the page's canvas
 freetype-py>=2.3; sys_platform != 'emscripten'  # ttfio.py draws with FreeType, unhinted; on Pyodide, with Pillow's
-pysdl2-dll>=2.30; sys_platform == 'win32' and platform_machine != 'ARM64'  # usdl2.py loads its SDL2.dll, so Windows needs no SDL of its own; no Arm64 wheel
+pysdl2-dll>=2.30; sys_platform == 'win32' and platform_machine != 'ARM64'  # _sdl2.py loads its SDL2.dll, so Windows needs no SDL of its own; no Arm64 wheel
 pyusb>=1.2; sys_platform != 'emscripten'  # the usb.host packages on a computer (DFU, HID, MTP, CDC, MSC), through _usb_pyusb.py
 libusb-package>=1.0; sys_platform == 'win32'  # libusb-1.0.dll for PyUSB on Windows, which has no libusb of its own

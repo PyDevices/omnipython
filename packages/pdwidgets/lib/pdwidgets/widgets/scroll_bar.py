@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Scrollbar widget."""
 
-import events
+from omnipython import events
 
 from .._constants import ALIGN, ICON_SIZE
 from .._themes import icon_theme

@@ -15,14 +15,14 @@
 #
 # or make it a board config's display_drv, and run any app unchanged.
 #
-# On an ESP32-P4 the cast is castif's C task on core 0 (the firmware needs
-# castif and h264enc). On CPython (python, python.exe) it is pycast.py: ffmpeg
-# encodes, Python muxes castif's own TS and sends it. Either way the Wi-Fi
+# On an ESP32-P4 the cast is castio's C task on core 0 (the firmware needs
+# castio and h264enc). On CPython (python, python.exe) it is pycast.py: ffmpeg
+# encodes, Python muxes castio's own TS and sends it. Either way the Wi-Fi
 # Display session runs on a thread and rejoins by itself if the sink goes
 # away, and drawing costs what drawing into RAM costs. Desktop MicroPython has
 # no H.264 encoder, by decision, so there it raises.
 #
-# Sound (audio=True): on the P4, castif reads the audio pump's output in C, so
+# Sound (audio=True): on the P4, castio reads the audio pump's output in C, so
 # whatever the board plays is on the cast. On a desktop, the app's speaker is
 # the cast: display.pcm_out(format) is an audiodev PCMOutput whose sound goes
 # out with the picture (a board config hands it to audiodev, so
@@ -41,13 +41,13 @@ from .micecast import Session
 from .uibcinput import UibcInput
 
 try:
-    import castif  # noqa: F401  (the P4's cast task)
+    import castio  # noqa: F401  (the P4's cast task)
     from . import castfast
     pycast = None
 except ImportError:
     castfast = None
     if sys.implementation.name != "cpython":
-        raise RuntimeError("CastDisplay needs an ESP32-P4 (castif) or CPython with ffmpeg; "
+        raise RuntimeError("CastDisplay needs an ESP32-P4 (castio) or CPython with ffmpeg; "
                            "desktop MicroPython has no H.264 encoder")
     from . import pycast
 
@@ -120,11 +120,11 @@ class CastDisplay(FBDisplay):
 
     @property
     def needs_refresh(self):
-        # appdev drives show(); here that is what tells castif a frame changed
+        # appdev drives show(); here that is what tells castio a frame changed
         return True
 
     def show(self, _timer=None):
-        """Send the next frame: castif streams the buffer itself, so this only
+        """Send the next frame: castio streams the buffer itself, so this only
         marks it changed (its own change check samples, and could miss a
         small redraw)."""
         self.cast.mark_dirty()
@@ -148,7 +148,7 @@ class CastDisplay(FBDisplay):
 
     def stats(self):
         """How the cast is going: frames encoded and sent, frames a second
-        (measured by castif, or by pycast on a desktop), sessions joined, and
+        (measured by castio, or by pycast on a desktop), sessions joined, and
         the keyframes the sink asked for: a sink asks when it lost part of the
         stream, so it counts the glitches the screen showed."""
         st = self.cast.stats()
@@ -157,7 +157,7 @@ class CastDisplay(FBDisplay):
         out = {"frames": st.get("frames", 0), "fps": st.get("fps", 0) / 1000.0,
                "sent": st.get("sent", 0), "sessions": self.sessions, "idr_requests": idr}
         for k in st:
-            if k.startswith("audio_"):      # the sound track's counters (castif's names)
+            if k.startswith("audio_"):      # the sound track's counters (castio's names)
                 out[k] = st[k]
         return out
 
@@ -253,7 +253,7 @@ class CastDisplay(FBDisplay):
 
 
 def _can_encode():
-    # castif on a P4, ffmpeg on a desktop
+    # castio on a P4, ffmpeg on a desktop
     if castfast is not None:
         return True
     import os
@@ -268,7 +268,7 @@ def _can_encode():
 # OmniPython before 0.7.7 has no registry; there the display is still built by
 # hand.
 try:
-    import backends
+    from omnipython import backends
 except ImportError:
     pass
 else:

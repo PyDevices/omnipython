@@ -153,7 +153,7 @@ class PointerTest(unittest.TestCase):
         self.addCleanup(sys.modules.pop, "lvgl", None)
 
     def test_a_quick_click_is_seen(self):
-        import events
+        from omnipython import events
 
         from castdisplay.endpoints import _Input
 

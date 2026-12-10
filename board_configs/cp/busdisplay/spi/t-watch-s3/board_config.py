@@ -19,7 +19,7 @@ ALDO2 the backlight.
 import time
 
 import board
-import keys
+from omnipython import keys
 from displayio import release_displays
 from fourwire import FourWire
 from ft6x36 import FT6x36

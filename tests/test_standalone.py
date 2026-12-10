@@ -5,7 +5,7 @@
 
 Each test copies *only* one package into a temporary directory and imports it
 in a fresh subprocess whose path contains nothing else from the repository.
-``displaydev`` also receives shared ``events.py`` / ``keys.py``, and
+``displaydev`` also receives shared ``omnipython.events.py`` / ``omnipython.keys.py``, and
 ``boarddev.py``, whose environment helpers a driver reads when it starts.
 """
 
@@ -68,8 +68,8 @@ _DISPLAYDEV_CHILD = textwrap.dedent(
     import sys
 
     import displaydev
-    import events
-    import keys
+    from omnipython import events
+    from omnipython import keys
     from displaydev import (
         alloc_buffer,
         color332,
@@ -148,8 +148,10 @@ class TestStandalone(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix="displaydev_standalone_")
         try:
             shutil.copytree(_env.DISPLAYDEV_DIR, os.path.join(tmp, "displaydev"))
-            shutil.copyfile(_env.EVENTS_PY, os.path.join(tmp, "events.py"))
-            shutil.copyfile(_env.KEYS_PY, os.path.join(tmp, "keys.py"))
+            package = os.path.join(tmp, "omnipython")
+            os.mkdir(package)
+            for path in (os.path.join(os.path.dirname(_env.EVENTS_PY), "__init__.py"), _env.EVENTS_PY, _env.KEYS_PY):
+                shutil.copyfile(path, os.path.join(package, os.path.basename(path)))
             shutil.copyfile(
                 os.path.join(_env.ROOT, "lib", "boarddev.py"), os.path.join(tmp, "boarddev.py")
             )

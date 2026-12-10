@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.host.net must find a phone's RNDIS adapter and do RNDIS's handshake,
+"""usbdev.host.net must find a phone's RNDIS adapter and do RNDIS's handshake,
 and bring up a CDC-ECM adapter from its descriptor.
 
 The descriptor is an Android phone's with USB tethering on: RNDIS control
@@ -24,7 +24,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 import _mprun  # noqa: E402
 
-sys.path.insert(0, str(ROOT  / "packages" / "usb" / "usb-host-net"))
+sys.path.insert(0, str(ROOT  / "packages" / "usb" / "usbdev-host-net"))
 
 if not hasattr(__import__("time"), "sleep_ms"):
     import time as _time
@@ -46,12 +46,20 @@ for _name in [m for m in sys.modules if m == "usb" or m.startswith("usb.")]:
 core = types.ModuleType("usb.core")
 core.USBError = OSError
 usb = types.ModuleType("usb")
-usb.__path__ = [str(ROOT  / "packages" / "usb" / "usb-host-net" / "usb")]
+usb.__path__ = []
 usb.core = core
 sys.modules["usb"] = usb
+for _name in [m for m in sys.modules if m == "usbdev" or m.startswith("usbdev.")]:
+    del sys.modules[_name]
+usbdev = types.ModuleType("usbdev")
+usbdev.__path__ = []
+usbdev_host = types.ModuleType("usbdev.host")
+usbdev_host.__path__ = [str(ROOT  / "packages" / "usb" / "usbdev-host-net" / "usbdev" / "host")]
+usbdev.host = usbdev_host
+sys.modules.update({"usbdev": usbdev, "usbdev.host": usbdev_host})
 sys.modules["usb.core"] = core
 
-from usb.host.net import Tether  # noqa: E402
+from usbdev.host.net import Tether  # noqa: E402
 
 S21 = bytes([
     9, 2, 0, 0, 3, 1, 0, 0x80, 250,
@@ -222,7 +230,7 @@ print(net["_mac"](Dev(), 4).hex())
 class EcmOnMicroPythonTests(unittest.TestCase):
     def test_the_mac_string_reads_on_micropython(self):
         interpreter = _mprun.need_micropython(self)
-        net = ROOT / "packages" / "usb" / "usb-host-net" / "usb" / "host" / "net.py"
+        net = ROOT / "packages" / "usb" / "usbdev-host-net" / "usbdev" / "host" / "net.py"
         with tempfile.TemporaryDirectory() as folder:
             script = pathlib.Path(folder) / "mac_on_micropython.py"
             script.write_text(_MAC_ON_MICROPYTHON)

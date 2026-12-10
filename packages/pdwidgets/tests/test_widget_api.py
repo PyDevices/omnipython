@@ -6,7 +6,7 @@
 from types import SimpleNamespace
 import unittest
 
-import events
+from omnipython import events
 from pdwidgets.widget import Widget
 
 

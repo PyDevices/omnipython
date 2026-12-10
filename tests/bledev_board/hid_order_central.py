@@ -12,7 +12,7 @@ and ends with ``RESULT PASS`` or ``RESULT FAIL``.
 """
 import asyncio, gc
 
-import events
+from omnipython import events
 import bledev
 import bledev.mpble
 import bledev.hid as hid

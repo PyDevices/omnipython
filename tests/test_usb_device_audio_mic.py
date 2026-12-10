@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.device.audio's microphone and headset: the descriptors the computer
+"""usbdev.device.audio's microphone and headset: the descriptors the computer
 reads, the streams started when it records, and its volume and mute.
 
 The module's own file runs against the fake controller of

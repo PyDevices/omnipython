@@ -4,7 +4,7 @@
 
 """pygame-ce playback and capture backend for the portable `audiodev` contract.
 
-Uses **pygame's own SDL** only (never ``usdl2`` / system libSDL2):
+Uses **pygame's own SDL** only (never ``_sdl2`` / system libSDL2):
 
 - **Playback:** ``SDL_QueueAudio`` via ctypes against pygame-ce's bundled
   ``libSDL2`` — no ``pygame.mixer``, no Python audio callback (avoids the
@@ -12,7 +12,7 @@ Uses **pygame's own SDL** only (never ``usdl2`` / system libSDL2):
 - **Capture:** ``pygame._sdl2.AudioDevice`` (callback), with async close.
 
 Mixing SDL libraries is the one thing that must not change: pygame-ce links its
-own ``libSDL2``, and driving pygame's devices through ``usdl2``'s copy means two
+own ``libSDL2``, and driving pygame's devices through ``_sdl2``'s copy means two
 SDL states in one process. Load the bundled library (`_pygame_sdl`) or use
 ``sdl2_audio`` instead — never both against the same device.
 
@@ -195,7 +195,7 @@ def _sdl_format_int(fmt):
 
 
 def _pygame_sdl():
-    """Load the libSDL2 that pygame-ce already linked (not system usdl2)."""
+    """Load the libSDL2 that pygame-ce already linked (not system _sdl2)."""
     global _SDL
     if _SDL is not None:
         return _SDL

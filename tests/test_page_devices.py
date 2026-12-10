@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """A browser page's speakers and microphones (`audiodev.page_devices`),
 gamepads (`displaydev.endpoints`), cameras (`displaydev.page_camera`) and
-serial ports (`webserial`) in endpointkit, on the MicroPython WebAssembly
+serial ports (`endpointkit.providers.webserial`) in endpointkit, on the MicroPython WebAssembly
 build under node.
 
     python -m unittest tests.test_page_devices

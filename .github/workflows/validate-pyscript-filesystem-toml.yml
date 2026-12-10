@@ -7,12 +7,14 @@ on:
       - "lib/**"
       - "utils/**"
       - "board_configs/desktop/**"
+      - "packages/endpointkit/endpointkit/providers/**"
       - "omnipython-desktop.toml"
   pull_request:
     paths:
       - "lib/**"
       - "utils/**"
       - "board_configs/desktop/**"
+      - "packages/endpointkit/endpointkit/providers/**"
       - "omnipython-desktop.toml"
   workflow_dispatch:
 
@@ -24,6 +26,7 @@ jobs:
       source-mappings: |
         lib=/lib
         utils=/lib
+        packages/endpointkit/endpointkit/providers=/lib/endpointkit/providers
       file-mappings: |
         board_configs/desktop/board_config.py=/lib/board_config.py
         board_configs/desktop/board_peripherals.py=/lib/board_peripherals.py

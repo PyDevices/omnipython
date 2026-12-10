@@ -32,14 +32,14 @@ class TestNeedsRefresh(unittest.TestCase):
 
         self.assertFalse(DisplayDriver.needs_refresh)
 
-        for module_name in ("sdldisplay", "pgdisplay", "jndisplay", "psdisplay", "workerdisplay"):
+        for module_name in ("sdldisplay", "pygamedisplay", "jupyterdisplay", "pyscriptdisplay", "workerdisplay"):
             self.assertTrue(
                 _module_sets_needs_refresh(module_name),
                 module_name,
             )
 
         if HAS_PYGAME:
-            from displaydev.pgdisplay import PGDisplay
+            from displaydev.pygamedisplay import PGDisplay
 
             self.assertTrue(PGDisplay.needs_refresh)
 

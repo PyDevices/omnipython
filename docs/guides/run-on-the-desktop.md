@@ -8,7 +8,7 @@ Installed modules:
 - boarddev
 - mdns (CircuitPython's `mdns` API over python-zeroconf)
 - micropython (CPython compatibility shim)
-- usdl2
+- _sdl2
 - uwin32 (Windows CPython)
 
 It depends on the full `omnipython` meta-package, which includes `appdev`, and

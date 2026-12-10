@@ -12,13 +12,13 @@ directly; this factory is convenience only.
 Returns the display driver directly. Desktop drivers expose ``get_events`` for
 ``appdev.App(host_read=...)``.
 
-The host backends are rows of the `backends` registry, so a backend of your
+The host backends are rows of the `omnipython.backends` registry, so a backend of your
 own can join them. See "Write your own backend" in docs/guides/displays.md.
 """
 
 import sys
 
-import backends
+from omnipython import backends
 
 __all__ = ["AutoDisplay", "host_kind"]
 
@@ -85,19 +85,19 @@ def _make_wasm(width, height, rotation, scale, title, canvas_id, quiet, maximize
 
 
 def _make_pyscript(width, height, rotation, scale, title, canvas_id, quiet, maximized):
-    from displaydev.psdisplay import PSDisplay
+    from displaydev.pyscriptdisplay import PSDisplay
 
     return PSDisplay(canvas_id, width, height, quiet=quiet)
 
 
 def _make_jupyter(width, height, rotation, scale, title, canvas_id, quiet, maximized):
-    from displaydev.jndisplay import JNDisplay
+    from displaydev.jupyterdisplay import JNDisplay
 
     return JNDisplay(width, height, quiet=quiet)
 
 
 def _make_android(width, height, rotation, scale, title, canvas_id, quiet, maximized):
-    import usdl2
+    import _sdl2
 
     from displaydev.androidsdl import AndroidSDLDisplay
 
@@ -114,7 +114,7 @@ def _make_android(width, height, rotation, scale, title, canvas_id, quiet, maxim
         scale=scale,
         quiet=quiet,
         maximized=maximized,
-        window_flags=(usdl2.SDL_WINDOW_SHOWN | usdl2.SDL_WINDOW_ALLOW_HIGHDPI),
+        window_flags=(_sdl2.SDL_WINDOW_SHOWN | _sdl2.SDL_WINDOW_ALLOW_HIGHDPI),
     )
 
 
@@ -148,7 +148,7 @@ def _make_win(width, height, rotation, scale, title, canvas_id, quiet, maximized
 
 def _make_pygame(width, height, rotation, scale, title, canvas_id, quiet, maximized):
     try:
-        from displaydev.pgdisplay import PGDisplay
+        from displaydev.pygamedisplay import PGDisplay
     except ImportError as exc:
         raise backends.Decline("PGDisplay needs pygame (%s)" % exc)
     return PGDisplay(
@@ -176,14 +176,14 @@ def _make_sdl(width, height, rotation, scale, title, canvas_id, quiet, maximized
 
     kwargs = {}
     if _no_desktop():
-        import usdl2
+        import _sdl2
 
         # With no desktop, a plain window makes SDL's KMS driver switch the
         # screen to whatever mode fits it (a 720p TV went to 1152x864).
         # Fullscreen-desktop keeps the screen's own mode and scales the panel
         # to fill it, so the scale that sizes a desktop window doesn't apply.
         # The panel already fills the screen, so maximised changes nothing.
-        kwargs["window_flags"] = usdl2.SDL_WINDOW_FULLSCREEN_DESKTOP | usdl2.SDL_WINDOW_ALLOW_HIGHDPI
+        kwargs["window_flags"] = _sdl2.SDL_WINDOW_FULLSCREEN_DESKTOP | _sdl2.SDL_WINDOW_ALLOW_HIGHDPI
         scale = 1.0
     else:
         kwargs["maximized"] = maximized
@@ -247,7 +247,7 @@ def AutoDisplay(
 
     The search order is the ``OMNIPYTHON_DISPLAY`` environment
     variable, then the backends a board config asked for with ``require``, then the ones in
-    the box. See `backends`.
+    the box. See `omnipython.backends`.
 
     Returns:
         A ``PSDisplay``, ``JNDisplay``, ``WinDisplay``, ``PGDisplay``, or

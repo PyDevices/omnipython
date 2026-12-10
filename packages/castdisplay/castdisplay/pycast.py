@@ -2,19 +2,19 @@
 #
 # SPDX-License-Identifier: MIT
 
-# pycast.py -- castif's cast on CPython: ffmpeg encodes the H.264, Python muxes
+# pycast.py -- castio's cast on CPython: ffmpeg encodes the H.264, Python muxes
 # the MPEG-TS and sends the RTP, for micecast's session. So CastDisplay (and any
 # app that draws on one) runs from python and python.exe, to a Roku
 # or Windows' Wireless Display, with no ESP32-P4.
 #
-# The bytes on the wire are castif's: TsMux is tsmux_core.c line for line (the
+# The bytes on the wire are castio's: TsMux is tsmux_core.c line for line (the
 # PAT and PMT, the access-unit delimiter in the PES header, the PCR 400 ms
-# ahead of the PTS in each frame's first packet), and the RTP is castif's, 7 TS
+# ahead of the PTS in each frame's first packet), and the RTP is castio's, 7 TS
 # packets to a datagram, payload type 33, from the server port the session
 # advertised. That matters: Windows' receiver checks the stream strictly, and
-# castif's is a stream it is known to accept.
+# castio's is a stream it is known to accept.
 #
-# Sound, when the caster has a CastAudio: castif's LPCM track, 48 kHz stereo
+# Sound, when the caster has a CastAudio: castio's LPCM track, 48 kHz stereo
 # in 10 ms blocks on the video's clock. It is filled by an app writing PCM
 # (CastAudioOut, which audiodev hands an app as its speaker) or by a second
 # ffmpeg reading any input ffmpeg can open (FfmpegAudioInput: a file, a URL,
@@ -33,7 +33,7 @@ PCR_LEAD = 36000            # 400 ms in 90 kHz ticks
 RATE = 48000                # the cast's LPCM: 48 kHz stereo, 16-bit
 BLOCK_BYTES = 1920          # one 10 ms block
 BLOCK_S = 0.01
-REJOIN = 9000               # a gap past 100 ms re-anchors the track (castif's)
+REJOIN = 9000               # a gap past 100 ms re-anchors the track (castio's)
 
 
 def _crc32_mpeg(data):
@@ -58,7 +58,7 @@ def _pts_field(pts):
 
 class TsMux:
     """tsmux_core.c: each call returns the 188-byte packets. ``lpcm=True``
-    adds castif's LPCM stream to the PMT."""
+    adds castio's LPCM stream to the PMT."""
 
     def __init__(self, lpcm=False):
         self.cc = {0: 0, PID_PMT: 0, PID_VIDEO: 0, PID_AUDIO: 0}
@@ -66,7 +66,7 @@ class TsMux:
         es = bytes([0xE0 | (PID_VIDEO >> 8), PID_VIDEO & 0xFF, 0xF0, 0x00,
                     0x1B, 0xE0 | (PID_VIDEO >> 8), PID_VIDEO & 0xFF, 0xF0, 0x00])
         if lpcm:
-            # HDMV LPCM, with the registration descriptor castif sends
+            # HDMV LPCM, with the registration descriptor castio sends
             es += bytes([0x83, 0xE0 | (PID_AUDIO >> 8), PID_AUDIO & 0xFF, 0xF0, 0x04, 0x83, 0x02, 0x46, 0x2F])
         pmt = _section(0x02, 1, es)
         self.pat_body = (b"\x00" + pat).ljust(184, b"\xff")
@@ -145,10 +145,10 @@ class CastAudio:
     """The cast's sound track: 10 ms blocks of 48 kHz stereo s16 PCM, each
     stamped with the time.monotonic() at which its first sample should be
     heard. Producers ``feed`` it; the streamer takes one block every 10 ms
-    and muxes it as LPCM, the way castif's task drains its ring."""
+    and muxes it as LPCM, the way castio's task drains its ring."""
 
     def __init__(self, capacity=64):
-        self.capacity = capacity        # 640 ms, castif's ring
+        self.capacity = capacity        # 640 ms, castio's ring
         self.blocks = collections.deque()
         self.lock = threading.Lock()
         self.carry = b""
@@ -378,7 +378,7 @@ def _ffmpeg():
 
 
 class FfmpegCaster:
-    """castif.Cast's part of the interface CastDisplay uses: the picture's
+    """castio.Cast's part of the interface CastDisplay uses: the picture's
     size, the stream's, and its counters."""
 
     def __init__(self, width, height, canvas=None, fps=30, bitrate=3_000_000, audio=None,
@@ -494,7 +494,7 @@ class FfmpegStreamer:
             time.sleep(max(0.0, nxt - time.monotonic()))
 
     def _sound(self):
-        """castif's pace_audio and drain_one: one block every 10 ms of wall
+        """castio's pace_audio and drain_one: one block every 10 ms of wall
         clock, about 60 ms behind the feed; the track's PTS runs on
         contiguously from the newest block's stamp, re-anchors after a gap,
         and drops or pads one block when it drifts past sync_ms from the

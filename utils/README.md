@@ -15,7 +15,7 @@ in [`omnipython-desktop.toml`](../omnipython-desktop.toml). Utilities do not pub
 | [`_usb_pyusb.py`](_usb_pyusb.py) | A PyUSB device with the calls a board's `usb.core` makes, so the `usb.host` DFU, HID, MTP, CDC and MSC packages run on a computer; they wrap the device themselves ([USB guide](../docs/guides/usb.md#a-computer-as-the-host)) |
 | [`tflite.py`](tflite.py) | Run a `.tflite` model with the firmware's `tflite` API, over LiteRT, which isn't installed with the package (`pip install ai-edge-litert`); says how to install it when it's missing |
 | [`ttfio.py`](ttfio.py) | TrueType glyphs as coverage masks, MicroPython's `ttfio` API over freetype-py, drawn unhinted as boards draw them; says how to install freetype-py when it's missing |
-| [`usdl2.py`](usdl2.py) | Pure-Python SDL2 FFI fallback; on Windows it loads the `SDL2.dll` from `pysdl2-dll`. Beyond the window, it reads gamepads' state through SDL's joystick calls |
+| [`_sdl2.py`](_sdl2.py) | Pure-Python SDL2 FFI fallback; on Windows it loads the `SDL2.dll` from `pysdl2-dll`. Beyond the window, it reads gamepads' state through SDL's joystick calls |
 | [`uwin32.py`](uwin32.py) | Pure-Python Win32 FFI fallback |
 
 Firmware-frozen modules resolve before `lib` in the documented preferred

@@ -11,4 +11,16 @@ metadata(
     license="MIT",
 )
 
-package("endpointkit", files=("__init__.py", "device.py", "fake.py", "hid.py"))
+# The providers are the ways a board reaches each kind of device. They use
+# OmniPython's library, such as multimer, bledev and appdev, so they freeze
+# beside it.
+package(
+    "endpointkit",
+    files=(
+        "__init__.py", "device.py", "fake.py", "hid.py",
+        "providers/__init__.py", "providers/boardserial.py", "providers/bt.py",
+        "providers/btdevice.py", "providers/bthid.py", "providers/espnow.py",
+        "providers/eth.py", "providers/lora.py", "providers/thread.py",
+        "providers/webserial.py", "providers/wifi.py",
+    ),
+)

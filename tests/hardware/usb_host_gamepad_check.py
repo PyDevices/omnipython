@@ -1,14 +1,14 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Check usb.host.hid_generic against a real USB gamepad.
+"""Check usbdev.host.hid_generic against a real USB gamepad.
 
 Prints every event the pad makes for 30 seconds: move the sticks, press the
 buttons, turn the hat.
 
 Needs: an ESP32-S3 or P4 board with a firmware built with usbhost, and a USB
 gamepad in its DirectInput (generic HID) mode on the host port. A firmware
-older than this package has an older frozen usb.host.hid; put the package
+older than this package has an older frozen usbdev.host.hid; put the package
 folder first on sys.path, or build with it.
 
 Run it:
@@ -23,7 +23,7 @@ follow the sticks, and HAT directions 0 (up) to 7, clockwise, or -1.
 import time
 
 import usb.core
-from usb.host.hid_generic import AXIS, BUTTON_DOWN, BUTTON_UP, HAT, Gamepad
+from usbdev.host.hid_generic import AXIS, BUTTON_DOWN, BUTTON_UP, HAT, Gamepad
 
 # Change these to match your setup.
 SECONDS = 30

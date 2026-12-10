@@ -31,8 +31,8 @@ are **frozen or built in** — installing them is wasted effort:
 
 and the following are **not**, and must be installed:
 
-- `displaydev`, `appdev`, `multimer`, `audiodev`, `boarddev`, `events`, `keys`
-  and `display_driver`, LVGL's coordinator (OmniPython). An image built with
+- `displaydev`, `appdev`, `multimer`, `audiodev`, `boarddev`, `omnipython.events`, `omnipython.keys`
+  and `appdev.lvgl`, LVGL's coordinator (OmniPython). An image built with
   `--modules all` freezes these too, and
   `.frozen` comes before `/lib` on `sys.path`, so there a mip-installed copy
   never runs: rebuild to update them.
@@ -40,7 +40,7 @@ and the following are **not**, and must be installed:
 - the board's Python drivers (`ch422g`, `gt911`, ...)
 
 ```python
-for m in ("lvgl", "display_driver", "dotclockframebuffer", "mipidsi",
+for m in ("lvgl", "appdev.lvgl", "dotclockframebuffer", "mipidsi",
           "displaydev", "board_config", "_usbhost", "appdev", "multimer"):
     try:
         __import__(m); print("OK  ", m)
@@ -52,14 +52,12 @@ for m in ("lvgl", "display_driver", "dotclockframebuffer", "mipidsi",
 on the RGB-panel S3 boards; whichever is not yours will simply be missing.)
 
 **Trap.** A frozen module can fail with `ImportError` on a bare board even
-though it is there — because it imports `events`, and it is *that* import
-failing (`no module named 'events'`). The probe prints the exception
+though it is there — because it imports `omnipython.events`, and it is *that* import
+failing (`no module named 'omnipython.events'`). The probe prints the exception
 text so you can see which module is really absent; a frozen module that
 reports `MISS` with somebody else's name in the message is present and fine.
-Install `omnipython` (which carries `events`, `appdev` and `display_driver`),
-then re-probe. Firmware built before display_driver moved to OmniPython
-froze it from the LVGL module, where it showed the same trap with
-`appdev`.
+Install `omnipython` (which carries `omnipython.events`, `appdev` and `appdev.lvgl`),
+then re-probe.
 
 ## 2. Installing, over Wi-Fi
 
@@ -297,12 +295,14 @@ and gives everything else on the board its turn.
 ### With LVGL
 
 ```python
-import display_driver  # wires LVGL flush + input + event loop to board_config
+from appdev import lvgl
+lvgl.start()  # wires LVGL flush + input + event loop to board_config
 import lvgl as lv
-from display_driver import app
+from appdev import lvgl
+app = lvgl.start()
 ```
 
-Then use LVGL widgets normally. `display_driver` builds the App for you from
+Then use LVGL widgets normally. `appdev.lvgl` builds the App for you from
 `board_config` when one does not already exist. See `lv_test_timer.py`.
 
 ## 7. Presenting the frame, and when you must ask for it
@@ -315,7 +315,7 @@ back buffer is promoted: the panel is double-buffered with `auto_refresh=False`,
 and `display_drv.show()` is what promotes it. Miss that and every blit succeeds,
 nothing raises, and the screen never changes.
 
-Under LVGL it is wired for you — `display_driver` hands LVGL's `refresh_cb` to
+Under LVGL it is wired for you — `appdev.lvgl` hands LVGL's `refresh_cb` to
 `show()`, and disables `App`'s own refresh so nothing presents twice.
 
 Without LVGL it is wired for you too, since `omnipython` 0.4.0. `appdev.App`

@@ -13,7 +13,7 @@ own touch and keys.
 Touch and remote reports are laid out by the report descriptor the sender
 sends first, so they are decoded by reading it (``parse_descriptor``).
 """
-import keys
+from omnipython import keys
 
 _HID_CHARS = {0x28: 13, 0x29: 27, 0x2A: 8, 0x2B: 9, 0x2C: 32, 0x2D: 45, 0x2E: 61, 0x2F: 91, 0x30: 93,
               0x31: 92, 0x33: 59, 0x34: 39, 0x35: 96, 0x36: 44, 0x37: 46, 0x38: 47}

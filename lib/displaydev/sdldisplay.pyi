@@ -28,7 +28,7 @@ def get_events() -> list[tuple[Any, ...]] | None:
 def retcheck(retvalue: int) -> None: ...
 
 class SDLDisplay(_FrameRecorderMixin, _DesktopDisplay):
-    """Emulate an LCD window with SDL2 (via `usdl2`)."""
+    """Emulate an LCD window with SDL2 (via `_sdl2`)."""
     needs_refresh: bool
     quit_chord: tuple[int, int]
     color_depth: int

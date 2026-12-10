@@ -722,7 +722,7 @@ class SharedPort(unittest.TestCase):
 
 
 class FakeSDL:
-    """The few usdl2 calls SDLPCMInput makes, with a queue the test fills."""
+    """The few _sdl2 calls SDLPCMInput makes, with a queue the test fills."""
 
     AUDIO_S16LSB = 0x8010
     AUDIO_S16MSB = 0x9010
@@ -766,7 +766,7 @@ class FakeSDL:
 
 
 def sdl_capture(fake, timeout_ms):
-    """An SDLPCMInput on a fake usdl2, as audiodev builds it on a computer."""
+    """An SDLPCMInput on a fake _sdl2, as audiodev builds it on a computer."""
     import importlib
     from unittest import mock
 
@@ -776,7 +776,7 @@ def sdl_capture(fake, timeout_ms):
     # A copy imported under the fake keeps it, so audiodev goes back to what it
     # held: later tests get their own.
     before = audiodev.__dict__.get("sdl2_audio")
-    with mock.patch.dict(sys.modules, {"usdl2": fake}):
+    with mock.patch.dict(sys.modules, {"_sdl2": fake}):
         sdl2_audio = importlib.import_module("audiodev.sdl2_audio")
     if before is None:
         del audiodev.sdl2_audio

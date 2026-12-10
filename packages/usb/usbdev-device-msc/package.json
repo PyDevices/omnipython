@@ -1,0 +1,7 @@
+{
+  "urls": [
+    ["usbdev/device/msc.py", "github:PyDevices/omnipython/packages/usb/usbdev-device-msc/usbdev/device/msc.py"]
+  ],
+  "deps": [["usb-device", "latest"]],
+  "version": "0.1.1"
+}

@@ -6,12 +6,12 @@
 """Core input / keypad diagnostic (no LVGL required).
 
 Use this when debugging keyboard and hardware keypad behavior. It exercises
-the same ``events.Key`` contract every displaydev backend must emit.
+the same ``omnipython.events.Key`` contract every displaydev backend must emit.
 
 ## Layers (fix at the lowest layer that owns the bug)
 
-1. **displaydev** (``sdldisplay`` / ``pgdisplay`` / ``psdisplay`` / ``jndisplay``)
-   — native → ``events.Key`` conversion (repeat, scancode, mod, name).
+1. **displaydev** (``sdldisplay`` / ``pygamedisplay`` / ``pyscriptdisplay`` / ``jupyterdisplay``)
+   — native → ``omnipython.events.Key`` conversion (repeat, scancode, mod, name).
 2. **appdev** (``HostEventsDevice``, ``KeypadDevice``, ``VirtualDevices``)
    — quit chords, hardware keypad, FIFO fan-out to virtual keypad.
 Applications consume these layers via ``app.poll()`` and
@@ -42,7 +42,7 @@ Ordered by layer. Each item is a targeted change with acceptance criteria.
 
 - **Where:** ``appdev/_keypad.py`` ``_poll``.
 - **Bug:** ``chr(keys.K_UP)`` etc. raises ``ValueError`` (SDL scancode-masked
-  codes). FunHouse ``board_config`` feeds ``keys.K_UP`` / ``K_DOWN``.
+  codes). FunHouse ``board_config`` feeds ``omnipython.keys.K_UP`` / ``K_DOWN``.
 - **Fix:** Set ``name`` via ``keys.keyname(key)`` (or ``""`` / hex fallback),
   never ``chr(key)`` for arbitrary ints. Keep ``key`` as the int code.
 - **Accept:** ``KeypadDevice(read=lambda: {keys.K_UP}).poll()`` returns a
@@ -51,14 +51,14 @@ Ordered by layer. Each item is a targeted change with acceptance criteria.
 
 ### B. displaydev — document + unify key-repeat policy (SDL/pygame vs browser)
 
-- **Where:** ``sdldisplay._convert``, ``pgdisplay._convert`` vs
-  ``psdisplay``/``jndisplay`` (already drop ``e.repeat``).
+- **Where:** ``sdldisplay._convert``, ``pygamedisplay._convert`` vs
+  ``pyscriptdisplay``/``jupyterdisplay`` (already drop ``e.repeat``).
 - **Bug:** Desktop floods ``KEYDOWN`` on hold; browser emits one. Apps that
   count downs (or LVGL keypad FIFO drain) behave differently per backend.
 - **Fix (choose one contract, apply consistently):**
   1. **Preferred for parity with browser:** drop OS auto-repeat at SDL/pygame
      convert (``if e.key.repeat: continue`` / pygame equivalent), **or**
-  2. Expose ``repeat`` on ``events.Key`` (new field or reuse unused slot) and
+  2. Expose ``repeat`` on ``omnipython.events.Key`` (new field or reuse unused slot) and
      document that consumers must ignore repeats if they want edge semantics;
      then stop silently dropping only on browser.
 - **Accept:** Hold ``a`` for 2s → same ``KEYDOWN`` count on SDL and PyScript
@@ -96,9 +96,9 @@ Ordered by layer. Each item is a targeted change with acceptance criteria.
   ASCII.
 - **Fix:** If observed on a WSLg path: normalize using
   ``SDL_GetKeyName`` → ASCII/control codes at **sdldisplay** (affects all
-  consumers), not only in ``display_driver``.
+  consumers), not only in ``appdev.lvgl``.
 - **Accept:** Letter ``KEYDOWN`` ``event.key`` in 32..126 on that host;
-  ``keys.keyname`` resolves; LVGL and non-LVGL typing both work.
+  ``omnipython.keys.keyname`` resolves; LVGL and non-LVGL typing both work.
 
 ## What this probe prints
 
@@ -119,8 +119,8 @@ for _p in (_src, _tools):
     if _p and _p not in sys.path:
         sys.path.insert(0, _p)
 
-import events  # noqa: E402
-import keys  # noqa: E402
+from omnipython import events  # noqa: E402
+from omnipython import keys  # noqa: E402
 from displaydev._domkeys import enrich_mod, key_to_keycode, mod_mask  # noqa: E402
 from appdev import types  # noqa: E402
 from appdev._host import VirtualDevices  # noqa: E402
@@ -327,7 +327,7 @@ A. appdev — KeypadDevice name must not use chr(key) (multi-backend / HW)
    Accept: KeypadDevice(read=lambda: {keys.K_UP}).poll() returns KEYDOWN
 
 B. displaydev — unify key-repeat policy (SDL/pygame vs browser)
-   Where: sdldisplay/pgdisplay _convert vs psdisplay/jndisplay (already drop repeat)
+   Where: sdldisplay/pygamedisplay _convert vs pyscriptdisplay/jupyterdisplay (already drop repeat)
    Fix: either drop OS repeat on desktop for parity, OR expose repeat on events.Key
         and stop silently dropping only on browser
    Accept: hold a key 2s → same KEYDOWN count on SDL and PyScript under chosen contract

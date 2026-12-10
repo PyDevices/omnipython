@@ -166,21 +166,21 @@ def sdcard():
 def camera(**kwargs):
     """The OV2710 on MIPI-CSI, switched on first.
 
-    Any ``cameraif.Camera`` keyword passes straight through::
+    Any ``cameraio.Camera`` keyword passes straight through::
 
         cam = board_config.camera(format="HD")
 
     The camera's SCCB bus is the board's I2C bus, so that bus is opened
-    first and cameraif joins it rather than opening a second controller on
+    first and cameraio joins it rather than opening a second controller on
     the same pins.
     """
     import time
 
-    import cameraif
+    import cameraio
     from machine import Pin
 
-    if not cameraif.available():
-        raise NotImplementedError("cameraif is not in this firmware, or this is not an ESP32-P4")
+    if not cameraio.available():
+        raise NotImplementedError("cameraio is not in this firmware, or this is not an ESP32-P4")
     Pin(_CAM_EN, Pin.OUT, value=1, hold=False)
     time.sleep_ms(10)
     kwargs.setdefault("sda", _I2C_SDA)
@@ -191,7 +191,7 @@ def camera(**kwargs):
     if "i2c" not in kwargs:
         _i2c_bus()
         kwargs["i2c"] = _I2C_PORT
-    return cameraif.Camera(**kwargs)
+    return cameraio.Camera(**kwargs)
 
 
 def led():

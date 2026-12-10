@@ -31,7 +31,7 @@ makes the board a MIDI port the computer plays, beside the REPL's serial port.
 The board has no card slot. ``sdcard`` is the USB flash drive in the USB-A port's
 hub, as a block device you ``os.mount()`` at ``/sd`` the way a card is mounted, so
 apps that read ``/sd`` find the drive's files. Needs the firmware's ``usbhost`` and
-micropython-lib-style ``usb-host-msc``.
+micropython-lib-style ``usbdev-host-msc``.
 
 ``ble`` is Bluetooth LE through the GIGA's Murata 1DX, on firmware built with
 Bluetooth, as a bledev adapter when bledev and aioble are installed.
@@ -262,7 +262,7 @@ def sdcard(wait_ms=4000):
     leaves it running: a later ``usb.core.start(full_speed=True)`` is a no-op.
     """
     import usb.core
-    from usb.host.msc import Drive
+    from usbdev.host.msc import Drive
 
     usb.core.start(full_speed=True)
     deadline = time.ticks_add(time.ticks_ms(), wait_ms)

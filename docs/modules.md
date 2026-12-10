@@ -1,39 +1,39 @@
 # Other modules
 
-The modules that are a single file rather than a package. `display_driver`
+The modules that are a single file rather than a package. `appdev.lvgl`
 sets up LVGL as it is imported, so it is described in [LVGL](guides/lvgl.md)
 instead.
 
 ```{eval-rst}
-.. automodule:: backends
+.. automodule:: omnipython.backends
 
 .. automodule:: boarddev
 
-.. automodule:: boardserial
+.. automodule:: endpointkit.providers.boardserial
 
-.. automodule:: espnowpeers
+.. automodule:: endpointkit.providers.espnow
 
-.. automodule:: ethnet
+.. automodule:: endpointkit.providers.eth
 
-.. automodule:: events
+.. automodule:: omnipython.events
 
-.. automodule:: keys
+.. automodule:: omnipython.keys
 
-.. automodule:: loraradio
+.. automodule:: endpointkit.providers.lora
 
 .. automodule:: omip
 
-.. automodule:: orientation
+.. automodule:: omnipython.orientation
 
-.. automodule:: ssdp
+.. automodule:: omnipython.ssdp
 
-.. automodule:: threadnet
+.. automodule:: endpointkit.providers.thread
 
 .. automodule:: usb_hid
 
-.. automodule:: webserial
+.. automodule:: endpointkit.providers.webserial
 
 .. automodule:: wifi_manager
 
-.. automodule:: wifinet
+.. automodule:: endpointkit.providers.wifi
 ```

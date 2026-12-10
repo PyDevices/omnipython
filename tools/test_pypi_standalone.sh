@@ -52,7 +52,7 @@ check_import() {
     SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$venv/bin/python" -c "$py_code"
     local ec=$?
     set -e
-    # usdl2/SDL may deliver SIGRTMIN+15 during interpreter teardown after a successful run
+    # _sdl2/SDL may deliver SIGRTMIN+15 during interpreter teardown after a successful run
     if [[ $ec -eq 0 || $ec -eq 177 ]]; then
         return 0
     fi
@@ -98,7 +98,7 @@ r.stop_timers()
 "
 
 if [[ "$DESKTOP" -eq 1 ]]; then
-    # omnipython-desktop supplies its usdl2 fallback; pygame-ce is an optional
+    # omnipython-desktop supplies its _sdl2 fallback; pygame-ce is an optional
     # runtime dependency of the explicit PGDisplay stack.
     # Distinct venv labels so the two stacks do not clobber each other.
     BASE_VENV="${BASE_VENV}-sdl" test_package omnipython-desktop "
@@ -111,8 +111,8 @@ if hasattr(display_drv, 'quit'):
 "
 
     BASE_VENV="${BASE_VENV}-pg" test_package omnipython "
-from displaydev.pgdisplay import PGDisplay
-print('pgdisplay', PGDisplay.__name__)
+from displaydev.pygamedisplay import PGDisplay
+print('pygamedisplay', PGDisplay.__name__)
 " pygame-ce
 fi
 

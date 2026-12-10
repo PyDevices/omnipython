@@ -24,7 +24,7 @@ listed "Choose a serial port".
 
 import endpointkit
 import multimer
-import webserial
+from endpointkit.providers import webserial
 
 # Change these to match your setup.
 BAUDRATE = 115200

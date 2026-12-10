@@ -44,7 +44,7 @@ class BoardPeripheralsSelectTests(unittest.TestCase):
         # at all (neither can back an AudioOut -- see docs/guides/audio.md), so the
         # only thing left for _select_backend() to do is cache the first
         # answer; this is what used to also gate the pygame-on-Windows
-        # DirectSound workaround, which moved to pgdisplay's own board.
+        # DirectSound workaround, which moved to pygamedisplay's own board.
         bd = self._load()
         with mock.patch("audiodev.auto.select_backend", return_value="sdl2_audio") as probe:
             self.assertEqual(bd._select_backend(), "sdl2_audio")

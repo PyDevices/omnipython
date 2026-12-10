@@ -11,7 +11,7 @@ to make a real headset: play ``headset.ring`` out and write what you record to
 ``headset.mic``.
 
 Needs: an ESP32-S2, S3 or P4 board running MicroPython with the OmniPython
-streaming endpoints, with ``usb-device`` and ``usb-device-audio`` installed.
+streaming endpoints, with ``usb-device`` and ``usbdev-device-audio`` installed.
 Plug the board's USB device port into your computer. A headset takes two of the
 controller's four IN endpoints beside the serial port's two, so the board
 keeps its REPL but can't carry another IN function.
@@ -31,7 +31,7 @@ import gc
 import time
 
 import usb.device
-from usb.device.audio import HeadsetInterface
+from usbdev.device.audio import HeadsetInterface
 
 # Change these to match your setup.
 SECONDS = 40  # how long to keep the headset attached

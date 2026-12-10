@@ -5,7 +5,7 @@
 Linux KMS / DRM board config (no X11/Wayland window manager).
 
 Why SDL_VIDEODRIVER=kmsdrm: bare framebuffer / HDMI scanout on Pi and similar
-SBCs without a desktop — reuse SDLDisplay + usdl2 instead of a native fbdev path.
+SBCs without a desktop — reuse SDLDisplay + _sdl2 instead of a native fbdev path.
 Must be set before SDL_Init (inside SDLDisplay).
 """
 
@@ -16,7 +16,7 @@ from boarddev import env_set
 # Why: force SDL's KMS/DRM backend before SDLDisplay constructs the window.
 env_set("SDL_VIDEODRIVER", "kmsdrm")
 
-import usdl2
+import _sdl2
 
 from displaydev.sdldisplay import SDLDisplay as DTDisplay
 
@@ -29,7 +29,7 @@ scale = 1.0
 
 # Why FULLSCREEN: under kmsdrm there is no window manager chrome; fullscreen
 # matches the DRM mode instead of a floating window.
-window_flags = usdl2.SDL_WINDOW_FULLSCREEN_DESKTOP | usdl2.SDL_WINDOW_ALLOW_HIGHDPI
+window_flags = _sdl2.SDL_WINDOW_FULLSCREEN_DESKTOP | _sdl2.SDL_WINDOW_ALLOW_HIGHDPI
 
 display_drv = DTDisplay(
     width=width,

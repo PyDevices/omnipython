@@ -36,7 +36,7 @@ import json
 import sys
 import time
 
-import events
+from omnipython import events
 import hid_script
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)

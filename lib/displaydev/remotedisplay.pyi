@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 from typing import Any
 
-import ssdp
+from omnipython import ssdp
 
 from displaydev import DisplayDriver
 from displaydev.fbdisplay import FBDisplay

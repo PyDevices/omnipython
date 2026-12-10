@@ -256,7 +256,7 @@ class BuiltRepository(unittest.TestCase):
 
     def test_host_board_configs_keep_their_own_board_config(self):
         self.assertNotIn("board_config.py", self.paths("omnipython-desktop"))
-        self.assertEqual(self.deps("pgdisplay"), ["omnipython-desktop"])
+        self.assertEqual(self.deps("pygamedisplay"), ["omnipython-desktop"])
         self.assertIn("board_config.py", self.paths("desktop"))
 
     def test_the_pyscript_table_points_at_the_index(self):
@@ -268,7 +268,7 @@ class BuiltRepository(unittest.TestCase):
             self.assertNotIn("github", url)
 
     def test_installed_source_carries_its_version(self):
-        path, short = next(item for item in self.package("omnipython")["hashes"] if item[0] == "events.py")
+        path, short = next(item for item in self.package("omnipython")["hashes"] if item[0] == "omnipython/events.py")
         text = (self.out / "index" / "file" / short[:2] / short).read_text(encoding="utf-8")
         self.assertTrue(text.endswith(f"\n\n__version__ = {self.version!r}\n"))
 
@@ -303,10 +303,10 @@ class BuiltRepository(unittest.TestCase):
         self.assertNotIn("midiports", {p.split("/")[0] for p in self.paths("omnipython-desktop")})
 
     def test_a_required_sibling_is_named_by_library_in_the_tree(self):
-        manifest = (self.out / "library" / "usb-host-msc" / "manifest.py").read_text(encoding="utf-8")
+        manifest = (self.out / "library" / "usbdev-host-msc" / "manifest.py").read_text(encoding="utf-8")
         self.assertIn('require("usb-core", library="omnipython-lib")', manifest)
         self.assertIn(f'version="{self.version}"', manifest)
-        self.assertIn("usb-core", self.deps("usb-host-msc"))
+        self.assertIn("usb-core", self.deps("usbdev-host-msc"))
         desktop = (self.out / "library" / "omnipython-desktop" / "manifest.py").read_text(encoding="utf-8")
         self.assertIn('require("omnipython", library="omnipython-lib", opt=options.opt)', desktop)
 
@@ -335,11 +335,11 @@ class BuiltRepository(unittest.TestCase):
 
 
     def test_an_upstream_requirement_is_left_out_and_said(self):
-        self.assertIn("usb-device-msc requires usb-device", self.report.getvalue())
-        manifest = (self.out / "library" / "usb-device-msc" / "manifest.py").read_text(encoding="utf-8")
+        self.assertIn("usbdev-device-msc requires usb-device", self.report.getvalue())
+        manifest = (self.out / "library" / "usbdev-device-msc" / "manifest.py").read_text(encoding="utf-8")
         self.assertIn('require("usb-device")\n', manifest)
         for kind in ("py", "6"):
-            body = self.package("usb-device-msc", kind)
+            body = self.package("usbdev-device-msc", kind)
             self.assertEqual(body["upstream"], [["usb-device", "latest"]])
             self.assertNotIn("usb-device", [dep for dep, _version in body.get("deps", ())])
 

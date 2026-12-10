@@ -6,7 +6,7 @@
 On an ESP32-S2 or S3, a host started while the board is a USB device to a
 computer takes the port from the computer, and the device can't come back
 on it until the board resets. So start() there must refuse while
-usb.device.endpoints has a role on the port, before it touches the host.
+usbdev.device.endpoints has a role on the port, before it touches the host.
 These run the real usb.core over a fake _usbhost that records its calls.
 """
 
@@ -53,7 +53,7 @@ class FakePort:
 
 class SharedPortTests(unittest.TestCase):
     def setUp(self):
-        names = ("usb", "usb.core", "usb.util", "_usbhost", "micropython", "usb.device.endpoints")
+        names = ("usb", "usb.core", "usb.util", "_usbhost", "micropython", "usbdev.device.endpoints")
         saved = {n: sys.modules.get(n) for n in names}
         self.addCleanup(self._restore, saved)
         if "micropython" not in sys.modules:
@@ -67,7 +67,7 @@ class SharedPortTests(unittest.TestCase):
             self.addCleanup(patch.stop)
         self.host = FakeHost()
         sys.modules["_usbhost"] = self.host
-        for n in ("usb", "usb.core", "usb.util", "usb.device.endpoints"):
+        for n in ("usb", "usb.core", "usb.util", "usbdev.device.endpoints"):
             sys.modules.pop(n, None)
         pkg = types.ModuleType("usb")
         pkg.__path__ = [str(ROOT / "packages" / "usb" / "usb-core" / "usb")]
@@ -89,9 +89,9 @@ class SharedPortTests(unittest.TestCase):
         self.addCleanup(patch.stop)
 
     def roles(self, *names):
-        endpoints = types.ModuleType("usb.device.endpoints")
+        endpoints = types.ModuleType("usbdev.device.endpoints")
         endpoints.port = FakePort(names)
-        sys.modules["usb.device.endpoints"] = endpoints
+        sys.modules["usbdev.device.endpoints"] = endpoints
 
     def test_which_chips_share_the_port(self):
         for machine, shared in ((S3, True), (S3_DASHED, True), (S2, True), (S31, False), (P4, False), ("", False)):

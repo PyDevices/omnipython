@@ -2,10 +2,10 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""A browser page's camera, read the way cameraif reads a board's.
+"""A browser page's camera, read the way cameraio reads a board's.
 
 In MicroPython's WebAssembly port, `Camera` opens the camera the browser
-gives the page (``getUserMedia``) and hands out its frames as cameraif's
+gives the page (``getUserMedia``) and hands out its frames as cameraio's
 ``Camera`` does: `Camera.capture_scaled` scales the next one into a block of
 an RGB565 picture, such as a preview's buffer, and `Camera.capture_jpeg`
 encodes one. A board's ``board_peripherals.camera()`` is this in a browser,
@@ -311,7 +311,7 @@ class Camera:
     def capture_scaled(self, dst, pic_w, pic_h, *, x=0, y=0, w=0, h=0, rotate=0, mirror=False, src_rect=None, swap=False, timeout=1000):
         """Scale the next frame into a block of a *pic_w* x *pic_h* RGB565 picture.
 
-        Takes what cameraif's ``capture_scaled`` takes, but a browser's
+        Takes what cameraio's ``capture_scaled`` takes, but a browser's
         camera neither turns by 90 degrees nor crops.
 
         Args:

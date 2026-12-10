@@ -300,7 +300,7 @@ class Session:
                     if dp > 500:
                         log("slow pump: %d ms" % dp)
                     # A Python pump has to be called back often, so it busy-polls.
-                    # A streamer that does its own streaming (castif, on core 0)
+                    # A streamer that does its own streaming (castio, on core 0)
                     # sets idle_poll: then this loop blocks in poll() instead of
                     # spinning, and hands the GIL to the app it is meant to keep
                     # out of the way of.

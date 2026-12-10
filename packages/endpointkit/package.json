@@ -3,7 +3,18 @@
     ["endpointkit/__init__.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/__init__.py"],
     ["endpointkit/device.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/device.py"],
     ["endpointkit/fake.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/fake.py"],
-    ["endpointkit/hid.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/hid.py"]
+    ["endpointkit/hid.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/hid.py"],
+    ["endpointkit/providers/__init__.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/__init__.py"],
+    ["endpointkit/providers/boardserial.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/boardserial.py"],
+    ["endpointkit/providers/bt.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/bt.py"],
+    ["endpointkit/providers/btdevice.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/btdevice.py"],
+    ["endpointkit/providers/bthid.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/bthid.py"],
+    ["endpointkit/providers/espnow.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/espnow.py"],
+    ["endpointkit/providers/eth.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/eth.py"],
+    ["endpointkit/providers/lora.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/lora.py"],
+    ["endpointkit/providers/thread.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/thread.py"],
+    ["endpointkit/providers/webserial.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/webserial.py"],
+    ["endpointkit/providers/wifi.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/wifi.py"]
   ],
   "deps": [],
   "version": "0.0.1"

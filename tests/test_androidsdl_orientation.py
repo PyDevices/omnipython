@@ -24,7 +24,7 @@ import _env  # noqa: E402, F401
 try:
     from displaydev import androidsdl
     from displaydev.sdldisplay import SDLDisplay
-except Exception as exc:  # usdl2 / SDL2 missing on this host
+except Exception as exc:  # _sdl2 / SDL2 missing on this host
     androidsdl = None
     _SKIP = str(exc)
 else:

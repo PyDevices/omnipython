@@ -17,10 +17,10 @@ pip install omnipython
 ```
 
 `omnipython` is one distribution covering the whole core `lib/` tree, so this
-also installs `events`, `keys`, `appdev`, `multimer`, `audiodev`, and
+also installs `omnipython.events`, `omnipython.keys`, `appdev`, `multimer`, `audiodev`, and
 `boarddev`. MIP ships the same set as one `omnipython` package.
 
-For desktop SDL, also install [`omnipython-desktop`](https://pypi.org/project/omnipython-desktop/) the same way (bundles `usdl2` and the desktop `board_config`). For PyGame, install `pygame-ce` from PyPI (`import pygame`).
+For desktop SDL, also install [`omnipython-desktop`](https://pypi.org/project/omnipython-desktop/) the same way (bundles `_sdl2` and the desktop `board_config`). For PyGame, install `pygame-ce` from PyPI (`import pygame`).
 
 ### MicroPython (MIP)
 
@@ -48,7 +48,7 @@ display_drv.show()
 Optional host auto-selection lives in `displaydev.auto` (never imported from the
 package root); `AutoDisplay` picks `PSDisplay` on PyScript, `JNDisplay` on
 Jupyter, and `WinDisplay`→`PGDisplay`→`SDLDisplay` on desktop. Explicit boards
-import a backend directly. The choice is a lookup in the [`backends`](../backends.py) registry, which you can add to: see [Displays](../../docs/guides/displays.md#write-your-own-backend).
+import a backend directly. The choice is a lookup in the [`omnipython.backends`](../backends.py) registry, which you can add to: see [Displays](../../docs/guides/displays.md#write-your-own-backend).
 
 Install a board package for MCU pins, or the desktop bundle from OmniPython —
 see [install workflows](https://github.com/PyDevices/omnipython/blob/main/docs/get-started/install.md).
@@ -61,9 +61,9 @@ see [install workflows](https://github.com/PyDevices/omnipython/blob/main/docs/g
 - Unified `framebuf`-style drawing surface (`fill`, `fill_rect`, `blit_rect`, `show`, …)
 - MCU (`BusDisplay`, `FBDisplay`) and host backends (SDL, PyGame, Jupyter, PyScript)
 - `displaydev.auto.AutoDisplay` / `host_kind` for desktop-like host selection (board_config remains the app import surface)
-- In a browser page, the page's camera read the way cameraif reads a board's (`displaydev.page_camera`), so a camera app runs there unchanged
+- In a browser page, the page's camera read the way cameraio reads a board's (`displaydev.page_camera`), so a camera app runs there unchanged
 
-Host backends use `events` and `keys` for event records and key codes, and
+Host backends use `omnipython.events` and `omnipython.keys` for event records and key codes, and
 `appdev` when the application chooses that coordinator. All three arrive with
 `omnipython` on pip; on MIP install them by name.
 

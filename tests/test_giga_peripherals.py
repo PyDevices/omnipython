@@ -233,11 +233,11 @@ class GigaPeripheralsTests(unittest.TestCase):
         core = types.ModuleType("usb.core")
         core.start = lambda full_speed=False, **kw: events.append(("start", full_speed))
         core.find = lambda custom_match=None: drive_dev if present else None
-        msc = types.ModuleType("usb.host.msc")
+        msc = types.ModuleType("usbdev.host.msc")
         msc.Drive = Drive
         usb, host = types.ModuleType("usb"), types.ModuleType("usb.host")
         usb.core, usb.host, host.msc = core, host, msc
-        modules.update({"usb": usb, "usb.core": core, "usb.host": host, "usb.host.msc": msc})
+        modules.update({"usb": usb, "usb.core": core, "usb.host": host, "usbdev.host.msc": msc})
         bp = _load(modules)
         self.assertIn("sdcard", bp.PERIPHERALS)
         with mock.patch.dict(sys.modules, modules):

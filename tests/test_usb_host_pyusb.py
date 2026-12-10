@@ -43,17 +43,25 @@ util.claim_interface = lambda dev, itf: dev.claim(itf)
 util.release_interface = lambda dev, itf: dev.release(itf)
 util.dispose_resources = lambda dev: dev.log.append(("dispose",))
 usb = types.ModuleType("usb")
-usb.__path__ = [str(ROOT / "packages" / "usb" / name / "usb") for name in ("usb-host-dfu", "usb-host-hid")]
+usb.__path__ = []
 usb.core = core
 usb.util = util
 sys.modules["usb"] = usb
+for _name in [m for m in sys.modules if m == "usbdev" or m.startswith("usbdev.")]:
+    del sys.modules[_name]
+usbdev = types.ModuleType("usbdev")
+usbdev.__path__ = []
+usbdev_host = types.ModuleType("usbdev.host")
+usbdev_host.__path__ = [str(ROOT / "packages" / "usb" / name / "usbdev" / "host") for name in ("usbdev-host-dfu", "usbdev-host-hid")]
+usbdev.host = usbdev_host
+sys.modules.update({"usbdev": usbdev, "usbdev.host": usbdev_host})
 sys.modules["usb.core"] = core
 sys.modules["usb.util"] = util
 sys.path.insert(0, str(ROOT / "utils"))
 
 import _usb_pyusb  # noqa: E402
-from usb.host.dfu import Dfu  # noqa: E402
-from usb.host.hid import Device as HidDevice, KEY_DOWN  # noqa: E402
+from usbdev.host.dfu import Dfu  # noqa: E402
+from usbdev.host.hid import Device as HidDevice, KEY_DOWN  # noqa: E402
 
 FIELDS = {
     2: ("bLength", "bDescriptorType", ("wTotalLength", 2), "bNumInterfaces", "bConfigurationValue",

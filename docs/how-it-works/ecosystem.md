@@ -59,7 +59,7 @@ MIP package indexing, multi-usermod builds, and serial/FTP IDE extensions.
 - **displayif** — now [`modules/displayif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/displayif) in omnipython-builds.
 - **audiocomponents** — split into [`audioinstruments`](https://github.com/PyDevices/audioinstruments) and [`audioeffects`](https://github.com/PyDevices/audioeffects).
 - **audioif** — now [`modules/audioif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/audioif) in omnipython-builds.
-- **cameraif** — now [`modules/cameraif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/cameraif) in omnipython-builds.
+- **cameraio** — now [`modules/cameraio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/cameraio) in omnipython-builds.
 - **usbif** — the C module is now [`modules/usbhost`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/usbhost) in omnipython-builds; the Python USB packages are in [omnipython](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md).
 - **lvgl-bindings** — now [`binding`](https://github.com/PyDevices/omnipython-lvgl/tree/main/binding) in omnipython-lvgl.
 - **lvgl-micropython** — now [`ports/micropython`](https://github.com/PyDevices/omnipython-lvgl/tree/main/ports/micropython) in omnipython-lvgl.

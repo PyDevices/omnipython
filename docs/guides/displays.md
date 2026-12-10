@@ -13,10 +13,10 @@ See [Architecture](../how-it-works/architecture.md) for how drivers connect to `
 | MicroPython MCU (SPI/I80) | `BusDisplay` | `board_configs/busdisplay/spi/...` |
 | CPython / MicroPython Unix desktop | `SDLDisplay` | [`board_configs/sdldisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/sdldisplay) |
 | Windows CPython (native Win32) | `WinDisplay` | [`board_configs/windisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/windisplay) |
-| Windows / Chromebook (PyGame easier) | `PGDisplay` | [`board_configs/pgdisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/pgdisplay) |
+| Windows / Chromebook (PyGame easier) | `PGDisplay` | [`board_configs/pygamedisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/pygamedisplay) |
 | CircuitPython RGB / USB video | `FBDisplay` | varies |
-| Jupyter notebook | `JNDisplay` | [`board_configs/jndisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/jndisplay) |
-| PyScript browser | `PSDisplay` | [`board_configs/psdisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/psdisplay) |
+| Jupyter notebook | `JNDisplay` | [`board_configs/jupyterdisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/jupyterdisplay) |
+| PyScript browser | `PSDisplay` | [`board_configs/pyscriptdisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/pyscriptdisplay) |
 | A board with no screen, shown in a browser | `RemoteDisplay` | [Show a display in a browser](show-a-display-in-a-browser.md) |
 
 Install the matching [board config](../boards/board-configs.md) — it constructs the driver for you.
@@ -34,9 +34,9 @@ For microcontrollers on **MicroPython and CircuitPython**.
 
 SDL2 desktop backend (CPython, MicroPython Unix, CircuitPython Unix). Uses an SDL texture as GRAM. It is the default on MicroPython Unix and available on CPython via [`board_configs/sdldisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/sdldisplay).
 
-SDL2 bindings for **`SDLDisplay`**: `import usdl2` from [`omnipython-desktop`](run-on-the-desktop.md) (PyPI) or the MIP desktop board package in [OmniPython](https://github.com/PyDevices/omnipython) ([`utils/usdl2.py`](https://github.com/PyDevices/omnipython/blob/main/utils/usdl2.py)). A native `usdl2` module is used when already present in the firmware or environment. On Windows, `omnipython-desktop` brings `SDL2.dll` in the `pysdl2-dll` package and `usdl2` loads that one; without it, Windows looks for `SDL2.dll` in its usual places. See [omnipython-desktop](run-on-the-desktop.md).
+SDL2 bindings for **`SDLDisplay`**: `import _sdl2` from [`omnipython-desktop`](run-on-the-desktop.md) (PyPI) or the MIP desktop board package in [OmniPython](https://github.com/PyDevices/omnipython) ([`utils/_sdl2.py`](https://github.com/PyDevices/omnipython/blob/main/utils/_sdl2.py)). A native `_sdl2` module is used when already present in the firmware or environment. On Windows, `omnipython-desktop` brings `SDL2.dll` in the `pysdl2-dll` package and `_sdl2` loads that one; without it, Windows looks for `SDL2.dll` in its usual places. See [omnipython-desktop](run-on-the-desktop.md).
 
-**The window shows the OmniPython mark** in its taskbar entry and window switcher on Linux and macOS. Give it your own icon with `SDLDisplay(..., icon=(pixels, width, height))` or `display.set_icon(pixels, width, height)`, where `pixels` is `width * height * 4` bytes of red, green, blue and alpha, row by row; `icon=None` keeps the desktop's own. On Windows, `micropython.exe` already carries the mark, so the window takes it from there; under `python.exe` the window draws the mark itself, rather than show Python's. The icon needs a `usdl2` that has `SDL_SetWindowIcon`; with an older one the window opens without it.
+**The window shows the OmniPython mark** in its taskbar entry and window switcher on Linux and macOS. Give it your own icon with `SDLDisplay(..., icon=(pixels, width, height))` or `display.set_icon(pixels, width, height)`, where `pixels` is `width * height * 4` bytes of red, green, blue and alpha, row by row; `icon=None` keeps the desktop's own. On Windows, `micropython.exe` already carries the mark, so the window takes it from there; under `python.exe` the window draws the mark itself, rather than show Python's. The icon needs a `_sdl2` that has `SDL_SetWindowIcon`; with an older one the window opens without it.
 
 ### WinDisplay
 
@@ -63,7 +63,7 @@ print(d.width, d.height)   # e.g. 800 414 on a 1600x900 screen
 
 ### PGDisplay
 
-PyGame desktop backend. `displaydev.auto.AutoDisplay` (used by [`board_configs/desktop/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/desktop)) selects it after `WinDisplay` on Windows, and first on other CPython desktops; if PyGame is not installed it falls back to `SDLDisplay`. Explicit config: [`board_configs/pgdisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/pgdisplay).
+PyGame desktop backend. `displaydev.auto.AutoDisplay` (used by [`board_configs/desktop/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/desktop)) selects it after `WinDisplay` on Windows, and first on other CPython desktops; if PyGame is not installed it falls back to `SDLDisplay`. Explicit config: [`board_configs/pygamedisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/pygamedisplay).
 
 ### FBDisplay
 
@@ -80,16 +80,16 @@ the board serves a Motion JPEG stream for VLC. See
 
 ### JNDisplay
 
-Jupyter Notebook output via an interactive `ipywidgets` image. Input (mouse, wheel, keyboard) is captured by `JNDevices` (`ipyevents`) and delivered as events. Config: [`board_configs/jndisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/jndisplay).
+Jupyter Notebook output via an interactive `ipywidgets` image. Input (mouse, wheel, keyboard) is captured by `JNDevices` (`ipyevents`) and delivered as events. Config: [`board_configs/jupyterdisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/jupyterdisplay).
 
 ### PSDisplay
 
-PyScript browser canvas. Input (pointer/touch/pen, wheel, keyboard, gamepad) is captured by `PSDevices` and delivered as events. Config: [`board_configs/psdisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/psdisplay). See [PSDisplay](#psdisplay).
+PyScript browser canvas. Input (pointer/touch/pen, wheel, keyboard, gamepad) is captured by `PSDevices` and delivered as events. Config: [`board_configs/pyscriptdisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/pyscriptdisplay). See [PSDisplay](#pyscriptdisplay).
 
 
 Display backends expose input without choosing an application coordinator.
 Applications using the optional [`appdev`](the-app-loop.md) app can drain the
-backend's [`events`](the-app-loop.md) records through a **`HostEvents`**. The
+backend's [`omnipython.events`](the-app-loop.md) records through a **`HostEvents`**. The
 input source depends on what each platform exposes:
 
 | Backends | Input source | Wired via |
@@ -97,14 +97,14 @@ input source depends on what each platform exposes:
 | `SDLDisplay`, `PGDisplay`, `WinDisplay` | System-wide OS queue drain (module `get_events`, also on `display_drv.get_events`) | `appdev.App(..., host_read=display_drv.get_events)` |
 | `JNDisplay`, `PSDisplay` | Per-surface `PSDevices` / `JNDevices`, exposed as `display_drv.get_events` | `appdev.App(..., host_read=display_drv.get_events)` |
 
-With appdev, handlers see the same `events` objects, so application code does
+With appdev, handlers see the same `omnipython.events` objects, so application code does
 not need to know which backend is active. LVGL instead connects these neutral
-backend capabilities through its own `display_driver` coordinator.
+backend capabilities through its own `appdev.lvgl` coordinator.
 
 ### Desktop (SDL2, PyGame)
 
 SDL2 and PyGame provide a real OS event queue. The driver module drains it and
-converts each event to an `events` object:
+converts each event to an `omnipython.events` object:
 
 ```python
 from displaydev.sdldisplay import SDLDisplay
@@ -121,9 +121,9 @@ Use `poll_event()` only for optional manual single-event checks — not as the
 `host_read=` callback (it returns one event, not a list).
 
 Desktop hosts (`SDLDisplay`, `PGDisplay`, `WinDisplay`) set
-`display_drv.quit_chord` to **CTRL+Q** (`keys.K_q` + `keys.KMOD_CTRL`).
-`HostEvents` matches that chord with `keys.chord_matches` and emits
-`events.QUIT`. Window-close still emits `events.QUIT` from SDL/PyGame.
+`display_drv.quit_chord` to **CTRL+Q** (`omnipython.keys.K_q` + `omnipython.keys.KMOD_CTRL`).
+`HostEvents` matches that chord with `omnipython.keys.chord_matches` and emits
+`omnipython.events.QUIT`. Window-close still emits `omnipython.events.QUIT` from SDL/PyGame.
 MCU drivers leave `quit_chord` as `None`.
 
 Pointer coordinates use `display_drv.touch_scale` (see `capabilities()` per
@@ -137,11 +137,11 @@ launching — hot-plugging after startup is not handled.
 ### Browser / notebook (PyScript, Jupyter)
 
 `PSDevices` (PyScript) and `JNDevices` (Jupyter) capture all available input on
-the canvas/widget and turn it into the same `events` objects. The
+the canvas/widget and turn it into the same `omnipython.events` objects. The
 display owns that drain as `get_events`:
 
 ```python
-from displaydev.psdisplay import PSDisplay
+from displaydev.pyscriptdisplay import PSDisplay
 import appdev
 
 display_drv = PSDisplay("display_canvas", width, height)
@@ -158,16 +158,16 @@ Each captures:
   touch, and pen all work (with the `touch` flag set for non-mouse pointers).
 - **Wheel** — `MOUSEWHEEL` (also consumed by encoder devices).
 - **Keyboard** — `KEYDOWN` / `KEYUP` with SDL-style key codes, names, and
-  modifier masks (incl. left/right modifier variants) via `keys` and
+  modifier masks (incl. left/right modifier variants) via `omnipython.keys` and
   displaydev DOM helpers.
 - **Gamepad** (PyScript only) — `JOYAXISMOTION` / `JOYBUTTONDOWN` /
   `JOYBUTTONUP`, polled from the Gamepad API on each `read()`.
 - **Quit** — `PSDisplay` / `JNDisplay` set `quit_chord` to browser/TV Back
-  (`keys.K_AC_BACK`). `HostEvents` turns that KEYDOWN into `events.QUIT`
+  (`omnipython.keys.K_AC_BACK`). `HostEvents` turns that KEYDOWN into `omnipython.events.QUIT`
   (same as closing an SDL window). Reassign if the host intercepts Back:
 
 ```python
-import keys
+from omnipython import keys
 
 display_drv.quit_chord = (keys.K_c, keys.KMOD_CTRL)  # e.g. CTRL+C on Jupyter
 ```
@@ -227,7 +227,7 @@ and `busy` is the share of wall time spent there: a slow frame rate with a high
 `busy` means the display is the bottleneck, a low one means the app is.
 
 A frame is one `show()`. On a panel LVGL draws into directly, LVGL presents
-with `flush_rect()` once per dirty area, so `display_driver` calls
+with `flush_rect()` once per dirty area, so `appdev.lvgl` calls
 `frame_done()` when a frame's last area is out; those `flush_rect()` calls are
 counted as `flushes` and `pixels`, not frames.
 
@@ -248,7 +248,7 @@ OMNIPYTHON_REFRESH_MS=50 OMNIPYTHON_FPS_PRINT=5 micropython lv_test_timer.py   #
 It replaces the display's `refresh_period_ms` (33 ms, or 16 in the browser)
 when the driver starts. Everything that paces frames reads that one attribute:
 `appdev.App`'s refresh timer, the display's frame clock, and
-`display_driver`'s LVGL refresh timer, so LVGL and non-LVGL apps both follow
+`appdev.lvgl`'s LVGL refresh timer, so LVGL and non-LVGL apps both follow
 it. A board config can set it with `boarddev.env_set("OMNIPYTHON_REFRESH_MS",
 16)` before it builds the display, on hosts where there is no environment.
 
@@ -275,15 +275,15 @@ Known issues: Unix SDL rotation clears the screen; scrolling while rotated has e
 
 ## Write your own backend
 
-`AutoDisplay` (what the desktop board config calls) looks its backend up in a small registry, [`backends`](https://github.com/PyDevices/omnipython/blob/main/lib/backends.py). You can register one of your own.
+`AutoDisplay` (what the desktop board config calls) looks its backend up in a small registry, [`omnipython.backends`](https://github.com/PyDevices/omnipython/blob/main/lib/omnipython/backends.py). You can register one of your own.
 
 ```python
 # in your backend's package
-import backends
+from omnipython import backends
 backends.register("display", "hls", "castdisplay.hls_display:HlsDisplay", probe=have_ffmpeg)
 
 # board_config.py
-import backends
+from omnipython import backends
 backends.require("display", "hls", module="castdisplay.hls_display")
 display_drv = AutoDisplay(1280, 720, port=8091)   # extra keywords go to the winner
 ```
@@ -296,7 +296,7 @@ display_drv = AutoDisplay(1280, 720, port=8091)   # extra keywords go to the win
 2. the backends your config `require`d, in the order it asked, skipping any whose probe says no;
 3. the built-in backends for this host.
 
-A backend that isn't built in is never picked unless a config required it or you named it, so a backend that streams to a TV never chooses itself. A backend from outside the box is called as `Class(width=..., height=..., **extra)`, with whatever extra keywords you gave `AutoDisplay`. Its constructor takes `width` and `height`, optionally `rotation`, and whatever keywords of its own it documents. `AutoDisplay` passes `rotation` only when the caller asks for one: `AutoDisplay(1280, 720, rotation=90)` calls `Class(width=1280, height=720, rotation=90)`, and `AutoDisplay(1280, 720)` passes no rotation. A backend without a `rotation` parameter works until someone asks for a rotation; then Python raises a `TypeError` that names the backend. `scale`, `title`, `quiet` and `maximized` are window hints for the built-in window backends and are never passed to yours, so a config that sets them still works. It can raise `backends.Decline` to hand the choice to the next one.
+A backend that isn't built in is never picked unless a config required it or you named it, so a backend that streams to a TV never chooses itself. A backend from outside the box is called as `Class(width=..., height=..., **extra)`, with whatever extra keywords you gave `AutoDisplay`. Its constructor takes `width` and `height`, optionally `rotation`, and whatever keywords of its own it documents. `AutoDisplay` passes `rotation` only when the caller asks for one: `AutoDisplay(1280, 720, rotation=90)` calls `Class(width=1280, height=720, rotation=90)`, and `AutoDisplay(1280, 720)` passes no rotation. A backend without a `rotation` parameter works until someone asks for a rotation; then Python raises a `TypeError` that names the backend. `scale`, `title`, `quiet` and `maximized` are window hints for the built-in window backends and are never passed to yours, so a config that sets them still works. It can raise `omnipython.backends.Decline` to hand the choice to the next one.
 
 On MicroPython there is no scanning for installed backends: `require` is the only way in. A frozen module imports like any other, so what you freeze decides what is present and `require` decides what is used.
 

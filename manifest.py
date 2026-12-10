@@ -6,7 +6,7 @@
 require() it from another manifest.
 
 It carries everything in ``lib/`` at top level, so ``appdev``, ``audiodev``,
-``bledev``, ``displaydev``, ``multimer``, ``boarddev``, ``events``, ``keys``
+``bledev``, ``displaydev``, ``multimer``, ``boarddev``, ``omnipython.events``, ``omnipython.keys``
 and ``wifi`` import under their own names, exactly as they do after a ``mip``
 install. The list is read from ``lib/`` itself, so a new module there is
 included without anyone editing this file. ``utils/`` is not: its modules

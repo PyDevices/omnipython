@@ -28,7 +28,7 @@ standalone module per backend, and an optional selector.
 | `filetransfer.py` | CircuitPython's BLE file-transfer protocol: `FileServer` (pure, no radio), served on the board through `repl`'s server, and a client built on the contract. |
 | `battery.py`, `deviceinfo.py` | SIG services as classes over `Service` and `Characteristic`, built only on the contract. `hid.py` serves them too. |
 | `heartrate.py`, `cyclingspeed.py`, `cyclingpower.py`, `runningspeed.py`, `environmental.py` | More SIG services, one class each. The cycling and running ones answer their control points through `_sig.py`, which also holds the sensor locations. |
-| `hidreport.py` | HID report descriptors and reports to `events`. No Bluetooth in it. |
+| `hidreport.py` | HID report descriptors and reports to `omnipython.events`. No Bluetooth in it. |
 | `hid.py` | HID over GATT, host and device, built on the contract and `hidreport`. |
 | `auto.py` | Picks a backend. Nothing imports it, and backends must not. |
 
@@ -432,14 +432,14 @@ CircuitPython board, whose service pairs, is described under
 `bledev.hid` is two halves over one parser. `bledev.hidreport` reads a report
 descriptor into `Report`s of `Field`s (bit offset, size, count, flags,
 usages, logical range) and a `Decoder` diffs successive input reports into
-events. It imports `events` and `keys` and nothing from Bluetooth.
+events. It imports `omnipython.events` and `omnipython.keys` and nothing from Bluetooth.
 
 **The keyboard decoder gives a USB keyboard's events, event for event.** Same order (modifier
 releases, key releases, key presses, modifier presses, the new modifier mask
 on all of them), same fields (`scancode` is the HID usage, `window` is
 `None`), same rollover rule. [`tests/test_bledev_hid.py`](https://github.com/PyDevices/omnipython/blob/main/tests/test_bledev_hid.py) runs `hidreport_vectors.py`, which checks that order against real boot
 reports, and a planted change of the order must make it fail. There is
-one table, `keys.hid_keycode`, and both decoders use it: the key's code comes
+one table, `omnipython.keys.hid_keycode`, and both decoders use it: the key's code comes
 from the same place whether it arrived over USB or Bluetooth.
 
 **Mice** are the mouse and pointer collections. Relative X and Y add up to a

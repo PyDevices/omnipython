@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: MIT
 """HID report descriptors, and the reports they describe, as OmniPython events."""
-import events
-import keys
+from omnipython import events
+from omnipython import keys
 from collections.abc import Iterable
 from typing import TypeAlias
 

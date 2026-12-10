@@ -7,7 +7,7 @@
     micropython tests/boardserial_checks.py
 
 The board config, its UARTs and btclassic are stand-ins, and Bluetooth LE is
-bledev's in-process fake radio: `boardserial` runs on top of them as it
+bledev's in-process fake radio: `endpointkit.providers.boardserial` runs on top of them as it
 would on a board. BOARDSERIAL_PLANT names a fault to plant; each one fails
 these checks. test_boardserial.py runs this under both interpreters, and
 every plant.
@@ -24,7 +24,7 @@ import asyncio  # noqa: E402
 
 import endpointkit  # noqa: E402
 
-import boardserial  # noqa: E402
+from endpointkit.providers import boardserial  # noqa: E402
 from bledev import nus  # noqa: E402
 from bledev.fake import Air, FakeBLE  # noqa: E402
 

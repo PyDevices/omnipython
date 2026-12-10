@@ -773,9 +773,15 @@ class _FakeSSDP:
 
 
 def test_announce():
-    saved = {m: sys.modules.get(m) for m in ("mdns", "ssdp")}
+    import omnipython
+
+    # Off the package too, or "from omnipython import ssdp" finds the real one.
+    real_ssdp = getattr(omnipython, "ssdp", None)
+    if real_ssdp is not None:
+        delattr(omnipython, "ssdp")
+    saved = {m: sys.modules.get(m) for m in ("mdns", "omnipython.ssdp")}
     sys.modules["mdns"] = _FakeMDNS
-    sys.modules["ssdp"] = _FakeSSDP
+    sys.modules["omnipython.ssdp"] = _FakeSSDP
     try:
         _FakeMDNS.servers = []
         _FakeSSDP.entries = []
@@ -852,7 +858,7 @@ def test_announce():
             check(listener._mdns is None and _FakeSSDP.entries[-1].advertised, "without mdns it announces over SSDP")
             listener.close()
             check(tcp.find() == [], "without mdns it finds over SSDP")
-            sys.modules["ssdp"] = None
+            sys.modules["omnipython.ssdp"] = None
             try:
                 tcp.serve(PORT, bind="127.0.0.1", announce="kitchen")
                 check(False, "announcing with neither raises")
@@ -870,6 +876,10 @@ def test_announce():
                 sys.modules.pop(m, None)
             else:
                 sys.modules[m] = mod
+        if getattr(omnipython, "ssdp", None) is not None:
+            delattr(omnipython, "ssdp")
+        if real_ssdp is not None:
+            omnipython.ssdp = real_ssdp
 
 
 def test_pty():

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Icon toggle base class."""
 
-import events
+from omnipython import events
 
 from ..widget import Widget
 from .icon_button import IconButton

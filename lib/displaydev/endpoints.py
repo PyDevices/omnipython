@@ -78,7 +78,7 @@ def joystick_names():
 
         text = str(js.eval(_PAGE_PADS)())
         return text.split("\n") if text else []
-    pg = sys.modules.get("displaydev.pgdisplay")
+    pg = sys.modules.get("displaydev.pygamedisplay")
     if pg is not None:
         out = []
         for js in getattr(pg, "_joysticks", ()):
@@ -91,10 +91,10 @@ def joystick_names():
     if sdl is not None:
         handles = getattr(sdl, "_joysticks", {})
         try:
-            import usdl2
+            import _sdl2
         except ImportError:
             return ["Gamepad %d" % (i + 1) for i in range(len(handles))]
-        name_of = getattr(usdl2, "SDL_JoystickName", None)
+        name_of = getattr(_sdl2, "SDL_JoystickName", None)
         out = []
         for i, key in enumerate(sorted(handles)):
             out.append((name_of(handles[key]) if name_of else None) or "Gamepad %d" % (i + 1))

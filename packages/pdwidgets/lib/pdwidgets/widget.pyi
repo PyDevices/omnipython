@@ -6,7 +6,7 @@
 from collections.abc import Callable
 from typing import Any, TypeAlias
 
-import events
+from omnipython import events
 
 from . import ALIGN as ALIGN
 from . import DEFAULT_PADDING as DEFAULT_PADDING
