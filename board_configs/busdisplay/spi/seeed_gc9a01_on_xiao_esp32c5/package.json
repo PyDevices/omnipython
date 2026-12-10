@@ -6,15 +6,7 @@
     ],
     [
       "board_peripherals.py",
-      "github:PyDevices/omnipython/board_configs/nodisplay/seeed_xiao_esp32c5/board_peripherals.py"
-    ],
-    [
-      "battery_adc.py",
-      "github:PyDevices/omnipython/drivers/power/battery_adc.py"
-    ],
-    [
-      "keypad_gpio.py",
-      "github:PyDevices/omnipython/drivers/input/keypad_gpio.py"
+      "github:PyDevices/omnipython/board_configs/busdisplay/spi/seeed_gc9a01_on_xiao_esp32c5/board_peripherals.py"
     ],
     [
       "gc9a01.py",
@@ -29,6 +21,10 @@
       "github:PyDevices/omnipython/drivers/rtc/pcf8563.py"
     ],
     [
+      "battery_adc.py",
+      "github:PyDevices/omnipython/drivers/power/battery_adc.py"
+    ],
+    [
       "sdcard.py",
       "github:micropython/micropython-lib/micropython/drivers/storage/sdcard/sdcard.py"
     ]
@@ -39,7 +35,7 @@
       "latest"
     ]
   ],
-  "version": "0.2",
+  "version": "0.3",
   "description": "Seeed Studio Round Display for XIAO on a XIAO ESP32C5",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }
