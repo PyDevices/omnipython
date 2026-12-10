@@ -26,7 +26,7 @@ Then open ``http://<the board's address>/`` (or the port you gave). One
 browser at a time: a second one takes over, and the first page says so.
 Computers on the network also list the display in their Network folder
 (Windows' File Explorer), named after the board, and a double click there
-opens the page; pass ``advertise=False`` to leave it out. That's `ssdp`.
+opens the page; pass ``advertise=False`` to leave it out. That's `omnipython.ssdp`.
 
 To watch without a browser, open ``http://<the board's address>/stream.mjpg``
 in VLC (Media > Open Network Stream) or any player that takes Motion JPEG.
@@ -44,8 +44,8 @@ that is smaller. The board needs Wi-Fi (or another network) up first.
 
 import json
 
-import events
-import sockets
+from omnipython import events
+from omnipython import sockets
 from multimer import every, ticks_diff, ticks_ms
 
 from displaydev import alloc_buffer
@@ -192,7 +192,7 @@ class RemoteServer:
             video player gets the stream (as an HTTP password, any user
             name). Default None: anyone on the network can use it.
         advertise (bool): List the display in computers' Network folder,
-            with `ssdp`. Default True. Where that can't start (a port that
+            with `omnipython.ssdp`. Default True. Where that can't start (a port that
             can't join a multicast group, or UDP port 1900 taken), it says
             why and the display works without it.
 
@@ -278,7 +278,7 @@ class RemoteServer:
         # The page is named "/" on whatever address the board has when a
         # computer asks, so the entry stays right across a reconnect.
         try:
-            import ssdp
+            from omnipython import ssdp
 
             name = _board_name() or _own_name() or "OmniPython"
             return ssdp.advertise("%s display" % name, url=at + "/", kind="display", port=self.port, model="RemoteDisplay")
@@ -909,14 +909,14 @@ class RemoteServer:
             else:
                 self._pressed.discard(code)
             mod = enrich_mod(mod_mask(ctrl, shift, alt, meta), self._pressed) | _caps(key, shift)
-            import keys
+            from omnipython import keys
 
             q.append(
                 events.Key(events.KEYDOWN if down else events.KEYUP, keys.keyname(code), code, mod, 0, None)
             )
 
     def read(self):
-        """The browser's input since the last call, as ``events`` records.
+        """The browser's input since the last call, as ``omnipython.events`` records.
 
         Give it to the app as the board's ``host_read``.
         """

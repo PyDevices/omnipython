@@ -6,7 +6,7 @@
 
 import sys
 
-import backends
+from omnipython import backends
 
 
 def host_kind():
@@ -79,7 +79,7 @@ for _name, _spec, _probe in (
     ("wasm_audio", "audiodev.wasm_audio", _wasm_probe),
     ("web_audio", "audiodev.web_audio", _web_probe),
     ("win_audio", "audiodev.win_audio", lambda: _uwin32_available()),
-    ("sdl2_audio", "audiodev.sdl2_audio", lambda: _module_available("usdl2")),
+    ("sdl2_audio", "audiodev.sdl2_audio", lambda: _module_available("_sdl2")),
     ("pygame_audio", "audiodev.pygame_audio", _pygame_probe),
     ("alsa_audio", "audiodev.alsa_audio", _alsa_probe),
 ):
@@ -90,14 +90,14 @@ def select_backend():
     """Return the name of the first usable output backend.
 
     Search order: ``OMNIPYTHON_AUDIO`` if set, then the backends a
-    board config asked for with ``require`` (see `backends`), then the ones in the box
+    board config asked for with ``require`` (see `omnipython.backends`), then the ones in the box
     in the documented probe order: wasm, Web Audio, Windows, SDL2, pygame, then
     ALSA on a Linux machine with a sound card and neither SDL2 nor pygame.
     """
     for name, _spec, _builtin in backends.candidates("audio", backends._env("OMNIPYTHON_AUDIO")):
         return name
     raise ImportError(
-        "no usable audio transport: install pygame-ce, install/provide usdl2, "
+        "no usable audio transport: install pygame-ce, install/provide _sdl2, "
         "or explicitly wrap an SDL, WASAPI, ALSA, Web Audio, I2S, wasm, or emulated transport"
     )
 

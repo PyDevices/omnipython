@@ -21,7 +21,7 @@ and ``castdisplay.fileserve`` gives this device's own files a link to play.
 ``castdisplay.mediaserver`` offers this device's music, videos and photos as a
 DLNA media server, which a TV's media player lists and plays from.
 
-On an ESP32-P4 the stream is the firmware's ``castif`` task; on CPython,
+On an ESP32-P4 the stream is the firmware's ``castio`` task; on CPython,
 ffmpeg encodes. Each module is imported on its own, so this package imports
 nothing until you name one.
 """

@@ -1,13 +1,13 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Tests for the ``events`` module types/classes and ``register_event``."""
+"""Tests for the ``omnipython.events`` module types/classes and ``register_event``."""
 
 import unittest
 
 import _env  # noqa: F401
 
-import events
+from omnipython import events
 
 
 class TestEventTypes(unittest.TestCase):
@@ -40,7 +40,7 @@ class TestCustomType(unittest.TestCase):
         self._added_classes = []
 
     def tearDown(self):
-        # register_event() mutates the shared ``events`` module; undo it so the
+        # register_event() mutates the shared ``omnipython.events`` module; undo it so the
         # tests stay independent and idempotent within a single process.
         for name in self._added_types + self._added_classes:
             if hasattr(events, name):

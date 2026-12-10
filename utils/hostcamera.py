@@ -20,7 +20,7 @@ Register the provider and the cameras the computer has appear under
 `take` returns what ``medialink.FileCamera.take`` and a board's
 ``camera.capture_jpeg`` do, so a program that sends or saves pictures runs
 the same on a computer. `PanelCamera` goes further and reads the camera the
-way cameraif reads a board's, ``capture_scaled`` into an RGB565 picture
+way cameraio reads a board's, ``capture_scaled`` into an RGB565 picture
 included, so a camera app with a live preview runs unchanged (it needs
 Pillow); it's the desktop's ``board_peripherals.camera()`` on CPython.
 
@@ -481,7 +481,7 @@ def _rgb565(image, swap):
 
 
 class PanelCamera:
-    """A computer's camera read the way cameraif reads a board's.
+    """A computer's camera read the way cameraio reads a board's.
 
     `capture_scaled` scales the next picture into a block of an RGB565
     picture, such as a preview's buffer or a panel's framebuffer, and
@@ -530,7 +530,7 @@ class PanelCamera:
     def capture_scaled(self, dst, pic_w, pic_h, *, x=0, y=0, w=0, h=0, rotate=0, mirror=False, src_rect=None, swap=False, timeout=1000):
         """Scale the next picture into a block of a *pic_w* x *pic_h* RGB565 picture.
 
-        Takes what cameraif's ``capture_scaled`` takes.
+        Takes what cameraio's ``capture_scaled`` takes.
 
         Args:
             dst: the picture's buffer.

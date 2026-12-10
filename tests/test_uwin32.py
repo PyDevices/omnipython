@@ -233,7 +233,7 @@ class Uwin32KeyMappingTests(unittest.TestCase):
     """WinDisplay's keys arrive as the codes SDLDisplay gives for the same keys."""
 
     def test_numpad_is_the_keypad(self):
-        import keys
+        from omnipython import keys
         import uwin32 as w
 
         digits = [keys.K_KP_0, keys.K_KP_1, keys.K_KP_2, keys.K_KP_3, keys.K_KP_4,

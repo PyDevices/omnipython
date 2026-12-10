@@ -28,7 +28,7 @@ firmware on a Waveshare ESP32-P4-WIFI6-DEV-KIT.
 
 import board_config
 import appdev
-import events
+from omnipython import events
 from displaydev import color565
 
 # Change these to taste.

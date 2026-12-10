@@ -1,0 +1,7 @@
+{
+  "urls": [
+    ["usbdev/host/mtp.py", "github:PyDevices/omnipython/packages/usb/usbdev-host-mtp/usbdev/host/mtp.py"]
+  ],
+  "deps": [["github:PyDevices/omnipython/packages/usb/usb-core", "main"]],
+  "version": "0.1.0"
+}

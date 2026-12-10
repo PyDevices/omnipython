@@ -17,7 +17,7 @@ centred. `FileCamera` stands in for a camera where there isn't one:
 it hands out the JPEG files in a folder, one a call, round and round.
 
 A camera is anything whose ``take()`` returns one JPEG, as bytes or a
-memoryview, or None when no frame is ready: ``cameraif.Camera`` on an
+memoryview, or None when no frame is ready: ``cameraio.Camera`` on an
 ESP32-P4 set to JPEG, or `FileCamera`.
 """
 

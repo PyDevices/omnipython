@@ -28,8 +28,8 @@ import asyncio
 import bledev
 import bledev.auto
 import bledev.hid
-import events
-import keys
+from omnipython import events
+from omnipython import keys
 
 # Change these to match your setup.
 KEYBOARD = "PyDevices Keyboard"  # the name the keyboard advertises

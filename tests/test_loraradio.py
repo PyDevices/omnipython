@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(_env.ROOT, "packages", "endpointkit"))
 
 import endpointkit
 
-import loraradio
+from endpointkit.providers import lora as loraradio
 
 
 class FakeRadio:

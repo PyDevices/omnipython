@@ -4,7 +4,7 @@
 
 """A display that is live video over RTSP: what an app draws, for VLC, ffplay or a recorder.
 
-On an ESP32-P4 the stream is castif's ``Rtsp``, a task on core 0 that
+On an ESP32-P4 the stream is castio's ``Rtsp``, a task on core 0 that
 encodes H.264 and serves it without the interpreter::
 
     from castdisplay.rtsp_display import RtspDisplay
@@ -24,9 +24,9 @@ except ImportError:  # CPython: pygraphics has the same FrameBuffer
 from displaydev.fbdisplay import FBDisplay
 
 try:
-    import castif
+    import castio
 except ImportError:
-    castif = None
+    castio = None
 
 from castdisplay.hls_display import HlsDisplay
 
@@ -45,18 +45,18 @@ class RtspDisplay(HlsDisplay):
         log: where messages go (default: print).
 
     Raises:
-        RuntimeError: there's no castif here (only an ESP32-P4 has it).
+        RuntimeError: there's no castio here (only an ESP32-P4 has it).
         OSError: the H.264 encoder is busy with another stream.
     """
 
     def __init__(self, width=1280, height=720, fps=20, bitrate=2_000_000, port=8554, clients=4, log=print):
-        if castif is None or not hasattr(castif, "Rtsp"):
-            raise RuntimeError("RtspDisplay needs an ESP32-P4 with castif")
+        if castio is None or not hasattr(castio, "Rtsp"):
+            raise RuntimeError("RtspDisplay needs an ESP32-P4 with castio")
         self._buf = bytearray(width * height * 2)
         FBDisplay.__init__(self, self._buf, width=width, height=height, quiet=True)
         self._fbuf = framebuf.FrameBuffer(self._buf, width, height, framebuf.RGB565)
         self.log = log
-        self.rtsp = castif.Rtsp(width, height, fps=fps, bitrate=bitrate, port=port, clients=clients)
+        self.rtsp = castio.Rtsp(width, height, fps=fps, bitrate=bitrate, port=port, clients=clients)
         self.rtsp.start()
         self.ip = self._local_ip()
         self.url = "rtsp://%s:%d/" % (self.ip, port)

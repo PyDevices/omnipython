@@ -539,18 +539,18 @@ def sdcard():
 
 
 def camera(**kwargs):
-    """The camera on the MIPI-CSI connector, through ``cameraif``.
+    """The camera on the MIPI-CSI connector, through ``cameraio``.
 
     The firmware finds the sensors it knows (an OV5647 has run on it), and
     ``camera_sensors`` also tries the ones described in Python, such as the
-    IMX219. Any ``cameraif.Camera`` keyword passes straight through. The SCCB
-    bus is the board I2C, by port, so cameraif joins the bus already open
+    IMX219. Any ``cameraio.Camera`` keyword passes straight through. The SCCB
+    bus is the board I2C, by port, so cameraio joins the bus already open
     rather than opening a second controller on the same pins.
     """
-    import cameraif
+    import cameraio
 
-    if not cameraif.available():
-        raise NotImplementedError("cameraif is not in this firmware, or this is not an ESP32-P4")
+    if not cameraio.available():
+        raise NotImplementedError("cameraio is not in this firmware, or this is not an ESP32-P4")
     kwargs.setdefault("sda", _I2C_SDA)
     kwargs.setdefault("scl", _I2C_SCL)
     if "i2c" not in kwargs:
@@ -559,7 +559,7 @@ def camera(**kwargs):
     try:
         import camera_sensors  # also finds sensors described in Python (an IMX219)
     except ImportError:
-        return cameraif.Camera(**kwargs)
+        return cameraio.Camera(**kwargs)
     return camera_sensors.open(**kwargs)
 
 

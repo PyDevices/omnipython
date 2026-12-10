@@ -46,8 +46,8 @@ sys.path.insert(0, _dir + _sep + ".." + _sep + "lib")
 
 from binascii import unhexlify
 
-import events
-import keys
+from omnipython import events
+from omnipython import keys
 from bledev import hidreport
 from bledev.hidreport import INPUT, OUTPUT, Decoder, HIDParseError, ReportMap
 

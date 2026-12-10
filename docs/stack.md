@@ -78,7 +78,7 @@ and Android.
   Get it: `pip omnipython-lvgl`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`fs_driver`](https://github.com/PyDevices/omnipython-lvgl/blob/main/python/fs_driver.py): Let LVGL read files through Python.\
   Get it: `pip omnipython-lvgl`, firmware build. Runs on: MP, CP, Desktop, Web.
-- [`display_driver`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/lvgl.md): Connect LVGL to your board's display, input and event loop by importing one module.\
+- [`appdev.lvgl`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/lvgl.md): Connect LVGL to your board's display, input and event loop with one call.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web.
 - [`controlkit`](https://github.com/PyDevices/apps/tree/main/lib/controlkit): Add knobs, sliders, meters, lamp buttons, pad grids and a dot-matrix display to an LVGL screen.\
   Get it: `mip controlkit`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop, Web.
@@ -100,7 +100,7 @@ and Android.
   Get it: firmware build. Runs on: MP, Web.
 - [`svgio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/svgio.py): Use the `svgio` API on a desktop, over resvg-py and Pillow, or in a Pyodide page, over the browser's canvas.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop, Web.
-- [`ppa`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/ppa): Scale, rotate, mirror, crop, convert, fill and blend pictures in memory, in hardware on an ESP32-P4.\
+- [`pixelops`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/pixelops): Scale, rotate, mirror, crop, convert, fill and blend pictures in memory, in hardware on an ESP32-P4.\
   Get it: firmware build. Runs on: MP, CP, Web.
 - [`offheap`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/offheap): Keep big pixel buffers outside the garbage-collected heap, so they don't slow every collection.\
   Get it: firmware build. Runs on: MP on ESP32, desktop, browser.
@@ -113,13 +113,13 @@ and Android.
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`multimer`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/timers.md): Use one `machine.Timer`-shaped timer and one clock on every interpreter.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
-- [`events`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Handle input as SDL2 and PyGame-style event types.\
+- [`omnipython.events`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Handle input as SDL2 and PyGame-style event types.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
-- [`keys`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Name keys with SDL-style key codes and modifier masks.\
+- [`omnipython.keys`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Name keys with SDL-style key codes and modifier masks.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
-- [`orientation`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Turn a screen to 0, 90, 180 or 270 degrees from an accelerometer's tilt, steady against a shaky hand.\
+- [`omnipython.orientation`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Turn a screen to 0, 90, 180 or 270 degrees from an accelerometer's tilt, steady against a shaky hand.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web.
-- [`backends`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Add a display or audio backend of your own, so the automatic choosers can pick it.\
+- [`omnipython.backends`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Add a display or audio backend of your own, so the automatic choosers can pick it.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`appkit`](https://github.com/PyDevices/apps/tree/main/lib/appkit): Run several apps in one program, switch between them, and get each app's memory back when it closes.\
   Get it: `mip appkit`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop, Web.
@@ -220,19 +220,19 @@ and Android.
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop.
 - [`endpointkit`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/README.md): List what a device can connect to, by kind, and choose where audio, MIDI, network, camera and casting go.\
   Get it: `mip endpointkit`, `pip omnipython-desktop`. Runs on: MP, CP, Desktop.
-- [`boardserial`](https://github.com/PyDevices/omnipython/blob/main/lib/boardserial.py): Choose a board's serial ports (the UARTs its board config names, a Bluetooth serial port, a Bluetooth LE Nordic UART) as `endpointkit` endpoints, and read and write the one chosen.\
+- [`endpointkit.providers.boardserial`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/boardserial.py): Choose a board's serial ports (the UARTs its board config names, a Bluetooth serial port, a Bluetooth LE Nordic UART) as `endpointkit` endpoints, and read and write the one chosen.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP.
-- [`webserial`](https://github.com/PyDevices/omnipython/blob/main/lib/webserial.py): Choose a browser page's serial ports, through Web Serial, as `endpointkit` endpoints, and read and write the one chosen.\
+- [`endpointkit.providers.webserial`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/webserial.py): Choose a browser page's serial ports, through Web Serial, as `endpointkit` endpoints, and read and write the one chosen.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: Web.
 - [`hostcamera`](https://github.com/PyDevices/omnipython/blob/main/utils/hostcamera.py): List a computer's cameras as `endpointkit` endpoints and take JPEG pictures from the one chosen, through ffmpeg.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
 - [`hostnet`](https://github.com/PyDevices/omnipython/blob/main/utils/hostnet.py): Show a computer's network link as an `endpointkit` endpoint, reported and never changed.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
-- [`loraradio`](https://github.com/PyDevices/omnipython/blob/main/lib/loraradio.py): Send and hear LoRa packets with a board's radio, chosen from a picker as an `endpointkit` endpoint.\
+- [`endpointkit.providers.lora`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/lora.py): Send and hear LoRa packets with a board's radio, chosen from a picker as an `endpointkit` endpoint.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP on a board with a LoRa radio.
-- [`espnowpeers`](https://github.com/PyDevices/omnipython/blob/main/lib/espnowpeers.py): Find boards nearby over ESP-NOW and talk to the ones chosen, as `endpointkit` peers.\
+- [`endpointkit.providers.espnow`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/espnow.py): Find boards nearby over ESP-NOW and talk to the ones chosen, as `endpointkit` peers.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP.
-- [`ethnet`](https://github.com/PyDevices/omnipython/blob/main/lib/ethnet.py): Move a board's traffic onto its Ethernet port from a picker, with Wi-Fi left up, as an `endpointkit` endpoint.\
+- [`endpointkit.providers.eth`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/eth.py): Move a board's traffic onto its Ethernet port from a picker, with Wi-Fi left up, as an `endpointkit` endpoint.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP.
 - [`hmilink`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/hmilink.md): Use any screen as a device's front panel, over Wi-Fi, a UART, Bluetooth LE, OSC, a web page's WebSerial or Web Bluetooth port, or in-process.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web.
@@ -242,17 +242,17 @@ and Android.
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP.
 - [`wifi_manager`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/wifi.md): Join a known Wi-Fi network, or ask for a new one on the screen.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP.
-- [`threadnet`](https://github.com/PyDevices/omnipython/blob/main/lib/threadnet.py): Form or join Thread networks from a picker, as `endpointkit` endpoints.\
+- [`endpointkit.providers.thread`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/thread.py): Form or join Thread networks from a picker, as `endpointkit` endpoints.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP on the ESP32-S31.
-- [`wifinet`](https://github.com/PyDevices/omnipython/blob/main/lib/wifinet.py): Join a board's Wi-Fi networks from a picker, as `endpointkit` endpoints.\
+- [`endpointkit.providers.wifi`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/wifi.py): Join a board's Wi-Fi networks from a picker, as `endpointkit` endpoints.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP.
-- [`btnet`](https://github.com/PyDevices/omnipython/blob/main/lib/btnet.py): Get internet through a paired phone's Bluetooth tethering, chosen from a picker as an `endpointkit` endpoint.\
+- [`endpointkit.providers.bt`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/bt.py): Get internet through a paired phone's Bluetooth tethering, chosen from a picker as an `endpointkit` endpoint.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP on the Pico W and Pico 2 W.
-- [`btdevice`](https://github.com/PyDevices/omnipython/blob/main/lib/btdevice.py): Make the board a Bluetooth keyboard, mouse or gamepad to a computer or phone, from a picker, as `endpointkit` endpoints.\
+- [`endpointkit.providers.btdevice`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/btdevice.py): Make the board a Bluetooth keyboard, mouse or gamepad to a computer or phone, from a picker, as `endpointkit` endpoints.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP with btclassic.
-- [`ssdp`](https://github.com/PyDevices/omnipython/blob/main/lib/ssdp.py): List a board in computers' Network folder, where a double click opens its page, and find boards, TVs and routers on the network.\
+- [`omnipython.ssdp`](https://github.com/PyDevices/omnipython/blob/main/lib/omnipython/ssdp.py): List a board in computers' Network folder, where a double click opens its page, and find boards, TVs and routers on the network.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP (finding only), Desktop.
-- [`sockets`](https://github.com/PyDevices/omnipython/blob/main/lib/sockets.py): Open and read sockets the same way on MicroPython, CircuitPython's `socketpool` and a desktop.\
+- [`omnipython.sockets`](https://github.com/PyDevices/omnipython/blob/main/lib/omnipython/sockets.py): Open and read sockets the same way on MicroPython, CircuitPython's `socketpool` and a desktop.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop.
 - [`mdns`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/mdns.md): Announce what a device offers on the network, and find what others offer, with CircuitPython's API.\
   Get it: firmware build. Runs on: MP.
@@ -264,7 +264,7 @@ and Android.
   Get it: `mip bledev`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web.
 - [`bledev_hid`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/bluetooth-le.md): Use `adafruit_hid` over Bluetooth LE, as a keyboard, mouse or media remote.\
   Get it: from source. Runs on: MP.
-- [`bthid`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/bluetooth-input.md): Pair Bluetooth keyboards, mice and gamepads from a picker, as `endpointkit` endpoints, and read them like USB ones.\
+- [`endpointkit.providers.bthid`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/bluetooth-input.md): Pair Bluetooth keyboards, mice and gamepads from a picker, as `endpointkit` endpoints, and read them like USB ones.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP.
 
 ## Use USB
@@ -273,52 +273,52 @@ and Android.
   Get it: firmware build. Runs on: MP on ESP32-S2, S3, P4, S31 and the GIGA; CP on P4.
 - [`usb-core`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Talk to USB devices from a host board, with `usb.core` and `usb.util`, in PyUSB's shape.\
   Get it: `mip usb-core`. Runs on: MP.
-- [`usb-host-endpoints`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): List what's plugged into the board's USB host port as `endpointkit` endpoints, kept current as devices come and go.\
-  Get it: `mip usb-host-endpoints`. Runs on: MP.
-- [`usb-host-dfu`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Read the flash of a board sitting in its USB DFU bootloader, from a host board or a computer.\
-  Get it: `mip usb-host-dfu`, `pip omnipython-desktop`. Runs on: MP, Desktop.
-- [`usb-host-hid`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Read a keyboard or mouse plugged into the board, or into a computer.\
-  Get it: `mip usb-host-hid`, `pip omnipython-desktop`. Runs on: MP, Desktop.
-- [`usb-host-msc`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Mount a USB flash drive.\
-  Get it: `mip usb-host-msc`, `pip omnipython-desktop`. Runs on: MP, Desktop.
-- [`usb-host-cdc`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Talk to a USB serial device.\
-  Get it: `mip usb-host-cdc`, `pip omnipython-desktop`. Runs on: MP, Desktop.
-- [`usb-host-audio`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Play to a USB speaker or record from a USB microphone.\
-  Get it: `mip usb-host-audio`. Runs on: MP.
-- [`usb-host-video`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Stream a USB webcam.\
-  Get it: `mip usb-host-video`. Runs on: MP.
-- [`usb-host-mtp`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Copy photos and files off a phone or camera over MTP.\
-  Get it: `mip usb-host-mtp`, `pip omnipython-desktop`. Runs on: MP, Desktop.
-- [`usb-host-net`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Get internet through a phone's USB tethering.\
-  Get it: `mip usb-host-net`. Runs on: MP.
-- [`usb-device-audio`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Make the board a USB speaker, microphone or headset.\
-  Get it: `mip usb-device-audio`. Runs on: MP.
-- [`usb-device-video`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Make the board a USB webcam.\
-  Get it: `mip usb-device-video`. Runs on: MP.
-- [`usb-device-mtp`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Share the board's files with a computer as a portable device, while the board keeps using them.\
-  Get it: `mip usb-device-mtp`. Runs on: MP.
-- [`usb-device-msc`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Make the board a USB drive, from any block device.\
-  Get it: `mip usb-device-msc`. Runs on: MP.
-- [`usb-device-net`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Give the computer a network link to the board over its USB cable, with no driver to install.\
-  Get it: `mip usb-device-net`. Runs on: MP.
-- [`usb-device-endpoints`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): List what the board can be to a computer over USB, a keyboard, mouse, gamepad, shared files, drive or network link, as `endpointkit` endpoints, and turn each on from a picker.\
-  Get it: `mip usb-device-endpoints`. Runs on: MP.
+- [`usbdev-host-endpoints`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): List what's plugged into the board's USB host port as `endpointkit` endpoints, kept current as devices come and go.\
+  Get it: `mip usbdev-host-endpoints`. Runs on: MP.
+- [`usbdev-host-dfu`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Read the flash of a board sitting in its USB DFU bootloader, from a host board or a computer.\
+  Get it: `mip usbdev-host-dfu`, `pip omnipython-desktop`. Runs on: MP, Desktop.
+- [`usbdev-host-hid`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Read a keyboard or mouse plugged into the board, or into a computer.\
+  Get it: `mip usbdev-host-hid`, `pip omnipython-desktop`. Runs on: MP, Desktop.
+- [`usbdev-host-msc`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Mount a USB flash drive.\
+  Get it: `mip usbdev-host-msc`, `pip omnipython-desktop`. Runs on: MP, Desktop.
+- [`usbdev-host-cdc`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Talk to a USB serial device.\
+  Get it: `mip usbdev-host-cdc`, `pip omnipython-desktop`. Runs on: MP, Desktop.
+- [`usbdev-host-audio`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Play to a USB speaker or record from a USB microphone.\
+  Get it: `mip usbdev-host-audio`. Runs on: MP.
+- [`usbdev-host-video`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Stream a USB webcam.\
+  Get it: `mip usbdev-host-video`. Runs on: MP.
+- [`usbdev-host-mtp`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Copy photos and files off a phone or camera over MTP.\
+  Get it: `mip usbdev-host-mtp`, `pip omnipython-desktop`. Runs on: MP, Desktop.
+- [`usbdev-host-net`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Get internet through a phone's USB tethering.\
+  Get it: `mip usbdev-host-net`. Runs on: MP.
+- [`usbdev-device-audio`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Make the board a USB speaker, microphone or headset.\
+  Get it: `mip usbdev-device-audio`. Runs on: MP.
+- [`usbdev-device-video`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Make the board a USB webcam.\
+  Get it: `mip usbdev-device-video`. Runs on: MP.
+- [`usbdev-device-mtp`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Share the board's files with a computer as a portable device, while the board keeps using them.\
+  Get it: `mip usbdev-device-mtp`. Runs on: MP.
+- [`usbdev-device-msc`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Make the board a USB drive, from any block device.\
+  Get it: `mip usbdev-device-msc`. Runs on: MP.
+- [`usbdev-device-net`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Give the computer a network link to the board over its USB cable, with no driver to install.\
+  Get it: `mip usbdev-device-net`. Runs on: MP.
+- [`usbdev-device-endpoints`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): List what the board can be to a computer over USB, a keyboard, mouse, gamepad, shared files, drive or network link, as `endpointkit` endpoints, and turn each on from a picker.\
+  Get it: `mip usbdev-device-endpoints`. Runs on: MP.
 - [`usb_hid`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Use CircuitPython's `usb_hid` on MicroPython, so `adafruit_hid` can type, move the mouse and be a gamepad or a touch pointer.\
   Get it: `mip omnipython`, firmware build. Runs on: MP.
 
 ## Use cameras, video and AI on a board
 
-- [`cameraif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/cameraif): Use a MIPI-CSI camera as a Python object, with its sensor found by probing.\
+- [`cameraio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/cameraio): Use a MIPI-CSI camera as a Python object, with its sensor found by probing.\
   Get it: firmware build. Runs on: MP on ESP32-P4.
 - [`h264enc`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/h264enc): Encode RGB565 frames as H.264 in hardware.\
   Get it: firmware build. Runs on: MP on ESP32-P4.
-- [`mp4mux`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/mp4mux.md): Record H.264 video and PCM sound into an MP4 file that plays everywhere.\
+- [`omnipython.mp4mux`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/mp4mux.md): Record H.264 video and PCM sound into an MP4 file that plays everywhere.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop.
 - [`castdisplay`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/cast-to-a-tv.md): Cast what an app draws to a Roku TV, a DLNA TV or speaker, a Windows laptop or VLC, as a display the app uses unchanged.\
   Get it: `mip castdisplay`. Runs on: MP on ESP32-P4, Desktop.
 - [`tsmux`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/tsmux): Wrap H.264 in MPEG-TS and cut it into HLS segments, so anything that plays HLS can watch a board.\
   Get it: firmware build. Runs on: MP, CP, Web.
-- [`castif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/castif): Stream what your app draws to a screen across the room, or a camera over RTSP.\
+- [`castio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/castio): Stream what your app draws to a screen across the room, or a camera over RTSP.\
   Get it: firmware build. Runs on: MP on ESP32-P4.
 - [`vision`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/vision): Run image models and handle pictures with ESP-DL, plus H.264 on the P4.\
   Get it: firmware build, opt-in. Runs on: MP on ESP32-S3, P4.
@@ -376,7 +376,7 @@ and Android.
   Get it: `pip omnipython-desktop`, `mip omnipython-desktop`. Runs on: Desktop.
 - [`micropython shim`](https://github.com/PyDevices/omnipython/blob/main/utils/micropython.py): Run code written for MicroPython under CPython without import errors.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
-- [`usdl2`](https://github.com/PyDevices/omnipython/blob/main/utils/usdl2.py): Call a subset of SDL2 from pure Python.\
+- [`_sdl2`](https://github.com/PyDevices/omnipython/blob/main/utils/_sdl2.py): Call a subset of SDL2 from pure Python.\
   Get it: `pip omnipython-desktop`, firmware build. Runs on: MP, Desktop.
 - [`uwin32`](https://github.com/PyDevices/omnipython/blob/main/utils/uwin32.py): Call a subset of Win32 from pure Python.\
   Get it: `pip omnipython-desktop`, firmware build. Runs on: MP, Desktop on Windows.
@@ -542,26 +542,26 @@ and Android.
 
 ## A to Z
 
-- **A:** [`About`](#run-a-finished-app), [`Alarms`](#run-a-finished-app), [`All-apps page`](#run-a-finished-app), [`android-runner`](#run-somewhere-other-than-a-board), [`android-template`](#run-somewhere-other-than-a-board), [`android.py`](#run-somewhere-other-than-a-board), [`appdev`](#write-an-app), [`appkit`](#write-an-app), [`applibs`](#write-an-app), [`apps-init`](#run-a-finished-app), [`apps-small`](#run-a-finished-app), [`Audio codecs`](#drive-a-chip), [`audioairwindows`](#make-and-shape-sound), [`audiobiquad`](#make-and-shape-sound), [`audioconvolve`](#make-and-shape-sound), [`audiocore`](#make-and-shape-sound), [`audiodelays`](#make-and-shape-sound), [`audiodev`](#make-and-shape-sound), [`audiodsp_util`](#make-and-shape-sound), [`audiodynamics`](#make-and-shape-sound), [`audioecho`](#make-and-shape-sound), [`audioeffects`](#make-and-shape-sound), [`audiofeatures`](#make-and-shape-sound), [`audiofilters`](#make-and-shape-sound), [`audiofm`](#make-and-shape-sound), [`audiofreeverb`](#make-and-shape-sound), [`audiograph`](#make-and-shape-sound), [`audioif`](#make-and-shape-sound), [`audioinstruments`](#make-and-shape-sound), [`audioladder`](#make-and-shape-sound), [`audiomath`](#make-and-shape-sound), [`audiometer`](#make-and-shape-sound), [`audiomixer`](#make-and-shape-sound), [`audiomodal`](#make-and-shape-sound), [`audiomp3`](#make-and-shape-sound), [`audiooscillator`](#make-and-shape-sound), [`audiopump`](#make-and-shape-sound), [`audiorender`](#make-and-shape-sound), [`audioroute`](#make-and-shape-sound), [`audiosampler`](#make-and-shape-sound), [`audioshaper`](#make-and-shape-sound), [`audiospeed`](#make-and-shape-sound), [`audioverb`](#make-and-shape-sound), [`audiovorbis`](#make-and-shape-sound)
-- **B:** [`Baby monitor`](#run-a-finished-app), [`backends`](#write-an-app), [`Backline`](#run-a-finished-app), [`Backline in a web page`](#run-a-finished-app), [`Battery`](#run-a-finished-app), [`Bit World`](#run-a-finished-app), [`bledev`](#connect-devices), [`bledev_hid`](#connect-devices), [`Bluetooth Receiver`](#run-a-finished-app), [`Bluetooth speaker`](#run-a-finished-app), [`Board configs`](#set-up-a-board), [`boarddev`](#set-up-a-board), [`boardserial`](#connect-devices), [`btclassic`](#make-and-shape-sound), [`btdevice`](#connect-devices), [`bthid`](#connect-devices), [`btnet`](#connect-devices), [`Bus drivers`](#drive-a-chip), [`Buttons and keypads`](#drive-a-chip)
-- **C:** [`Camera`](#run-a-finished-app), [`Camera sensors`](#drive-a-chip), [`cameraif`](#use-cameras-video-and-ai-on-a-board), [`castdisplay`](#use-cameras-video-and-ai-on-a-board), [`castif`](#use-cameras-video-and-ai-on-a-board), [`chatclient`](#libraries-the-apps-use), [`Chess`](#run-a-finished-app), [`Clock`](#run-a-finished-app), [`controlkit`](#draw-on-a-screen)
-- **D:** [`deskkit`](#libraries-the-apps-use), [`Display drivers`](#drive-a-chip), [`display_driver`](#draw-on-a-screen), [`displaydev`](#draw-on-a-screen), [`displayif`](#draw-on-a-screen), [`Doorbell`](#run-a-finished-app)
-- **E:** [`endpointkit`](#connect-devices), [`Environment sensors`](#drive-a-chip), [`espnowpeers`](#connect-devices), [`ethnet`](#connect-devices), [`events`](#write-an-app), [`Eye Camera`](#run-a-finished-app)
+- **_:** [`_sdl2`](#run-somewhere-other-than-a-board)
+- **A:** [`About`](#run-a-finished-app), [`Alarms`](#run-a-finished-app), [`All-apps page`](#run-a-finished-app), [`android-runner`](#run-somewhere-other-than-a-board), [`android-template`](#run-somewhere-other-than-a-board), [`android.py`](#run-somewhere-other-than-a-board), [`appdev`](#write-an-app), [`appdev.lvgl`](#draw-on-a-screen), [`appkit`](#write-an-app), [`applibs`](#write-an-app), [`apps-init`](#run-a-finished-app), [`apps-small`](#run-a-finished-app), [`Audio codecs`](#drive-a-chip), [`audioairwindows`](#make-and-shape-sound), [`audiobiquad`](#make-and-shape-sound), [`audioconvolve`](#make-and-shape-sound), [`audiocore`](#make-and-shape-sound), [`audiodelays`](#make-and-shape-sound), [`audiodev`](#make-and-shape-sound), [`audiodsp_util`](#make-and-shape-sound), [`audiodynamics`](#make-and-shape-sound), [`audioecho`](#make-and-shape-sound), [`audioeffects`](#make-and-shape-sound), [`audiofeatures`](#make-and-shape-sound), [`audiofilters`](#make-and-shape-sound), [`audiofm`](#make-and-shape-sound), [`audiofreeverb`](#make-and-shape-sound), [`audiograph`](#make-and-shape-sound), [`audioif`](#make-and-shape-sound), [`audioinstruments`](#make-and-shape-sound), [`audioladder`](#make-and-shape-sound), [`audiomath`](#make-and-shape-sound), [`audiometer`](#make-and-shape-sound), [`audiomixer`](#make-and-shape-sound), [`audiomodal`](#make-and-shape-sound), [`audiomp3`](#make-and-shape-sound), [`audiooscillator`](#make-and-shape-sound), [`audiopump`](#make-and-shape-sound), [`audiorender`](#make-and-shape-sound), [`audioroute`](#make-and-shape-sound), [`audiosampler`](#make-and-shape-sound), [`audioshaper`](#make-and-shape-sound), [`audiospeed`](#make-and-shape-sound), [`audioverb`](#make-and-shape-sound), [`audiovorbis`](#make-and-shape-sound)
+- **B:** [`Baby monitor`](#run-a-finished-app), [`Backline`](#run-a-finished-app), [`Backline in a web page`](#run-a-finished-app), [`Battery`](#run-a-finished-app), [`Bit World`](#run-a-finished-app), [`bledev`](#connect-devices), [`bledev_hid`](#connect-devices), [`Bluetooth Receiver`](#run-a-finished-app), [`Bluetooth speaker`](#run-a-finished-app), [`Board configs`](#set-up-a-board), [`boarddev`](#set-up-a-board), [`btclassic`](#make-and-shape-sound), [`Bus drivers`](#drive-a-chip), [`Buttons and keypads`](#drive-a-chip)
+- **C:** [`Camera`](#run-a-finished-app), [`Camera sensors`](#drive-a-chip), [`cameraio`](#use-cameras-video-and-ai-on-a-board), [`castdisplay`](#use-cameras-video-and-ai-on-a-board), [`castio`](#use-cameras-video-and-ai-on-a-board), [`chatclient`](#libraries-the-apps-use), [`Chess`](#run-a-finished-app), [`Clock`](#run-a-finished-app), [`controlkit`](#draw-on-a-screen)
+- **D:** [`deskkit`](#libraries-the-apps-use), [`Display drivers`](#drive-a-chip), [`displaydev`](#draw-on-a-screen), [`displayif`](#draw-on-a-screen), [`Doorbell`](#run-a-finished-app)
+- **E:** [`endpointkit`](#connect-devices), [`endpointkit.providers.boardserial`](#connect-devices), [`endpointkit.providers.bt`](#connect-devices), [`endpointkit.providers.btdevice`](#connect-devices), [`endpointkit.providers.bthid`](#connect-devices), [`endpointkit.providers.espnow`](#connect-devices), [`endpointkit.providers.eth`](#connect-devices), [`endpointkit.providers.lora`](#connect-devices), [`endpointkit.providers.thread`](#connect-devices), [`endpointkit.providers.webserial`](#connect-devices), [`endpointkit.providers.wifi`](#connect-devices), [`Environment sensors`](#drive-a-chip), [`Eye Camera`](#run-a-finished-app)
 - **F:** [`Files`](#run-a-finished-app), [`FM Synth`](#run-a-finished-app), [`frame_recorder`](#draw-on-a-screen), [`fs_driver`](#draw-on-a-screen)
 - **G:** [`Gallery`](#run-a-finished-app), [`Gamepad`](#run-a-finished-app)
 - **H:** [`h264enc`](#use-cameras-video-and-ai-on-a-board), [`Hands free`](#run-a-finished-app), [`Haptics`](#drive-a-chip), [`hmilink`](#connect-devices), [`Home`](#run-a-finished-app), [`Home Assistant`](#run-a-finished-app), [`hostcamera`](#connect-devices), [`hostnet`](#connect-devices), [`Huey`](#run-a-finished-app), [`Huey's Perch`](#run-a-finished-app)
 - **I:** [`I/O expanders`](#drive-a-chip), [`icons`](#draw-on-a-screen), [`IMUs`](#drive-a-chip), [`Info`](#run-a-finished-app), [`Infrared`](#drive-a-chip), [`Internet radio`](#run-a-finished-app)
 - **J:** [`Joysticks`](#drive-a-chip), [`jpegio`](#draw-on-a-screen), [`jpegio for CPython`](#draw-on-a-screen), [`jupyter.py`](#run-somewhere-other-than-a-board)
-- **K:** [`keys`](#write-an-app)
-- **L:** [`LEDs`](#drive-a-chip), [`lib`](#find-the-projects-own-sites), [`lite-assistant`](#connect-devices), [`LoRa`](#run-a-finished-app), [`loraradio`](#connect-devices), [`lvgl`](#draw-on-a-screen)
-- **M:** [`machine for CircuitPython`](#drive-a-chip), [`machine on a PC`](#drive-a-chip), [`mcuctl`](#set-up-a-board), [`mdns`](#connect-devices), [`mdns for CPython`](#connect-devices), [`medialink`](#connect-devices), [`micropython shim`](#run-somewhere-other-than-a-board), [`MIDI Controller`](#run-a-finished-app), [`MIDI module`](#run-a-finished-app), [`midiEngine`](#run-a-finished-app), [`midiports`](#play-and-sequence-music), [`MP3 player`](#run-a-finished-app), [`mp4mux`](#use-cameras-video-and-ai-on-a-board), [`mpvst`](#make-and-shape-sound), [`multimer`](#write-an-app)
-- **O:** [`Object detection`](#run-a-finished-app), [`offheap`](#draw-on-a-screen), [`omip`](#set-up-a-board), [`OmniPython Apps launcher`](#run-a-finished-app), [`OmniPython firmware`](#set-up-a-board), [`omnipython-apps`](#run-a-finished-app), [`omnipython-desktop`](#run-somewhere-other-than-a-board), [`omnipython-stock`](#set-up-a-board), [`openthread`](#connect-devices), [`orientation`](#write-an-app), [`Ostinato`](#run-a-finished-app)
-- **P:** [`palettes`](#draw-on-a-screen), [`pdwidgets`](#draw-on-a-screen), [`Photos`](#run-a-finished-app), [`picotts`](#make-and-shape-sound), [`pngio`](#draw-on-a-screen), [`pngio for CPython`](#draw-on-a-screen), [`Power`](#drive-a-chip), [`ppa`](#draw-on-a-screen), [`programkit`](#libraries-the-apps-use), [`PyDevices Workbench`](#set-up-a-board), [`pydevices.com`](#find-the-projects-own-sites), [`PyDevices.github.io`](#find-the-projects-own-sites), [`pygraphics`](#draw-on-a-screen), [`pyscript-template`](#run-somewhere-other-than-a-board), [`pyscript.py`](#run-somewhere-other-than-a-board)
+- **L:** [`LEDs`](#drive-a-chip), [`lib`](#find-the-projects-own-sites), [`lite-assistant`](#connect-devices), [`LoRa`](#run-a-finished-app), [`lvgl`](#draw-on-a-screen)
+- **M:** [`machine for CircuitPython`](#drive-a-chip), [`machine on a PC`](#drive-a-chip), [`mcuctl`](#set-up-a-board), [`mdns`](#connect-devices), [`mdns for CPython`](#connect-devices), [`medialink`](#connect-devices), [`micropython shim`](#run-somewhere-other-than-a-board), [`MIDI Controller`](#run-a-finished-app), [`MIDI module`](#run-a-finished-app), [`midiEngine`](#run-a-finished-app), [`midiports`](#play-and-sequence-music), [`MP3 player`](#run-a-finished-app), [`mpvst`](#make-and-shape-sound), [`multimer`](#write-an-app)
+- **O:** [`Object detection`](#run-a-finished-app), [`offheap`](#draw-on-a-screen), [`omip`](#set-up-a-board), [`OmniPython Apps launcher`](#run-a-finished-app), [`OmniPython firmware`](#set-up-a-board), [`omnipython-apps`](#run-a-finished-app), [`omnipython-desktop`](#run-somewhere-other-than-a-board), [`omnipython-stock`](#set-up-a-board), [`omnipython.backends`](#write-an-app), [`omnipython.events`](#write-an-app), [`omnipython.keys`](#write-an-app), [`omnipython.mp4mux`](#use-cameras-video-and-ai-on-a-board), [`omnipython.orientation`](#write-an-app), [`omnipython.sockets`](#connect-devices), [`omnipython.ssdp`](#connect-devices), [`openthread`](#connect-devices), [`Ostinato`](#run-a-finished-app)
+- **P:** [`palettes`](#draw-on-a-screen), [`pdwidgets`](#draw-on-a-screen), [`Photos`](#run-a-finished-app), [`picotts`](#make-and-shape-sound), [`pixelops`](#draw-on-a-screen), [`pngio`](#draw-on-a-screen), [`pngio for CPython`](#draw-on-a-screen), [`Power`](#drive-a-chip), [`programkit`](#libraries-the-apps-use), [`PyDevices Workbench`](#set-up-a-board), [`pydevices.com`](#find-the-projects-own-sites), [`PyDevices.github.io`](#find-the-projects-own-sites), [`pygraphics`](#draw-on-a-screen), [`pyscript-template`](#run-somewhere-other-than-a-board), [`pyscript.py`](#run-somewhere-other-than-a-board)
 - **R:** [`Radios`](#drive-a-chip), [`Real-time clocks`](#drive-a-chip), [`RemoteDisplay`](#draw-on-a-screen), [`Roku camera`](#run-a-finished-app), [`Roku remote`](#run-a-finished-app)
-- **S:** [`sayso`](#libraries-the-apps-use), [`Security camera`](#run-a-finished-app), [`Settings`](#run-a-finished-app), [`Show apps`](#run-a-finished-app), [`Snake`](#run-a-finished-app), [`sockets`](#connect-devices), [`songmodel`](#play-and-sequence-music), [`Sound card`](#run-a-finished-app), [`soundmodule`](#play-and-sequence-music), [`spectrum`](#draw-on-a-screen), [`Spotify`](#run-a-finished-app), [`ssdp`](#connect-devices), [`Steps`](#run-a-finished-app), [`Stompbox`](#run-a-finished-app), [`Storage`](#drive-a-chip), [`Surveillance camera`](#run-a-finished-app), [`svgio`](#draw-on-a-screen), [`svgio for CPython`](#draw-on-a-screen), [`Synth Station`](#run-a-finished-app), [`synthio`](#make-and-shape-sound), [`System`](#run-a-finished-app)
-- **T:** [`Terminal`](#run-a-finished-app), [`tflite`](#use-cameras-video-and-ai-on-a-board), [`tflite for CPython`](#use-cameras-video-and-ai-on-a-board), [`threadnet`](#connect-devices), [`Touch`](#run-a-finished-app), [`Touch drivers`](#drive-a-chip), [`touchkit`](#libraries-the-apps-use), [`tsmux`](#use-cameras-video-and-ai-on-a-board), [`ttfio`](#draw-on-a-screen), [`ttfio for CPython`](#draw-on-a-screen)
-- **U:** [`ulab`](#use-cameras-video-and-ai-on-a-board), [`Update`](#run-a-finished-app), [`usb-core`](#use-usb), [`usb-device-audio`](#use-usb), [`usb-device-endpoints`](#use-usb), [`usb-device-msc`](#use-usb), [`usb-device-mtp`](#use-usb), [`usb-device-net`](#use-usb), [`usb-device-video`](#use-usb), [`usb-host-audio`](#use-usb), [`usb-host-cdc`](#use-usb), [`usb-host-dfu`](#use-usb), [`usb-host-endpoints`](#use-usb), [`usb-host-hid`](#use-usb), [`usb-host-msc`](#use-usb), [`usb-host-mtp`](#use-usb), [`usb-host-net`](#use-usb), [`usb-host-video`](#use-usb), [`usb_hid`](#use-usb), [`usbhost`](#use-usb), [`usdl2`](#run-somewhere-other-than-a-board), [`uwin32`](#run-somewhere-other-than-a-board)
+- **S:** [`sayso`](#libraries-the-apps-use), [`Security camera`](#run-a-finished-app), [`Settings`](#run-a-finished-app), [`Show apps`](#run-a-finished-app), [`Snake`](#run-a-finished-app), [`songmodel`](#play-and-sequence-music), [`Sound card`](#run-a-finished-app), [`soundmodule`](#play-and-sequence-music), [`spectrum`](#draw-on-a-screen), [`Spotify`](#run-a-finished-app), [`Steps`](#run-a-finished-app), [`Stompbox`](#run-a-finished-app), [`Storage`](#drive-a-chip), [`Surveillance camera`](#run-a-finished-app), [`svgio`](#draw-on-a-screen), [`svgio for CPython`](#draw-on-a-screen), [`Synth Station`](#run-a-finished-app), [`synthio`](#make-and-shape-sound), [`System`](#run-a-finished-app)
+- **T:** [`Terminal`](#run-a-finished-app), [`tflite`](#use-cameras-video-and-ai-on-a-board), [`tflite for CPython`](#use-cameras-video-and-ai-on-a-board), [`Touch`](#run-a-finished-app), [`Touch drivers`](#drive-a-chip), [`touchkit`](#libraries-the-apps-use), [`tsmux`](#use-cameras-video-and-ai-on-a-board), [`ttfio`](#draw-on-a-screen), [`ttfio for CPython`](#draw-on-a-screen)
+- **U:** [`ulab`](#use-cameras-video-and-ai-on-a-board), [`Update`](#run-a-finished-app), [`usb-core`](#use-usb), [`usb_hid`](#use-usb), [`usbdev-device-audio`](#use-usb), [`usbdev-device-endpoints`](#use-usb), [`usbdev-device-msc`](#use-usb), [`usbdev-device-mtp`](#use-usb), [`usbdev-device-net`](#use-usb), [`usbdev-device-video`](#use-usb), [`usbdev-host-audio`](#use-usb), [`usbdev-host-cdc`](#use-usb), [`usbdev-host-dfu`](#use-usb), [`usbdev-host-endpoints`](#use-usb), [`usbdev-host-hid`](#use-usb), [`usbdev-host-msc`](#use-usb), [`usbdev-host-mtp`](#use-usb), [`usbdev-host-net`](#use-usb), [`usbdev-host-video`](#use-usb), [`usbhost`](#use-usb), [`uwin32`](#run-somewhere-other-than-a-board)
 - **V:** [`Video doorbell`](#run-a-finished-app), [`Videophone`](#run-a-finished-app), [`vision`](#use-cameras-video-and-ai-on-a-board), [`vstaudio`](#make-and-shape-sound), [`vstui`](#make-and-shape-sound), [`vtterm`](#draw-on-a-screen)
-- **W:** [`Wake word`](#run-a-finished-app), [`Walkie-talkie`](#run-a-finished-app), [`wasm.py`](#run-somewhere-other-than-a-board), [`Watch`](#run-a-finished-app), [`Weather`](#run-a-finished-app), [`webserial`](#connect-devices), [`wifi`](#connect-devices), [`wifi_manager`](#connect-devices), [`wifinet`](#connect-devices)
+- **W:** [`Wake word`](#run-a-finished-app), [`Walkie-talkie`](#run-a-finished-app), [`wasm.py`](#run-somewhere-other-than-a-board), [`Watch`](#run-a-finished-app), [`Weather`](#run-a-finished-app), [`wifi`](#connect-devices), [`wifi_manager`](#connect-devices)
 
 <!-- PYDEVICES-STACK: END -->

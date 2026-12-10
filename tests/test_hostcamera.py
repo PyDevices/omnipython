@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 """hostcamera on CPython: the listings it reads, the provider, a camera that
-gives JPEGs, and the camera read the way cameraif reads a board's.
+gives JPEGs, and the camera read the way cameraio reads a board's.
 
 The camera runs the real ffmpeg on a test pattern where ffmpeg is installed,
 and skips the rest. ``HOSTCAMERA_PLANT=<name>`` breaks one thing from `PLANTS`

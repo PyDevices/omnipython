@@ -5,7 +5,7 @@
 
 The TV shows the camera full screen and nothing else. Nothing is drawn on
 the way: on an ESP32-P4 the camera's scaler writes each frame into the frame
-the H.264 encoder reads next (``castif.Cast(yuv420=True)``), and on a
+the H.264 encoder reads next (``castio.Cast(yuv420=True)``), and on a
 computer ffmpeg reads the camera and encodes it, so no frame passes through
 Python at all::
 
@@ -16,7 +16,7 @@ Python at all::
         cast.step()         # on a board: the next frame into the encoder
     cast.close()
 
-On a board *camera* is a ``cameraif`` camera (``board_peripherals.camera()``),
+On a board *camera* is a ``cameraio`` camera (``board_peripherals.camera()``),
 and an app calls `step` from its loop. On CPython it's ffmpeg's input
 arguments for a camera, as ``hostcamera.ffmpeg_input()`` makes them, and `step`
 has nothing to do. The Miracast session runs on a thread, as `CastDisplay`'s
@@ -31,11 +31,11 @@ import time
 from .micecast import Session
 
 try:
-    import castif
+    import castio
 except ImportError:
-    castif = None
+    castio = None
     if sys.implementation.name != "cpython":
-        raise RuntimeError("CameraCast needs an ESP32-P4 (castif) or CPython with ffmpeg")
+        raise RuntimeError("CameraCast needs an ESP32-P4 (castio) or CPython with ffmpeg")
     from . import pycast
 
 #: The stream sizes a camera cast offers, widest first: each side a multiple
@@ -65,7 +65,7 @@ def turn(flip, mirror):
 
 
 class _Offered:
-    """micecast's streamer for a castif cast that takes offered frames."""
+    """micecast's streamer for a castio cast that takes offered frames."""
 
     idle_poll = True  # the task streams on core 0: the session loop can block
 
@@ -73,7 +73,7 @@ class _Offered:
         self.cast = cast
         self.done = False
         cast.start(None, dst_ip, dst_port, server_port)
-        log("castif task -> %s:%d from :%d, offered frames" % (dst_ip, dst_port, server_port))
+        log("castio task -> %s:%d from :%d, offered frames" % (dst_ip, dst_port, server_port))
 
     def pump(self, budget_us):
         pass
@@ -90,7 +90,7 @@ class CameraCast:
 
     Args:
         sink: the TV's or the PC's IP address.
-        camera: on a board, a ``cameraif`` camera; on CPython, ffmpeg's input
+        camera: on a board, a ``cameraio`` camera; on CPython, ffmpeg's input
             arguments for one (``hostcamera.ffmpeg_input()``).
         width, height: the stream, multiples of 16 (`SIZES` lists three).
         fps: frames a second at most.
@@ -120,8 +120,8 @@ class CameraCast:
         self._session = None
         self._stop = False
         self._running = False
-        if castif is not None:
-            self.cast = castif.Cast(width, height, fps=fps, gop=fps, bitrate=bitrate, yuv420=True)
+        if castio is not None:
+            self.cast = castio.Cast(width, height, fps=fps, gop=fps, bitrate=bitrate, yuv420=True)
             cw, ch = camera.size()[:2]
             self._src = crop(cw, ch, width, height)
         else:
@@ -144,7 +144,7 @@ class CameraCast:
         effect at the next frame; on a computer at the next session, so an
         app restarts the cast there."""
         self.flip, self.mirror = flip, mirror
-        if castif is None:
+        if castio is None:
             self.cast.video_filter = self._filter()
 
     def step(self, timeout=100):
@@ -152,7 +152,7 @@ class CameraCast:
         wants one: True when a frame went. False while it encodes the last
         one, before the TV is playing, or when the camera had none within
         *timeout* ms. On a computer, always False: ffmpeg reads the camera."""
-        if castif is None:
+        if castio is None:
             return False
         buf = self.cast.buffer()
         if buf is None:
@@ -173,7 +173,7 @@ class CameraCast:
 
     def stats(self):
         """How the cast is going: ``frames`` encoded and sent, ``fps``
-        (measured by castif, or from ffmpeg's output on a computer),
+        (measured by castio, or from ffmpeg's output on a computer),
         ``sessions`` joined, ``idr_requests`` (the keyframes the TV asked
         for: each is a glitch it showed) and ``playing``."""
         st = self.cast.stats()
@@ -192,7 +192,7 @@ class CameraCast:
         _thread.start_new_thread(self._run, ())
 
     def _make(self, dst_ip, dst_port, server_port):
-        if castif is not None:
+        if castio is not None:
             return _Offered(self.cast, dst_ip, dst_port, server_port, self.log)
         return pycast.FfmpegStreamer(self.cast, None, dst_ip, dst_port, server_port, 24 * 3600, self.log)
 

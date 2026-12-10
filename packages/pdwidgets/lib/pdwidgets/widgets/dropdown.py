@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Dropdown selection widget."""
 
-import events
+from omnipython import events
 
 from .._constants import ALIGN, ICON_SIZE, PAD
 from .._themes import icon_theme

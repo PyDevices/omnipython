@@ -16,7 +16,7 @@ import binascii
 import sys
 import time
 
-import events
+from omnipython import events
 from displaydev.remotedisplay import RemoteDisplay
 
 W, H = 100, 60

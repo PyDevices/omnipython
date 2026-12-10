@@ -22,7 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "lib" / "usb_hid.py"
 sys.path.insert(0, str(ROOT / "lib"))
 
-import events  # noqa: E402
+from omnipython import events  # noqa: E402
 from bledev.hidreport import INPUT, Decoder, ReportMap  # noqa: E402
 
 

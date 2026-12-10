@@ -27,9 +27,9 @@ class TestDesktopPublication(unittest.TestCase):
 
     def test_desktop_utilities_are_not_leaf_components(self):
         self.assertTrue((ROOT / "utils/micropython.py").is_file())
-        self.assertTrue((ROOT / "utils/usdl2.py").is_file())
+        self.assertTrue((ROOT / "utils/_sdl2.py").is_file())
         self.assertTrue((ROOT / "utils/uwin32.py").is_file())
-        self.assertFalse((ROOT / "lib/usdl2.py").exists())
+        self.assertFalse((ROOT / "lib/_sdl2.py").exists())
         self.assertFalse((ROOT / "lib/uwin32.py").exists())
 
 

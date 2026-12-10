@@ -46,7 +46,7 @@ Runs on MicroPython and CPython with ``socket``. On CircuitPython pass
 ``pool=socketpool.SocketPool(wifi.radio)``. Announcing and finding use each
 of two modules the device has: ``mdns`` (CircuitPython's, the one in
 OmniPython firmware, or on a computer omnipython-desktop's) and OmniPython's
-``ssdp``. A device with only one still finds a device with only the other,
+``omnipython.ssdp``. A device with only one still finds a device with only the other,
 as long as one side announces the way the other finds. CircuitPython can
 find over SSDP but not announce over it.
 """
@@ -67,7 +67,7 @@ _AGAIN = (11, 115, 35, 10035, 10036)
 #: The DNS-SD service a device announces, over ``_tcp``.
 SERVICE_TYPE = "_hmilink"
 
-#: The SSDP device kind a device announces (``ssdp.device_type``), and the
+#: The SSDP device kind a device announces (``omnipython.ssdp.device_type``), and the
 #: header its answers carry the port in.
 SSDP_KIND = "hmilink"
 PORT_HEADER = "PORT.HMILINK.OMNIPYTHON.ORG"
@@ -451,7 +451,7 @@ def _mdns_server():
 
 def _ssdp():
     try:
-        import ssdp
+        from omnipython import ssdp
     except ImportError:
         raise ImportError("no ssdp module (OmniPython's)") from None
     return ssdp

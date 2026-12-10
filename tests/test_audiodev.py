@@ -1151,7 +1151,7 @@ class RemixInjectionTests(unittest.TestCase):
         # audiodev.i2s_audio than the one it patches. A test that breaks its
         # neighbours is worse than the rule it enforces.
         #
-        # An ImportError for anything else -- usdl2, uwin32, _wasm_bridge --
+        # An ImportError for anything else -- _sdl2, uwin32, _wasm_bridge --
         # is a missing desktop backend, not a layering breach, so only the
         # eight count.
         import subprocess

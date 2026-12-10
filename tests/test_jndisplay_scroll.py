@@ -19,10 +19,10 @@ def _has(module: str) -> bool:
 HAS_JNDisplay = _has("IPython") and _has("PIL")
 
 if HAS_JNDisplay:
-    from displaydev.jndisplay import JNDisplay
+    from displaydev.jupyterdisplay import JNDisplay
 
 
-@unittest.skipUnless(HAS_JNDisplay, "IPython and Pillow required for jndisplay tests")
+@unittest.skipUnless(HAS_JNDisplay, "IPython and Pillow required for jupyterdisplay tests")
 class TestJNDisplayScroll(unittest.TestCase):
     def _make_display(self, w=10, h=12):
         with mock.patch(
@@ -40,7 +40,7 @@ class TestJNDisplayScroll(unittest.TestCase):
         return d
 
     def test_capabilities_scroll_emulation(self):
-        self.assertTrue(capabilities()["modules"]["jndisplay"]["scroll_emulation"])
+        self.assertTrue(capabilities()["modules"]["jupyterdisplay"]["scroll_emulation"])
 
     def test_no_scroll_render_returns_buffer(self):
         d = self._make_display()

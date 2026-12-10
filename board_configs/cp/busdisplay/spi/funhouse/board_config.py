@@ -15,7 +15,7 @@ from keypad_gpio import GPIOButtons
 from st7789 import ST7789
 
 
-import keys
+from omnipython import keys
 
 release_displays()
 

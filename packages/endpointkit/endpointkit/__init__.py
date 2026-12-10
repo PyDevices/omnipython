@@ -881,7 +881,8 @@ registry = Registry()
 
 register = registry.register
 unregister = registry.unregister
-providers = registry.providers
+# No module-level providers(): the name is the endpointkit.providers package.
+# Ask registry.providers() for the list.
 poll = registry.poll
 refresh = registry.refresh
 pair = registry.pair

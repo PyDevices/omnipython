@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.device.audio sizes its packets from the speed the link actually runs at.
+"""usbdev.device.audio sizes its packets from the speed the link actually runs at.
 
 Before a computer has configured the board, ``machine.USBDevice().speed()``
 reports the fastest the controller can run, so a speaker built from it when it
@@ -21,7 +21,7 @@ import types
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SOURCE = ROOT  / "packages" / "usb" / "usb-device-audio" / "usb" / "device" / "audio.py"
+SOURCE = ROOT  / "packages" / "usb" / "usbdev-device-audio" / "usbdev" / "device" / "audio.py"
 
 FULL, HIGH = 0, 2
 
@@ -94,7 +94,7 @@ class Descriptor:
         self.o += len(a)
 
 
-_FAKED = ("machine", "micropython", "usb", "usb.device", "usb.device.core", "usb.device.audio")
+_FAKED = ("machine", "micropython", "usb", "usb.device", "usb.device.core", "usbdev.device.audio")
 
 
 def _load():
@@ -117,9 +117,9 @@ def _load():
     saved = {k: sys.modules.get(k) for k in _FAKED}
     sys.modules.update({"machine": machine, "micropython": micropython, "usb": usb, "usb.device": pkg,
                         "usb.device.core": core})
-    spec = importlib.util.spec_from_file_location("usb.device.audio", SOURCE)
+    spec = importlib.util.spec_from_file_location("usbdev.device.audio", SOURCE)
     module = importlib.util.module_from_spec(spec)
-    sys.modules["usb.device.audio"] = module
+    sys.modules["usbdev.device.audio"] = module
     spec.loader.exec_module(module)
     return module, micropython, pkg, saved
 

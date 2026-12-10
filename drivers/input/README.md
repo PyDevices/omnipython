@@ -8,7 +8,7 @@ Maps GPIO buttons to `appdev.KEYPAD` key codes.
 
 ```python
 import appdev
-import keys
+from omnipython import keys
 from keypad_gpio import GPIOButtons, MAGTAG_BUTTON_KEYS
 
 buttons = GPIOButtons({

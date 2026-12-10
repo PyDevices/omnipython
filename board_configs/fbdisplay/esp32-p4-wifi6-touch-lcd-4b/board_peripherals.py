@@ -535,7 +535,7 @@ def sdcard():
 #
 # Sharing means sharing the *bus object*, not just the pins. board_config
 # already opened this bus as machine.I2C(1, ...) for the GT911, so the port
-# is named here and cameraif attaches to what is already there. Letting it
+# is named here and cameraio attaches to what is already there. Letting it
 # open its own master on the same two pins is not an error anyone reports:
 # both peripherals reach the wires through the pin matrix, the camera works
 # perfectly, and the touchscreen then times out on every read.
@@ -547,7 +547,7 @@ _CAM_I2C_PORT = _I2C_PORT
 def camera(**kwargs):
     """MIPI-CSI camera on the panel's camera connector.
 
-    Any ``cameraif.Camera`` keyword passes straight through, so a caller can
+    Any ``cameraio.Camera`` keyword passes straight through, so a caller can
     pick a format, set exposure and gain, or turn on the sensor's test
     pattern without this function growing a parameter per feature::
 
@@ -555,15 +555,15 @@ def camera(**kwargs):
         cam = boarddev.camera(test_pattern=True)   # proves the MIPI link
 
     The board facts -- which pins the SCCB bus is on -- are supplied here
-    because that is what this file is for. cameraif itself knows nothing
+    because that is what this file is for. cameraio itself knows nothing
     about any board, which is what lets the same module drive a different
     camera on different wiring.
     """
-    import cameraif
+    import cameraio
 
-    if not cameraif.available():
+    if not cameraio.available():
         raise NotImplementedError(
-            "cameraif is not in this firmware, or this is not an ESP32-P4"
+            "cameraio is not in this firmware, or this is not an ESP32-P4"
         )
     kwargs.setdefault("sda", _CAM_SDA)
     kwargs.setdefault("scl", _CAM_SCL)
@@ -572,7 +572,7 @@ def camera(**kwargs):
     kwargs.setdefault("flip", True)
     kwargs.setdefault("mirror", True)
     if "i2c" not in kwargs:
-        # Open the board's bus first, so cameraif attaches to it. If the
+        # Open the board's bus first, so cameraio attaches to it. If the
         # camera opened the port on its own, the next machine.I2C on it (the
         # microphone's codec, touch) would find no device, and the bus would
         # stay dead until a hard reset.
@@ -581,7 +581,7 @@ def camera(**kwargs):
     try:
         import camera_sensors   # also finds sensors described in Python (an IMX219)
     except ImportError:
-        return cameraif.Camera(**kwargs)
+        return cameraio.Camera(**kwargs)
     return camera_sensors.open(**kwargs)
 
 

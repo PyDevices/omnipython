@@ -1,0 +1,21 @@
+{
+  "urls": [
+    [
+      "board_config.py",
+      "github:PyDevices/omnipython/board_configs/pygamedisplay/board_config.py"
+    ],
+    [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/pygamedisplay/board_peripherals.py"
+    ]
+  ],
+  "deps": [
+    [
+      "omnipython-desktop",
+      "latest"
+    ]
+  ],
+  "version": "0.1",
+  "description": "Board configuration for PyGame",
+  "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
+}

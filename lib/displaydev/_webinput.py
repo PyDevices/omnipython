@@ -5,15 +5,15 @@
 """
 displaydev._webinput
 
-Browser input turned into ``events`` objects, shared by the PyScript canvas
-(`displaydev.psdisplay`, which listens on the DOM itself) and the Web
+Browser input turned into ``omnipython.events`` objects, shared by the PyScript canvas
+(`displaydev.pyscriptdisplay`, which listens on the DOM itself) and the Web
 Worker display (`displaydev.workerdisplay`, which is handed the same
 events by the page). Nothing here touches ``document``, so it imports in a
 worker too.
 """
 
-import events
-import keys
+from omnipython import events
+from omnipython import keys
 from displaydev._domkeys import (  # noqa: F401  (_buttons_tuple re-exported)
     _buttons_tuple,
     _caps,
@@ -33,7 +33,7 @@ class WebInput:
     """Pointer, wheel, keyboard and gamepad input as an appdev HOST device.
 
     Subclasses decide where the browser events come from; the handlers below
-    turn each one into ``events`` objects, drained through `read`.
+    turn each one into ``omnipython.events`` objects, drained through `read`.
     """
 
     canvas = None

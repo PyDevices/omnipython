@@ -4,7 +4,7 @@
 
 """GPIO button helper for appdev KEYPAD on CircuitPython and MicroPython."""
 
-import keys
+from omnipython import keys
 
 
 class GPIOButtons:

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.device.msc fails a command whose block read or write fails.
+"""usbdev.device.msc fails a command whose block read or write fails.
 
 machine.SDCard reports a failed transfer as a negative errno, or False when
 the card won't initialise, instead of raising, and the drive used to pass
@@ -18,10 +18,10 @@ import types
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "packages" / "usb" / "usb-device-msc" / "usb" / "device" / "msc.py"
+SOURCE = ROOT / "packages" / "usb" / "usbdev-device-msc" / "usbdev" / "device" / "msc.py"
 
 EP_OUT, EP_IN = 0x01, 0x81
-_FAKED = ("micropython", "usb", "usb.device", "usb.device.core", "usb.device.msc")
+_FAKED = ("micropython", "usb", "usb.device", "usb.device.core", "usbdev.device.msc")
 
 
 class Interface:
@@ -65,9 +65,9 @@ def _load():
     usb.device = pkg
     saved = {k: sys.modules.get(k) for k in _FAKED}
     sys.modules.update({"micropython": micropython, "usb": usb, "usb.device": pkg, "usb.device.core": core})
-    spec = importlib.util.spec_from_file_location("usb.device.msc", SOURCE)
+    spec = importlib.util.spec_from_file_location("usbdev.device.msc", SOURCE)
     module = importlib.util.module_from_spec(spec)
-    sys.modules["usb.device.msc"] = module
+    sys.modules["usbdev.device.msc"] = module
     spec.loader.exec_module(module)
     return module, saved
 

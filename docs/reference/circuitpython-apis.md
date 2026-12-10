@@ -22,7 +22,7 @@ native modules, so nothing here runs there unless it says so.
 | `usb_hid` | yes, on boards that can be a USB device | no | [usb_hid](#usb-hid) |
 | `mipidsi`, `dotclockframebuffer`, `rgbmatrix` | yes, on the chips named [below](#display-hardware) | no | [displayif](#display-hardware) |
 | `picotts` | yes, opt-in, needs PSRAM | no | [picotts](#picotts) |
-| `espcamera` | yes, on the ESP32-P4 | no | [cameraif](#espcamera) |
+| `espcamera` | yes, on the ESP32-P4 | no | [cameraio](#espcamera) |
 | `ulab` | yes, with `ulab` built in | no | [ulab](#ulab) |
 
 "With X built in" means the firmware has to be built with that module. The
@@ -150,10 +150,10 @@ opt-in `picotts` module. See the
 
 ## espcamera
 
-On an ESP32-P4, `cameraif` is also importable as `espcamera`, with that module's
-properties (`brightness`, `contrast`, `saturation`) alongside `cameraif`'s own.
+On an ESP32-P4, `cameraio` is also importable as `espcamera`, with that module's
+properties (`brightness`, `contrast`, `saturation`) alongside `cameraio`'s own.
 The
-[cameraif README](https://github.com/PyDevices/omnipython-builds/blob/main/modules/cameraif/README.md#written-for-espcamera)
+[cameraio README](https://github.com/PyDevices/omnipython-builds/blob/main/modules/cameraio/README.md#written-for-espcamera)
 says where a program written for `espcamera` needs a change.
 
 ## ulab

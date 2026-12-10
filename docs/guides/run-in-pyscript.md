@@ -30,5 +30,5 @@ Python in a worker and draw with `displaydev.workerdisplay.WorkerDisplay`:
 the page transfers its canvas to the worker as an `OffscreenCanvas` and
 relays pointer, wheel and key events. [`board_configs/workerdisplay`](https://github.com/PyDevices/omnipython/tree/main/board_configs/workerdisplay) sets it
 up; the module docstring has the few lines of page-side JavaScript and the
-event format. LVGL's `display_driver` and `appdev` work on it unchanged.
+event format. LVGL's `appdev.lvgl` and `appdev` work on it unchanged.
 

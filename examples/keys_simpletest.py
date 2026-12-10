@@ -25,7 +25,7 @@ firmware on a Waveshare ESP32-P4-WIFI6-DEV-KIT. And on OmniPython's
 CircuitPython 11 beta firmware on the same board.
 """
 
-import keys
+from omnipython import keys
 
 # Names and codes go both ways.
 print("K_RETURN is called", keys.keyname(keys.K_RETURN))

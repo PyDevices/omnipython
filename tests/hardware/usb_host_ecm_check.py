@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Check usb.host.net against a real CDC-ECM adapter.
+"""Check usbdev.host.net against a real CDC-ECM adapter.
 
 Finds the adapter, brings it up, waits for DHCP and prints the address, the
 frame counts and a DNS lookup. A CDC-ECM adapter is a USB Ethernet dongle whose
@@ -24,7 +24,7 @@ import socket
 import time
 
 import usb.core
-from usb.host.net import Tether
+from usbdev.host.net import Tether
 
 usb.core.start()
 net = Tether()

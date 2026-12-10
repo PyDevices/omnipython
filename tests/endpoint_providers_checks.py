@@ -1048,9 +1048,9 @@ class RoutedStation(FakeStation):
 
 
 def t_eth():
-    import ethnet
+    from endpointkit.providers import eth as ethnet
     import wifi_manager
-    import wifinet
+    from endpointkit.providers import wifi as wifinet
 
     saved = wifi_manager._known
     wifi_manager._known = lambda module="secrets": [{"ssid": "Home", "password": "homepw"}]
@@ -1108,7 +1108,7 @@ def t_eth():
 
 def t_wifi():
     import wifi_manager
-    import wifinet
+    from endpointkit.providers import wifi as wifinet
 
     store = [{"ssid": "Home", "password": "homepw"}]
     saved = (wifi_manager._known, wifi_manager._remember)
@@ -1228,7 +1228,7 @@ def t_wifi_scan_off_the_poll():
     import _thread
 
     import wifi_manager
-    import wifinet
+    from endpointkit.providers import wifi as wifinet
 
     reads = [0]
     store = [{"ssid": "Home", "password": "homepw"}]
@@ -1303,7 +1303,7 @@ class BackgroundStation(FakeStation):
 
 def t_wifi_rejoin():
     import wifi_manager
-    import wifinet
+    from endpointkit.providers import wifi as wifinet
 
     store = [{"ssid": "Home", "password": "homepw"}, {"ssid": "Upstairs", "password": "uppw"}]
     saved = (wifi_manager._known, wifi_manager._remember, wifinet._ticks_ms)
@@ -1417,7 +1417,7 @@ class FakeEspNow:
 
 
 def t_espnow():
-    import espnowpeers
+    from endpointkit.providers import espnow as espnowpeers
     from endpointkit.fake import FakeProvider
 
     clock = [1000]
@@ -1651,7 +1651,7 @@ class FakeOpenThread:
 
 
 def t_thread():
-    import threadnet
+    from endpointkit.providers import thread as threadnet
     from endpointkit.fake import FakeProvider
 
     clock = [5000]
@@ -1863,7 +1863,7 @@ class FakeTether:
 
 
 def t_bt_tether():
-    import btnet
+    from endpointkit.providers import bt as btnet
 
     phone = bytes([0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6])
     r = Registry()
@@ -1907,7 +1907,7 @@ class FakeHid:
 
 
 def t_bt_device():
-    import btdevice
+    from endpointkit.providers import btdevice
 
     btdevice._providers.clear()
     r = Registry()
@@ -1968,7 +1968,7 @@ class FakePeripheral:
 
 
 def t_ble_device():
-    import btdevice
+    from endpointkit.providers import btdevice
 
     btdevice._providers.clear()
     FakePeripheral.made[:] = []
@@ -2008,7 +2008,7 @@ def t_ble_device():
 
 
 def t_ble_device_refused_while_repl_serves():
-    import btdevice
+    from endpointkit.providers import btdevice
 
     class Repl:
         @staticmethod

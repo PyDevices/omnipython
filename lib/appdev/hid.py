@@ -7,7 +7,7 @@ An `App <appdev.App>` made from a board config follows them for you: plug a
 mouse or a keyboard into the host port, or choose a Bluetooth one, and the
 App gains a `Mouse <appdev.Mouse>` or a `Keyboard <appdev.Keyboard>`. Its
 program gets ``MOUSEMOTION``, ``MOUSEBUTTONDOWN``/``UP``, ``MOUSEWHEEL`` and
-``KEYDOWN``/``KEYUP`` events the way it gets a touch, and ``display_driver``
+``KEYDOWN``/``KEYUP`` events the way it gets a touch, and ``appdev.lvgl``
 gives LVGL a pointer with a cursor and a keypad. Pull the last one out and
 the device goes again.
 
@@ -15,7 +15,7 @@ Every mouse in use moves the one `Mouse`, and every keyboard types on the
 one `Keyboard`. The ones in use are those chosen under endpointkit's
 ``pointer`` and ``keys`` kinds, or, while none is chosen, every one
 plugged into the host port. A Bluetooth one is read while it's chosen,
-once ``bthid`` is registered (appkit's Shell registers it, with the devices
+once ``endpointkit.providers.bthid`` is registered (appkit's Shell registers it, with the devices
 paired before).
 
 The host port is followed on a board whose USB host has a port of its own
@@ -28,7 +28,7 @@ come through its window (``HOST``) instead, and nothing here runs there.
 import errno
 import sys
 
-import events
+from omnipython import events
 import multimer
 
 from .devices import Keyboard, Mouse
@@ -83,7 +83,7 @@ def usb_host_start():
 
 
 def register_usb(registry=None):
-    """Register what's plugged into the USB host port (``usb.host.endpoints``)
+    """Register what's plugged into the USB host port (``usbdev.host.endpoints``)
     in *registry*, unless it is already, starting the port where
     `usb_host_start` says to.
 
@@ -92,16 +92,16 @@ def register_usb(registry=None):
 
     Returns:
         bool: True when it's registered; False where there's no host port
-        to follow, or endpointkit or usb-host-endpoints isn't installed.
+        to follow, or endpointkit or usbdev-host-endpoints isn't installed.
     """
     start = usb_host_start()
     if start is None:
         return False
     try:
         import endpointkit
-        from usb.host import endpoints
+        from usbdev.host import endpoints
     except ImportError:
-        print("appdev.hid: install endpointkit and usb-host-endpoints to use the USB host port's mice and keyboards")
+        print("appdev.hid: install endpointkit and usbdev-host-endpoints to use the USB host port's mice and keyboards")
         return False
     reg = registry if registry is not None else endpointkit.registry
     if usb_registered(reg):
@@ -118,14 +118,14 @@ def _import_usb():
     """Import what following the USB host port takes, where it's installed."""
     try:
         import endpointkit  # noqa: F401
-        from usb.host import endpoints, hid  # noqa: F401
+        from usbdev.host import endpoints, hid  # noqa: F401
     except ImportError:
         pass  # register_usb says what's missing at the first look
 
 
 def usb_registered(registry):
     """True when *registry* has the USB host port's providers already."""
-    endpoints = sys.modules.get("usb.host.endpoints")
+    endpoints = sys.modules.get("usbdev.host.endpoints")
     provider = getattr(endpoints, "UsbProvider", None)
     return provider is not None and any(isinstance(p, provider) for p in registry.providers())
 
@@ -165,7 +165,7 @@ class Follower:
         self.mouse = None
         #: The one keyboard every keyboard in use types on.
         self.keyboard = None
-        #: endpoint id -> (``usb.host.hid.Device``, kind), for each USB one open.
+        #: endpoint id -> (``usbdev.host.hid.Device``, kind), for each USB one open.
         self.open = {}
         self._gone = {}  # endpoint id -> the usb.core.Device that went away under it
         self._usb = False
@@ -193,7 +193,7 @@ class Follower:
         self._started = True
         if register_usb(self.registry):
             import usb.core
-            from usb.host import endpoints, hid
+            from usbdev.host import endpoints, hid
 
             self._core = usb.core
             self._endpoints = endpoints
@@ -246,7 +246,7 @@ class Follower:
             # bthid is in sys.modules from the moment its import starts, and
             # this look can run in the middle of it: until registered() is
             # defined, leave it to the next look.
-            bthid = sys.modules.get("bthid")
+            bthid = sys.modules.get("endpointkit.providers.bthid")
             registered = getattr(bthid, "registered", None)
             if registered is not None and registered():
                 self._bthid = bthid

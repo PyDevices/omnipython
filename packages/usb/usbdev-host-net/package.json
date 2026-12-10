@@ -1,0 +1,7 @@
+{
+  "urls": [
+    ["usbdev/host/net.py", "github:PyDevices/omnipython/packages/usb/usbdev-host-net/usbdev/host/net.py"]
+  ],
+  "deps": [["github:PyDevices/omnipython/packages/usb/usb-core", "main"]],
+  "version": "0.1.0"
+}

@@ -7,7 +7,7 @@
 # backends and pick one at import time through their `auto` module. That design
 # is right and is not what this file is about: the question here is only what
 # gets *shipped* to a device. Installing a board config onto an ESP32-S3 used to
-# pull `windisplay`, `jndisplay`, `wasmdisplay`, `pgdisplay`, `sdldisplay`,
+# pull `windisplay`, `jupyterdisplay`, `wasmdisplay`, `pygamedisplay`, `sdldisplay`,
 # `androidsdl`, `alsa_audio`, `win_audio`, `pygame_audio`, `wasm_audio`, `web_audio`,
 # `sdl2_audio`, `android_audio`, `win32`, `sdl2`, `threading` and `wasm` — about
 # half of what landed, none of it able to execute, all of it minutes of install
@@ -40,10 +40,10 @@ host-only = [
     "_webinput",
     "_windowicon",
     "androidsdl",
-    "jndisplay",
+    "jupyterdisplay",
     "page_camera",
-    "pgdisplay",
-    "psdisplay",
+    "pygamedisplay",
+    "pyscriptdisplay",
     "sdldisplay",
     "wasmdisplay",
     "windisplay",
@@ -108,14 +108,14 @@ pypi-extras = { ble = ["bleak>=1.0"] }
 # midiports and the USB packages are directories at the top of the repository,
 # not in lib/, each with its own manifest.py. `top-level = true` publishes that
 # directory to the index under its own name, so a board installs it with
-#     omip.install("usb-host-msc")
+#     omip.install("usbdev-host-msc")
 # and a board config can require() it by name. The manifest.py is the single
 # source for what a package is, requires and ships: the publisher reads it, and
 # a firmware build freezes the same file. Only the version changes. The index
 # carries the release's version, not the 0.1.0 in the manifest, so every
 # OmniPython package in it is at the same number. A section takes no other keys.
 #
-# A package that require()s another here (usb-host-msc needs usb-core) must have
+# A package that require()s another here (usbdev-host-msc needs usb-core) must have
 # that one listed too; the publisher refuses to sync otherwise, and
 # tests/test_mip_split.py refuses a directory with a manifest.py that is missing
 # from this list. package.json is for installing straight from GitHub and is
@@ -163,52 +163,52 @@ pypi-desktop = true
 [usb-core]
 top-level = true
 
-[usb-host-audio]
+[usbdev-host-audio]
 top-level = true
 
-[usb-host-cdc]
-top-level = true
-pypi-desktop = true
-
-[usb-host-dfu]
+[usbdev-host-cdc]
 top-level = true
 pypi-desktop = true
 
-[usb-host-endpoints]
-top-level = true
-
-[usb-host-hid]
+[usbdev-host-dfu]
 top-level = true
 pypi-desktop = true
 
-[usb-host-msc]
+[usbdev-host-endpoints]
+top-level = true
+
+[usbdev-host-hid]
 top-level = true
 pypi-desktop = true
 
-[usb-host-mtp]
+[usbdev-host-msc]
 top-level = true
 pypi-desktop = true
 
-[usb-host-net]
+[usbdev-host-mtp]
+top-level = true
+pypi-desktop = true
+
+[usbdev-host-net]
 top-level = true
 
-[usb-host-video]
+[usbdev-host-video]
 top-level = true
 
-[usb-device-audio]
+[usbdev-device-audio]
 top-level = true
 
-[usb-device-endpoints]
+[usbdev-device-endpoints]
 top-level = true
 
-[usb-device-msc]
+[usbdev-device-msc]
 top-level = true
 
-[usb-device-mtp]
+[usbdev-device-mtp]
 top-level = true
 
-[usb-device-net]
+[usbdev-device-net]
 top-level = true
 
-[usb-device-video]
+[usbdev-device-video]
 top-level = true

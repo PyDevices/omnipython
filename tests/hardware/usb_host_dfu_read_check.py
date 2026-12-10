@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Check usb.host.dfu by reading a board's flash through its DFU bootloader.
+"""Check usbdev.host.dfu by reading a board's flash through its DFU bootloader.
 
 Reads the first 128 KB of an Arduino GIGA's firmware0 (flash address
 0x08040000) and compares its SHA-256 with the file it was flashed from. It
@@ -24,7 +24,7 @@ import hashlib
 import time
 
 import usb.core
-from usb.host.dfu import Dfu
+from usbdev.host.dfu import Dfu
 
 # Change these to match your setup.
 # The GIGA's bootloader starts its address pointer at firmware0, so the first

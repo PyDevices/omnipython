@@ -4,7 +4,7 @@ OmniPython runs in JupyterLab, Jupyter Notebook, and VS Code / Cursor notebooks
 through the **`JNDisplay`** backend. `displaydev.auto.AutoDisplay` detects the
 notebook (`get_ipython()`) and selects it.
 
-Board config: [`board_configs/jndisplay/board_config.py`](https://github.com/PyDevices/omnipython/blob/main/board_configs/jndisplay/board_config.py). It exports the Jupyter
+Board config: [`board_configs/jupyterdisplay/board_config.py`](https://github.com/PyDevices/omnipython/blob/main/board_configs/jupyterdisplay/board_config.py). It exports the Jupyter
 display and host reader; `appdev.App(board_config)`
 registers the corresponding host device.
 
@@ -43,7 +43,7 @@ widget*, not the cell chrome. `JNDevices` captures mouse (motion, buttons), whee
 and keyboard input on it via `ipyevents`, mapping them to the same event API as
 hardware. The widget must be focused to receive key events, and the notebook
 front end may consume some keys. Quit uses `JNDisplay.quit_chord`
-(**Back** / `keys.K_AC_BACK`); reassign it if the front end intercepts it.
+(**Back** / `omnipython.keys.K_AC_BACK`); reassign it if the front end intercepts it.
 
 **Limitation:** a mouse click arrives as `MOUSEBUTTONDOWN` / `MOUSEMOTION` /
 `MOUSEBUTTONUP`, which the app treats as touch. There is no encoder

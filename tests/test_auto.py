@@ -22,7 +22,7 @@ class AutoSelectTests(unittest.TestCase):
     def test_desktop_is_sdl2_without_uwin32(self):
         with mock.patch.object(auto, "_is_micropython", return_value=False):
             with mock.patch.object(auto, "_uwin32_available", return_value=False), mock.patch.object(
-                auto, "_module_available", side_effect=lambda name: name == "usdl2"
+                auto, "_module_available", side_effect=lambda name: name == "_sdl2"
             ):
                 self.assertEqual(auto.select_backend(), "sdl2_audio")
 
@@ -57,7 +57,7 @@ class AutoSelectTests(unittest.TestCase):
         ), mock.patch.object(auto.sys, "platform", "linux"), mock.patch.object(
             auto, "_alsa_cards", return_value=True
         ):
-            with mock.patch.object(auto, "_module_available", side_effect=lambda n: n == "usdl2"):
+            with mock.patch.object(auto, "_module_available", side_effect=lambda n: n == "_sdl2"):
                 self.assertEqual(auto.select_backend(), "sdl2_audio")
             with mock.patch.object(auto, "_module_available", side_effect=lambda n: n == "pygame"):
                 self.assertEqual(auto.select_backend(), "pygame_audio")

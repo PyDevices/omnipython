@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.host.hid on MicroPython itself: the same reports through the decoder,
+"""usbdev.host.hid on MicroPython itself: the same reports through the decoder,
 and what a read costs the heap. A plain script, run by test_usb_host_hid.py
 under unix MicroPython (and fine under CPython)::
 
@@ -35,10 +35,10 @@ class _Mod:
 core = _Mod()
 core.USBError, core.USBTimeoutError = USBError, USBTimeoutError
 sys.modules["usb.core"] = core
-# usb.host.hid is imported by file, since a stand-in usb package can't hold a path.
+# usbdev.host.hid is imported by file, since a stand-in usb package can't hold a path.
 import os  # noqa: E402
 
-sys.path.insert(0, (os.getenv("USB_HOST_HID_ROOT") or _root + "/usb-host-hid") + "/usb/host")
+sys.path.insert(0, (os.getenv("USB_HOST_HID_ROOT") or _root + "/usbdev-host-hid") + "/usbdev/host")
 usb = _Mod()
 usb.core = core
 sys.modules["usb"] = usb

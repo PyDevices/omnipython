@@ -180,7 +180,7 @@ test across MicroPython and CircuitPython.
 
 `appdev.App` is built on this: `app.every()` returns a `multimer.Timer`, the
 device service tick and each display's refresh are ordinary timers you see in
-`report()`, and an `App` sets `keepalive`. `display_driver` (LVGL) runs LVGL
+`report()`, and an `App` sets `keepalive`. `appdev.lvgl` (LVGL) runs LVGL
 on one timer that asks LVGL when to come back, and presents from the
 display's `frame_clock`. Neither needs `app.run()`.
 

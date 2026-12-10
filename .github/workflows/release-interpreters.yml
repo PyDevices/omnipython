@@ -189,7 +189,7 @@ jobs:
         run: |
           bin/circuitpython.exe -c "import sys; print(sys.version); print(sys.implementation, sys.platform); assert sys.implementation.name == 'circuitpython' and sys.platform == 'win32'"
           bin/circuitpython.exe -c "import pygraphics, lvgl, audiograph, ulab, synthio; print('circuitpython.exe modules ok')"
-          bin/circuitpython.exe -c "import events, pdwidgets, palettes; print('circuitpython.exe frozen packages ok')"
+          bin/circuitpython.exe -c "from omnipython import events; import pdwidgets, palettes; print('circuitpython.exe frozen packages ok')"
 
   assemble:
     needs: [gate, build, cp-windows-run]
@@ -230,8 +230,8 @@ jobs:
           bin/circuitpython -c "import sys; print(sys.version); import pygraphics, lvgl; print(sys.implementation.name, 'modules ok')"
           # Every frozen package imports, so one that needs a module the
           # build left out (pdwidgets without events, #290) fails here.
-          bin/circuitpython -c "import events, pdwidgets, palettes; print('circuitpython frozen packages ok')"
-          bin/micropython -c "import events, pdwidgets, palettes; print('micropython frozen packages ok')"
+          bin/circuitpython -c "from omnipython import events; import pdwidgets, palettes; print('circuitpython frozen packages ok')"
+          bin/micropython -c "from omnipython import events; import pdwidgets, palettes; print('micropython frozen packages ok')"
           # Coverage instrumentation stays quiet here, where its profile path
           # exists, and prints a thousand lines on exit everywhere else.
           for b in bin/micropython bin/circuitpython; do

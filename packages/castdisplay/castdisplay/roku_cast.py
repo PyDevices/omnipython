@@ -8,9 +8,9 @@
 #   * Control, over ECP (Roku's External Control Protocol on port 8060):
 #     power, keys, launching apps, reading what is on screen. Works from any
 #     host with a socket, the P4 included.
-#   * Cast, over Miracast-over-Infrastructure (micecast + the castif C task):
+#   * Cast, over Miracast-over-Infrastructure (micecast + the castio C task):
 #     mirror a framebuffer to the TV, with sound. Needs the ESP32-P4 firmware
-#     that carries castif.
+#     that carries castio.
 #
 # The Roku needs the MICE Session Request first, and micecast now answers the
 # sink's own OPTIONS before asking for its capabilities (an early GET_PARAMETER
@@ -121,7 +121,7 @@ class RokuScreen:
     def cast(self, fb, scene=None, seconds=60, fps=30, bitrate=3_000_000, audio=None, stop=None,
              size=(720, 720), skip_ms=None):
         """Mirror `fb` to the TV until `seconds` elapse or `stop()` returns True.
-        Blocks until the cast ends. The castif C task on core 0 streams;
+        Blocks until the cast ends. The castio C task on core 0 streams;
         `audio` is a castfast feed (PumpFeed, TapFeed) or a callable returning
         10 ms blocks of 48 kHz stereo s16 little-endian PCM (the speaker's
         format)."""

@@ -23,7 +23,7 @@ try:
 except (NameError, IndexError):
     pass
 
-import mp4mux  # noqa: E402
+from omnipython import mp4mux  # noqa: E402
 
 FRAME_MS = (30, 40, 50)
 AUDIO_BLOCK = 320  # frames, 20 ms at 16 kHz

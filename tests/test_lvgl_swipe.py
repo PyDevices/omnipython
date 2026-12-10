@@ -1,10 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""display_driver's pointer indev: a slow one-finger swipe makes LVGL's
+"""appdev.lvgl's pointer indev: a slow one-finger swipe makes LVGL's
 GESTURE, and two fingers still make only a two-finger swipe.
 
-Runs ``import display_driver`` against real LVGL and SDL's dummy video in a
+Runs ``appdev.lvgl.start()`` against real LVGL and SDL's dummy video in a
 child process (the import builds the program's one display and App), then
 feeds the pointer the way a touch panel does: a finger moving a few pixels
 per read, each position read twice, as touch chips repeat it.
@@ -27,10 +27,11 @@ except ImportError:
 CHILD = r'''
 import os, sys
 import lvgl as lv
-import events
-import display_driver
+from omnipython import events
+from appdev import lvgl
+lvgl.start()
 
-vd = display_driver._drivers[0].virtual_devices[0]
+vd = lvgl._drivers[0].virtual_devices[0]
 ptr = vd._vd_pointer
 scr = lv.screen_active()
 scr.remove_flag(lv.obj.FLAG.SCROLLABLE)

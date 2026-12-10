@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Put OmniPython packages on ``sys.path`` for unit tests.
 
-Import this before ``audiodev`` / ``usdl2`` / ``displaydev`` / ``multimer`` /
+Import this before ``audiodev`` / ``_sdl2`` / ``displaydev`` / ``multimer`` /
 ``mip`` so the in-repo trees are found without a separate install.
 """
 
@@ -33,5 +33,5 @@ PATH_ENTRIES = [
 DISPLAYDEV_DIR = str(ROOT / "lib" / "displaydev")
 MULTIMER_DIR = str(ROOT / "lib" / "multimer")
 APPDEV_DIR = str(ROOT / "lib" / "appdev")
-EVENTS_PY = str(ROOT / "lib" / "events.py")
-KEYS_PY = str(ROOT / "lib" / "keys.py")
+EVENTS_PY = str(ROOT / "lib" / "omnipython" / "events.py")
+KEYS_PY = str(ROOT / "lib" / "omnipython" / "keys.py")

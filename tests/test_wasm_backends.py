@@ -137,8 +137,8 @@ class WasmBackendTests(unittest.TestCase):
         self.assertEqual(bytes(registered_buf), b"\x00\xf8" * 8)
 
     def test_input_maps_pointer_touch_wheel_keyboard_and_gamepad(self):
-        import events
-        import keys
+        from omnipython import events
+        from omnipython import keys
         from displaydev.wasmdisplay import WasmDevices
 
         self.bridge.events.extend(

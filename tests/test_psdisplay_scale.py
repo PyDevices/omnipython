@@ -40,13 +40,13 @@ class TestPSDisplayTouchScale(unittest.TestCase):
         self._mods.start()
         self._path = mock.patch.object(sys, "path", [str(_LIB)] + sys.path)
         self._path.start()
-        sys.modules.pop("displaydev.psdisplay", None)
-        from displaydev import psdisplay
+        sys.modules.pop("displaydev.pyscriptdisplay", None)
+        from displaydev import pyscriptdisplay
 
-        self.PSDisplay = psdisplay.PSDisplay
+        self.PSDisplay = pyscriptdisplay.PSDisplay
 
     def tearDown(self):
-        sys.modules.pop("displaydev.psdisplay", None)
+        sys.modules.pop("displaydev.pyscriptdisplay", None)
         self._path.stop()
         self._mods.stop()
 

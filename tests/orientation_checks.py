@@ -14,7 +14,7 @@ import sys
 if len(sys.argv) > 1:
     sys.path.insert(0, sys.argv[1])
 
-from orientation import Orientation, sector  # noqa: E402
+from omnipython.orientation import Orientation, sector  # noqa: E402
 
 # Readings in g as a QMA6100P at +-2 g gives them, held still with a little
 # noise, in the board's frame: Y up when the screen shows unrotated.

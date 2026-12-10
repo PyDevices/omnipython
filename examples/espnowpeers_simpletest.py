@@ -24,7 +24,7 @@ other and printed its hellos.
 import time
 
 import endpointkit
-import espnowpeers
+from endpointkit.providers import espnow as espnowpeers
 
 # Change these to match your setup.
 SECONDS = 30  # how long to run

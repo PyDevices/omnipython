@@ -20,7 +20,7 @@ from types import SimpleNamespace
 
 import appdev
 import board_config
-import events
+from omnipython import events
 import pdwidgets as pd
 from PIL import Image
 

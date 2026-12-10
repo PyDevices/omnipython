@@ -2,14 +2,14 @@
 
 Cross-platform input events with PyGame/SDL2-style types. `appdev` is the
 poller and device mux (`App`, `HostEvents`, …). Event type constants
-and namedtuples live in `events`; SDL key codes live in `keys`.
+and namedtuples live in `omnipython.events`; SDL key codes live in `omnipython.keys`.
 
 For board wiring and application-owned coordinator setup, see **[App and board config](write-an-application.md)**.
 
 ## Quick start — poll loop
 
 ```python
-import events
+from omnipython import events
 import appdev
 
 app = appdev.App()
@@ -27,7 +27,7 @@ while True:
 ## Quick start — subscribe
 
 ```python
-import events
+from omnipython import events
 import appdev
 
 app = appdev.App()
@@ -125,7 +125,7 @@ The [PyScript display](displays.md#psdisplay) section covers the `touch` flag th
 | `Encoder` | `read()` returns scroll delta / button state. |
 | `Joystick` | `joystick_driver` with PyGame-style `get_axis`, `get_button`, `get_hat`, … |
 | `Mouse` | `read()` returns `(buttons, dx, dy, wheel)` reports, or `feed()` takes one; keeps a position on the display and maps to mouse events with `touch=False`. Device type `appdev.MOUSE` (LVGL `INDEV_TYPE.POINTER`, with a cursor). |
-| `Keyboard` | `read()` returns `events.Key` records, or `feed_hid()` takes a HID usage; keeps Caps Lock. Device type `appdev.KEYPAD`. |
+| `Keyboard` | `read()` returns `omnipython.events.Key` records, or `feed_hid()` takes a HID usage; keeps Caps Lock. Device type `appdev.KEYPAD`. |
 
 Register devices with `app.register(dev)` or the constructor helpers
 (`appdev.App(..., touch_read=...)`, `app.add_keypad(read=...)`, etc.).
@@ -137,7 +137,7 @@ On a board, an `App` made from a board config follows the mice and keyboards
 plugged into its USB host port, and the Bluetooth ones chosen
 ([Bluetooth input](bluetooth-input.md)). While one is in use the App has a
 `Mouse` or a `Keyboard`, so your program gets mouse and key events the way it
-gets touch, and `display_driver` gives LVGL a pointer with a cursor and a
+gets touch, and `appdev.lvgl` gives LVGL a pointer with a cursor and a
 keypad. Pull the last one out and the device goes again. You write nothing for
 this: `appdev.hid` does it, and `app.hid.mouse` and `app.hid.keyboard` are the
 devices it adds.
@@ -151,7 +151,7 @@ left alone. A computer's mouse and keyboard come through its window instead.
 
 ```python
 import appdev
-import events
+from omnipython import events
 
 class MyDriver:
     def get_instance_id(self):
@@ -177,7 +177,7 @@ app.on(
 ## Quit handling
 
 When it has a display, the app handles quit implicitly: on
-`events.QUIT` it runs `before_quit` (if set), then each `on_quit` callback,
+`omnipython.events.QUIT` it runs `before_quit` (if set), then each `on_quit` callback,
 then stops its timers and calls `display.quit()`. Set `app.before_quit` for application-specific
 teardown before the display is released. LVGL uses its own coordinator.
 
@@ -213,12 +213,12 @@ app.run()
 ```
 
 `display_drv.quit()` only releases resources (REPL-safe); your loop must still
-exit when `app.quit_requested` becomes true or you handle `events.QUIT`.
+exit when `app.quit_requested` becomes true or you handle `omnipython.events.QUIT`.
 
 ## Custom events and devices
 
 ```python
-import events
+from omnipython import events
 import appdev
 
 events.register_event(types={"MINE": None}, classes={"Mine": "type a b"})
@@ -239,7 +239,7 @@ the active app instance.
 
 Applications construct `appdev.App(board_config)`.
 Board configs expose neutral hardware capabilities and never instantiate
-an app. Display-only apps may omit appdev; LVGL uses `display_driver`.
+an app. Display-only apps may omit appdev; LVGL uses `appdev.lvgl`.
 See [App and board config](write-an-application.md), [Architecture](../how-it-works/architecture.md), and [Displays](displays.md).
 
 ## Examples

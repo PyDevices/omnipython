@@ -38,7 +38,7 @@ gives you, and how to set the board up. The role names (`audio_out`, `pcm_in`,
   plays, beside the REPL's serial port. Needs firmware with
   `machine.USBDevice` and micropython-lib's `usb-device-midi`.
 - **USB host:** the USB-A port hosts keyboards, mice, flash drives and MIDI
-  controllers through `usb.core`, `usb.host.hid`, `usb.host.msc` and
+  controllers through `usb.core`, `usbdev.host.hid`, `usbdev.host.msc` and
   `midiports.usb_host`, while the USB-C port stays the REPL. The port has no
   power until `usb.core.start()`. Bus-powered devices that draw more than about
   500 mA may not run; use a powered hub. Needs firmware with the `usbhost`
@@ -48,7 +48,7 @@ gives you, and how to set the board up. The role names (`audio_out`, `pcm_in`,
   and apps that read `/sd` (midiEngine's `/sd/midi` and `/sd/soundfonts`, the MP3
   player) find the drive's files. It starts the USB host, so keep a keyboard or
   MIDI device in the same hub, and give it a few seconds to show up. It needs
-  `usb.host.msc` in the ROMFS, which a `usbhost` firmware's ROMFS carries (below). Interrupting a transfer to the drive can leave
+  `usbdev.host.msc` in the ROMFS, which a `usbhost` firmware's ROMFS carries (below). Interrupting a transfer to the drive can leave
   it timing out until the board resets.
 - **Bluetooth LE:** `ble` is a bledev adapter over the GIGA's Murata 1DX,
   which also answers every `bluetooth.BLE` method. Needs firmware with

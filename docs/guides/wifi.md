@@ -213,7 +213,7 @@ minute, so a board that booted while the router was down joins by itself
 once it's back. Setup mode started by `run()` doesn't: you asked for a new
 network, so it waits for one.
 
-The page is drawn in LVGL when the board has `lvgl` and `display_driver`,
+The page is drawn in LVGL when the board has `lvgl` and `appdev.lvgl`,
 otherwise with `pygraphics` on `board_config.display_drv`. With neither, the
 REPL is the only screen. The QR code needs `lv.qrcode`, or `adafruit_miniqr`
 for the `pygraphics` page.
@@ -270,12 +270,12 @@ It keeps 16 at most.
 
 ## Join from a picker
 
-`wifinet` puts the networks in range under endpointkit's `net` kind, so a
+`endpointkit.providers.wifi` puts the networks in range under endpointkit's `net` kind, so a
 picker, such as appkit's, lists them and joins one when you tap it:
 
 ```python
 import endpointkit
-import wifinet
+from endpointkit.providers import wifi as wifinet
 
 wifinet.register()
 endpointkit.refresh("net")   # ask for a scan
@@ -304,14 +304,14 @@ seconds (`JOIN_TIMEOUT_S`) for the network.
 ### Move traffic to Ethernet and back
 
 On a board with an Ethernet port as well, such as the ESP32-P4-WIFI6-DEV-KIT,
-`ethnet` adds the port as `eth:0`. Choosing it moves the board's traffic onto
+`endpointkit.providers.eth` adds the port as `eth:0`. Choosing it moves the board's traffic onto
 Ethernet while Wi-Fi stays joined, and choosing the Wi-Fi network moves it
 back:
 
 ```python
 import endpointkit
-import ethnet
-import wifinet
+from endpointkit.providers import eth as ethnet
+from endpointkit.providers import wifi as wifinet
 
 wifinet.register()
 ethnet.register()                       # board_peripherals.ethernet()

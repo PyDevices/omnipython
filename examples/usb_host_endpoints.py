@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """List what's plugged into the board's USB host port, as it changes.
 
-Registers ``usb.host.endpoints``, which starts the host port and puts
+Registers ``usbdev.host.endpoints``, which starts the host port and puts
 every device on it into endpointkit's lists under the role it plays: a
 keyboard under ``keys``, a MIDI keyboard under ``midi.in`` and
 ``midi.out``, a flash drive under ``storage``, a USB serial board under
@@ -14,7 +14,7 @@ when nothing moves. Success is your devices listed under their kinds,
 with a hub's devices each listed on their own.
 
 Needs: a board running MicroPython with the OmniPython USB host, such
-as an ESP32-S2, S3, P4 or S31, the usb-host-endpoints package (mip
+as an ESP32-S2, S3, P4 or S31, the usbdev-host-endpoints package (mip
 brings endpointkit and usb.core with it), and a USB device or hub on the
 host port. A usb package frozen into the firmware wins over ``/lib``, so
 a firmware with usb frozen in needs one whose ``usb.core`` has
@@ -23,12 +23,12 @@ use the UART or WebREPL, because the host takes that port.
 
 Run it:
 
-    mpremote mip install github:PyDevices/omnipython/packages/usb/usb-host-endpoints
+    mpremote mip install github:PyDevices/omnipython/packages/usb/usbdev-host-endpoints
     mpremote run usb_host_endpoints.py
 
 Tested on: Waveshare ESP32-S31-Touch-LCD-4.3C on MicroPython
 v1.30.0-preview.160 (built 2026-11-22), over WebREPL, with this
-repository's usb.core, usb.host.endpoints and endpointkit ahead of the
+repository's usb.core, usbdev.host.endpoints and endpointkit ahead of the
 frozen ones, and a USB hub holding a MIDI keyboard, a flash drive and
 another board's USB serial port. The hub's power was cycled once while
 it watched.
@@ -37,7 +37,7 @@ it watched.
 import time
 
 import endpointkit
-from usb.host import endpoints
+from usbdev.host import endpoints
 
 # Change these to match your setup.
 SECONDS = 60  # how long to watch for devices coming and going

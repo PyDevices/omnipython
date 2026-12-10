@@ -129,7 +129,7 @@ _SINK_DEVICE = "bt-sink"
 _AUDIO_VIDEO = 4
 
 _CHUNK_MS = 40
-# What open_out() keeps queued for each latency profile, as usb.host.audio does.
+# What open_out() keeps queued for each latency profile, as usbdev.host.audio does.
 _LOOKAHEAD_MS = {None: 80, "low": 80, "buffered": 300}
 
 

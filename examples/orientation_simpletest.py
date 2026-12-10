@@ -23,7 +23,7 @@ import time
 
 import board_config
 import board_peripherals
-from orientation import Orientation
+from omnipython.orientation import Orientation
 
 # Change these to match your setup.
 SECONDS = 30  # how long to watch

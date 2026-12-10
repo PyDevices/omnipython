@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "lib")]
 
-import ssdp  # noqa: E402
+from omnipython import ssdp  # noqa: E402
 
 NS = {"u": "urn:schemas-upnp-org:device-1-0"}
 

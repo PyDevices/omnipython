@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""pycast's sound path on CPython: the LPCM mux against castif's C muxer,
+"""pycast's sound path on CPython: the LPCM mux against castio's C muxer,
 the resampler, the block ring, and the paced speaker."""
 import array
 import os
@@ -25,7 +25,7 @@ def _bytes(x):
 
 class TsMuxTest(unittest.TestCase):
     def test_matches_castif(self):
-        # tsmux_lpcm_golden.hex is castif's tsmux.Muxer(lpcm=True) on the same calls
+        # tsmux_lpcm_golden.hex is castio's tsmux.Muxer(lpcm=True) on the same calls
         with open(os.path.join(HERE, "data", "tsmux_lpcm_golden.hex")) as f:
             golden = bytes.fromhex(f.read().strip())
         m = pycast.TsMux(lpcm=True)

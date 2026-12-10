@@ -6,8 +6,8 @@
 import sys
 import unittest
 import _env
-import events
-import keys
+from omnipython import events
+from omnipython import keys
 import appdev
 from appdev import (
     App,

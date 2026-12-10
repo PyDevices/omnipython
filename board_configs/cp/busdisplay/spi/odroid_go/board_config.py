@@ -14,7 +14,7 @@ from ili9341 import ILI9341
 from keypad_gpio import GPIOButtons
 
 
-import keys
+from omnipython import keys
 
 release_displays()
 

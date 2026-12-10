@@ -7,8 +7,8 @@ audiodev\.wasm_audio
 audiodev\.win_audio
 # displaydev and bledev likewise walk platform backends that need pygame, a browser,
 # Windows or a board's Bluetooth module.
-displaydev\.pgdisplay
-displaydev\.psdisplay
+displaydev\.pygamedisplay
+displaydev\.pyscriptdisplay
 displaydev\.wasmdisplay
 displaydev\.windisplay
 bledev\.cpble
@@ -22,3 +22,5 @@ midiports\.windows
 # pdwidgets.Area is pygraphics' C type: its constructor takes a rectangle in several
 # shapes, and introspection only sees `(self)`.
 pdwidgets\.Area\.__init__
+# mp4mux has no stub; listing the omnipython package walks into it.
+omnipython\.mp4mux(\..*)?

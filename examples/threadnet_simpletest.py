@@ -23,7 +23,7 @@ v1.30.0-preview.322 built with openthread, forming a network and leading it.
 import time
 
 import endpointkit
-import threadnet
+from endpointkit.providers import thread as threadnet
 
 # Change these to match your setup.
 NAME = "example"  # the new network's name

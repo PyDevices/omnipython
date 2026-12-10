@@ -15,7 +15,7 @@ import mmap
 import os
 import struct
 
-import keys
+from omnipython import keys
 from displaydev.fbdisplay import FBDisplay
 
 FB_NAME = "fb_ili9340"  # the panel's framebuffer driver, as the kernel names it

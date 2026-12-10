@@ -16,7 +16,7 @@ with each kind of peripheral described honestly by its role.
   header reaches an RJ45.
 - Ethernet on CircuitPython. A board with an Ethernet port lists it under `net`
   on MicroPython and moves its traffic there from a picker; CircuitPython boards
-  with a port get the same, through `ethnet`.
+  with a port get the same, through `endpointkit.providers.eth`.
 - A NeoTrellis M4 config: the 4x8 NeoPixel grid and its keys, the ADXL343
   accelerometer and the DAC audio out get roles, so it runs apps as a light-up
   keypad.

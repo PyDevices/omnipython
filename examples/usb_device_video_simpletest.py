@@ -9,7 +9,7 @@ sideways, so you can tell frames are arriving live. Replace ``make_frame()``
 with a capture from a real camera to send its picture.
 
 Needs: an ESP32-S2, S3 or P4 board running MicroPython with the OmniPython
-streaming endpoints, with ``usb-device`` and ``usb-device-video`` installed.
+streaming endpoints, with ``usb-device`` and ``usbdev-device-video`` installed.
 Plug the board's USB device port into your computer. The program keeps the
 board's serial port, so the REPL stays on the same cable.
 
@@ -29,7 +29,7 @@ computer: a capture there read 160x120 frames of the ramp at about 13 a second.
 import time
 
 import usb.device
-from usb.device.video import CameraInterface
+from usbdev.device.video import CameraInterface
 
 # Change these to match your setup.
 WIDTH, HEIGHT = 160, 120

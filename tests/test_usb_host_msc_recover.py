@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.host.msc puts a drive back in step after a command fails part way.
+"""usbdev.host.msc puts a drive back in step after a command fails part way.
 
 A read the host can't finish (it times out, or there's no memory for its
 transfer) leaves the drive in the middle of the command. Without a reset the
@@ -20,8 +20,8 @@ import types
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "packages" / "usb" / "usb-host-msc" / "usb" / "host" / "msc.py"
-_FAKED = ("usb", "usb.core", "usb.host", "usb.host.msc")
+SOURCE = ROOT / "packages" / "usb" / "usbdev-host-msc" / "usbdev" / "host" / "msc.py"
+_FAKED = ("usb", "usb.core", "usb.host", "usbdev.host.msc")
 
 
 class USBError(OSError):
@@ -126,7 +126,7 @@ def load():
     sys.modules["usb"] = usb
     sys.modules["usb.core"] = core
     try:
-        spec = importlib.util.spec_from_file_location("usb.host.msc", SOURCE)
+        spec = importlib.util.spec_from_file_location("usbdev.host.msc", SOURCE)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
     finally:

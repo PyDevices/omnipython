@@ -26,7 +26,7 @@ the way to the encoder. The other two send it at the panel's own size.
 
 The panel and the app carry on as before. Each frame the app finishes is
 handed to the stream, which encodes it on its own: on an ESP32-P4 that is the
-firmware's ``castif`` task, on CPython ffmpeg.
+firmware's ``castio`` task, on CPython ffmpeg.
 """
 
 import sys
@@ -35,9 +35,9 @@ import time
 from multimer import every, ticks_diff, ticks_ms
 
 try:
-    import castif
+    import castio
 except ImportError:
-    castif = None
+    castio = None
 
 try:
     import uctypes
@@ -129,13 +129,13 @@ class HlsMirror:
         self.display = display
         w, h = display.width, display.height
         path = "/r%d" % (time.ticks_ms() & 0xFFFFFF if hasattr(time, "ticks_ms") else int(time.time() * 1000) & 0xFFFFFF)
-        if castif is not None:
-            self.hls = castif.Hls(w, h, fps=fps, bitrate=bitrate, port=port, path=path, segments=segments)
+        if castio is not None:
+            self.hls = castio.Hls(w, h, fps=fps, bitrate=bitrate, port=port, path=path, segments=segments)
         else:
             import sys
 
             if sys.implementation.name != "cpython":
-                raise RuntimeError("mirror_hls needs an ESP32-P4 (castif) or CPython with ffmpeg")
+                raise RuntimeError("mirror_hls needs an ESP32-P4 (castio) or CPython with ffmpeg")
             from .hls_display import _FfmpegHls
 
             self.hls = _FfmpegHls(w, h, fps=fps, bitrate=bitrate, port=port, path=path, segments=segments)
@@ -189,7 +189,7 @@ def mirror_hls(display, fps=20, bitrate=2_000_000, port=8090, segments=4, log=pr
     Raises:
         ValueError: The display keeps no whole frame, or its size can't be
             encoded.
-        RuntimeError: Neither ``castif`` nor ffmpeg is here.
+        RuntimeError: Neither ``castio`` nor ffmpeg is here.
     """
     return HlsMirror(display, fps=fps, bitrate=bitrate, port=port, segments=segments, log=log)
 
@@ -254,15 +254,15 @@ class ScaledMirror:
 
     def __init__(self, display, sink=None, kind="roku", width=1280, height=720, fps=25,
                  bitrate=4_000_000, port=8554, name=None, audio=None, audio_format=(24000, 2), log=None):
-        if castif is None:
-            raise RuntimeError("mirror_scaled needs an ESP32-P4 with castif")
+        if castio is None:
+            raise RuntimeError("mirror_scaled needs an ESP32-P4 with castio")
         if kind not in ("roku", "windows", "rtsp"):
             raise ValueError("kind is 'roku', 'windows' or 'rtsp'")
         if kind != "rtsp" and not sink:
             raise ValueError("a Miracast mirror needs the sink's address")
-        import ppa
+        import pixelops
 
-        self._ppa = ppa
+        self._pixelops = pixelops
         bufs = display.framebuffers() if hasattr(display, "framebuffers") else None
         if bufs is None:
             raise ValueError("this display keeps no frame in memory to cast")
@@ -284,7 +284,7 @@ class ScaledMirror:
         self._stop = False
         self._running = False
         if kind == "rtsp":
-            self.out = castif.Rtsp(width, height, fps=fps, bitrate=bitrate, port=port, yuv420=True)
+            self.out = castio.Rtsp(width, height, fps=fps, bitrate=bitrate, port=port, yuv420=True)
             self.out.start()
             self.url = "rtsp://%s:%d/" % (_own_address(), port)
             self.log("RTSP at", self.url)
@@ -297,7 +297,7 @@ class ScaledMirror:
                     self.audio = castfast.TapFeed(rate=audio_format[0], channels=audio_format[1], log=self.log)
                 except Exception as e:  # firmware without the audio pump: a silent cast
                     self.log("cast sound off:", repr(e))
-            self.out = castif.Cast(width, height, fps=fps, bitrate=bitrate,
+            self.out = castio.Cast(width, height, fps=fps, bitrate=bitrate,
                                    audio=self.audio is not None, yuv420=True)
             self._start()
         self._dirty = True
@@ -331,18 +331,18 @@ class ScaledMirror:
         buf = self.out.buffer()
         if buf is None:  # the encoder still has the last frame: next tick
             return
-        ppa = self._ppa
+        pixelops = self._pixelops
         W, H = self.width, self.height
         # The stream's two buffers start out zero, which is green in YUV:
         # paint each black once. Only the picture's block is drawn after.
         addr = _address(buf)
         if addr not in self._cleared:
-            ppa.srm(self._black, 16, 16, buf, W, H, dst_fmt=ppa.YUV420, limited=True)
+            pixelops.srm(self._black, 16, 16, buf, W, H, dst_fmt=pixelops.YUV420, limited=True)
             self._cleared.append(addr)
         x, y, w, h = self._box
         d = self.display
         self._dirty = False
-        ppa.srm(_front(d), self._stride, d.height, buf, W, H, dst_fmt=ppa.YUV420,
+        pixelops.srm(_front(d), self._stride, d.height, buf, W, H, dst_fmt=pixelops.YUV420,
                 src_rect=self._src_rect, x=x, y=y, w=w, h=h, limited=True, approx=True)
         self.out.offer()
 
@@ -387,7 +387,7 @@ class ScaledMirror:
             self._running = False
 
     def stats(self):
-        """The stream's counters, castif's names: frames, fps (in
+        """The stream's counters, castio's names: frames, fps (in
         thousandths), offers, and the rest."""
         return self.out.stats()
 

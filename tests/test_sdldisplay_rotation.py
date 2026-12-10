@@ -22,9 +22,9 @@ if str(_TESTS) not in sys.path:
 import _env  # noqa: E402, F401
 
 try:
-    import usdl2
+    import _sdl2
     from displaydev import sdldisplay
-except Exception as exc:  # usdl2 / SDL2 missing on this host
+except Exception as exc:  # _sdl2 / SDL2 missing on this host
     sdldisplay = None
     _SKIP = str(exc)
 else:
@@ -50,7 +50,7 @@ class TestShowDuringRotation(unittest.TestCase):
         return display
 
     def _rotate_with_a_show_after(self, display, step):
-        real = getattr(usdl2, step)
+        real = getattr(_sdl2, step)
         errors = []
         held = []
 
@@ -64,7 +64,7 @@ class TestShowDuringRotation(unittest.TestCase):
                 errors.append(str(exc))
             return result
 
-        with mock.patch.object(usdl2, step, side_effect=then_show):
+        with mock.patch.object(_sdl2, step, side_effect=then_show):
             display.rotation = 90
         return errors, held
 

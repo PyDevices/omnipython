@@ -7,7 +7,7 @@ Quick start::
 
     import board_config
     import appdev
-    import events
+    from omnipython import events
 
     app = appdev.App(board_config)
 

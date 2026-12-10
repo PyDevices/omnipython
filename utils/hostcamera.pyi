@@ -71,7 +71,7 @@ class Camera:
     def close(self) -> None: ...
 
 class PanelCamera:
-    """A computer's camera read the way cameraif reads a board's, Pillow decoding its pictures."""
+    """A computer's camera read the way cameraio reads a board's, Pillow decoding its pictures."""
 
     def __init__(
         self,

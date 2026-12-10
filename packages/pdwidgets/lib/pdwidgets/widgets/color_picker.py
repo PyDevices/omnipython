@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """ColorPicker — compact RGB565 hue + SV picker."""
 
-import events
+from omnipython import events
 
 from .._constants import PAD
 from ..widget import Widget

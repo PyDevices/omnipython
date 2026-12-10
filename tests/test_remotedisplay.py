@@ -25,7 +25,7 @@ from unittest import mock
 
 import _env
 import _mprun
-import events
+from omnipython import events
 
 try:
     import PIL

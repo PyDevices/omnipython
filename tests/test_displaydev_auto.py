@@ -20,10 +20,10 @@ class DisplaydevAutoImportTests(unittest.TestCase):
         root = _env.ROOT / "lib" / "displaydev"
         for name in (
             "sdldisplay.py",
-            "pgdisplay.py",
+            "pygamedisplay.py",
             "windisplay.py",
-            "psdisplay.py",
-            "jndisplay.py",
+            "pyscriptdisplay.py",
+            "jupyterdisplay.py",
             "androidsdl.py",
             "busdisplay.py",
             "fbdisplay.py",

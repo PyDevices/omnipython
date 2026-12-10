@@ -5,12 +5,12 @@
 """An ESP32-P4 board's camera() opens the board's I2C bus before the camera.
 
 The camera's control bus (SCCB) is the board I2C. When ``camera()`` ran
-before anything else had opened that bus, cameraif opened the port itself,
+before anything else had opened that bus, cameraio opened the port itself,
 and the next ``machine.I2C`` on it (the microphone's ES7210, the speaker's
 ES8311, touch) found no device; the bus stayed dead until a hard reset. A
 camera-only program such as the medialink surveillance camera hit it on the
 first press. These load each P4 board's board_peripherals.py with stand-in
-``machine`` and ``cameraif`` modules and check what is open when the camera
+``machine`` and ``cameraio`` modules and check what is open when the camera
 starts.
 """
 
@@ -34,7 +34,7 @@ _BOARDS = {
 
 
 def _fakes(events):
-    """Stand-in machine and cameraif modules that log what is opened, in order."""
+    """Stand-in machine and cameraio modules that log what is opened, in order."""
     machine = types.ModuleType("machine")
 
     class I2C:
@@ -51,16 +51,16 @@ def _fakes(events):
     machine.I2C = I2C
     machine.Pin = Pin
 
-    cameraif = types.ModuleType("cameraif")
-    cameraif.available = lambda: True
+    cameraio = types.ModuleType("cameraio")
+    cameraio.available = lambda: True
 
     class Camera:
         def __init__(self, **kwargs):
             events.append(("Camera", kwargs.get("i2c")))
 
-    cameraif.Camera = Camera
-    # Without camera_sensors, camera() calls cameraif.Camera directly.
-    return {"machine": machine, "cameraif": cameraif, "camera_sensors": None, "board_config": None}
+    cameraio.Camera = Camera
+    # Without camera_sensors, camera() calls cameraio.Camera directly.
+    return {"machine": machine, "cameraio": cameraio, "camera_sensors": None, "board_config": None}
 
 
 def _load(path, modules):

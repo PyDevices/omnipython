@@ -1,7 +1,7 @@
 # Using LVGL with OmniPython
 
 How to run [LVGL](https://lvgl.io/) on the OmniPython display, input, and timing
-packages, and what [`display_driver.py`](https://github.com/PyDevices/omnipython/blob/main/lib/display_driver.py) does for you.
+packages, and what [`appdev/lvgl.py`](https://github.com/PyDevices/omnipython/blob/main/lib/appdev/lvgl.py) does for you.
 
 ## One binding for three interpreters
 
@@ -26,7 +26,7 @@ omnipython-lvgl.
 
 ```python
 import omip
-omip.install("omnipython")  # displaydev, appdev, display_driver and the rest of lib/
+omip.install("omnipython")  # displaydev, appdev (with appdev.lvgl) and the rest of lib/
 omip.install("github:PyDevices/omnipython/board_configs/<your_board>")
 ```
 
@@ -55,23 +55,23 @@ Your `board_config.py` should expose:
 
 Board configs describe hardware; they do not create an application-level `appdev.App`.
 Connect LVGL's display flush callback to copy LVGL's draw buffer through
-`display_drv.blit_rect` — or use the packaged `display_driver`, which does it
+`display_drv.blit_rect` — or use the packaged `appdev.lvgl`, which does it
 for you.
 
-## `display_driver`
+## `appdev.lvgl`
 
-[`display_driver.py`](https://github.com/PyDevices/omnipython/blob/main/lib/display_driver.py) is the LVGL coordinator. It
+[`appdev/lvgl.py`](https://github.com/PyDevices/omnipython/blob/main/lib/appdev/lvgl.py) is the LVGL coordinator. It
 lives in this repository's `lib/` and ships with `omnipython` (the mip package,
 the wheel, and the frozen module in a omnipython-builds build), beside the
-`board_config` idiom, `appdev`, `events`, `keys` and `multimer` it needs. The
+`board_config` idiom, `appdev`, `omnipython.events`, `omnipython.keys` and `multimer` it needs. The
 sister projects carry only `lvgl` and `fs_driver`
 ([loading fonts at runtime](https://github.com/PyDevices/omnipython-lvgl/blob/main/docs/reference/fonts.md)).
 
-With `display_driver`, LVGL input is wired automatically through its own
+With `appdev.lvgl`, LVGL input is wired automatically through its own
 `app` (an `appdev.App`) and virtual touch / encoder / keypad devices.
 
 > **Do not instantiate or poll `appdev` in an LVGL app.** `lv.task_handler()`,
-> driven by `display_driver.event_loop` plus `multimer`, already drains input.
+> driven by `appdev.lvgl.event_loop` plus `multimer`, already drains input.
 > Window-close (`QUIT`) is handled by the bridge's `HostInput` path.
 
 Build the UI, then hand control over with `app.run()`.
@@ -86,14 +86,15 @@ so a handler that sets it back on must run on the `FOCUSED` event, not
 `PRESSED`, which fires too early).
 
 By default the encoder reads a single axis and never touches focus, matching
-prior versions. Call `display_driver.set_wheel_mapping()` to change that:
+prior versions. Call `appdev.lvgl.set_wheel_mapping()` to change that:
 
 ```python
-import display_driver
+from appdev import lvgl
+lvgl.start()
 
 # Horizontal sliders read best adjusted along their own axis, with the
 # perpendicular swipe stepping between them:
-display_driver.set_wheel_mapping(adjust_axis="h", adjust_sign=-1, navigate=True)
+lvgl.set_wheel_mapping(adjust_axis="h", adjust_sign=-1, navigate=True)
 ```
 
 - `adjust_axis`: `"v"` (default) or `"h"` — which axis adjusts the focused
@@ -111,16 +112,16 @@ display_driver.set_wheel_mapping(adjust_axis="h", adjust_sign=-1, navigate=True)
   claim about that axis on that platform, not about the mapping as a whole.
 
 A wheel event's legacy integer delta and its float "precise" delta
-disagree about which one is real depending on the platform's `usdl2`
+disagree about which one is real depending on the platform's `_sdl2`
 build — confirmed empirically to differ between a desktop MicroPython
-build and a CPython one on the same machine. `display_driver` resolves
+build and a CPython one on the same machine. `appdev.lvgl` resolves
 this per event already; if you ever read wheel deltas directly instead of
-through `display_driver`, don't assume either field is the trustworthy one
+through `appdev.lvgl`, don't assume either field is the trustworthy one
 without checking on your own target.
 
 ## One timer on every host
 
-`display_driver` includes the LVGL `event_loop`, which runs on `multimer`: one
+`appdev.lvgl` includes the LVGL `event_loop`, which runs on `multimer`: one
 `multimer.Timer` runs `lv.timer_handler()` and re-arms itself to what LVGL
 returns, so an idle screen wakes when LVGL wants it. There is no separate
 async mode to choose. The same code runs on MCUs, desktop, PyScript and

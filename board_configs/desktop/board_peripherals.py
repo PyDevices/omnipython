@@ -10,7 +10,7 @@ type. ``pcm_out``/``pcm_in`` hand back a raw ``PCMOutput``/``PCMInput``;
 ``audio_in`` -- capture has no player layer.
 
 There's a ``camera`` role in a browser page and on CPython, read the way
-cameraif reads a board's: in a page, the camera the browser gives it
+cameraio reads a board's: in a page, the camera the browser gives it
 (`displaydev.page_camera`); on CPython, the computer's camera chosen under
 ``camera`` in endpointkit, or the first one, through ffmpeg
 (``hostcamera.PanelCamera``).

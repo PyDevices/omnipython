@@ -17,7 +17,7 @@ application chooses raw drawing, LVGL, or pdwidgets
         +--> optional appdev coordinator and multimer event loop
 ```
 
-A board config exposes neutral hardware capabilities; it does not create an application. Applications choose their GUI layer and, when needed, create an `appdev.App` themselves. For LVGL, `display_driver` wires LVGL to the display and input and runs its loop, on an `appdev.App` it uses or makes.
+A board config exposes neutral hardware capabilities; it does not create an application. Applications choose their GUI layer and, when needed, create an `appdev.App` themselves. For LVGL, `appdev.lvgl` wires LVGL to the display and input and runs its loop, on an `appdev.App` it uses or makes.
 
 ## The board contract
 

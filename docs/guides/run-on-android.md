@@ -16,7 +16,7 @@ that path uses PyScript / `PSDisplay`, not this stack.
 ## App shape
 
 There is no MicroPython port for Android. Native `libSDL2.so` comes from p4a's
-`sdl2` recipe; `import usdl2` is the pure-Python ctypes binding shipped in
+`sdl2` recipe; `import _sdl2` is the pure-Python ctypes binding shipped in
 [omnipython-desktop](https://pypi.org/project/omnipython-desktop/).
 `displaydev.auto.AutoDisplay` selects **`AndroidSDLDisplay`**
 (`SDL_WINDOW_SHOWN` / HIGHDPI — not `FULLSCREEN_DESKTOP`, which resizes the
@@ -24,7 +24,7 @@ Activity surface after GL buffers exist and yields a black screen after splash).
 
 Display wiring uses the MCU-shaped `board_config` from `omnipython-desktop`
 (`AutoDisplay` plus neutral input readers). LVGL owns its app in
-`display_driver`; non-LVGL apps may instantiate optional `appdev`. The panel
+`appdev.lvgl`; non-LVGL apps may instantiate optional `appdev`. The panel
 fills the screen less its system bars, divided by `OMNIPYTHON_SCALE`, or
 by the largest whole scale that keeps it at least 800x480 when that's unset; set
 `OMNIPYTHON_WIDTH` and `OMNIPYTHON_HEIGHT` for a fixed panel instead.
@@ -201,7 +201,7 @@ Phone defaults stay portrait 720×1280.
 
 **Remote → appdev** (SDL's Android keyboard map; no extra remap needed):
 
-| TV remote | `keys` |
+| TV remote | `omnipython.keys` |
 |---|---|
 | D-pad | `K_UP` / `K_DOWN` / `K_LEFT` / `K_RIGHT` |
 | Center / Enter | `K_RETURN` |

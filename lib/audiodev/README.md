@@ -16,7 +16,7 @@ still directly usable for raw `write()`/`readinto()`.
 | `audiodev` | all | `AudioFormat`, `PCMOutput` / `PCMInput` / `ToneOutput` bases, latency helpers |
 | `audiodev.sample_out` | MicroPython (`audiodsp` usermod) and CPython (`omnipython-audiodsp`) | `AudioOut` — pulls `audiocore.get_buffer` on a lookahead schedule, pushes into a transport |
 | `audiodev.pump` | any firmware carrying the `audiopump` module | Hands the graph to the C pump instead, off the interpreter thread. Used without being asked; absent, nothing here does anything |
-| `audiodev.sdl2_audio` | desktop MicroPython, CircuitPython, CPython, Jupyter | SDL2 queued PCM transport through `usdl2` |
+| `audiodev.sdl2_audio` | desktop MicroPython, CircuitPython, CPython, Jupyter | SDL2 queued PCM transport through `_sdl2` |
 | `audiodev.pygame_audio` | CPython desktop with pygame-ce installed | Queued PCM transport on pygame-ce's bundled SDL |
 | `audiodev.win_audio` | Windows | WASAPI shared-mode queued PCM transport through `uwin32` |
 | `audiodev.alsa_audio` | Linux, CPython and unix MicroPython | ALSA PCM straight to `libasound`: no SDL2 or pygame needed. Chosen when a sound card is present and neither of those is |
@@ -32,10 +32,10 @@ Apps typically use `board_config.audio_out` (an `AudioOut`) directly. Board
 configs construct one by wrapping a concrete transport or
 `audiodev.auto.sample_audio_out()` in `audiodev.sample_out.AudioOut`.
 `audiodev.auto.select_backend()` probes MicroPython wasm, CPython/Pyodide Web
-Audio, Windows `uwin32`, `usdl2`, then pygame-ce. It raises an actionable
+Audio, Windows `uwin32`, `_sdl2`, then pygame-ce. It raises an actionable
 transport error if none are available. It is a lookup in the same
-[`backends`](../backends.py) registry as `AutoDisplay`, which you can add to:
-see [Portable audio](../../docs/guides/audio.md#write-your-own-transport). `pgdisplay`/`psdisplay` may still
+[`omnipython.backends`](../backends.py) registry as `AutoDisplay`, which you can add to:
+see [Portable audio](../../docs/guides/audio.md#write-your-own-transport). `pygamedisplay`/`pyscriptdisplay` may still
 import concrete transports directly.
 
 This package does not import `displaydev`, `multimer`, or `appdev`
@@ -443,7 +443,7 @@ board that passes neither keeps the old path** — and now says so.
 
 ## `sdl2_audio.py`
 
-SDL2 backend built on `usdl2` (pure Python ctypes/FFI bindings — no C
+SDL2 backend built on `_sdl2` (pure Python ctypes/FFI bindings — no C
 extension). Runs on MicroPython, CircuitPython and CPython, and attaches the
 Android media session lazily when `sys.platform == "android"`.
 
@@ -642,7 +642,7 @@ by different paths, and nothing orders one against the other. `write()`,
 ## `pygame_audio.py`
 
 Backend for CPython hosts with pygame-ce installed. It uses **pygame's own SDL**,
-never `usdl2` or the system libSDL2:
+never `_sdl2` or the system libSDL2:
 
 - **Playback** — `SDL_QueueAudio` through ctypes against the bundled `libSDL2`
   that `_pygame_sdl()` locates. No `pygame.mixer`, no Python audio callback.
@@ -676,7 +676,7 @@ work around is in the host's audio sink, not in either library.
 
 ### Windows: only this backend wants DirectSound
 
-`pgdisplay`'s own `board_peripherals`/`board_config` still force
+`pygamedisplay`'s own `board_peripherals`/`board_config` still force
 `SDL_AUDIODRIVER=directsound` on Windows, but only for `pygame_audio` — the
 desktop board's own DirectSound workaround was removed along with
 `select_backend()` ever returning `"pygame_audio"` there (it now picks

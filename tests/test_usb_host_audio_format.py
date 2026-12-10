@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.host.audio must open a 16-bit stream when no format is given and the
+"""usbdev.host.audio must open a 16-bit stream when no format is given and the
 device has one, since audiodev's formats are 8, 16 or 32 bits.
 
 The descriptor is a USB-C hub's audio function (001f:0b21, "AB13X USB
@@ -23,10 +23,18 @@ sys.modules["_usbhost"] = _usbhost
 for _name in [m for m in sys.modules if m == "usb" or m.startswith("usb.")]:
     del sys.modules[_name]
 usb = types.ModuleType("usb")
-usb.__path__ = [str(ROOT / "packages" / "usb" / "usb-host-audio" / "usb")]
+usb.__path__ = []
 sys.modules["usb"] = usb
+for _name in [m for m in sys.modules if m == "usbdev" or m.startswith("usbdev.")]:
+    del sys.modules[_name]
+usbdev = types.ModuleType("usbdev")
+usbdev.__path__ = []
+usbdev_host = types.ModuleType("usbdev.host")
+usbdev_host.__path__ = [str(ROOT / "packages" / "usb" / "usbdev-host-audio" / "usbdev" / "host")]
+usbdev.host = usbdev_host
+sys.modules.update({"usbdev": usbdev, "usbdev.host": usbdev_host})
 
-from usb.host import audio  # noqa: E402
+from usbdev.host import audio  # noqa: E402
 
 HUB = bytes.fromhex(
     "0902a701050100a096080b000301002000090400000001012000092401000204"

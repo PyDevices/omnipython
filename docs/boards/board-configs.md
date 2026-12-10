@@ -240,10 +240,10 @@ that display's board config instead, and keeps its apps.
 |-----------|----------|
 | `sdldisplay` | CPython / MicroPython Unix — SDL2 (`SDLDisplay`) |
 | `sdldisplay/linux_kms` | Linux KMS/DRM (no X11/Wayland) — `SDL_VIDEODRIVER=kmsdrm` |
-| `pgdisplay` | CPython — PyGame (`PGDisplay`) |
+| `pygamedisplay` | CPython — PyGame (`PGDisplay`) |
 | `windisplay` | Windows CPython — native Win32 (`WinDisplay` + `audiodev.win_audio`) |
-| `jndisplay` | Jupyter Notebook |
-| `psdisplay` | PyScript browser |
+| `jupyterdisplay` | Jupyter Notebook |
+| `pyscriptdisplay` | PyScript browser |
 
 
 ## Notes on particular boards
@@ -342,7 +342,7 @@ import appdev
 app = appdev.App(board_config)
 ```
 
-LVGL instead creates an independent coordinator in `display_driver`.
+LVGL instead creates an independent coordinator in `appdev.lvgl`.
 
 On Windows, Linux and Android the window opens maximised, and the panel is
 its client area divided by the scale, rounded down. Unless you set one, the

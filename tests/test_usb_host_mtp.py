@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.host.mtp must find a phone's MTP interface and run PTP's transactions.
+"""usbdev.host.mtp must find a phone's MTP interface and run PTP's transactions.
 
 The descriptor is an Android phone's in File transfer mode: the MTP
 interface (vendor class FF/FF/00, a bulk pair and an interrupt IN), then
@@ -27,12 +27,20 @@ for _name in [m for m in sys.modules if m == "usb" or m.startswith("usb.")]:
 core = types.ModuleType("usb.core")
 core.USBError = OSError
 usb = types.ModuleType("usb")
-usb.__path__ = [str(ROOT  / "packages" / "usb" / "usb-host-mtp" / "usb")]
+usb.__path__ = []
 usb.core = core
 sys.modules["usb"] = usb
+for _name in [m for m in sys.modules if m == "usbdev" or m.startswith("usbdev.")]:
+    del sys.modules[_name]
+usbdev = types.ModuleType("usbdev")
+usbdev.__path__ = []
+usbdev_host = types.ModuleType("usbdev.host")
+usbdev_host.__path__ = [str(ROOT  / "packages" / "usb" / "usbdev-host-mtp" / "usbdev" / "host")]
+usbdev.host = usbdev_host
+sys.modules.update({"usbdev": usbdev, "usbdev.host": usbdev_host})
 sys.modules["usb.core"] = core
 
-from usb.host import mtp  # noqa: E402
+from usbdev.host import mtp  # noqa: E402
 
 MPS = 512
 PHONE = bytes([

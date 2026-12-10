@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""``bthid`` over a stand-in ``btclassic`` and ``bledev.fake``: found, paired, chosen, read.
+"""``endpointkit.providers.bthid`` over a stand-in ``btclassic`` and ``bledev.fake``: found, paired, chosen, read.
 
 A plain script, so it runs on CPython and MicroPython::
 
@@ -25,13 +25,13 @@ sys.path.insert(0, _root + _sep + "packages" + _sep + "endpointkit")
 import asyncio
 
 import endpointkit
-import events
-import keys
+from omnipython import events
+from omnipython import keys
 from bledev import hid
 from bledev.fake import Air, FakeBLE
 from endpointkit import hid as kinds
 
-import bthid
+from endpointkit.providers import bthid
 
 MICROPYTHON = sys.implementation.name == "micropython"
 CHECK_TIMEOUT_S = 20

@@ -14,12 +14,12 @@ from __future__ import annotations
 import sys
 import time
 
-import usdl2
+import _sdl2
 
 from displaydev import color_rgb
 from displaydev._desktop import maximized_auto_scale
 from displaydev.sdldisplay import SDLDisplay, retcheck
-import keys
+from omnipython import keys
 
 __all__ = ["AndroidSDLDisplay"]
 
@@ -27,7 +27,7 @@ __all__ = ["AndroidSDLDisplay"]
 _ORIENTATION_LANDSCAPE = 0
 _ORIENTATION_PORTRAIT = 1
 
-_HINT_ORIENTATIONS = getattr(usdl2, "SDL_HINT_ORIENTATIONS", "SDL_IOS_ORIENTATIONS")
+_HINT_ORIENTATIONS = getattr(_sdl2, "SDL_HINT_ORIENTATIONS", "SDL_IOS_ORIENTATIONS")
 
 
 def _logical_size(width, height, rotation):
@@ -40,7 +40,7 @@ def _logical_size(width, height, rotation):
 
 def _set_orientation_hint(landscape):
     """Restrict SDL Android orientations to the locked aspect."""
-    set_hint = getattr(usdl2, "SDL_SetHint", None)
+    set_hint = getattr(_sdl2, "SDL_SetHint", None)
     if set_hint is None:
         return
     value = "LandscapeLeft LandscapeRight" if landscape else "Portrait"
@@ -159,16 +159,16 @@ def _android_surface_sizes():
 
 def _pump_sdl(limit=64):
     """Drain SDL events so the Android video backend can apply surface resizes."""
-    pump = getattr(usdl2, "SDL_PumpEvents", None)
+    pump = getattr(_sdl2, "SDL_PumpEvents", None)
     if pump is not None:
         try:
             pump()
         except Exception:
             pass
-    event = usdl2.SDL_Event()
+    event = _sdl2.SDL_Event()
     for _ in range(limit):
         try:
-            if not usdl2.SDL_PollEvent(event):
+            if not _sdl2.SDL_PollEvent(event):
                 break
         except Exception:
             break
@@ -176,7 +176,7 @@ def _pump_sdl(limit=64):
 
 def _sdl_output_size(window, renderer):
     """Best-effort SDL drawable size after an Android surface change."""
-    get_out = getattr(usdl2, "SDL_GetRendererOutputSize", None)
+    get_out = getattr(_sdl2, "SDL_GetRendererOutputSize", None)
     if get_out is not None and renderer is not None:
         try:
             size = get_out(renderer)
@@ -184,7 +184,7 @@ def _sdl_output_size(window, renderer):
                 return int(size[0]), int(size[1])
         except Exception:
             pass
-    get_win = getattr(usdl2, "SDL_GetWindowSize", None)
+    get_win = getattr(_sdl2, "SDL_GetWindowSize", None)
     if get_win is not None and window is not None:
         try:
             size = get_win(window)
@@ -247,10 +247,10 @@ class AndroidSDLDisplay(SDLDisplay):
         color_depth=16,
         title="SDL2 Display",
         scale=1.0,
-        window_flags=usdl2.SDL_WINDOW_SHOWN,
-        render_flags=usdl2.SDL_RENDERER_ACCELERATED | usdl2.SDL_RENDERER_PRESENTVSYNC,
-        x=usdl2.SDL_WINDOWPOS_CENTERED,
-        y=usdl2.SDL_WINDOWPOS_CENTERED,
+        window_flags=_sdl2.SDL_WINDOW_SHOWN,
+        render_flags=_sdl2.SDL_RENDERER_ACCELERATED | _sdl2.SDL_RENDERER_PRESENTVSYNC,
+        x=_sdl2.SDL_WINDOWPOS_CENTERED,
+        y=_sdl2.SDL_WINDOWPOS_CENTERED,
         *,
         quiet=False,
         maximized=False,
@@ -380,9 +380,9 @@ class AndroidSDLDisplay(SDLDisplay):
         cols = x1 - x0
         rows = y1 - y0
         retcheck(
-            usdl2.SDL_UpdateTexture(
+            _sdl2.SDL_UpdateTexture(
                 self._buffer,
-                usdl2.SDL_Rect(x0, y0, cols, rows),
+                _sdl2.SDL_Rect(x0, y0, cols, rows),
                 pixel * (cols * rows),
                 cols * len(pixel),
             )
@@ -403,21 +403,21 @@ class AndroidSDLDisplay(SDLDisplay):
             raise RuntimeError("AndroidSDLDisplay: no renderer")
         if old_tex is not None:
             try:
-                usdl2.SDL_DestroyTexture(old_tex)
+                _sdl2.SDL_DestroyTexture(old_tex)
             except Exception:
                 pass
             self._buffer = None
-        texture = usdl2.SDL_CreateTexture(
+        texture = _sdl2.SDL_CreateTexture(
             renderer,
             self._px_format,
-            usdl2.SDL_TEXTUREACCESS_TARGET,
+            _sdl2.SDL_TEXTUREACCESS_TARGET,
             int(tex_w),
             int(tex_h),
         )
         if not texture:
-            raise RuntimeError("%s" % (usdl2.SDL_GetError(),))
-        retcheck(usdl2.SDL_SetTextureBlendMode(texture, usdl2.SDL_BLENDMODE_NONE))
-        retcheck(usdl2.SDL_RenderSetLogicalSize(renderer, int(tex_w), int(tex_h)))
+            raise RuntimeError("%s" % (_sdl2.SDL_GetError(),))
+        retcheck(_sdl2.SDL_SetTextureBlendMode(texture, _sdl2.SDL_BLENDMODE_NONE))
+        retcheck(_sdl2.SDL_RenderSetLogicalSize(renderer, int(tex_w), int(tex_h)))
         self._buffer = texture
         self._render_dirty = True
 

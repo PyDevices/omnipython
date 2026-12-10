@@ -35,7 +35,7 @@ hand-offs, input). The page side is a few lines of JavaScript:
 In the worker, hand each ``input`` event to `feed` and each
 ``resize`` to `WorkerDisplay.set_css_size`. The events come out of
 ``display_drv.get_events`` exactly as `PSDisplay` produces them, so
-``appdev`` and LVGL's ``display_driver`` work unchanged. The page should
+``appdev`` and LVGL's ``appdev.lvgl`` work unchanged. The page should
 call ``preventDefault()`` itself on ``wheel``, ``contextmenu`` and the keys
 that scroll a page; a worker can't.
 
@@ -44,7 +44,7 @@ Gamepads aren't available in a worker.
 
 from displaydev._webcanvas import CanvasDisplay
 from displaydev._webinput import WebInput
-import keys
+from omnipython import keys
 
 _current = None
 

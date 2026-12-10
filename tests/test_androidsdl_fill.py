@@ -21,9 +21,9 @@ if str(_TESTS) not in sys.path:
 import _env  # noqa: E402, F401
 
 try:
-    import usdl2
+    import _sdl2
     from displaydev import androidsdl
-except Exception as exc:  # usdl2 / SDL2 missing on this host
+except Exception as exc:  # _sdl2 / SDL2 missing on this host
     androidsdl = None
     _SKIP = str(exc)
 else:
@@ -65,8 +65,8 @@ class FillRectTests(unittest.TestCase):
         self.display.fill_rect(100, 100, 5, 5, RED565)
 
     def test_no_render_target_draw_is_queued(self):
-        with mock.patch.object(usdl2, "SDL_RenderFillRect") as fill, \
-                mock.patch.object(usdl2, "SDL_SetRenderTarget") as target:
+        with mock.patch.object(_sdl2, "SDL_RenderFillRect") as fill, \
+                mock.patch.object(_sdl2, "SDL_SetRenderTarget") as target:
             self.display.fill_rect(0, 0, 10, 10, RED565)
         fill.assert_not_called()
         target.assert_not_called()

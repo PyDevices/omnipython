@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.host.endpoints against a stand-in host port, runnable on MicroPython and CPython.
+"""usbdev.host.endpoints against a stand-in host port, runnable on MicroPython and CPython.
 
     python tests/usb_host_endpoints_checks.py        # from the repo root, or
     micropython tests/usb_host_endpoints_checks.py
@@ -23,7 +23,7 @@ try:
 except AttributeError:
     pass  # MicroPython writes no bytecode and has no such setting
 
-# usb.core and usb.host.endpoints live in two packages that both hold a usb/
+# usb.core and usbdev.host.endpoints live in two packages that both hold a usb/
 # folder, and MicroPython has no namespace packages, so put them in one tree.
 _tree = _root + "/.usb_host_endpoints_tree"
 
@@ -42,11 +42,11 @@ def _copy(src, dst):
         f.write(data)
 
 
-for _d in ("", "/usb", "/usb/host"):
+for _d in ("", "/usb", "/usbdev", "/usbdev/host"):
     _mkdir(_tree + _d)
 _copy(_root + "/packages/usb/usb-core/usb/core.py", _tree + "/usb/core.py")
 _copy(_root + "/packages/usb/usb-core/usb/util.py", _tree + "/usb/util.py")
-_copy(_root + "/packages/usb/usb-host-endpoints/usb/host/endpoints.py", _tree + "/usb/host/endpoints.py")
+_copy(_root + "/packages/usb/usbdev-host-endpoints/usbdev/host/endpoints.py", _tree + "/usbdev/host/endpoints.py")
 for _p in (_root + "/utils", _tree, _root + "/packages/endpointkit", _root + "/tests"):
     sys.path.insert(0, _p)
 
@@ -153,7 +153,7 @@ sys.modules["_usbhost"] = fake
 import endpointkit  # noqa: E402
 import usb.core  # noqa: E402
 from _usb_descriptors import _C920E, _CODEC, _uac2_blob  # noqa: E402
-from usb.host import endpoints  # noqa: E402
+from usbdev.host import endpoints  # noqa: E402
 
 # -- devices ----------------------------------------------------------------------
 
@@ -370,7 +370,7 @@ def t_no_host():
 
 
 def t_audio_out():
-    # A USB speaker chosen under audio.out opens through usb.host.audio, on
+    # A USB speaker chosen under audio.out opens through usbdev.host.audio, on
     # the device the endpoint names. A stand-in records what it was asked.
     reg = endpointkit.Registry()
     made = endpoints.register(reg)
@@ -385,7 +385,7 @@ def t_audio_out():
         raised = None
     except ImportError as exc:
         raised = str(exc)
-    check(raised and "usb-host-audio" in raised, "without usb-host-audio, opening says what's missing (%r)" % raised)
+    check(raised and "usbdev-host-audio" in raised, "without usbdev-host-audio, opening says what's missing (%r)" % raised)
 
     class Audio:
         calls = []
@@ -395,16 +395,16 @@ def t_audio_out():
             Audio.calls.append((format, kwargs))
             return "player"
 
-    import usb.host
+    import usbdev.host
 
-    sys.modules["usb.host.audio"] = Audio
-    usb.host.audio = Audio
+    sys.modules["usbdev.host.audio"] = Audio
+    usbdev.host.audio = Audio
     try:
         reg.select("audio.out", codec.id)
         check(reg.find(codec.id).state == endpointkit.CONNECTED, "choosing the codec marks it connected")
         got = out.open_out(codec, "fmt", latency="buffered")
         fmt, kwargs = Audio.calls[-1] if Audio.calls else (None, {})
-        check(got == "player" and fmt == "fmt", "open_out hands back usb.host.audio's player for the format asked")
+        check(got == "player" and fmt == "fmt", "open_out hands back usbdev.host.audio's player for the format asked")
         check(kwargs.get("dev") is endpoints.device(codec) and kwargs.get("dev") is not None,
               "on the device the endpoint names")
         check(kwargs.get("latency") == "buffered", "with the keywords it was given: %r" % kwargs)
@@ -419,13 +419,13 @@ def t_audio_out():
             code = exc.args[0]
         check(code == 19, "a pulled-out speaker can't be opened (%r)" % code)
     finally:
-        del sys.modules["usb.host.audio"]
-        del usb.host.audio
+        del sys.modules["usbdev.host.audio"]
+        del usbdev.host.audio
         endpoints.unregister(reg, made)
 
 
 def t_audio_in():
-    # A USB microphone chosen under audio.in opens through usb.host.audio's
+    # A USB microphone chosen under audio.in opens through usbdev.host.audio's
     # pcm_in, on the device the endpoint names.
     reg = endpointkit.Registry()
     made = endpoints.register(reg)
@@ -449,15 +449,15 @@ def t_audio_in():
             Audio.calls.append((format, kwargs))
             return "mic"
 
-    import usb.host
+    import usbdev.host
 
-    sys.modules["usb.host.audio"] = Audio
-    usb.host.audio = Audio
+    sys.modules["usbdev.host.audio"] = Audio
+    usbdev.host.audio = Audio
     try:
         reg.select("audio.in", codec.id)
         got = mic.open_in(codec, "fmt", queue_ms=100)
         fmt, kwargs = Audio.calls[-1] if Audio.calls else (None, {})
-        check(got == "mic" and fmt == "fmt", "open_in hands back usb.host.audio's pcm_in for the format asked")
+        check(got == "mic" and fmt == "fmt", "open_in hands back usbdev.host.audio's pcm_in for the format asked")
         check(kwargs.get("dev") is endpoints.device(codec) and kwargs.get("dev") is not None,
               "on the device the endpoint names")
         check(kwargs.get("queue_ms") == 100, "with the keywords it was given: %r" % kwargs)
@@ -472,13 +472,13 @@ def t_audio_in():
             code = exc.args[0]
         check(code == 19, "a pulled-out microphone can't be opened (%r)" % code)
     finally:
-        del sys.modules["usb.host.audio"]
-        del usb.host.audio
+        del sys.modules["usbdev.host.audio"]
+        del usbdev.host.audio
         endpoints.unregister(reg, made)
 
 
 def t_net():
-    # A phone's tethering chosen under net comes up through usb.host.net's
+    # A phone's tethering chosen under net comes up through usbdev.host.net's
     # Tether and carries the board's traffic once the phone gives an address.
     reg = endpointkit.Registry()
     made = endpoints.register(reg)
@@ -497,9 +497,9 @@ def t_net():
     try:
         reg.select("net", phone.id)
     except Exception as exc:  # noqa: BLE001
-        check(False, "choosing the phone without usb-host-net raised: %r" % exc)
+        check(False, "choosing the phone without usbdev-host-net raised: %r" % exc)
     err = reg.find(phone.id).error
-    check(err and "usb-host-net" in err, "without usb-host-net, choosing says what's missing (%r)" % err)
+    check(err and "usbdev-host-net" in err, "without usbdev-host-net, choosing says what's missing (%r)" % err)
 
     class Tether:
         made = []
@@ -529,10 +529,10 @@ def t_net():
         pass
 
     Net.Tether = Tether
-    import usb.host
+    import usbdev.host
 
-    sys.modules["usb.host.net"] = Net
-    usb.host.net = Net
+    sys.modules["usbdev.host.net"] = Net
+    usbdev.host.net = Net
     try:
         reg.select("net", [])
         reg.select("net", phone.id)
@@ -556,19 +556,19 @@ def t_net():
         reg.poll()
         check(not link.up and not net.links, "pulling the phone out takes its link down")
     finally:
-        del sys.modules["usb.host.net"]
-        del usb.host.net
+        del sys.modules["usbdev.host.net"]
+        del usbdev.host.net
         fake.pull(ncm_id)
         endpoints.unregister(reg, made)
 
 
 def _cleanup():
-    for d in ("/usb/host/endpoints.py", "/usb/core.py", "/usb/util.py"):
+    for d in ("/usbdev/host/endpoints.py", "/usb/core.py", "/usb/util.py"):
         try:
             os.remove(_tree + d)
         except OSError:
             pass
-    for d in ("/usb/host", "/usb", ""):
+    for d in ("/usbdev/host", "/usbdev", "/usb", ""):
         try:
             os.rmdir(_tree + d)
         except OSError:

@@ -18,6 +18,6 @@ globals().update(configure(
     source_dirs=["../lib", "../../palettes/lib"],
     api_packages=["pdwidgets"],
     api_skip=["icons"],
-    mock_imports=["pygraphics", "events", "appdev", "board_config", "displaydev", "multimer", "keys", "micropython", "framebuf"],
+    mock_imports=["pygraphics", "omnipython", "appdev", "board_config", "displaydev", "multimer", "micropython", "framebuf"],
     version_file="../VERSION",
 ))

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.host.hid turns keyboard, mouse and media-key reports into events whose
+"""usbdev.host.hid turns keyboard, mouse and media-key reports into events whose
 codes are adafruit_hid's Keycode, ConsumerControlCode and Mouse values.
 
 Reports and descriptors are the ones real devices send (the HID 1.11 boot
@@ -9,7 +9,7 @@ keyboard and mouse, ESP32-BLE-Keyboard's map, adafruit_ble's), and every
 expected value below was worked out by hand from the HID usage tables and the
 descriptor's bit layout, not by running the decoder.
 
-``USB_HOST_HID_ROOT`` points the tests at another copy of the ``usb-host-hid``
+``USB_HOST_HID_ROOT`` points the tests at another copy of the ``usbdev-host-hid``
 folder; that is how a planted fault is shown to fail them: copy the folder,
 break one line, point this variable at the copy.
 """
@@ -24,7 +24,7 @@ from binascii import unhexlify
 from _mprun import need_micropython, run
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-PKG = pathlib.Path(os.environ.get("USB_HOST_HID_ROOT") or ROOT  / "packages" / "usb" / "usb-host-hid")
+PKG = pathlib.Path(os.environ.get("USB_HOST_HID_ROOT") or ROOT  / "packages" / "usb" / "usbdev-host-hid")
 
 # Other test modules install their own usb packages under these names.
 for _name in [m for m in sys.modules if m == "usb" or m.startswith("usb.")]:
@@ -42,15 +42,23 @@ class USBTimeoutError(USBError):
 
 core.USBError, core.USBTimeoutError = USBError, USBTimeoutError
 usb = types.ModuleType("usb")
-usb.__path__ = [str(PKG / "usb")]
+usb.__path__ = []
 usb.core = core
 sys.modules["usb"] = usb
+for _name in [m for m in sys.modules if m == "usbdev" or m.startswith("usbdev.")]:
+    del sys.modules[_name]
+usbdev = types.ModuleType("usbdev")
+usbdev.__path__ = []
+usbdev_host = types.ModuleType("usbdev.host")
+usbdev_host.__path__ = [str(PKG / "usbdev" / "host")]
+usbdev.host = usbdev_host
+sys.modules.update({"usbdev": usbdev, "usbdev.host": usbdev_host})
 sys.modules["usb.core"] = core
 
-from usb.host import hid  # noqa: E402
-from usb.host.hid import (  # noqa: E402
+from usbdev.host import hid  # noqa: E402
+from usbdev.host.hid import (  # noqa: E402
     CONSUMER_DOWN, CONSUMER_UP, KEY_DOWN, KEY_UP, KEYBOARD, MOUSE, MOUSE_EVENT, Device)
-from usb.host.hid_codes import ConsumerControlCode as CC, Keycode as K, Mouse as M  # noqa: E402
+from usbdev.host.hid_codes import ConsumerControlCode as CC, Keycode as K, Mouse as M  # noqa: E402
 
 
 def h(text):

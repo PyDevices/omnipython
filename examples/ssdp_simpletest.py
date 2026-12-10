@@ -29,7 +29,7 @@ ESP32-P4-WIFI6-DEV-KIT.
 
 import time
 
-import ssdp
+from omnipython import ssdp
 
 # Change these to match your setup.
 NAME = "OmniPython example"  # the name the Network folder shows

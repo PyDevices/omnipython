@@ -64,10 +64,10 @@ class TestBackendIsolation(unittest.TestCase):
         before = set(sys.modules)
 
         for name in (
-            "displaydev.pgdisplay",
+            "displaydev.pygamedisplay",
             "displaydev.sdldisplay",
-            "displaydev.psdisplay",
-            "displaydev.jndisplay",
+            "displaydev.pyscriptdisplay",
+            "displaydev.jupyterdisplay",
         ):
             if name not in before:
                 self.assertNotIn(name, sys.modules)

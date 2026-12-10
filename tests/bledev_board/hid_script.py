@@ -17,8 +17,8 @@ decoder bug can't produce its own answer. `typed_text` reads the key
 events back into text, which is what a person at the other end would see.
 """
 
-import events
-import keys
+from omnipython import events
+from omnipython import keys
 
 TEXT = "Hello, World! 1+1=2 (ok?) ~_~\n"
 

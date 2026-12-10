@@ -18,9 +18,9 @@ class TestBackendIsolation(unittest.TestCase):
 
         for name in (
             "displaydev.fbdisplay",
-            "displaydev.pgdisplay",
-            "displaydev.psdisplay",
-            "displaydev.jndisplay",
+            "displaydev.pygamedisplay",
+            "displaydev.pyscriptdisplay",
+            "displaydev.jupyterdisplay",
             "displaydev.sdldisplay",
             "displaydev._desktop",
         ):

@@ -21,7 +21,7 @@ or `mip.install("github:PyDevices/omnipython/packages/castdisplay")` for the
 newest code. From a checkout, put `packages/castdisplay` on `PYTHONPATH` (or
 `MICROPYPATH`) beside `lib/`.
 
-On a board, Miracast and HLS need an ESP32-P4 and firmware with `castif`,
+On a board, Miracast and HLS need an ESP32-P4 and firmware with `castio`,
 `h264enc` and `tsmux`, which OmniPython MP's P4 builds carry. On CPython they
 need [ffmpeg](https://ffmpeg.org) on the PATH, or named in the `FFMPEG`
 environment variable.
@@ -216,18 +216,18 @@ while True:
 `cast.stats()` says whether the TV is playing and at what frame rate, and
 `cast.set_turn(flip, mirror)` turns the picture over. On a computer, pass
 `hostcamera.ffmpeg_input()` as the camera: ffmpeg reads and encodes it, and
-`step()` has nothing to do. The board needs a firmware whose `castif.Cast`
+`step()` has nothing to do. The board needs a firmware whose `castio.Cast`
 takes `yuv420=True`. The encoder also needs internal RAM in one piece: 92 KB
 at 1280 wide, 69 KB at 960 and 46 KB at 640.
 
 ## Let AutoDisplay pick a cast display
 
-Each display registers itself with the `backends` registry when its module is
+Each display registers itself with the `omnipython.backends` registry when its module is
 imported, so a board config can ask for one by name and an app that calls
 `AutoDisplay(...)` gets it:
 
 ```python
-import backends
+from omnipython import backends
 from displaydev.auto import AutoDisplay
 
 backends.require("display", "hls", module="castdisplay.hls_display")

@@ -11,7 +11,7 @@ from machine import ADC, Pin
 from spibus import SPIBus
 
 
-import keys
+from omnipython import keys
 
 display_bus = SPIBus(
     id=2,

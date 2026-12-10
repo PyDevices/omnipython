@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.device.mtp serves a folder to a computer as a portable device.
+"""usbdev.device.mtp serves a folder to a computer as a portable device.
 
 These tests run the module's own file against a fake controller and play the
 computer's side of each MTP transaction over a temporary folder: the command
@@ -21,10 +21,10 @@ import types
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "packages" / "usb" / "usb-device-mtp" / "usb" / "device" / "mtp.py"
+SOURCE = ROOT / "packages" / "usb" / "usbdev-device-mtp" / "usbdev" / "device" / "mtp.py"
 
 EP_OUT, EP_IN, EP_EVENT = 0x01, 0x81, 0x82
-_FAKED = ("micropython", "usb", "usb.device", "usb.device.core", "usb.device.mtp")
+_FAKED = ("micropython", "usb", "usb.device", "usb.device.core", "usbdev.device.mtp")
 
 OK = 0x2001
 ROOT_PARENT = 0xFFFFFFFF
@@ -66,9 +66,9 @@ def _load():
     usb.device = pkg
     saved = {k: sys.modules.get(k) for k in _FAKED}
     sys.modules.update({"micropython": micropython, "usb": usb, "usb.device": pkg, "usb.device.core": core})
-    spec = importlib.util.spec_from_file_location("usb.device.mtp", SOURCE)
+    spec = importlib.util.spec_from_file_location("usbdev.device.mtp", SOURCE)
     module = importlib.util.module_from_spec(spec)
-    sys.modules["usb.device.mtp"] = module
+    sys.modules["usbdev.device.mtp"] = module
     spec.loader.exec_module(module)
     return module, saved
 

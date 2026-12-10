@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(ROOT, "packages", "endpointkit"))
 
 
 class FakeOut:
-    """castif's Cast or Rtsp with offered YUV420 frames: two buffers in turn."""
+    """castio's Cast or Rtsp with offered YUV420 frames: two buffers in turn."""
 
     def __init__(self, w, h, **kw):
         self.w, self.h, self.kw = w, h, kw
@@ -45,15 +45,15 @@ class FakeOut:
         self.closed = True
 
 
-castif = types.ModuleType("castif")
-castif.Cast = type("Cast", (FakeOut,), {})
-castif.Rtsp = type("Rtsp", (FakeOut,), {})
-ppa = types.ModuleType("ppa")
+castio = types.ModuleType("castio")
+castio.Cast = type("Cast", (FakeOut,), {})
+castio.Rtsp = type("Rtsp", (FakeOut,), {})
+ppa = types.ModuleType("pixelops")
 ppa.YUV420 = 7
 ppa.calls = []
 ppa.srm = lambda *a, **kw: ppa.calls.append((a, kw)) or True
-sys.modules["castif"] = castif
-sys.modules["ppa"] = ppa
+sys.modules["castio"] = castio
+sys.modules["pixelops"] = ppa
 
 from castdisplay import endpoints, mirror  # noqa: E402
 

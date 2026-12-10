@@ -90,7 +90,7 @@ jobs:
           SDL_AUDIODRIVER: dummy
         run: python -m unittest discover -s tests -v
 
-  # WinDisplay and usdl2 on real Windows Pythons, the oldest we support to the
+  # WinDisplay and _sdl2 on real Windows Pythons, the oldest we support to the
   # newest. Nothing on Linux can see a Win32 binding that a Python lacks:
   # 3.12's ctypes.wintypes has no HCURSOR, which kept WinDisplay from loading
   # there, so Home opened through SDL or not at all.
@@ -123,11 +123,11 @@ jobs:
           display.fill(0xF800)
           display.show()
           display.deinit()
-          import usdl2
-          loaded = os.path.normcase(usdl2._libSDL2._name)
+          import _sdl2
+          loaded = os.path.normcase(_sdl2._libSDL2._name)
           expected = os.path.normcase(os.path.join(sdl2dll.get_dllpath(), "SDL2.dll"))
           assert loaded == expected, (loaded, expected)
-          print("WinDisplay opened; usdl2 loaded", loaded)
+          print("WinDisplay opened; _sdl2 loaded", loaded)
 
   # The audio pump's C half. `lib/audiodev/pump.py` decides things CPython
   # can be shown deciding (tests/test_pump.py, with stand-ins), but whether
@@ -247,9 +247,9 @@ jobs:
         timeout-minutes: 5
         run: python -m unittest discover -s tests -p 'test_board_name.py' -v
 
-      # usb.host.net reads a CDC-ECM adapter's MAC string with code that runs on
+      # usbdev.host.net reads a CDC-ECM adapter's MAC string with code that runs on
       # a board, where a bytearray takes only step-1 slices.
-      - name: usb.host.net on MicroPython
+      - name: usbdev.host.net on MicroPython
         working-directory: omnipython
         env:
           OMNIPYTHON_MICROPYTHON: >-

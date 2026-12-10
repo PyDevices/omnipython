@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Menu — popup action list (labels → callbacks)."""
 
-import events
+from omnipython import events
 
 from .._constants import ALIGN, PAD, TEXT_SIZE, TEXT_WIDTH
 from .._util import _root_screen

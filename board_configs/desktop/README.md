@@ -67,9 +67,9 @@ This bundle installs:
 - [`board_peripherals.py`](board_peripherals.py)
 - `boarddev.py`
 - `audiodev/` (package)
-- `usdl2.py`
+- `_sdl2.py`
 - `uwin32.py` (Windows CPython)
-- plus `displaydev`, `events`, `keys`, `multimer`, and `utils` (`byteswap`, `mip`, …) from the OmniPython MIP index / this repo's GitHub packages
+- plus `displaydev`, `omnipython.events`, `omnipython.keys`, `multimer`, and `utils` (`byteswap`, `mip`, …) from the OmniPython MIP index / this repo's GitHub packages
 
 Install the optional MIP package `appdev` for non-LVGL applications that use
 the example application coordinator above.
@@ -93,7 +93,7 @@ the `audiodsp` usermod that supplies the audiosample protocol
 (`synthio`, `audiomixer`, effects), so neither can back an `AudioOut`. This
 board is MicroPython/CircuitPython-only for audio; a CPython-only host
 without `uwin32` gets `sdl2_audio` too (raw `write()` still works there, but
-`AudioOut.play()` will fail without `audiocore`). `psdisplay`/`pgdisplay`
+`AudioOut.play()` will fail without `audiocore`). `pyscriptdisplay`/`pygamedisplay`
 still use `web_audio`/`pygame_audio` directly as raw PCM transports.
 
 Terminal-only apps (no display) can `import board_peripherals` and call

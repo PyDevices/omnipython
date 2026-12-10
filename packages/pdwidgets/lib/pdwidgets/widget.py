@@ -118,8 +118,8 @@ class Widget:
         """Register an event handler for this widget.
 
         Args:
-            event_type (int): ``events`` constant such as
-                ``events.MOUSEBUTTONDOWN`` or ``events.KEYDOWN``.
+            event_type (int): ``omnipython.events`` constant such as
+                ``omnipython.events.MOUSEBUTTONDOWN`` or ``omnipython.events.KEYDOWN``.
             callback (callable): Callable invoked as ``callback(data_or_sender, event)``.
             data (Any): User data passed as the first callback argument; defaults to
                 the widget itself.
@@ -139,7 +139,7 @@ class Widget:
         Remove a previously registered event callback.
 
         Args:
-            event_type (int): ``events`` constant the callback was
+            event_type (int): ``omnipython.events`` constant the callback was
                 registered for.
             callback (callable): The callback to remove. No error if absent.
         """

@@ -52,16 +52,16 @@ On a computer, these register the real ones:
 | `net` (reported, never changed) | `import hostnet; hostnet.register()` |
 | `camera` (CPython, with ffmpeg) | `import hostcamera; hostcamera.register()`; `hostcamera.open_camera(hostcamera.device()).take()` is a JPEG |
 
-On a board with Wi-Fi, `import wifinet; wifinet.register()` lists the
+On a board with Wi-Fi, `from endpointkit.providers import wifi; wifi.register()` lists the
 networks in range under `net`, and a picker joins them, asking for a new
 network's password ([Wi-Fi guide](../../docs/guides/wifi.md#join-from-a-picker)).
-On one with an Ethernet port too, `import ethnet; ethnet.register()` adds it
+On one with an Ethernet port too, `from endpointkit.providers import eth; eth.register()` adds it
 as `eth:0`, and choosing it moves the board's traffic there with Wi-Fi left up
 ([Ethernet and back](../../docs/guides/wifi.md#move-traffic-to-ethernet-and-back)).
 On a board, `from audiodev import endpoints; endpoints.route(board_peripherals)`
 lists the board's own sound output under `audio.out` and makes its
 `audio_out` play wherever `audio.out` is chosen: a USB speaker that
-`usb.host.endpoints` lists, or Bluetooth headphones or a speaker that
+`usbdev.host.endpoints` lists, or Bluetooth headphones or a speaker that
 `audiodev.bt_audio.register()` finds on firmware with btclassic. Until a
 chosen one is connected, the board's own output plays. A speaker chosen
 before a restart connects again without a scan, while the board is still
@@ -69,31 +69,31 @@ paired with it.
 A phone playing to the board is listed too, under `media` ("Now playing"),
 labelled with its track: `bt_audio.open_remote(endpointkit.selected("media")[0])`
 plays, pauses and skips it, reads the track, and sets its volume.
-On a board with Bluetooth, `import bthid; bthid.register()` lists Bluetooth
+On a board with Bluetooth, `from endpointkit.providers import bthid; bthid.register()` lists Bluetooth
 keyboards, mice and gamepads under `keys`, `pointer` and `gamepad`, to pair
-from a picker and read with `bthid.read` and `bthid.pad`
+from a picker and read with `endpointkit.providers.bthid.read` and `endpointkit.providers.bthid.pad`
 ([Bluetooth keyboards, mice and gamepads](../../docs/guides/bluetooth-input.md)).
-Boards that each run `import espnowpeers; espnowpeers.register()` find one
+Boards that each run `from endpointkit.providers import espnow; espnow.register()` find one
 another over ESP-NOW under a new kind, `espnow.peer`, and
-`espnowpeers.send` and `espnowpeers.recv` talk to the ones chosen
-([espnowpeers](../../lib/espnowpeers.py)).
-On firmware with the `openthread` module, `import threadnet;
-threadnet.register()` lists Thread networks under `thread.net`: one board
-forms a network with `threadnet.form("name")`, and the others join it from
-a picker with its dataset or network key ([threadnet](../../lib/threadnet.py)).
+`endpointkit.providers.espnow.send` and `endpointkit.providers.espnow.recv` talk to the ones chosen
+([endpointkit.providers.espnow](../../packages/endpointkit/endpointkit/providers/espnow.py)).
+On firmware with the `openthread` module, `from endpointkit.providers import thread;
+thread.register()` lists Thread networks under `thread.net`: one board
+forms a network with `endpointkit.providers.thread.form("name")`, and the others join it from
+a picker with its dataset or network key ([endpointkit.providers.thread](../../packages/endpointkit/endpointkit/providers/thread.py)).
 
-On a board with a LoRa radio in its board config, `import loraradio;
-loraradio.register()` lists it under `lora.radio`; `loraradio.open_radio(915.0)`
+On a board with a LoRa radio in its board config, `from endpointkit.providers import lora;
+lora.register()` lists it under `lora.radio`; `endpointkit.providers.lora.open_radio(915.0)`
 powers it at the frequency you name and sends and hears packets
-([loraradio](../../lib/loraradio.py)). `from medialink import endpoints;
+([endpointkit.providers.lora](../../packages/endpointkit/endpointkit/providers/lora.py)). `from medialink import endpoints;
 endpoints.register()` lists the medialink peers on the network under `audio.out`,
 `audio.in` and `camera`, to talk to, listen to and watch from a picker
 ([medialink](../../docs/guides/medialink.md#choose-a-peer-from-a-picker)).
 
 A phone sharing its connection over the USB host port is listed under `net`
 as "<phone> (USB tethering)", and choosing it moves the board's traffic there
-(`usb.host.endpoints`, with `usb-host-net`). On a Pico W or Pico 2 W,
-`import btnet; btnet.register()` lists each paired phone's Bluetooth
+(`usbdev.host.endpoints`, with `usbdev-host-net`). On a Pico W or Pico 2 W,
+`from endpointkit.providers import bt; bt.register()` lists each paired phone's Bluetooth
 tethering under `net` the same way.
 
 When the board is the device, plugged into a computer or paired with one,
@@ -105,8 +105,8 @@ gets `.out`, since the plain kind is what the board reads: `keys.out`,
 `storage.out`, `net.out`, `camera.out` and `soundcard.out`. Their providers are named
 `<transport>-device-<kind>`, as `usb-device-keys-out`, so they never meet a
 host-side `usb-keys` ([endpointkit.device](endpointkit/device.py)).
-`from usb.device import endpoints; endpoints.register()` lists what the board
-can be over USB, and `import btdevice; btdevice.register()` its Bluetooth
+`from usbdev.device import endpoints; endpoints.register()` lists what the board
+can be over USB, and `from endpointkit.providers import btdevice; btdevice.register()` its Bluetooth
 keyboard, mouse and gamepad.
 
 The kinds are `audio.out`, `audio.in`, `midi.in`, `midi.out`, `net`,
@@ -138,3 +138,12 @@ mip.install("github:PyDevices/omnipython/packages/endpointkit")
 
 Run its checks from the repo root with `python packages/endpointkit/tests/run.py`
 or `micropython packages/endpointkit/tests/run.py`.
+
+## Providers
+
+`endpointkit.providers` holds the providers that put a board's real
+connections in the list: `wifi`, `eth`, `bt`, `thread`, `espnow`, `lora`,
+`endpointkit.providers.btdevice`, `endpointkit.providers.bthid`, `endpointkit.providers.webserial` and `endpointkit.providers.boardserial`. Import one and register
+it, for example `from endpointkit.providers import wifi` then
+`wifi.register()`. They use OmniPython's library, so install `omnipython`
+beside them.

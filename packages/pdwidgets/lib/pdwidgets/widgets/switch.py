@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """On/off switch widget."""
 
-import events
+from omnipython import events
 
 from .._constants import ICON_SIZE
 from ..widget import Widget

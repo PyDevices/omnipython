@@ -8,6 +8,7 @@ against a stand-in for ``wifi.radio``. BLE: an advertisement heard by a
 scan, over bledev's in-process fake radio.
 """
 
+import contextlib
 import sys
 import types
 import unittest
@@ -327,7 +328,7 @@ if __name__ == "__main__":
 
 
 class FakeSsdp(types.ModuleType):
-    """``ssdp`` with no network: advertise records, search returns canned answers."""
+    """``omnipython.ssdp`` with no network: advertise records, search returns canned answers."""
 
     NAME_HEADER = "NAME.OMNIPYTHON.ORG"
 
@@ -350,6 +351,21 @@ class FakeSsdp(types.ModuleType):
         return list(self.answers)
 
 
+@contextlib.contextmanager
+def ssdp_as(fake):
+    """Stand *fake* in for ``omnipython.ssdp``; None makes it missing."""
+    import omnipython
+
+    real = omnipython.__dict__.pop("ssdp", None)
+    try:
+        with mock.patch.dict(sys.modules, {"omnipython.ssdp": fake}):
+            yield
+    finally:
+        omnipython.__dict__.pop("ssdp", None)
+        if real is not None:
+            omnipython.ssdp = real
+
+
 def _answer(name, host, port, usn="uuid:x"):
     return {"name.omnipython.org": name, "port.medialink.omnipython.org": str(port), "host": host, "usn": usn}
 
@@ -357,11 +373,7 @@ def _answer(name, host, port, usn="uuid:x"):
 class SsdpTest(unittest.TestCase):
     def setUp(self):
         self.ssdp = FakeSsdp([_answer("kitchen", "10.0.0.5", 47800), _answer("garage", "10.0.0.6", 47801), _answer("me", "10.0.0.9", 1, "uuid:self-uuid::x"), {"host": "10.0.0.7"}])
-        self.patch = mock.patch.dict(sys.modules, {"ssdp": self.ssdp})
-        self.patch.start()
-
-    def tearDown(self):
-        self.patch.stop()
+        self.enterContext(ssdp_as(self.ssdp))
 
     def test_advertise_is_unlisted_and_carries_the_port(self):
         finder = discovery.SSDP()
@@ -385,7 +397,7 @@ class SsdpTest(unittest.TestCase):
 class NetworkTest(unittest.TestCase):
     def test_uses_what_there_is_and_merges(self):
         ssdp = FakeSsdp([_answer("kitchen", "10.0.0.5", 47800)])
-        with mock.patch.dict(sys.modules, {"ssdp": ssdp, "mdns": None}):
+        with ssdp_as(ssdp), mock.patch.dict(sys.modules, {"mdns": None}):
             finder = discovery.Network()
             self.assertEqual(finder.methods, ["ssdp"])
             finder.advertise("porch", 47800)
@@ -393,12 +405,12 @@ class NetworkTest(unittest.TestCase):
 
     def test_an_advertiser_that_cant_is_left_out(self):
         ssdp = FakeSsdp(can_advertise=False)
-        with mock.patch.dict(sys.modules, {"ssdp": ssdp, "mdns": None}):
+        with ssdp_as(ssdp), mock.patch.dict(sys.modules, {"mdns": None}):
             finder = discovery.Network()
             with self.assertRaises(OSError):
                 finder.advertise("porch", 47800)
 
     def test_neither_is_an_error(self):
-        with mock.patch.dict(sys.modules, {"ssdp": None, "mdns": None}):
+        with ssdp_as(None), mock.patch.dict(sys.modules, {"mdns": None}):
             with self.assertRaises(OSError):
                 discovery.Network()

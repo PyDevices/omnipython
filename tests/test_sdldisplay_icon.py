@@ -6,7 +6,7 @@
 On Linux and macOS SDL has no executable icon to fall back on, so without
 ``SDL_SetWindowIcon`` the window shows the desktop's generic one. These run
 with ``SDL_VIDEODRIVER=dummy``, which keeps no icon, so the calls into
-``usdl2`` are recorded and the pixels they carried are checked.
+``_sdl2`` are recorded and the pixels they carried are checked.
 """
 
 from pathlib import Path
@@ -20,9 +20,9 @@ if str(_TESTS) not in sys.path:
 import _env  # noqa: E402, F401
 
 try:
-    import usdl2
+    import _sdl2
     from displaydev import _windowicon, sdldisplay
-except Exception as exc:  # usdl2 / SDL2 missing on this host
+except Exception as exc:  # _sdl2 / SDL2 missing on this host
     sdldisplay = None
     _SKIP = str(exc)
 else:
@@ -34,7 +34,7 @@ class TestWindowIcon(unittest.TestCase):
     def setUp(self):
         self.surfaces = []
         self.icons = []
-        create = usdl2.SDL_CreateRGBSurfaceWithFormatFrom
+        create = _sdl2.SDL_CreateRGBSurfaceWithFormatFrom
 
         def record_surface(pixels, width, height, depth, pitch, fmt):
             surface = create(pixels, width, height, depth, pitch, fmt)
@@ -42,9 +42,9 @@ class TestWindowIcon(unittest.TestCase):
             return surface
 
         patches = (
-            mock.patch.object(usdl2, "SDL_CreateRGBSurfaceWithFormatFrom", side_effect=record_surface),
+            mock.patch.object(_sdl2, "SDL_CreateRGBSurfaceWithFormatFrom", side_effect=record_surface),
             mock.patch.object(
-                usdl2, "SDL_SetWindowIcon", side_effect=lambda w, s: self.icons.append((w, s))
+                _sdl2, "SDL_SetWindowIcon", side_effect=lambda w, s: self.icons.append((w, s))
             ),
             mock.patch.object(sys, "platform", "linux"),
         )

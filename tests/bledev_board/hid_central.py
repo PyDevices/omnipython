@@ -18,8 +18,8 @@ arriving to reaching the app. Ends with ``RESULT PASS`` or ``RESULT FAIL``
 """
 import asyncio, gc, sys, time
 
-import events
-import keys
+from omnipython import events
+from omnipython import keys
 import bledev
 import bledev.hid as hid
 import hid_script

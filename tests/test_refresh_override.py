@@ -5,8 +5,8 @@
 
 The override lands on the display's ``refresh_period_ms`` when the driver
 starts. ``appdev.App``'s refresh timer and the display's frame clock read that
-attribute, and so does ``display_driver``'s LVGL refresh timer
-(``test_lvgl_display_driver``), so one number moves every app.
+attribute, and so does ``appdev.lvgl``'s LVGL refresh timer
+(``test_appdev_lvgl``), so one number moves every app.
 """
 
 import os

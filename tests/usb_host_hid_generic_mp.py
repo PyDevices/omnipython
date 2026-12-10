@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""usb.host.hid_generic on MicroPython itself: a generic gamepad's descriptor
+"""usbdev.host.hid_generic on MicroPython itself: a generic gamepad's descriptor
 and reports through the decoder. A plain script, run by
 test_usb_host_hid_generic.py under unix MicroPython (and fine under CPython)::
 
@@ -31,14 +31,18 @@ class _Mod:
 core = _Mod()
 core.USBError, core.USBTimeoutError = USBError, USBError
 sys.modules["usb.core"] = core
-sys.path.insert(0, (os.getenv("USB_HOST_HID_ROOT") or _root + "/usb-host-hid") + "/usb/host")
+sys.path.insert(0, (os.getenv("USB_HOST_HID_ROOT") or _root + "/usbdev-host-hid") + "/usbdev/host")
 usb = _Mod()
 usb.core = core
 sys.modules["usb"] = usb
 import hid  # noqa: E402
 
-sys.modules["usb.host"] = usb
-sys.modules["usb.host.hid"] = hid
+usbdev = _Mod()
+usbdev.host = _Mod()
+usbdev.host.hid = hid
+sys.modules["usbdev"] = usbdev
+sys.modules["usbdev.host"] = usbdev.host
+sys.modules["usbdev.host.hid"] = hid
 import hid_generic  # noqa: E402
 
 GENERIC = bytes([

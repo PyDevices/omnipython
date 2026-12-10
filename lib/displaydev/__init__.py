@@ -121,7 +121,7 @@ def capabilities():
                 "touch_scale": "1.0 (logical renderer size)",
                 "scroll_emulation": True,
             },
-            "pgdisplay": {
+            "pygamedisplay": {
                 "appdev": True,
                 "auto_refresh": True,
                 "default_period_ms": _DEFAULT_AUTO_REFRESH_PERIOD,
@@ -137,7 +137,7 @@ def capabilities():
                 "touch_scale": "1.0 (wndproc maps to panel coords)",
                 "scroll_emulation": True,
             },
-            "psdisplay": {
+            "pyscriptdisplay": {
                 "appdev": True,
                 "auto_refresh": True,
                 "default_period_ms": _DEFAULT_AUTO_REFRESH_PERIOD,
@@ -153,7 +153,7 @@ def capabilities():
                 "touch_scale": "canvas layout scale (the page relays it)",
                 "scroll_emulation": True,
             },
-            "jndisplay": {
+            "jupyterdisplay": {
                 "appdev": True,
                 "auto_refresh": True,
                 "default_period_ms": _DEFAULT_AUTO_REFRESH_PERIOD,
@@ -741,7 +741,7 @@ class DisplayDriver:
         Read once, when the driver starts, after the backend's own ``init()``
         has had its say, so it wins over a backend's default (33 ms, or the
         browser's 16). ``appdev.App``'s refresh timer, the frame clock and
-        ``display_driver``'s LVGL refresh timer all read
+        ``appdev.lvgl``'s LVGL refresh timer all read
         `refresh_period_ms`, so LVGL and non-LVGL apps both follow it.
         Unset, empty, zero or not a number leaves the backend's period alone.
         """
@@ -1134,7 +1134,7 @@ class DisplayDriver:
     def frame_done(self):
         """A GUI that presents with ``flush_rect`` says a frame's last area is done.
 
-        ``display_driver`` calls this on a direct-framebuffer panel when the
+        ``appdev.lvgl`` calls this on a direct-framebuffer panel when the
         last area was presented by ``flush_rect`` and no ``show()`` followed.
         Does nothing unless `measure_fps` is on.
         """

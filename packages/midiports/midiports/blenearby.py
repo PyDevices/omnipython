@@ -81,7 +81,7 @@ def possible():
 
 def _radio_kept():
     """Whether the board is a Bluetooth LE keyboard or serves its REPL, which keep the radio on."""
-    btdevice = sys.modules.get("btdevice")
+    btdevice = sys.modules.get("endpointkit.providers.btdevice")
     if btdevice is not None and btdevice.ble_in_use():
         return True
     repl = sys.modules.get("bledev.repl")
