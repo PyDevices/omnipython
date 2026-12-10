@@ -243,9 +243,11 @@ that has never worked is still reported as wrong after the two rounds.
 
 All of that can take minutes, which is too long for `boot.py`: the board shows
 nothing until it ends. `connect(setup=False, deadline_s=30)` stops the whole
-join after 30 seconds, and on MicroPython the strongest known network goes on
-joining in the background, so the board reaches `main.py` and gets on the
-network when the access point lets it in.
+join after 30 seconds, and shares those seconds among the known networks, so
+one that turns the board away can't use them all. On MicroPython a network
+then goes on joining in the background: the strongest one the deadline left
+untried, or the strongest of all when every one has failed. The board reaches
+`main.py` and gets on the network when an access point lets it in.
 
 A board with a fixed address (`ifconfig()` set before the join) counts as
 connected only once the station has a link, so it joins at boot and rejoins

@@ -149,6 +149,8 @@ RESCAN_S = 60
 # away a password that has joined it before.  0 gives up after two rounds.
 REFUSED_RETRY_S = 120
 _RETRY_FIRST_S = 10
+# The least a join gets when a deadline is shared among the known networks.
+_SHARE_MIN_S = 5
 _RETRY_MAX_S = 40
 # A join that ended with one of these never reached the access point.
 _NOT_FOUND = ("network not found", "No network with that ssid")
@@ -749,27 +751,28 @@ def _join_known(radio, timeout, module="secrets", retry_s=None, deadline_s=None,
         order += [n for n in known if n["ssid"] not in seen]
     proven = _proven()
     absent = set()
+    failed = set()
     end = None if deadline_s is None else _ticks_add(_ticks_ms(), int(deadline_s * 1000))
     # Two rounds: on a weak link esp32 fails a join ("wrong password",
     # "network not found") that works a moment later.
-    ip, refused = _join_round(radio, order + order, timeout, seen, proven, absent, end)
+    ip, refused = _join_round(radio, order + order, timeout, seen, proven, absent, end, failed)
     if ip or _left_ms(end) <= 0 or not refused or retry_s <= 0:
-        return ip or _gave_up(radio, order, end, carry_on)
+        return ip or _gave_up(radio, order, end, carry_on, failed)
     t0 = _ticks_ms()
     wait = _RETRY_FIRST_S
     while _ticks_diff(_ticks_ms(), t0) + wait * 1000 <= retry_s * 1000 and wait * 1000 < _left_ms(end):
         print("wifi_manager: %s turned this board away; trying again in %d s" % (", ".join(refused), wait))
         _sleep_ms(wait * 1000)
-        ip, refused = _join_round(radio, order, timeout, seen, proven, absent, end)
+        ip, refused = _join_round(radio, order, timeout, seen, proven, absent, end, failed)
         if ip or not refused:
-            return ip or _gave_up(radio, order, end, carry_on)
+            return ip or _gave_up(radio, order, end, carry_on, failed)
         wait = min(2 * wait, _RETRY_MAX_S)
     if _left_ms(end) > 0:
         print(
             "wifi_manager: %s still turned this board away after %d s. If its password changed, "
             "join it again with the new one" % (", ".join(refused), retry_s)
         )
-    return _gave_up(radio, order, end, carry_on)
+    return _gave_up(radio, order, end, carry_on, failed)
 
 
 def _left_ms(end):
@@ -777,27 +780,30 @@ def _left_ms(end):
     return 86400000 if end is None else _ticks_diff(end, _ticks_ms())
 
 
-def _gave_up(radio, order, end, carry_on):
+def _gave_up(radio, order, end, carry_on, failed=()):
     """After a join with a deadline (*end*) that found no network: with
-    *carry_on*, the first network of *order* goes on joining in the
-    background, where the radio can.  Returns None."""
+    *carry_on*, a network goes on joining in the background, where the radio
+    can.  That's the first of *order* the deadline left untried, or the first
+    of *order* when every one of them has failed.  Returns None."""
     if end is None:
         return None
     if _left_ms(end) <= 0:
         print("wifi_manager: out of time without a network")
     start = getattr(radio, "start", None)
     if carry_on and start is not None and order:
-        n = order[0]
+        n = next((m for m in order if m["ssid"] not in failed), order[0])
         print("wifi_manager: joining", n["ssid"], "in the background")
         start(n["ssid"], n.get("password", ""))
     return None
 
 
-def _join_round(radio, order, timeout, seen, proven, absent, end=None):
+def _join_round(radio, order, timeout, seen, proven, absent, end=None, failed=None):
     """Try each network in *order* once, stopping at *end* (a ticks_ms
     value, or None for no deadline).  Returns the address, or None and the
-    networks that refused a password they had taken before."""
+    networks that refused a password they had taken before.  Each network
+    that fails is added to *failed*, when given."""
     refused = []
+    tried = set()
     for n in order:
         ssid = n["ssid"]
         if ssid in absent:
@@ -805,14 +811,24 @@ def _join_round(radio, order, timeout, seen, proven, absent, end=None):
         left = _left_ms(end)
         if left <= 0:
             break
+        wait_s = min(timeout, (left + 999) // 1000)
+        if end is not None:
+            # A network that turns the board away takes its whole timeout, so
+            # each one not yet tried gets its share of what's left of the deadline.
+            rest = len(set(m["ssid"] for m in order if m["ssid"] not in tried and m["ssid"] not in absent))
+            if rest > 1:
+                wait_s = min(wait_s, max(_SHARE_MIN_S, left // 1000 // rest))
+        tried.add(ssid)
         password = n.get("password", "")
         known_good = (ssid, password) in proven
-        ip, err = _attempt(radio, ssid, password, min(timeout, (left + 999) // 1000), seen, known_good)
+        ip, err = _attempt(radio, ssid, password, wait_s, seen, known_good)
         if ip:
             # A network from secrets.py lands in the cache here, which is what
             # lets secrets.py be deleted afterwards.
             _remember(ssid, password, bool(n.get("hidden")))
             return ip, []
+        if failed is not None:
+            failed.add(ssid)
         if getattr(radio, "absent", False):
             # CircuitPython searched every channel for it. The second round
             # would hold the interpreter for as long again to say the same.
