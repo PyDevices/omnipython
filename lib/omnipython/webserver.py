@@ -54,7 +54,9 @@ MAX_HEADER = 4096
 MAX_BODY = 8192
 #: How long, in milliseconds, a browser has to send its request, and to take the reply.
 TIMEOUT_MS = 5000
-#: How often, in milliseconds, the server looks for connections.
+#: How often, in milliseconds, the server works on the requests it holds. Where
+#: the network stack can say when a browser connects, as it can on MicroPython
+#: boards, the server sleeps while it holds none; elsewhere it looks this often.
 POLL_MS = 20
 
 #: WebSocket opcodes.
@@ -517,6 +519,21 @@ class Route:
             self._server = None
 
 
+def _on_connect(pool, sock, callback):
+    # MicroPython's lwIP ports call a listening socket's option 20 when a
+    # connection arrives, the way webrepl hears its browser. Elsewhere the
+    # option is missing or takes no function, and the server polls instead.
+    import sys
+
+    if sys.implementation.name != "micropython":
+        return False
+    try:
+        sock.setsockopt(pool.SOL_SOCKET, 20, callback)
+    except (OSError, TypeError, ValueError, AttributeError):
+        return False
+    return True
+
+
 class Server:
     """The board's one web server. `start` and `route` make it; you don't need to.
 
@@ -540,7 +557,12 @@ class Server:
         self.routes = []
         self._pending = []
         self._entry = None
-        self._timer = every(POLL_MS, self.poll, name="webserver")
+        self._timer = None
+        # Where the stack calls back on a new connection, the timer runs only
+        # while a request is held, so an idle server costs the board nothing.
+        self._called = _on_connect(pool, s, self._wake)
+        if not self._called:
+            self._timer = every(POLL_MS, self.poll, name="webserver")
 
     def url(self, path="/"):
         """``http://<address>[:port]<path>`` on this board, as best it knows its own address."""
@@ -574,6 +596,18 @@ class Server:
 
     # -- polling --
 
+    def _wake(self, _sock=None):
+        if self._listener is None:
+            return
+        self.poll()
+        if self._timer is None and (self._pending or not self.routes):
+            self._timer = every(POLL_MS, self.poll, name="webserver")
+
+    def _sleep(self):
+        if self._called and self._timer is not None:
+            self._timer.deinit()
+            self._timer = None
+
     def poll(self, _timer=None):
         """Accept connections, read requests and send replies. The server's own timer calls this."""
         if self._listener is None or not self.routes:
@@ -589,6 +623,7 @@ class Server:
                 raise
             self._pending.append(_Pending(sock, peer))
         if not self._pending:
+            self._sleep()
             return
         now = ticks_ms()
         for conn in list(self._pending):
@@ -734,6 +769,11 @@ class Server:
             r._server = None
         self.routes = []
         if self._listener is not None:
+            if self._called:
+                try:
+                    self._listener.setsockopt(sockets.pool().SOL_SOCKET, 20, None)
+                except (OSError, TypeError):
+                    pass
             try:
                 self._listener.close()
             except OSError:

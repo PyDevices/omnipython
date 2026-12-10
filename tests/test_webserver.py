@@ -234,6 +234,48 @@ class Starting(unittest.TestCase):
             srv.close()
 
 
+class Sleeping(unittest.TestCase):
+    """Where the stack says when a browser connects, an idle server runs no timer."""
+
+    def test_the_timer_runs_only_while_a_request_is_held(self):
+        heard = []
+        real = webserver._on_connect
+
+        def on_connect(pool, sock, callback):
+            heard.append(callback)
+            return True
+
+        webserver._on_connect = on_connect
+        try:
+            port = _free_port()
+            srv = webserver.start(port)
+        finally:
+            webserver._on_connect = real
+        route = webserver.route("/hi", lambda req: req.reply("hello"))
+        try:
+            self.assertIsNone(srv._timer)
+            client = socket.create_connection(("127.0.0.1", port), timeout=2)
+            time.sleep(0.05)  # the stack calls back once the connection is queued
+            heard[0](None)
+            self.assertIsNotNone(srv._timer)
+            client.sendall(b"GET /hi/ HTTP/1.1\r\nHost: x\r\n\r\n")
+            got = b""
+            client.settimeout(0.05)
+            end = time.time() + 3
+            while b"hello" not in got and time.time() < end:
+                srv.poll()
+                try:
+                    got += client.recv(4096)
+                except socket.timeout:
+                    pass
+            client.close()
+            self.assertTrue(got.startswith(b"HTTP/1.1 200 OK"), got[:40])
+            srv.poll()
+            self.assertIsNone(srv._timer)
+        finally:
+            route.remove()
+
+
 class Pieces(unittest.TestCase):
     def test_ws_parse(self):
         frame = _masked(b"abc")
