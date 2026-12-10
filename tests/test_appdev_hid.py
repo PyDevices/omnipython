@@ -428,6 +428,21 @@ class FollowerTest(unittest.TestCase):
         self.assertEqual(got, [events.MOUSEMOTION, events.MOUSEBUTTONDOWN, events.MOUSEWHEEL, events.KEYDOWN])
         self.assertEqual(evs[0].rel, (4, 1))
 
+    def test_bthid_half_imported_waits_for_the_next_look(self):
+        # A look can fire while bthid is being imported: it's in sys.modules
+        # before registered() is defined.
+        bthid = types.ModuleType("bthid")
+        with mock.patch.dict(sys.modules, {"bthid": bthid}):
+            self.follower._look()
+            self.assertIsNone(self.follower._bthid)
+            link = types.SimpleNamespace(chosen={"pointer": ["bt"]})
+            bthid.registered = lambda: True
+            bthid.links = lambda: [link]
+            bthid.read = lambda kind: []
+            self.follower._look()
+            self.assertIs(self.follower._bthid, bthid)
+            self.assertIn(self.follower.mouse, self.app.devices)
+
 
 # The modules the first look imports, as source files: the stand-in for
 # usb.host.endpoints reads endpointkit.MANY as it's imported, as the real one does.
