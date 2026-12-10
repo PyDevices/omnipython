@@ -6,8 +6,8 @@
 
 `HlsDisplay` and `CastDisplay` are displays of their own: the app draws into
 them and nowhere else. These two functions take a display you already have,
-a panel that keeps its whole frame in memory (an `FBDisplay`: MIPI DSI, RGB,
-DVI), and send what it shows::
+a panel that keeps its whole frame in memory (an `FBDisplay`: MIPI DSI,
+RGB), and send what it shows::
 
     from castdisplay.mirror import mirror_hls
 

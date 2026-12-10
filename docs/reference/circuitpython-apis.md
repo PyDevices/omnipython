@@ -20,7 +20,7 @@ native modules, so nothing here runs there unless it says so.
 | `mdns` | yes, on ESP32, RP2 with Wi-Fi, unix and Windows | yes, over python-zeroconf | [mdns](#mdns) |
 | `wifi` | yes | no | [wifi](#wifi) |
 | `usb_hid` | yes, on boards that can be a USB device | no | [usb_hid](#usb-hid) |
-| `mipidsi`, `dotclockframebuffer`, `picodvi`, `rgbmatrix` | yes, on the chips named [below](#display-hardware) | no | [displayif](#display-hardware) |
+| `mipidsi`, `dotclockframebuffer`, `rgbmatrix` | yes, on the chips named [below](#display-hardware) | no | [displayif](#display-hardware) |
 | `picotts` | yes, opt-in, needs PSRAM | no | [picotts](#picotts) |
 | `espcamera` | yes, on the ESP32-P4 | no | [cameraif](#espcamera) |
 | `ulab` | yes, with `ulab` built in | no | [ulab](#ulab) |
@@ -130,7 +130,6 @@ keep CircuitPython's names where there is a CircuitPython module of the same job
 |---|---|
 | `mipidsi` | ESP32-P4, i.MX RT 1176, STM32H747 and H757 |
 | `dotclockframebuffer` | ESP32 (RGB LCD), i.MX RT 1062 |
-| `picodvi` | RP2040 and RP2350 |
 | `rgbmatrix` | ESP32-S3, i.MX RT 1062, SAMD51, RP2 |
 
 On a port that isn't listed, the constructor raises. Boards running

@@ -15,7 +15,7 @@ unchanged, LVGL included::
 
 `mirror` puts a display that already has a panel in the browser as well.
 It works on displays that keep the whole frame in memory, which are the
-`FBDisplay` panels (MIPI DSI, RGB, DVI). The browser shows what the panel
+`FBDisplay` panels (MIPI DSI, RGB). The browser shows what the panel
 shows, and its clicks and keys reach the app beside the panel's own touch::
 
     from displaydev.remotedisplay import mirror
@@ -1069,7 +1069,7 @@ def mirror(display, port=80, period_ms=40, sweep_ms=2000, password=None, adverti
     """Show ``display``'s panel in a browser as well.
 
     ``display`` must keep its whole frame in memory: an `FBDisplay`
-    (MIPI DSI, RGB, DVI panels). Give the returned server's ``read`` to the
+    (MIPI DSI, RGB panels). Give the returned server's ``read`` to the
     app as ``host_read`` so the browser's clicks and keys reach it.
 
     Args:

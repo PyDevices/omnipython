@@ -7,7 +7,7 @@ and keys from there. This works two ways:
   behind it, and every app runs on it unchanged, LVGL included.
 - A board with a screen shows it in the browser too. `mirror` attaches to a
   display that keeps the whole frame in memory: the `FBDisplay` panels (MIPI
-  DSI, RGB, DVI). What the browser shows is what the panel shows.
+  DSI, RGB). What the browser shows is what the panel shows.
 
 One browser at a time. A second one takes over, and the first page says so.
 With a password set, the page asks for it before it shows anything.
