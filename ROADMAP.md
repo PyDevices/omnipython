@@ -72,6 +72,9 @@ with each kind of peripheral described honestly by its role.
 
 ## Wi-Fi
 
+- One way to join from `secrets.py`: omip joins through `wifi_manager` instead
+  of its own joiner, and `wifi_manager` reads every shape omip reads today,
+  the `secrets = {"ssid": ...}` dict included, so no `secrets.py` changes.
 - `wifi_manager`'s setup portal on the board's shared web server at `/setup`,
   so it runs beside the remote display and hmilink on port 80.
 
