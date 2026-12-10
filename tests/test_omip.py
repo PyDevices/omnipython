@@ -918,6 +918,33 @@ class CPythonInstall(Indexes):
         self.assertFalse((self.target / ".omip-installed").exists())
         self.assertTrue(self.target.is_dir())
 
+    def two_board_configs(self):
+        """A board's own config and remote-display, which both install board_config.py, as each board package does."""
+        write_package(self.ours_dir, "board-a", {"board_config.py": "A = 1\n", "board_peripherals.py": "P = 1\n"})
+        write_package(self.ours_dir, "remote-display", {"board_config.py": "R = 1\n"})
+        self.install("board-a")
+        self.install("remote-display")
+
+    def test_uninstall_keeps_a_file_another_package_installed_too(self):
+        self.two_board_configs()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.omip.uninstall("remote-display", target=str(self.target))
+        self.assertEqual(self.landed(), ["board_config.py", "board_peripherals.py"])
+        self.assertEqual(list(records_in(self.target)), ["board-a"])
+        self.assertIn("Keeping %s/board_config.py: board-a installed it too" % self.target, out.getvalue())
+        # Installing the board again puts its own copy back.
+        self.install("board-a")
+        self.assertEqual((self.target / "board_config.py").read_text(), "A = 1\n")
+        self.omip.uninstall("board-a", target=str(self.target))
+        self.assertEqual(self.landed(), [])
+
+    def test_a_new_version_keeps_a_file_it_dropped_that_another_package_installed(self):
+        self.two_board_configs()
+        write_package(self.ours_dir, "remote-display", {"remote_display.py": "R = 2\n"})
+        self.install("remote-display")
+        self.assertEqual(self.landed(), ["board_config.py", "board_peripherals.py", "remote_display.py"])
+
     def test_uninstall_without_a_record_raises(self):
         self.target.mkdir()
         (self.target / "handmade.py").write_text("H = 1\n")

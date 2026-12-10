@@ -1267,6 +1267,28 @@ def _read_record(path):
     return version, files
 
 
+def _claims(libs, leave_out):
+    """``{file: package}`` for each file a record in libs lists, leaving out the packages named in leave_out.
+
+    Two packages can install the same file: each board package and
+    remote-display bring their own `board_config`. A file one of them goes
+    without stays while the other still lists it.
+    """
+    folder = _in(libs, RECORDS)
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return {}
+    found = {}
+    for name in names:
+        if name.endswith(".part") or name in leave_out:
+            continue
+        record = _read_record(_in(folder, name))
+        for path in record[1] if record else ():
+            found.setdefault(path, name)
+    return found
+
+
 def _stage_records(plan, skipped, staged):
     """Stage each package's record beside it, and list what an earlier version had that this one doesn't.
 
@@ -1280,6 +1302,10 @@ def _stage_records(plan, skipped, staged):
             packages.append(entry)
     records = []
     stale = []
+    # What every other package lists, and what this install brings, which a dropped file may still be.
+    claimed = _claims(plan.libs, [_record_name(entry[0]) for entry in packages])
+    for path, _, _, owner, _ in plan.files:
+        claimed.setdefault(_in(plan.folder(owner), path), None)
     for entry in packages:
         files = [_in(plan.folder(owner), path) for path, _, _, owner, e in plan.files if e is entry]
         path = _record_path(plan.libs, _record_name(entry[0]))
@@ -1299,7 +1325,7 @@ def _stage_records(plan, skipped, staged):
         old = _read_record(path)
         if old:
             for name in old[1]:
-                if name not in files:
+                if name not in files and name not in claimed:
                     stale.append(name)
     return records, stale
 
@@ -1377,8 +1403,10 @@ def _prune(folder, stop):
 def uninstall(package, target=None):
     """Remove a package omip installed, using the record it kept.
 
-    Its files go, and any folder that leaves empty. What it needed stays,
-    since another package may need it too.
+    Its files go, and any folder that leaves empty. A file another installed
+    package lists too stays, as each board package and remote-display both
+    bring `board_config`. What it needed stays, since another package may need
+    it too.
 
     Args:
         package (str): The name it was installed by, or for a URL its last part,
@@ -1406,8 +1434,12 @@ def uninstall(package, target=None):
             break
     else:
         raise OSError("No record of %s in %s: omip didn't install it there" % (asked, target))
+    claimed = _claims(libs, [name])
     folders = []
     for file in found[1]:
+        if file in claimed:
+            print("Keeping %s: %s installed it too" % (file, claimed[file]))
+            continue
         _remove(file)
         folder = file.rpartition("/")[0]
         if folder not in folders:
