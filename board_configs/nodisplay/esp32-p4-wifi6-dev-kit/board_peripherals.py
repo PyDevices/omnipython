@@ -6,10 +6,10 @@
 
 Headless: an app imports board_peripherals directly, or the
 ``remote-display`` board config installed beside it gives the board a
-screen in a web browser. A display on the DSI connector brings its own
-board_config instead (see fbdisplay/esp32-p4-wifi6-dev-kit_kedei-5in-dsi
-or fbdisplay/esp32-p4-wifi6-dev-kit_pi-7in-dsi),
-which loads this file.
+screen in a web browser. A display on the DSI connector has its own
+board config with its own board_peripherals, in place of this package
+(see fbdisplay/esp32-p4-wifi6-dev-kit_kedei-5in-dsi or
+fbdisplay/esp32-p4-wifi6-dev-kit_pi-7in-dsi).
 PERIPHERALS = lazy roles only: nothing is constructed until it is asked for.
 
 What the board carries, from Waveshare's schematic (ESP32-P4-WIFI6-DEV-KIT
