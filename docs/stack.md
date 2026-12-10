@@ -418,7 +418,7 @@ and Android.
 - [`Huey`](https://github.com/PyDevices/apps/tree/main/apps/huey): Hold Huey the chameleon and talk to him; he answers aloud and acts out his reply.\
   Get it: `omip`, from the app's folder, `mip app-huey`, from source. Runs on: MP with touch, Wi-Fi, a microphone and PSRAM.
 - [`Bit World`](https://github.com/PyDevices/apps/tree/main/apps/bit_world): Watch a pixel robot's world, play its sky game and drive its deck.\
-  Get it: `omip`, from the app's folder, `mip app-bitworld`, from source. Runs on: MP, Desktop, Web.
+  Get it: `omip`, from the app's folder, `mip app-bit_world`, from source. Runs on: MP, Desktop, Web.
 - [`Ostinato`](https://github.com/PyDevices/apps/blob/main/docs/guides/run-ostinato.md): Sequence patterns and edit songs in a groovebox.\
   Get it: from source. Runs on: Desktop, Web.
 - [`Internet radio`](https://github.com/PyDevices/apps/tree/main/programs/internet-radio): Play MP3 streams over Wi-Fi, with a press to change station.\
