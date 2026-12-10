@@ -44,10 +44,12 @@ host_read = display_drv.get_events
 When the board starts, it prints where to look:
 
 ```text
-Display at http://192.168.1.150/
+Display at http://192.168.1.150/display/
 ```
 
-Open that address in a browser. The clicks, the wheel and the keys you use on
+Open that address in a browser. The display lives at `/display` on the
+board's web server, port 80, beside the board's other services, and the
+board's own address opens it when it's the only one. The clicks, the wheel and the keys you use on
 the page reach the app as the board's own input. The board needs Wi-Fi (or
 another network) up before the display opens, and the frame takes
 width x height x 2 bytes of RAM: 750 KB at 800x480.
@@ -102,7 +104,7 @@ appkit program) for its keys.
 
 ## Watch it in VLC
 
-Open `http://<the board's address>/stream.mjpg` in VLC (Media > Open Network
+Open `http://<the board's address>/display/stream.mjpg` in VLC (Media > Open Network
 Stream), or in any player that takes Motion JPEG. The player only watches, and
 counts as the one viewer. With a password, the player asks for it as a
 login: any user name, the password as the password.
@@ -144,13 +146,14 @@ reaches the browser; `sweep_ms` sets how often.
 
 ## Options
 
-`RemoteDisplay(width, height, port=80, period_ms=40, sweep_ms=2000,
-password=None)` and `mirror(display, port=80, period_ms=40, sweep_ms=2000,
-password=None)` take the same server options:
+`RemoteDisplay(width, height, port=None, period_ms=40, sweep_ms=2000,
+path="/display", password=None)` and `mirror(display, port=None,
+period_ms=40, sweep_ms=2000, password=None)` take the same server options:
 
 | Option | What it does |
 |---|---|
-| `port` | The TCP port for the page and the stream. |
+| `port` | The board's web server port, when the server isn't running yet. Default 80. |
+| `path` | Where the display lives on that server. Default `/display`. |
 | `period_ms` | How often the server looks for changes and sends them. |
 | `sweep_ms` | How often it compares the whole frame. |
 | `password` | What the page and a video player must give first. |

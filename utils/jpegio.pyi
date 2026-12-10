@@ -7,7 +7,7 @@ from collections.abc import Callable
 from typing import BinaryIO
 
 RGB565: int
-GRAY: int
+GS8: int
 
 _Buffer = bytes | bytearray | memoryview
 
@@ -47,7 +47,7 @@ class JpegEncoder:
         width: int,
         height: int,
         *,
-        format: int = 0,
+        format: int = 1,
         stride: int | None = None,
         swap: bool = False,
     ) -> bytes: ...

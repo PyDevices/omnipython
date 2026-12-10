@@ -5,7 +5,7 @@
 """Give a board with no screen one in a web browser: the same config for every board.
 
 The display is a `RemoteDisplay <displaydev.remotedisplay.RemoteDisplay>`,
-480x320, served at ``http://<the board's address>/``. Apps draw on it and
+480x320, served at ``http://<the board's address>/display/``. Apps draw on it and
 read the browser's clicks and keys as they would a panel and its touch. It
 names no pins, so one copy suits any board with a network and the RAM for
 the frame (``width * height * 2`` bytes, 300 KB at 480x320).
@@ -21,7 +21,7 @@ it shows or takes input. Set these environment variables before the first
 
     OMNIPYTHON_WIDTH            width in pixels, 480
     OMNIPYTHON_HEIGHT           height in pixels, 320
-    OMNIPYTHON_REMOTE_PORT      the page's TCP port, 80
+    OMNIPYTHON_REMOTE_PORT      the board's web server port, 80
     OMNIPYTHON_REMOTE_PASSWORD  a password other than WebREPL's
 
 There is no default without a password: with neither set, the import

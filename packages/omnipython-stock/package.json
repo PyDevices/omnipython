@@ -137,6 +137,10 @@
       "github:PyDevices/omnipython/lib/omnipython/ssdp.py"
     ],
     [
+      "omnipython/webserver.py",
+      "github:PyDevices/omnipython/lib/omnipython/webserver.py"
+    ],
+    [
       "wifi_manager.py",
       "github:PyDevices/omnipython/lib/wifi_manager.py"
     ],

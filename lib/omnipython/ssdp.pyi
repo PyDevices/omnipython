@@ -7,7 +7,6 @@ from typing import Any
 
 GROUP: str
 PORT: int
-DESCRIPTION_PORT: int
 MAX_AGE: int
 ANNOUNCE_MS: int
 POLL_MS: int

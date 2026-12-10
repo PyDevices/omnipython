@@ -22,13 +22,16 @@ shows, and its clicks and keys reach the app beside the panel's own touch::
 
     host_read = mirror(display_drv).read
 
-Then open ``http://<the board's address>/`` (or the port you gave). One
-browser at a time: a second one takes over, and the first page says so.
-Computers on the network also list the display in their Network folder
-(Windows' File Explorer), named after the board, and a double click there
-opens the page; pass ``advertise=False`` to leave it out. That's `omnipython.ssdp`.
+Then open ``http://<the board's address>/display/``, or the list of what
+the board serves at ``http://<the board's address>/``: the display shares
+the board's one web server (`omnipython.webserver`, on port 80) with every
+other service. One browser at a time: a second one takes over, and the
+first page says so. Computers on the network also list the display in
+their Network folder (Windows' File Explorer), named after the board, and a
+double click there opens the page; pass ``advertise=False`` to leave it
+out. That's `omnipython.ssdp`.
 
-To watch without a browser, open ``http://<the board's address>/stream.mjpg``
+To watch without a browser, open ``http://<the board's address>/display/stream.mjpg``
 in VLC (Media > Open Network Stream) or any player that takes Motion JPEG.
 That needs `jpegio` in the firmware. The ESP32-P4 encodes on its JPEG engine,
 17 ms for 800x480, so the player sees every change. Other boards encode in
@@ -46,6 +49,7 @@ import json
 
 from omnipython import events
 from omnipython import sockets
+from omnipython import webserver
 from multimer import every, ticks_diff, ticks_ms
 
 from displaydev import alloc_buffer
@@ -75,15 +79,8 @@ _HEAD = 16  # bytes before each rectangle's pixels
 _WS_ROOM = 10  # a WebSocket header fits in front of the payload
 _BUF = 32768  # bytes of pixels packed per message, at least
 
-# What a non-blocking socket raises when nothing is waiting: EAGAIN,
-# EINPROGRESS, BSD's EWOULDBLOCK, Windows' WSAEWOULDBLOCK and WSAEINPROGRESS.
-_AGAIN = (11, 115, 35, 10035, 10036)
-_WS_GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _MAX_HEADER = 4096
-
-
-def _again(e):
-    return bool(e.args) and e.args[0] in _AGAIN
+_again = webserver.again
 
 
 if not _VIPER:
@@ -129,22 +126,12 @@ if not _VIPER:
         return w * h * 2
 
 
-def _sha1(data):
-    import hashlib
-
-    try:
-        return hashlib.sha1(data).digest()
-    except AttributeError:
-        return hashlib.new("sha1", data).digest()
-
-
 class _Conn:
     """A connection that hasn't said yet whether it wants the page or the display."""
 
-    def __init__(self, sock):
-        sock.setblocking(False)
+    def __init__(self, sock, inbuf=b""):
         self.sock = sock
-        self.inbuf = b""
+        self.inbuf = inbuf
         self.out = b""
         self.done = False  # close once ``out`` is sent
         self.asked = False  # a WebSocket waiting for the password
@@ -179,7 +166,10 @@ class RemoteServer:
     Args:
         display: The display whose frame is shown. Its ``framebuffers()``
             must name the whole frame in memory.
-        port (int): The TCP port for the page and the display. Default 80.
+        port (int): The board's web server port, if it isn't running yet.
+            Default `omnipython.webserver.PORT` (80).
+        path (str): Where the display lives on the board's web server.
+            Default ``/display``.
         period_ms (int): How often to look for changes and send them.
             Default 40 (25 times a second at most).
         sweep_ms (int): How often to compare the whole frame, for drawing
@@ -187,14 +177,14 @@ class RemoteServer:
             ``framebuffers()`` directly without ``flush_rect``). Between
             sweeps only the areas the display was told about are compared,
             which is what keeps a large frame cheap. Default 2000.
-        bind (str): The address to listen on. Default all of them.
         password (str): Asked for before a browser sees the display or a
             video player gets the stream (as an HTTP password, any user
             name). Default None: anyone on the network can use it.
-        advertise (bool): List the display in computers' Network folder,
-            with `omnipython.ssdp`. Default True. Where that can't start (a port that
-            can't join a multicast group, or UDP port 1900 taken), it says
-            why and the display works without it.
+        advertise (bool): List the board in computers' Network folder
+            (`omnipython.webserver.announce`), where a double click opens the
+            board's page and so the display. Default True. Where that can't
+            start (a port that can't join a multicast group, or UDP port 1900
+            taken), it says why and the display works without it.
 
     Attributes:
         url (str): Where to point a browser, as best the board knows its
@@ -205,11 +195,11 @@ class RemoteServer:
         sent (int): Bytes of pixels sent since the server started.
         frames (int): Updates sent since the server started.
         quality (int): JPEG quality, 1 to 100, for a video player. Default 70.
-        entry (ssdp.Entry): The display's entry in the Network folder, or
-            None when it isn't advertised.
+        entry (ssdp.Entry): The board's entry in the Network folder, or
+            None when it isn't advertised. The board's web server owns it.
     """
 
-    def __init__(self, display, port=80, period_ms=40, sweep_ms=2000, bind="0.0.0.0", password=None, advertise=True):
+    def __init__(self, display, port=None, period_ms=40, sweep_ms=2000, path="/display", password=None, advertise=True):
         self.display = display
         self._password = password
         self._unwatch = None
@@ -219,7 +209,6 @@ class RemoteServer:
         self._force = False  # send every tile next, without comparing
         self._hint = None  # [x0, y0, x1, y1] drawn since the last update
         self._prev = None  # the update before's, until its frame was shown
-        self.port = port
         self.quality = 70  # of the JPEGs a video player gets
         self._w = display.width
         self._h = display.height
@@ -252,39 +241,20 @@ class RemoteServer:
         self.sent = 0
         self.frames = 0
 
-        pool = sockets.pool()
-        s = pool.socket(pool.AF_INET, pool.SOCK_STREAM)
-        try:
-            s.setsockopt(pool.SOL_SOCKET, pool.SO_REUSEADDR, 1)
-        except (OSError, AttributeError):
-            pass
-        s.bind(pool.getaddrinfo(bind, port)[0][-1])
-        s.listen(2)
-        s.setblocking(False)
-        self._listener = s
-        at = "" if port == 80 else ":%d" % port
-        self.url = "http://%s%s/" % (_own_address(), at)
+        self._route = webserver.start(port).add(path, self._request, "Display")
+        self.port = webserver.server().port
+        self.path = self._route.path
+        at = ("" if self.port == 80 else ":%d" % self.port) + self.path + "/"
+        self.url = "http://%s%s" % (_own_address(), at)
         name = _own_name()
-        self.name_url = "http://%s.local%s/" % (name, at) if name else None
+        self.name_url = "http://%s.local%s" % (name, at) if name else None
         self._page = _titled(PAGE, _board_name())
         self._timer = every(period_ms, self.poll, name="remotedisplay")
-        self.entry = self._advertise(at) if advertise else None
+        self.entry = webserver.announce() if advertise else None
         if self.name_url:
             print("Display at %s and %s" % (self.url, self.name_url))
         else:
             print("Display at %s" % self.url)
-
-    def _advertise(self, at):
-        # The page is named "/" on whatever address the board has when a
-        # computer asks, so the entry stays right across a reconnect.
-        try:
-            from omnipython import ssdp
-
-            name = _board_name() or _own_name() or "OmniPython"
-            return ssdp.advertise("%s display" % name, url=at + "/", kind="display", port=self.port, model="RemoteDisplay")
-        except (ImportError, OSError) as e:
-            print("RemoteDisplay: not in the Network folder: %s" % e)
-            return None
 
     # -- the frame --
 
@@ -520,12 +490,7 @@ class RemoteServer:
     def _send_frame(self, n):
         buf = self._buf
         # Write the WebSocket header just in front of the payload.
-        if n < 126:
-            head = bytes((0x82, n))
-        elif n < 65536:
-            head = bytes((0x82, 126, n >> 8, n & 0xFF))
-        else:
-            head = bytes((0x82, 127)) + n.to_bytes(8, "big")
+        head = webserver.ws_header(n)
         start = _WS_ROOM - len(head)
         buf[start:_WS_ROOM] = head
         self._out = memoryview(buf)[start : _WS_ROOM + n]
@@ -562,7 +527,7 @@ class RemoteServer:
 
         The server's own timer calls this; you don't need to.
         """
-        self._accept()
+        self._waiting()
         if self._view is not None:
             self._read_view()
         if self._view is None:
@@ -582,91 +547,47 @@ class RemoteServer:
         if n:
             self._send_frame(n)
 
-    def _accept(self):
-        while True:
-            try:
-                sock, _addr = self._listener.accept()
-            except OSError as e:
-                if _again(e):
-                    break
-                raise
-            self._pending.append(_Conn(sock))
+    def _waiting(self):
+        # Browsers that opened the WebSocket and haven't given the password yet.
         if not self._pending:
             return
         keep = []
         for conn in self._pending:
-            state = self._serve(conn)
+            state = self._check_password(conn)
             if state == "keep":
                 keep.append(conn)
             elif state == "close":
                 conn.close()
         self._pending = keep
 
-    def _serve(self, conn):
-        """Answer one request. "keep", "close", or "view" when it took the display."""
-        if conn.asked:
-            return self._check_password(conn)
-        if conn.out or conn.done:
-            if not conn.flush():
-                return "close"
-            return "keep" if conn.out else "close"
-        try:
-            data = sockets.recv(conn.sock, 1024)
-        except OSError as e:
-            return "keep" if _again(e) else "close"
-        if not data:
-            return "close"
-        conn.inbuf += data
-        end = conn.inbuf.find(b"\r\n\r\n")
-        if end < 0:
-            return "keep" if len(conn.inbuf) < _MAX_HEADER else "close"
-        lines = conn.inbuf[:end].decode().split("\r\n")
-        conn.inbuf = conn.inbuf[end + 4 :]
-        parts = lines[0].split(" ")
-        target = parts[1].split("?")[0] if len(parts) > 1 else "/"
-        headers = {}
-        for line in lines[1:]:
-            if ":" in line:
-                k, v = line.split(":", 1)
-                headers[k.strip().lower()] = v.strip()
-        key = headers.get("sec-websocket-key")
-        if key and target == "/ws":
-            self._handshake(conn, key)
+    def _request(self, req):
+        """Answer one request under the display's path, from the board's web server."""
+        sub = req.subpath
+        if sub == "/ws":
+            ws = req.websocket()
+            if ws is None:
+                req.reply(b"", 400, None)
+                return
+            conn = _Conn(ws.sock, ws.inbuf)
+            conn.out = ws.out
             if self._password is None:
                 self._take_view(conn)
-                return "view"
+                return
             # The display stays with whoever has it until this one gives
             # the password: a stranger can't even take it away.
             conn.out += _ws_text(b'{"auth":1}')
             conn.asked = True
             conn.flush()
-            return "keep"
-        if target == "/stream.mjpg":
-            if self._password is not None and not self._basic_ok(headers.get("authorization", "")):
-                conn.out = (
-                    b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"display\"\r\n"
-                    b"Content-Length: 0\r\nConnection: close\r\n\r\n"
-                )
-                conn.done = True
-                conn.flush()
-                return "keep" if conn.out else "close"
-            return self._take_stream(conn)
-        if target == "/description.xml" and self.entry is not None:
-            body = self.entry.description(headers.get("host", "").split(":")[0] or None)
-            conn.out = (
-                "HTTP/1.1 200 OK\r\nContent-Type: text/xml; charset=utf-8\r\n"
-                "Connection: close\r\nContent-Length: %d\r\n\r\n" % len(body)
-            ).encode() + body
-        elif target in ("/", "/index.html"):
-            conn.out = (
-                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
-                "Cache-Control: no-cache\r\nConnection: close\r\nContent-Length: %d\r\n\r\n" % len(self._page)
-            ).encode() + self._page
+            self._pending.append(conn)
+        elif sub == "/stream.mjpg":
+            if self._password is not None and not self._basic_ok(req.headers.get("authorization", "")):
+                req.reply(b"", 401, None, {"WWW-Authenticate": 'Basic realm="display"'})
+                return
+            self._take_stream(req)
+        elif sub in ("/", "/index.html"):
+            req.reply(self._page, headers={"Cache-Control": "no-cache"})
         else:
-            conn.out = b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        conn.done = True
-        conn.flush()
-        return "keep" if conn.out else "close"
+            req.reply(b"", 404, None)
 
     def _let_go(self):
         # The newest viewer wins: a forgotten tab can't lock you out.
@@ -678,15 +599,6 @@ class RemoteServer:
             self._send_ws(b'{"bye":"taken"}', 1)
             old.flush()
         self._drop_view()
-
-    def _handshake(self, conn, key):
-        import binascii
-
-        accept = binascii.b2a_base64(_sha1(key.encode() + _WS_GUID)).strip()
-        conn.out = (
-            b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
-            b"Connection: Upgrade\r\nSec-WebSocket-Accept: " + accept + b"\r\n\r\n"
-        )
 
     def _check_password(self, conn):
         # The page's first message is ["p", password].
@@ -743,7 +655,7 @@ class RemoteServer:
         self._start_view()
         conn.flush()
 
-    def _take_stream(self, conn):
+    def _take_stream(self, req):
         # A video player such as VLC gets the frame as Motion JPEG: a JPEG
         # each time it changes, and every two seconds anyway so a player
         # that joins late has a picture.
@@ -751,23 +663,19 @@ class RemoteServer:
             try:
                 from jpegio import JpegEncoder
             except ImportError:  # CircuitPython's jpegio has no encoder either
-                conn.out = b"HTTP/1.1 501 Not Implemented\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                conn.done = True
-                conn.flush()
-                return "keep" if conn.out else "close"
+                req.reply(b"", 501, None)
+                return
             # exact=False lets the ESP32-P4's engine read the frame in place.
             self._jpeg = JpegEncoder(quality=self.quality, exact=False)
         self._let_go()
-        conn.out = (
-            b"HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=frame\r\n"
-            b"Cache-Control: no-cache\r\nConnection: close\r\n\r\n"
-        )
+        taken = req.take()
+        conn = _Conn(taken.sock, taken.inbuf)
+        conn.out = webserver.MJPEG_HEAD
         self._view = conn
         self._mjpeg = True
         self._full = True
         self._force = True
         conn.flush()
-        return "view"
 
     def _stream(self):
         """Encode the frame as the next JPEG when it changed."""
@@ -796,9 +704,7 @@ class RemoteServer:
         # half a second for 800x480 on an ESP32-S3), so wait four times that
         # before the next: the app keeps most of the board.
         self._jpeg_gap = 4 * ticks_diff(ticks_ms(), now)
-        # The CRLF in front ends the previous part.
-        head = "\r\n--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpeg)
-        self._out = memoryview(head.encode())
+        self._out = memoryview(webserver.mjpeg_part(len(jpeg)))
         self._next = [jpeg]
         self.sent += len(jpeg)
         self.frames += 1
@@ -816,12 +722,7 @@ class RemoteServer:
             view.close()
 
     def _send_ws(self, payload, opcode):
-        n = len(payload)
-        if n < 126:
-            head = bytes((0x80 | opcode, n))
-        else:
-            head = bytes((0x80 | opcode, 126, n >> 8, n & 0xFF))
-        self._view.out += head + payload
+        self._view.out += webserver.ws_header(len(payload), opcode) + payload
 
     def _read_view(self):
         view = self._view
@@ -933,9 +834,7 @@ class RemoteServer:
 
     def close(self):
         """Stop serving and let the browser go."""
-        if self.entry is not None:
-            self.entry.withdraw()
-            self.entry = None
+        self.entry = None  # the board's, withdrawn with its last service
         if self._unwatch is not None:
             self._unwatch()
             self._unwatch = None
@@ -946,15 +845,14 @@ class RemoteServer:
         for conn in self._pending:
             conn.close()
         self._pending = []
-        try:
-            self._listener.close()
-        except OSError:
-            pass
+        if self._route is not None:
+            self._route.remove()
+            self._route = None
 
 
 def _ws_text(payload):
-    # A short text message from the server: unmasked, under 126 bytes.
-    return bytes((0x81, len(payload))) + payload
+    # A short text message from the server.
+    return webserver.ws_header(len(payload), webserver.TEXT) + payload
 
 
 def _ws_frame(conn):
@@ -962,34 +860,12 @@ def _ws_frame(conn):
 
     None while it is incomplete; False for one too big to be the page's.
     """
-    buf = conn.inbuf
-    if len(buf) < 2:
-        return None
-    opcode = buf[0] & 0x0F
-    masked = buf[1] & 0x80
-    n = buf[1] & 0x7F
-    pos = 2
-    if n == 126:
-        if len(buf) < 4:
-            return None
-        n = (buf[2] << 8) | buf[3]
-        pos = 4
-    elif n == 127:
-        return False
-    mask = None
-    if masked:
-        if len(buf) < pos + 4:
-            return None
-        mask = buf[pos : pos + 4]
-        pos += 4
-    if len(buf) < pos + n:
-        return None
-    payload = bytearray(buf[pos : pos + n])
-    conn.inbuf = buf[pos + n :]
-    if mask:
-        for i in range(n):
-            payload[i] ^= mask[i & 3]
-    return opcode, bytes(payload)
+    got = webserver.ws_parse(conn.inbuf, 65535)
+    if not got:
+        return got
+    opcode, payload, used = got
+    conn.inbuf = conn.inbuf[used:]
+    return opcode, payload
 
 
 def _put_head(buf, off, x, y, w, h, enc, n):
@@ -1065,7 +941,7 @@ def _own_address():
         return "localhost"
 
 
-def mirror(display, port=80, period_ms=40, sweep_ms=2000, password=None, advertise=True):
+def mirror(display, port=None, period_ms=40, sweep_ms=2000, password=None, advertise=True):
     """Show ``display``'s panel in a browser as well.
 
     ``display`` must keep its whole frame in memory: an `FBDisplay`
@@ -1074,7 +950,8 @@ def mirror(display, port=80, period_ms=40, sweep_ms=2000, password=None, adverti
 
     Args:
         display: The panel's display driver.
-        port (int): The TCP port. Default 80.
+        port (int): The board's web server port, if it isn't running yet.
+            Default 80.
         period_ms (int): How often to send changes. Default 40.
         sweep_ms (int): How often to compare the whole frame, for drawing
             that bypassed the display's methods. Default 2000.
@@ -1141,9 +1018,12 @@ class RemoteDisplay(FBDisplay):
     Args:
         width (int): Width in pixels. Default 480.
         height (int): Height in pixels. Default 320.
-        port (int): The TCP port for the page. Default 80.
+        port (int): The board's web server port, if it isn't running yet.
+            Default 80.
         period_ms (int): How often to send changes. Default 40.
         sweep_ms (int): How often to compare the whole frame. Default 2000.
+        path (str): Where the display lives on the board's web server.
+            Default ``/display``.
         password (str): Asked for before a browser sees or uses the
             display. Default None: anyone on the network can.
         advertise (bool): List the display in computers' Network folder.
@@ -1155,9 +1035,9 @@ class RemoteDisplay(FBDisplay):
 
     server = None
 
-    def __init__(self, width=480, height=320, port=80, period_ms=40, sweep_ms=2000, *, password=None, quiet=False, advertise=True):
+    def __init__(self, width=480, height=320, port=None, period_ms=40, sweep_ms=2000, *, path="/display", password=None, quiet=False, advertise=True):
         super().__init__(alloc_buffer(width * height * 2), width, height, quiet=quiet)
-        self.server = RemoteServer(self, port=port, period_ms=period_ms, sweep_ms=sweep_ms, password=password, advertise=advertise)
+        self.server = RemoteServer(self, port=port, period_ms=period_ms, sweep_ms=sweep_ms, path=path, password=password, advertise=advertise)
 
     def get_events(self):
         """The browser's input since the last call: give it to the app as ``host_read``."""
@@ -1195,4 +1075,5 @@ class RemoteDisplay(FBDisplay):
         return True
 
     def _deinit(self):
-        self.server.close()
+        if self.server is not None:
+            self.server.close()

@@ -10,7 +10,9 @@ makes reaches all the others. The device keeps the volume between 0 and
 
 The panel can be another board or a laptop running
 hmilink_panel_simpletest.py, or a phone's browser: open
-http://<the device's address>:9000/ for a slider.
+http://<the device's address>/hmi/ for a slider. The device answers on
+the board's web server, port 80, beside the board's other services; on a
+computer, where port 80 needs an administrator, it uses port 8080.
 
 Needs: a board with Wi-Fi and hmilink. On MicroPython, a secrets.py
 holding WIFI_SSID and WIFI_PASSWORD; on CircuitPython, settings.toml.
@@ -22,28 +24,22 @@ Run it:
     mpremote run hmilink_device_simpletest.py
 On CircuitPython, copy it to the board as code.py.
 
-Tested on: ESP32-S3 boards on MicroPython 1.30 preview and CircuitPython
-11.0 alpha, each with the other running hmilink_panel_simpletest.py,
-and CPython 3.14 on Windows and a browser as panels.
-
-Also on OmniPython 0.8.2.dev9: micropython on Linux and micropython.exe on
-Windows 11, and with the device on its MicroPython firmware on a Waveshare
-ESP32-P4-WIFI6-DEV-KIT and the panel on desktop micropython.
+Tested on: micropython 1.30 preview on Linux, with
+hmilink_panel_simpletest.py on CPython 3.12 and on micropython, and
+Chromium, as panels.
 """
 
 import time
 
 import hmilink
 from hmilink import tcp
-
-# Change these to match your setup.
-PORT = 9000
+from omnipython import webserver
 
 # The page a browser gets: a slider that speaks hmilink over a WebSocket.
 PAGE = b"""<!doctype html><meta name=viewport content="width=device-width">
 <h1>Volume <output id=o></output></h1><input type=range min=0 max=12 id=v>
 <script>
-let ws = new WebSocket("ws://" + location.host + "/ws"), id = 0;
+let ws = new WebSocket(new URL("ws", location.href).href.replace(/^http/, "ws")), id = 0;
 ws.onopen = () => ws.send('{"t":"hello","v":1}');
 ws.onmessage = (e) => {
   let m = JSON.parse(e.data);
@@ -75,7 +71,8 @@ pool = None
 try:
     import wifi
 except ImportError:
-    print("Serving on this computer's address, port", PORT)
+    webserver.start(8080)
+    print("Serving on this computer's address, port 8080")
 else:
     if not wifi.radio.connected:
         import wifi_manager
@@ -87,11 +84,11 @@ else:
         pool = socketpool.SocketPool(wifi.radio)
     except ImportError:
         pass
-    print("Serving on", wifi.radio.ipv4_address, "port", PORT)
+    print("Serving on", wifi.radio.ipv4_address)
 
 # Serve the model, and the page to any browser that asks.
 device = hmilink.Device(Amp())
-device.add(tcp.serve(PORT, page=PAGE, pool=pool))
+device.add(tcp.serve(page=PAGE, pool=pool))
 
 # Poll often: each poll takes in new panels and passes changes along.
 while True:

@@ -36,13 +36,12 @@ class FakeUdp:
 
 
 def _service(sock):
-    # A service around a fake socket, with no timer and no description server.
+    # A service around a fake socket, with no timer and no web server.
     s = ssdp._Service.__new__(ssdp._Service)
     s._sock = sock
     s._dest = (ssdp.GROUP, ssdp.PORT)
     s._buf = bytearray(1536)
-    s._http = None
-    s._conns = []
+    s._web = None
     s.entries = []
     s._last_announce = ssdp._now_ms()
     s._timer = None
@@ -68,7 +67,8 @@ class Description(unittest.TestCase):
         e = ssdp.Entry(None, "Board", None, "board", None, "/description.xml", None, None)
         dev = ET.fromstring(e.description("10.0.0.5")).find("u:device", NS)
         self.assertIsNone(dev.find("u:presentationURL", NS))
-        self.assertEqual(e.location("10.0.0.5"), "http://10.0.0.5:%d/%s.xml" % (ssdp.DESCRIPTION_PORT, e.uuid))
+        # The board's web server serves it, on port 80.
+        self.assertEqual(e.location("10.0.0.5"), "http://10.0.0.5/ssdp/%s.xml" % e.uuid)
 
     def test_page_on_another_port_and_elsewhere(self):
         e = ssdp.Entry(None, "B", ":8266/", "board", 80, "/d.xml", None, None)

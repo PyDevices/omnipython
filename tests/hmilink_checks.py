@@ -561,13 +561,13 @@ def test_ble_plant():
 class WSClient:
     """Enough of a browser to prove the port speaks WebSocket."""
 
-    def __init__(self, host, port, device):
+    def __init__(self, host, port, device, path="/ws"):
         import socket
 
         self.s = socket.socket()
         self.s.connect(socket.getaddrinfo(host, port)[0][-1])
         self.s.send(
-            b"GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+            b"GET " + path.encode() + b" HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
             b"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
         )
         self.s.setblocking(False)
@@ -696,6 +696,71 @@ class Pool:
 
     def getaddrinfo(self, host, port):
         return self.mod.getaddrinfo(host, port)
+
+
+def _get(port, path, poll):
+    import socket
+    import time
+
+    s = socket.socket()
+    s.connect(socket.getaddrinfo("127.0.0.1", port)[0][-1])
+    s.send(b"GET " + path.encode() + b" HTTP/1.1\r\nHost: x\r\n\r\n")
+    s.setblocking(False)
+    got = b""
+    for _ in range(200):
+        poll()
+        try:
+            data = s.recv(1024)
+            if not data:
+                break
+            got += data
+        except OSError:
+            pass
+        time.sleep(0.002)
+    s.close()
+    return got
+
+
+def test_tcp_web():
+    """A device on the board's web server, at /hmi: lines, a WebSocket and the page, on one port."""
+    import time
+
+    from omnipython import webserver
+
+    pick_port()
+    srv = webserver.start(PORT, bind="127.0.0.1")
+    try:
+        device = hmilink.Device(Knobs())
+        device_poll = device.poll
+
+        def poll():  # the web server's timer, as it would fire between polls
+            srv.poll()
+            device_poll()
+
+        device.poll = poll
+        served = device.add(tcp.serve(page=b"<html>hi</html>"))
+        check(served.port == PORT and served.path == "/hmi", "at /hmi on the web server's port")
+        p1 = hmilink.Panel(tcp.connect("127.0.0.1", PORT))
+        p2 = hmilink.Panel(WSClient("127.0.0.1", PORT, device, path="/hmi/ws"))
+        exercise(device, p1, p2)
+        got = _get(PORT, "/hmi/", device.poll)
+        check(b"200 OK" in got and got.endswith(b"<html>hi</html>"), "the page is served at /hmi/")
+        got = _get(PORT, "/", device.poll)
+        check(b"Location: /hmi/" in got, "the board's page opens its one service")
+        refused = tcp.connect("127.0.0.1", PORT, path="/nothing")
+        for _ in range(200):
+            srv.poll()
+            refused.recv()
+            if refused.closed:
+                break
+            time.sleep(0.002)
+        check(refused.closed, "a path with no device closes the panel's link")
+        p1.close()
+        p2.close()
+        device.close()
+        check(not srv.routes, "closing the device leaves the web server")
+    finally:
+        srv.close()
 
 
 def test_tcp_pool():
@@ -1281,6 +1346,8 @@ def test_all():
     if tcp is not None and getattr(tcp, "_socket", None) is not None:
         test_tcp()
         print("tcp ok (lines, WebSocket, page)")
+        test_tcp_web()
+        print("tcp ok on the board's web server")
         test_tcp_pool()
         print("tcp ok over recv_into sockets (CircuitPython's)")
         test_announce()

@@ -61,7 +61,7 @@ OMNIPYTHON_BOARD_NAME=kitchen python my_app.py
 | [wifi_manager](wifi.md) | `connect()` and `run()` set it as the hostname before joining; the setup access point is named after it |
 | [bledev](bluetooth-le.md) | `nus.serve()`, `repl.start()`, `filetransfer.start()`, `midi.serve()`, `improv.serve()` and the HID `Peripheral` advertise it |
 | [medialink](medialink.md) | `MDNS`, `SSDP`, `Network`, `Hotspot` and `BLE` advertise it |
-| hmilink | `tcp.serve(port, announce=True)` announces it over mDNS and SSDP |
+| hmilink | `tcp.serve(announce=True)` announces it over mDNS and SSDP |
 | [castdisplay](https://github.com/PyDevices/apps/blob/main/docs/guides/cast-to-a-tv.md) | the TV or laptop lists the cast under it |
 | [usb_hid and midiports](usb.md) | `usb_hid.enable()` and `midiports.usb_device.ports()` give it to the computer as the USB product name |
 

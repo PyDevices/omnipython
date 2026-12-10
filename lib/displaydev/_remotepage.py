@@ -121,7 +121,7 @@ function tick(){if(motion){send(motion);motion=null;}requestAnimationFrame(tick)
 requestAnimationFrame(tick);
 function connect(){
   taken=false;
-  ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws");
+  ws=new WebSocket(new URL("ws",location.href).href.replace(/^http/,"ws"));
   ws.binaryType="arraybuffer";
   ws.onmessage=ev=>{
     if(typeof ev.data!=="string"){const b=ev.data;chain=chain.then(()=>paint(b));return;}
