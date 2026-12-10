@@ -7,7 +7,7 @@ from collections.abc import Callable
 from typing import BinaryIO
 
 RGB565: int
-GRAY: int
+GS8: int
 
 _Buffer = bytes | bytearray | memoryview
 
