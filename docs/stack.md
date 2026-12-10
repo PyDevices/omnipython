@@ -320,8 +320,8 @@ and Android.
   Get it: firmware build. Runs on: MP on ESP32-P4.
 - [`omnipython.mp4mux`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/mp4mux.md): Record H.264 video and PCM sound into an MP4 file that plays everywhere.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop.
-- [`castdisplay`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/cast-to-a-tv.md): Cast what an app draws to a Roku TV, a DLNA TV or speaker, a Windows laptop or VLC, as a display the app uses unchanged.\
-  Get it: `mip castdisplay`. Runs on: MP on ESP32-P4, Desktop.
+- [`castdisplay`](https://github.com/PyDevices/apps/blob/main/docs/guides/cast-to-a-tv.md): Cast what an app draws to a Roku TV, a DLNA TV or speaker, a Windows laptop or VLC, as a display the app uses unchanged.\
+  Get it: `mip castdisplay`, `pip omnipython-applibs`. Runs on: MP on ESP32-P4, Desktop.
 - [`tsmux`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/tsmux): Wrap H.264 in MPEG-TS and cut it into HLS segments, so anything that plays HLS can watch a board.\
   Get it: firmware build. Runs on: MP, CP, Web.
 - [`castio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/castio): Stream what your app draws to a screen across the room, or a camera over RTSP.\

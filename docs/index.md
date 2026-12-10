@@ -33,7 +33,7 @@ boards, a desktop, a browser and an Android phone.
 - [mp4mux: video and sound into an MP4 file](guides/mp4mux.md)
 - [Using LVGL with OmniPython](guides/lvgl.md)
 - [vtterm: a terminal on a display](guides/vtterm.md)
-- [castdisplay: cast an app to a TV](guides/cast-to-a-tv.md)
+- [castdisplay: cast an app to a TV](https://github.com/PyDevices/apps/blob/main/docs/guides/cast-to-a-tv.md)
 - [omnipython-desktop](guides/run-on-the-desktop.md)
 - [Direct MicroPython WebAssembly](guides/run-in-the-browser.md)
 - [PyScript and Pyodide](guides/run-in-pyscript.md)
@@ -50,7 +50,7 @@ boards, a desktop, a browser and an Android phone.
 - [Bluetooth LE support](reference/bluetooth-le-support.md)
 - [vtterm escape codes](reference/vtterm-escape-codes.md)
 - [vtterm keys](reference/vtterm-keys.md)
-- [castdisplay](reference/castdisplay.md)
+- [castdisplay](https://github.com/PyDevices/apps/blob/main/docs/reference/castdisplay.md)
 - [API reference](https://docs.omnipython.org/en/latest/reference/index.html)
 - [Other modules](modules.md)
 - [Board peripherals contract](boards/board-contract.md)
@@ -70,7 +70,7 @@ boards, a desktop, a browser and an Android phone.
 - [multimer internals: the dispatcher and the wake sources](how-it-works/multimer-internals.md)
 - [bledev internals: writing a backend](how-it-works/bledev-internals.md)
 - [vtterm internals](how-it-works/vtterm-internals.md)
-- [How casting works](how-it-works/casting.md)
+- [How casting works](https://github.com/PyDevices/apps/blob/main/docs/how-it-works/casting.md)
 
 ## Changelog
 

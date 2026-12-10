@@ -37,7 +37,6 @@ guides/mp4mux
 guides/lvgl
 guides/hdmi-out
 guides/vtterm
-guides/cast-to-a-tv
 guides/run-on-the-desktop
 guides/run-in-the-browser
 guides/run-in-pyscript
@@ -58,7 +57,6 @@ reference/circuitpython-apis
 reference/bluetooth-le-support
 reference/vtterm-escape-codes
 reference/vtterm-keys
-reference/castdisplay
 modules
 boards/board-contract
 boards/board-configs
@@ -80,7 +78,6 @@ how-it-works/displaydev-internals
 how-it-works/multimer-internals
 how-it-works/bledev-internals
 how-it-works/vtterm-internals
-how-it-works/casting
 ```
 
 ```{toctree}
