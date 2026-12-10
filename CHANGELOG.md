@@ -1,3 +1,16 @@
+## v0.9.1rc2 (2026-12-10)
+
+- Library lock: applibs from apps 0.2.1rc2; remote-display 0.1.1 (#1230)
+- Docs: Backline is a program copied from the apps repository (#1227)
+- LILYGO T-HMI: comes up in landscape, 320x240, touch turned with it (#1226)
+- Boards: a qtpy_esp32_pico package, so a bare QT Py ESP32 Pico runs Home (#1225)
+- Index: publish the apps folder's own packages, such as apps-init (#1223)
+- omip: a full drive or a weak link ends an install with a clear error (#1222)
+- appdev.hid: follow USB host mice and keyboards from the first boot (#1221)
+- Stack page: Show apps and Update install with mip (#1218)
+- Library lock: applibs from apps 0.2.1rc1 (#1217)
+- Board configs on CircuitPython: plain names and the DEV-KIT's peripherals (#1216)
+
 ## v0.9.1rc1 (2026-12-09)
 
 - Library lock: pygraphics, audioinstruments and audioeffects release candidates (#1212)
