@@ -967,6 +967,42 @@ class Bundle(unittest.TestCase):
         with self.assertRaisesRegex(libbuild.BuildError, "doesn't publish"):
             libbuild.assemble_pinned(pinned, self.scratch / "src", self.tree, "lib", self.local)
 
+    def with_apps_small(self, apps=("perch",)):
+        """with_apps, and an apps-small.json that lists *apps*."""
+        pinned = self.with_apps()
+        (self.scratch / "src" / "apps" / "apps-small.json").write_text(json.dumps({
+            "description": "The apps for a board with less than 16 MB of flash",
+            "target": "apps",
+            "urls": [["__init__.py", "__init__.py"]],
+            "deps": [["github:Org/repo/apps/" + name, "main"] for name in apps],
+        }), encoding="utf-8")
+        return pinned
+
+    def test_apps_small_needs_the_apps_it_lists(self):
+        libbuild.assemble_pinned(self.with_apps_small(), self.scratch / "src", self.tree, "lib", self.local)
+        self.assertEqual(self.tree.needs["apps-small"]["deps"], ["app-perch"])
+        self.assertEqual(self.tree.needs["apps"]["deps"], ["app-clock", "app-perch"])
+
+        class FakeMpyCross:
+            mpy_version = channel = "6"
+
+            def compile(self, source, target_path, dest, opt):
+                dest.write_bytes(b"M" + source.read_bytes())
+
+        out = self.scratch / "index"
+        libbuild.compile_index(self.tree, out, [FakeMpyCross()], "lib", None, 8)
+        for kind in ("6", "py"):
+            ext = "mpy" if kind == "6" else "py"
+            small = json.loads((out / "package" / kind / "apps-small" / "latest.json").read_text())
+            self.assertEqual(small["target"], "apps")
+            self.assertEqual(small["deps"], [["app-perch", "latest"]])
+            self.assertEqual([path for path, _ in small["hashes"]], [f"__init__.{ext}"])
+
+    def test_apps_small_listing_an_app_that_isnt_there_fails(self):
+        pinned = self.with_apps_small(("perch", "gone"))
+        with self.assertRaisesRegex(libbuild.BuildError, "apps-small.json: needs github:Org/repo/apps/gone"):
+            libbuild.assemble_pinned(pinned, self.scratch / "src", self.tree, "lib", self.local)
+
     def floors(self, minimums):
         """applibs.json with two needing icons, at the oldest versions *minimums* gives for each."""
         (self.scratch / "src" / "lib" / "applibs.json").write_text(json.dumps({"libraries": {
