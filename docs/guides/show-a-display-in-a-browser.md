@@ -113,7 +113,7 @@ boards encode in software, about half a second a frame on an ESP32-S3. The
 server leaves the app four times that between frames, so a player sees a new
 picture every two seconds or so.
 
-To cast to a TV instead, see [castdisplay](cast-to-a-tv.md).
+To cast to a TV instead, see [castdisplay](https://github.com/PyDevices/apps/blob/main/docs/guides/cast-to-a-tv.md).
 
 ## How fast it is
 

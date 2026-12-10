@@ -300,7 +300,7 @@ A backend that isn't built in is never picked unless a config required it or you
 
 On MicroPython there is no scanning for installed backends: `require` is the only way in. A frozen module imports like any other, so what you freeze decides what is present and `require` decides what is used.
 
-castdisplay's HLS and Miracast displays register themselves as `hls` and `cast`, so a config that `require`s one gets it from `AutoDisplay`; `OMNIPYTHON_DISPLAY=hls` names one for a single run. Their options go through `AutoDisplay` as keywords (`port=` for `hls`, `sink=` and `kind=` for `cast`); see the [castdisplay guide](cast-to-a-tv.md#let-autodisplay-pick-a-cast-display).
+castdisplay's HLS and Miracast displays register themselves as `hls` and `cast`, so a config that `require`s one gets it from `AutoDisplay`; `OMNIPYTHON_DISPLAY=hls` names one for a single run. Their options go through `AutoDisplay` as keywords (`port=` for `hls`, `sink=` and `kind=` for `cast`); see the [castdisplay guide](https://github.com/PyDevices/apps/blob/main/docs/guides/cast-to-a-tv.md#let-autodisplay-pick-a-cast-display).
 
 ## Next
 

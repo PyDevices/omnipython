@@ -350,7 +350,7 @@ still sending but who has gone quiet loses it as usual. One camera sends to
 one watcher at a time, the last that said hello.
 
 To watch a camera on a TV, run castdisplay's
-[`castdisplay_medialink_tv.py`](../../packages/castdisplay/examples/castdisplay_medialink_tv.py)
+[`castdisplay_medialink_tv.py`](https://github.com/PyDevices/apps/blob/main/lib/castdisplay/examples/castdisplay_medialink_tv.py)
 as the watcher. It casts the pictures and sound to
 a Roku TV or to Windows Wireless Display over Miracast, so the board
 running it needs no screen of its own. On the camera side set `RATE` to

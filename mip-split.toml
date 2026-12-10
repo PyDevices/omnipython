@@ -156,10 +156,6 @@ pypi-desktop = true
 top-level = true
 pypi-desktop = true
 
-[castdisplay]
-top-level = true
-pypi-desktop = true
-
 [usb-core]
 top-level = true
 

@@ -62,7 +62,7 @@ OMNIPYTHON_BOARD_NAME=kitchen python my_app.py
 | [bledev](bluetooth-le.md) | `nus.serve()`, `repl.start()`, `filetransfer.start()`, `midi.serve()`, `improv.serve()` and the HID `Peripheral` advertise it |
 | [medialink](medialink.md) | `MDNS`, `SSDP`, `Network`, `Hotspot` and `BLE` advertise it |
 | hmilink | `tcp.serve(port, announce=True)` announces it over mDNS and SSDP |
-| [castdisplay](cast-to-a-tv.md) | the TV or laptop lists the cast under it |
+| [castdisplay](https://github.com/PyDevices/apps/blob/main/docs/guides/cast-to-a-tv.md) | the TV or laptop lists the cast under it |
 | [usb_hid and midiports](usb.md) | `usb_hid.enable()` and `midiports.usb_device.ports()` give it to the computer as the USB product name |
 
 Passing a name to any of these still wins: `wifi_manager.connect(hostname="garage")`
