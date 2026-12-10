@@ -24,10 +24,10 @@ runs on a ``multimer.every`` timer, so the app keeps running while it
 answers.
 
 Each entry needs a description, a short XML file the computer fetches to
-learn its name and page. An app with its own HTTP server (``RemoteDisplay``
-is one) passes ``port`` and answers ``GET /description.xml`` with
-`Entry.description`. For an entry without one, the service serves the
-description itself on `DESCRIPTION_PORT`.
+learn its name and page. The board's web server (`omnipython.webserver`,
+on port 80) serves it for every entry, under ``/ssdp/``. A server of your
+own passes ``port`` and answers ``GET /description.xml`` with
+`Entry.description` instead.
 
 `search` needs no service: it asks from a short-lived socket of its own,
 on any port. On a computer it sends from the address the computer routes
@@ -59,8 +59,6 @@ _DESKTOPS = ("linux", "win32", "darwin")
 #: SSDP's multicast group and port.
 GROUP = "239.255.255.250"
 PORT = 1900
-#: Where the service serves the descriptions of entries that have no server of their own.
-DESCRIPTION_PORT = 8901
 #: How long, in seconds, a computer keeps an entry it hasn't heard from.
 MAX_AGE = 180
 #: How often, in milliseconds, the service says each entry is still there.
@@ -393,7 +391,7 @@ class Entry:
         self.url = url
         self.model = model
         self.port = port
-        self.path = path if port is not None else "/%s.xml" % self.uuid
+        self.path = path if port is not None else "/ssdp/%s.xml" % self.uuid
 
     def _absolute(self, url, host):
         if url and url[0] in "/:":
@@ -403,8 +401,14 @@ class Entry:
     def location(self, host=None):
         """The URL of this entry's description, on *host* (default this device's address)."""
         host = host or own_address()
-        port = self.port if self.port is not None else DESCRIPTION_PORT
+        port = self.port if self.port is not None else self._web_port()
         return "http://%s%s%s" % (host, "" if port == 80 else ":%d" % port, self.path)
+
+    def _web_port(self):
+        from omnipython import webserver
+
+        srv = webserver.server()
+        return srv.port if srv is not None else webserver.PORT
 
     def description(self, host=None):
         """The UPnP description XML that `location` serves, as bytes."""
@@ -469,8 +473,7 @@ class Entry:
 
 
 class _Service:
-    # The one socket on UDP 1900, the description server when an entry
-    # needs it, and the timer that runs them.
+    # The one socket on UDP 1900 and the timer that runs it.
 
     def __init__(self):
         pool = _pool()
@@ -491,16 +494,18 @@ class _Service:
         self._sock = s
         self._dest = _sockaddr(pool, GROUP, PORT)
         self._buf = bytearray(1536)
-        self._http = None
-        self._conns = []
+        self._web = None
         self.entries = []
         self._last_announce = _now_ms()
         self._timer = every(POLL_MS, self._poll, name="ssdp")
 
     def add(self, entry):
         self.entries.append(entry)
-        if entry.port is None and self._http is None:
-            self._start_http()
+        if entry.port is None and self._web is None:
+            from omnipython import webserver
+
+            # Every description the board serves, on its one web server.
+            self._web = webserver.route("/ssdp", _describe)
         for _ in range(2):
             self.notify(entry, "ssdp:alive")
 
@@ -562,77 +567,15 @@ class _Service:
             self._last_announce = now
             for entry in self.entries:
                 self.notify(entry, "ssdp:alive")
-        if self._http is not None:
-            self._serve()
-
-    # -- the description server, for entries with no server of their own --
-
-    def _start_http(self):
-        pool = _pool()
-        s = pool.socket(pool.AF_INET, pool.SOCK_STREAM)
-        try:
-            s.setsockopt(pool.SOL_SOCKET, pool.SO_REUSEADDR, 1)
-        except (OSError, AttributeError):
-            pass
-        s.bind(_sockaddr(pool, "0.0.0.0", DESCRIPTION_PORT))
-        s.listen(2)
-        s.setblocking(False)
-        self._http = s
-
-    def _serve(self):
-        try:
-            conn, _addr = self._http.accept()
-            conn.setblocking(False)
-            self._conns.append([conn, b"", _now_ms()])
-        except OSError:
-            pass
-        keep = []
-        for c in self._conns:
-            conn = c[0]
-            try:
-                chunk = conn.recv(512)
-            except OSError:
-                chunk = None
-            if chunk:
-                c[1] += chunk
-            if b"\r\n\r\n" in c[1] or chunk == b"" or len(c[1]) > 2048:
-                self._reply(conn, c[1])
-                conn.close()
-            elif _since(_now_ms(), c[2]) > 3000:
-                conn.close()
-            else:
-                keep.append(c)
-        self._conns = keep
-
-    def _reply(self, conn, request):
-        parts = request.split(b"\r\n", 1)[0].split()
-        path = parts[1].decode() if len(parts) > 1 else "/"
-        for entry in self.entries:
-            if entry.port is None and entry.path == path:
-                body = entry.description()
-                head = "HTTP/1.1 200 OK\r\nContent-Type: text/xml; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body)
-                break
-        else:
-            body = b""
-            head = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        try:
-            conn.setblocking(True)
-            conn.settimeout(1)
-            conn.send(head.encode() + body)
-        except OSError:
-            pass
 
     def close(self):
         global _service
         if self._timer is not None:
             self._timer.deinit()
             self._timer = None
-        for c in self._conns:
-            c[0].close()
-        self._conns = []
-        if self._http is not None:
-            self._http.close()
-            self._http = None
+        if self._web is not None:
+            self._web.remove()
+            self._web = None
         if self._sock is not None:
             self._sock.close()
             self._sock = None
@@ -641,6 +584,15 @@ class _Service:
 
 
 _service = None
+
+
+def _describe(req):
+    # The board's web server asks for /ssdp/<uuid>.xml.
+    for entry in entries():
+        if entry.port is None and entry.path == req.path:
+            req.reply(entry.description(req.host), type="text/xml; charset=utf-8")
+            return
+    req.reply(b"", 404, None)
 
 
 def advertise(name, url=None, kind="board", *, port=None, path="/description.xml", model=None, uuid=None, headers=None, listed=True):
@@ -658,8 +610,8 @@ def advertise(name, url=None, kind="board", *, port=None, path="/description.xml
         kind (str): What it is, a short word (``"board"``, ``"display"``)
             that `search` can look for, or a full UPnP device type.
         port (int): The port of your own HTTP server, which answers ``GET``
-            *path* with `Entry.description`. Default None: the service
-            serves it on `DESCRIPTION_PORT`.
+            *path* with `Entry.description`. Default None: the board's web
+            server (`omnipython.webserver`) serves it.
         path (str): Where your server serves the description. Default
             ``/description.xml``.
         model (str): The model shown in the entry's properties. Default
