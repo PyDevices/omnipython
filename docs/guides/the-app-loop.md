@@ -113,7 +113,7 @@ PyGame backends it is set by the host. In a browser, a finger down or up gives
 a `FINGERDOWN` or `FINGERUP` event and a `Button` with `touch=True`, and moving
 a finger gives a `FINGERMOTION` followed by a `Motion` with `touch=True`, as on
 SDL. Drag code that reads only `Motion` works on a phone. `WinDisplay` always reports `touch=False` and sends no finger events.
-The [PyScript display](displays.md#pyscriptdisplay) section covers the `touch` flag there.
+The [PyScript display](displays.md#psdisplay) section covers the `touch` flag there.
 
 ## Built-in devices
 

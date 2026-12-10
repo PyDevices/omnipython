@@ -48,12 +48,12 @@ class FakeOut:
 castio = types.ModuleType("castio")
 castio.Cast = type("Cast", (FakeOut,), {})
 castio.Rtsp = type("Rtsp", (FakeOut,), {})
-ppa = types.ModuleType("ppa")
+ppa = types.ModuleType("pixelops")
 ppa.YUV420 = 7
 ppa.calls = []
 ppa.srm = lambda *a, **kw: ppa.calls.append((a, kw)) or True
 sys.modules["castio"] = castio
-sys.modules["ppa"] = ppa
+sys.modules["pixelops"] = ppa
 
 from castdisplay import endpoints, mirror  # noqa: E402
 

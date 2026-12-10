@@ -3,8 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Keyboard focus ring for pdwidgets (Tab / Shift-Tab / arrows)."""
 
-from omnipython import events
-from omnipython import keys
+from omnipython import events, keys
 
 
 class FocusManager:

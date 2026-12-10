@@ -3,8 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Single-line text input field."""
 
-from omnipython import events
-from omnipython import keys
+from omnipython import events, keys
 
 from .._constants import PAD, TEXT_SIZE, TEXT_WIDTH
 from ..widget import Widget

@@ -84,7 +84,7 @@ Jupyter Notebook output via an interactive `ipywidgets` image. Input (mouse, whe
 
 ### PSDisplay
 
-PyScript browser canvas. Input (pointer/touch/pen, wheel, keyboard, gamepad) is captured by `PSDevices` and delivered as events. Config: [`board_configs/pyscriptdisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/pyscriptdisplay). See [PSDisplay](#pyscriptdisplay).
+PyScript browser canvas. Input (pointer/touch/pen, wheel, keyboard, gamepad) is captured by `PSDevices` and delivered as events. Config: [`board_configs/pyscriptdisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/pyscriptdisplay). See [PSDisplay](#psdisplay).
 
 
 Display backends expose input without choosing an application coordinator.
