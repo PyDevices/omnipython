@@ -23,9 +23,10 @@ except ImportError as e:  # pragma: no cover - the message is the point
         "pngio needs Pillow on CPython. Install it with:  pip install pillow"
     ) from e
 
-RGB565 = 0
-GS8 = 1
-RGB888 = 2
+# framebuf's numbers; RGB888 (R, G, B) is an extension above them.
+RGB565 = 1
+GS8 = 6
+RGB888 = 16
 MONO_HLSB = 3
 
 _IN_BPP = {RGB565: 2, GS8: 1, RGB888: 3}

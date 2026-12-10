@@ -23,8 +23,9 @@ except ImportError as e:  # pragma: no cover - the message is the point
         "jpegio needs Pillow on CPython. Install it with:  pip install pillow"
     ) from e
 
-RGB565 = 0
-GRAY = 1
+# framebuf's numbers.
+RGB565 = 1
+GS8 = 6
 
 
 def _rgb565(image):
@@ -140,15 +141,15 @@ class JpegEncoder:
         self.hardware = False
 
     def encode(self, buffer, width, height, *, format=RGB565, stride=None, swap=False):
-        if format not in (RGB565, GRAY):
-            raise ValueError("format must be RGB565 or GRAY")
+        if format not in (RGB565, GS8):
+            raise ValueError("format must be RGB565 or GS8")
         bpp = 2 if format == RGB565 else 1
         stride = width * bpp if stride is None else stride
         data = memoryview(buffer).cast("B")
         if data.nbytes < stride * (height - 1) + width * bpp:
             raise ValueError("buffer is too small for %dx%d" % (width, height))
         rows = b"".join(bytes(data[j * stride:j * stride + width * bpp]) for j in range(height))
-        if format == GRAY:
+        if format == GS8:
             image = Image.frombuffer("L", (width, height), rows, "raw", "L", 0, 1)
         else:
             if swap:
