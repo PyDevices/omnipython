@@ -243,8 +243,12 @@ class Follower:
         if not self._started:
             self._start()
         if self._bthid is None:
+            # bthid is in sys.modules from the moment its import starts, and
+            # this look can run in the middle of it: until registered() is
+            # defined, leave it to the next look.
             bthid = sys.modules.get("bthid")
-            if bthid is not None and bthid.registered():
+            registered = getattr(bthid, "registered", None)
+            if registered is not None and registered():
                 self._bthid = bthid
                 self._subscribe()
                 self.update()
