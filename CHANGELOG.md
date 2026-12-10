@@ -1,3 +1,13 @@
+## v0.9.1rc3 (2026-12-10)
+
+- Library lock: applibs from apps 0.2.1rc3 (#1242)
+- board configs: remove the DVI and HSTX boards (#1241)
+- appdev.hid: a look during bthid's import waits for the next one (#1240)
+- wifi_manager: share a boot deadline among the known networks (#1239)
+- omip: force=True reaches only the package you name (#1236)
+- omip: uninstall keeps a file another installed package lists too (#1235)
+- Stack page: apps-init, the apps folder's __init__.py that every app installs (#1232)
+
 ## v0.9.1rc2 (2026-12-10)
 
 - Library lock: applibs from apps 0.2.1rc2; remote-display 0.1.1 (#1230)
