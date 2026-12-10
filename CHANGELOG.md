@@ -1,3 +1,19 @@
+## v0.9.1rc5 (2026-12-10)
+
+- library: audioinstruments 0.5.6rc3, audioeffects 0.5.4rc2, applibs 0.2.1rc5 (#1260)
+- applibs: follow the kits to their new names (#1259)
+- Roadmap: omip joins Wi-Fi through wifi_manager, every secrets.py shape kept (#1258)
+- Roadmap: packages, stock firmware, running code, Wi-Fi setup, audio (#1257)
+- castdisplay: now published from the apps repository (#1254)
+- Stack page: Bit World's folder is apps/bitworld (#1256)
+- webserver: one HTTP server on port 80 that every service shares (#1255)
+- pngio, jpegio: framebuf's format numbers on the desktop (#1253)
+- Release interpreters: built from omnipython-builds with the new module names (#1251)
+- docs: stack page lists apps' applibs libraries (#1252)
+- board configs: six display configs carry their own board_peripherals (#1249)
+- Round Display on XIAO ESP32C5: its own board_peripherals again (#1247)
+- CI: install SDL2 on runners with empty apt sources (#1248)
+
 ## v0.9.1rc4 (2026-12-10)
 
 - library: move modules under omnipython, endpointkit and usbdev (#1246)
