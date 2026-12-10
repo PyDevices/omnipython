@@ -839,10 +839,10 @@ class CPythonInstall(Indexes):
             with self.assertRaises(ValueError):
                 self.omip._version_key(bad)
 
-    def test_force_brings_omnipython_over_omnipython_stock(self):
+    def test_force_on_a_board_leaves_omnipython_stock_standing_in(self):
         self.install("omnipython-stock")
         self.install("stock-board", force=True)
-        self.assertIn("omnipython_full.py", self.landed())
+        self.assertEqual(self.landed(), ["board_config.py", "gt911.py", "omnipython_stock.py"])
 
     def test_omnipython_asked_for_by_name_installs_over_omnipython_stock(self):
         self.install("omnipython-stock")
@@ -1461,9 +1461,11 @@ class MicroPythonRun(Indexes):
         self.assertIn("Couldn't get http://127.0.0.1:9", out)
         self.assertNotIn("RESULT", out)
 
-    def test_force_reads_an_upstream_need_that_is_frozen_too(self):
+    def test_force_leaves_a_frozen_upstream_need_skipped(self):
         out = self.frozen("async-user", extra=", force=True", before="omip.UPSTREAM = 'http://127.0.0.1:9'")
-        self.assertIn("Couldn't get http://127.0.0.1:9", out)
+        self.assertIn("Skipping asyncio: it's frozen into this firmware, and http://127.0.0.1:9 didn't answer", out)
+        self.assertIn("RESULT True", out)
+        self.assertEqual(self.landed(), ["async_user.py"])
 
     def romfs(self, source="COPY = False\n"):
         rom = self.scratch / "rom"
@@ -1581,6 +1583,11 @@ class MicroPythonRun(Indexes):
         self.assertNotIn("Skipping", out)
         self.assertEqual(self.landed(), ["micropython.py"])
 
+    def test_force_leaves_a_stand_in_another_package_needs_skipped(self):
+        out = self.frozen("needs-stand-in", extra=", force=True")
+        self.assertIn("Skipping stand-in-built-in", out)
+        self.assertEqual(self.landed(), ["needs.py"])
+
     def native_here(self):
         """(.mpy version, architecture name) of native code this MicroPython loads."""
         out = self.run_mp("import sys\nprint('MPY', sys.implementation._mpy)\n")
@@ -1652,9 +1659,15 @@ class MicroPythonRun(Indexes):
         self.assertEqual(self.landed(), ["gfx/__init__.py"])
 
     def test_force_installs_it_anyway(self):
-        out = self.frozen("on-frozen", extra=", force=True")
+        out = self.frozen("frozen-core", extra=", force=True")
         self.assertNotIn("Skipping", out)
-        self.assertEqual(self.landed(), ["asyncio/__init__.py", "gt911.py", "on_frozen.py"])
+        self.assertEqual(self.landed(), ["asyncio/__init__.py"])
+
+    def test_force_reaches_only_the_package_named(self):
+        # As a board package reinstalled with force=True, whose omnipython is frozen in.
+        out = self.frozen("on-frozen", extra=", force=True")
+        self.assertIn("Skipping frozen-core: it's frozen into this firmware", out)
+        self.assertEqual(self.landed(), ["gt911.py", "on_frozen.py"])
 
     def test_a_target_ahead_of_frozen_on_the_path_gets_the_copy(self):
         out = self.frozen("async-user", before="sys.path.insert(0, %r)" % str(self.target))

@@ -119,8 +119,8 @@ raises `OSError`; `mip` prints a message and returns.
 `/lib`, so a copy there would only take up space. It skips even when the index
 has a newer version, because that copy still wouldn't run. To use a newer one,
 rebuild the firmware, or put `/lib` ahead of `.frozen` on `sys.path`, which
-`omip` notices and then installs as usual. `force=True` installs everything
-regardless.
+`omip` notices and then installs as usual. `force=True` installs the package
+you name regardless; what it needs is still skipped where the firmware has it.
 
 When the firmware has only part of a package frozen in, `omip` installs the
 modules it lacks and nothing else: `Installing only medialink of omnipython`. A
