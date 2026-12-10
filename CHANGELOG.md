@@ -1,3 +1,10 @@
+## v0.9.1rc4 (2026-12-10)
+
+- library: move modules under omnipython, endpointkit and usbdev (#1246)
+- index: each subpackage of a namespace in a bundle's lib/ is its own package (#1244)
+- board configs: Seeed Round Display on a XIAO ESP32C5 (#821)
+- Index: publish apps-small, the apps for a board under 16 MB of flash (#1245)
+
 ## v0.9.1rc3 (2026-12-10)
 
 - Library lock: applibs from apps 0.2.1rc3 (#1242)
