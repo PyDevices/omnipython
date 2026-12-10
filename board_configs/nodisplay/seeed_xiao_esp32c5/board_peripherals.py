@@ -17,7 +17,8 @@ and a LiPo charger. Pins are from Seeed's pin table and the firmware's:
 
 It has no display and no audio. Install the ``remote-display`` board config
 beside this package for a screen in a web browser, or a display's own board
-config when one is fitted.
+config when one is fitted: the Round Display for XIAO has
+``seeed_gc9a01_on_xiao_esp32c5``, which brings this package too.
 
 Checked on a board with nothing attached: every role opens, BOOT reads high
 when not pressed, the battery role reads the charger's 4.0 V with no battery
