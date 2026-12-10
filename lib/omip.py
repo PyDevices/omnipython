@@ -40,7 +40,7 @@ CircuitPython's `.mpy` files are its own. `mpy=False` takes `.py` instead.
 A package that is the pure-Python stand-in for a module some firmware has built in, as
 pygraphics is for its C module, names that module under `stands_in_for`. `omip` skips it
 on a firmware that has the module, since the firmware's copy would win the import
-anyway, and installs it everywhere else. `force=True` installs it regardless.
+anyway, and installs it everywhere else. Named with `force=True`, it's installed regardless.
 
 A package with a native module, as pygraphics has, carries one build of it for
 each architecture under `native` in its compiled channel's JSON. On MicroPython
@@ -61,8 +61,8 @@ what it needs goes in `/flash/lib`.
 `omnipython-stock` is the part of OmniPython that runs on stock MicroPython and
 CircuitPython firmware. Once it's installed, a package that needs `omnipython`,
 as every board config does, takes its libraries from it: omip skips
-`omnipython` rather than install the released libraries over it. `force=True`
-installs `omnipython` regardless.
+`omnipython` rather than install the released libraries over it.
+`omip.install("omnipython")` installs it regardless.
 
 omip keeps a record of what it installed, so a program can say which version a
 board has and `uninstall` knows which files to take away. Each package gets a
@@ -438,7 +438,9 @@ class _Plan:
         # Where libraries go: the target, unless the package asked for names
         # its own folder and the target isn't a library folder (see _walk).
         self.libs = target
+        # force applies to the package named, and its CircuitPython config: what they need is installed as ever.
         self.force = force
+        self.forced = []
         self.url_base = url_base
         self.seen = []
         # {repository: version}: the version the first package from each one asked for.
@@ -601,9 +603,14 @@ def _ahead_of_frozen(folder):
     return any(name in sys.path and sys.path.index(name) < frozen for name in names)
 
 
-def _frozen_wins(plan):
-    """Whether a frozen module would run ahead of a copy in the target folder."""
-    return not plan.force and not _ahead_of_frozen(plan.libs)
+def _forced(plan, spec):
+    """Whether `install` was told force=True for spec: the package named, and nothing it needs."""
+    return plan.force and spec in plan.forced
+
+
+def _frozen_wins(plan, spec):
+    """Whether a frozen module would run ahead of a copy of spec in the target folder."""
+    return not _forced(plan, spec) and not _ahead_of_frozen(plan.libs)
 
 
 def _how_to_replace():
@@ -654,7 +661,7 @@ def _frozen_part(plan, spec, paths):
     without a module added since, gets that module alone.
     """
     names = _module_names(paths)
-    if not names or not _frozen_wins(plan):
+    if not names or not _frozen_wins(plan, spec):
         return [], False
     found = [_in_firmware(name) for name in names]
     # A module the firmware has built in counts when the rest is frozen: CircuitPython's own
@@ -678,10 +685,10 @@ def _skip_stand_in(plan, spec, module):
     module: pygraphics' pure-Python package beside the firmware's C one. A built-in module
     always wins the import, so the copy would only take up flash.
     """
-    if not module or plan.force:
+    if not module or _forced(plan, spec):
         return False
     found = _in_firmware(module)
-    if found is None or (found == "frozen" and not _frozen_wins(plan)):
+    if found is None or (found == "frozen" and not _frozen_wins(plan, spec)):
         return False
     print("Skipping %s: it stands in for %s, which this firmware has %s." % (spec, module, found))
     return True
@@ -729,7 +736,7 @@ _STOCK = {"omnipython": "omnipython-stock"}
 def _skip_for_stock(plan, spec):
     """Whether spec is met by the stock package for it, installed in the library folder."""
     stock = _STOCK.get(spec)
-    if not stock or plan.force or _read_record(_record_path(plan.libs, stock)) is None:
+    if not stock or _forced(plan, spec) or _read_record(_record_path(plan.libs, stock)) is None:
         return False
     print("Skipping %s: %s is installed in %s and stands in for it. force=True installs it anyway." % (spec, stock, plan.libs))
     return True
@@ -749,7 +756,7 @@ def _look_up(plan, spec, version, indexes):
             # A module the firmware has frozen in stays skipped when the host with
             # its list of files can't be reached. Reached, the list says whether
             # the firmware has all of it.
-            if index != UPSTREAM or plan.force or not _frozen_wins(plan) or _in_firmware(spec) != "frozen":
+            if index != UPSTREAM or not _frozen_wins(plan, spec) or _in_firmware(spec) != "frozen":
                 raise
             print("Skipping %s: it's frozen into this firmware, and %s didn't answer." % (spec, index))
             print(_how_to_replace())
@@ -895,7 +902,7 @@ def _check_needs(plan):
         wanted = "%s %s needs %s %s or newer. " % (who, who_version, spec, need)
         flash = "Flash a firmware with %s %s or newer" % (spec, need)
         stock = _STOCK.get(spec)
-        record = _read_record(_record_path(plan.libs, stock)) if stock and not plan.force else None
+        record = _read_record(_record_path(plan.libs, stock)) if stock and not _forced(plan, spec) else None
         if spec in firmware:
             if _newer_than(firmware[spec], need):
                 continue
@@ -929,6 +936,8 @@ def _walk(plan, spec, version, indexes, owner=None):
     """
     if spec in plan.seen or (plan.roots and _skip_for_stock(plan, spec)):
         return None
+    if not plan.seen:
+        plan.forced += [spec, _CP_PREFIX + spec]
     plan.seen.append(spec)
     entry = [spec, indexes[0], version, None, version or ""]
     if owner is None:
@@ -2023,7 +2032,9 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
             CircuitPython majors in `CP_MPY_MAJORS`. Other platforms always
             take `.py`.
         prompt (bool): Whether `connect` may ask for Wi-Fi details.
-        force (bool): Install packages the firmware has frozen in too.
+        force (bool): Install the package even when the firmware has it frozen
+            in, or has the module it stands in for. What it needs is still
+            skipped where the firmware has it: name one to force it too.
         url_base (str): Where a package JSON given by URL finds the files its
             `urls` name relatively, in place of the JSON's own folder. A web
             page passes its own address when its package files sit beside it.
