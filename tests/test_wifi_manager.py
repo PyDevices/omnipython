@@ -392,7 +392,23 @@ class DeadlineTest(_Patched):
         self.assertIsNone(wm._join_known(radio, 20, deadline_s=30))
         self.assertLessEqual(_clock[0], 30000)
         self.assertEqual(radio.joins, ["extender", "router"])
-        self.assertEqual(radio.timeouts, [20, 10])
+        self.assertEqual(radio.timeouts, [15, 15])
+
+    def test_a_network_the_deadline_left_untried_joins_in_the_background(self):
+        # A refused join can take longer than it was given, as it does on a Pico W.
+        self.known = self.stored = [_net("extender"), _net("router")]
+        radio = SlowRadio(seen={"extender": -40, "router": -75}, script={"extender": ["wrong password"] * 50})
+        join = radio.join
+
+        def overrunning_join(ssid, password, timeout):
+            err = join(ssid, password, timeout)
+            _clock[0] += 20000
+            return err
+
+        radio.join = overrunning_join
+        self.assertIsNone(wm._join_known(radio, 20, deadline_s=30, carry_on=True))
+        self.assertEqual(radio.joins, ["extender"])
+        self.assertEqual(radio.started, ["router"])
 
     def test_without_a_deadline_it_still_retries_for_minutes(self):
         self.known = self.stored = [_net("home")]
