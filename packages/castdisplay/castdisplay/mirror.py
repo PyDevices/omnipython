@@ -260,9 +260,9 @@ class ScaledMirror:
             raise ValueError("kind is 'roku', 'windows' or 'rtsp'")
         if kind != "rtsp" and not sink:
             raise ValueError("a Miracast mirror needs the sink's address")
-        import ppa
+        import pixelops
 
-        self._ppa = ppa
+        self._pixelops = pixelops
         bufs = display.framebuffers() if hasattr(display, "framebuffers") else None
         if bufs is None:
             raise ValueError("this display keeps no frame in memory to cast")
@@ -331,18 +331,18 @@ class ScaledMirror:
         buf = self.out.buffer()
         if buf is None:  # the encoder still has the last frame: next tick
             return
-        ppa = self._ppa
+        pixelops = self._pixelops
         W, H = self.width, self.height
         # The stream's two buffers start out zero, which is green in YUV:
         # paint each black once. Only the picture's block is drawn after.
         addr = _address(buf)
         if addr not in self._cleared:
-            ppa.srm(self._black, 16, 16, buf, W, H, dst_fmt=ppa.YUV420, limited=True)
+            pixelops.srm(self._black, 16, 16, buf, W, H, dst_fmt=pixelops.YUV420, limited=True)
             self._cleared.append(addr)
         x, y, w, h = self._box
         d = self.display
         self._dirty = False
-        ppa.srm(_front(d), self._stride, d.height, buf, W, H, dst_fmt=ppa.YUV420,
+        pixelops.srm(_front(d), self._stride, d.height, buf, W, H, dst_fmt=pixelops.YUV420,
                 src_rect=self._src_rect, x=x, y=y, w=w, h=h, limited=True, approx=True)
         self.out.offer()
 

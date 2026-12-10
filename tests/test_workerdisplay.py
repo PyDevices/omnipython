@@ -55,8 +55,10 @@ class TestWorkerDisplay(unittest.TestCase):
 
         _webcanvas._blit565 = None
         self.wd = workerdisplay
-        self.events = __import__("events")
-        self.keys = __import__("keys")
+        from omnipython import events, keys
+
+        self.events = events
+        self.keys = keys
         self.display = workerdisplay.WorkerDisplay(_fake_canvas(640, 480), 640, 480, quiet=True)
 
     def tearDown(self):
