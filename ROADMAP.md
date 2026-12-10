@@ -26,11 +26,25 @@ with each kind of peripheral described honestly by its role.
   buttons, and the T-Display-S3's two buttons, get roles, so apps can show
   charge and take presses.
 
+## Packages
+
+- One mip package per family, each naming what it needs with `require()`, so a
+  board that wants `wifi_manager` doesn't also take displaydev and medialink.
+  `omnipython` stays, as the package that requires them all.
+- A short spec for the keys omip reads in `package.json` beyond mip's own, so
+  another index or tool can publish packages that omip installs.
+- `icons` ships its font as a `.ttf` that ttfio reads in place, from ROMFS where
+  there is one, instead of a 91 KB bytes literal; `lv.SYMBOL` is the documented
+  fallback on firmware without ttfio.
+
 ## Audio
 
 - A board role for encoded audio. Chips such as the VS1053 decode MP3, Ogg or
   MIDI themselves and encode from a mic, so they get a role of their own
   beside `pcm_out` and `pcm_in` instead of passing as PCM.
+- One way to play on a board, CircuitPython's `audiobusio` and `audioio`, with
+  audiodev's transports on a computer. `AudioOut` raises when the pump faults,
+  instead of falling back to the older path.
 
 ## USB
 
@@ -42,6 +56,24 @@ with each kind of peripheral described honestly by its role.
 
 - `omnipython-stock` on the package index as well as from GitHub, so a board
   installs it compiled (`.mpy`): about half the flash the source takes.
+- A ROMFS image of the library with each release, one per `.mpy` version, so a
+  board with a ROMFS partition, stock samd, nrf and mimxrt among them, runs it
+  in place after `mcuctl romfs deploy`.
+- The install guide starts from stock MicroPython, and the stack page says which
+  parts run on stock firmware and which need OmniPython's.
+
+## Running code
+
+- One concurrency model: library code runs as asyncio tasks, stepped in the
+  background by a multimer timer, so the REPL answers while they run. Library
+  modules stop starting threads, `endpointkit.providers.wifi` first.
+- One log hook in place of `print()` and silenced exceptions, so a library's
+  messages and failures go where your program sends them.
+
+## Wi-Fi
+
+- `wifi_manager`'s setup portal on the board's shared web server at `/setup`,
+  so it runs beside the remote display and hmilink on port 80.
 
 ## Casting
 
