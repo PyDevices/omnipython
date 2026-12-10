@@ -237,12 +237,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libsdl2-2.0-0 libffi8
           chmod +x bin/micropython bin/circuitpython
-          bin/micropython -c "import sys; print(sys.version); import displaydev, appdev, lvgl, ulab, synthio, audiopump, audiosampler; print('micropython modules ok')"
-          bin/circuitpython -c "import sys; print(sys.version); import pygraphics, lvgl; print(sys.implementation.name, 'modules ok')"
+          # The imports run from an empty folder: here, the omnipython
+          # checkout would import as the omnipython package, ahead of the
+          # frozen one.
+          bin=$PWD/bin
+          mkdir -p "$RUNNER_TEMP/imports" && pushd "$RUNNER_TEMP/imports"
+          "$bin/micropython" -c "import sys; print(sys.version); import displaydev, appdev, lvgl, ulab, synthio, audiopump, audiosampler; print('micropython modules ok')"
+          "$bin/circuitpython" -c "import sys; print(sys.version); import pygraphics, lvgl; print(sys.implementation.name, 'modules ok')"
           # Every frozen package imports, so one that needs a module the
           # build left out (pdwidgets without events, #290) fails here.
-          bin/circuitpython -c "from omnipython import events; import pdwidgets, palettes; print('circuitpython frozen packages ok')"
-          bin/micropython -c "from omnipython import events; import pdwidgets, palettes; print('micropython frozen packages ok')"
+          "$bin/circuitpython" -c "from omnipython import events; import pdwidgets, palettes; print('circuitpython frozen packages ok')"
+          "$bin/micropython" -c "from omnipython import events; import pdwidgets, palettes; print('micropython frozen packages ok')"
+          popd
           # Coverage instrumentation stays quiet here, where its profile path
           # exists, and prints a thousand lines on exit everywhere else.
           for b in bin/micropython bin/circuitpython; do
