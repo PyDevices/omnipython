@@ -71,8 +71,8 @@ document editable with no model code at all::
 A **transport** moves frames (one message's bytes) and knows nothing about
 what is in them, so neither the device nor the panel knows which one
 carries it. One module per transport, as in ``midiports``: `hmilink.tcp`
-(TCP with newline framing; the same port also serves a page and speaks
-WebSocket to a browser), `hmilink.local` (in-process, for the
+(TCP with newline framing, at ``/hmi`` on the board's web server, which
+also serves a page and speaks WebSocket to a browser), `hmilink.local` (in-process, for the
 device's own screen and for tests), `hmilink.stream` (anything with
 ``read``/``write``: a UART or USB CDC, or a web page's port through
 `hmilink.web`) and `hmilink.ble` (Bluetooth LE). A transport gives you a *link*
@@ -82,14 +82,14 @@ device's own screen and for tests), `hmilink.stream` (anything with
 The **device** side::
 
     device = hmilink.Device(model)
-    device.add(tcp.serve(9000, page="index.html"))
+    device.add(tcp.serve(page="index.html"))
     while True:
         rack.step(); pcm.write(block)
         device.poll()                  # between blocks: so every edit lands on a block boundary
 
 The **panel** side::
 
-    panel = hmilink.Panel(tcp.connect("192.168.1.42", 9000))
+    panel = hmilink.Panel(tcp.connect("192.168.1.42"))
     panel.on_op = redraw_one; panel.on_tele = light_leds
     while True:
         panel.poll()                   # from the UI loop

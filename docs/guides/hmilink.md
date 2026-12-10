@@ -14,18 +14,22 @@ import hmilink
 from hmilink import tcp
 
 device = hmilink.Device(model)                 # a model: describe, apply, telemetry, command
-device.add(tcp.serve(9000, page="index.html")) # a phone opens http://<ip>:9000/
+device.add(tcp.serve(page="index.html"))       # a phone opens http://<ip>/hmi/
 while True:
     rack.step()
     pcm.write(block)
     device.poll()
 ```
 
+The device answers at `/hmi` on the board's web server, port 80, beside
+the board's other services ([`omnipython.webserver`](https://github.com/PyDevices/omnipython/blob/main/lib/omnipython/webserver.py)).
+`tcp.serve(9000)` gives it a port of its own instead.
+
 On a panel, connect and draw from the document; send ops as the user moves
 things:
 
 ```python
-panel = hmilink.Panel(tcp.connect("192.168.1.42", 9000))
+panel = hmilink.Panel(tcp.connect("192.168.1.42"))
 panel.on_op = redraw_one
 panel.on_tele = light_leds
 while True:
@@ -53,8 +57,8 @@ Transports are swappable and neither side knows which carries it:
 
 | Transport | Device | Panel |
 |---|---|---|
-| Wi-Fi, TCP (one frame per line) | `tcp.serve(9000)` | `tcp.connect(host, 9000)` |
-| Wi-Fi, a browser (same port: HTTP page, WebSocket at `/ws`) | `tcp.serve(9000, page=...)` | the page |
+| Wi-Fi, TCP (one frame per line) | `tcp.serve()` | `tcp.connect(host)` |
+| Wi-Fi, a browser (the page at `/hmi/`, WebSocket at `/hmi/ws`) | `tcp.serve(page=...)` | the page |
 | In-process (the device's own screen; tests) | `local.serve()` | `local.connect(listener)` |
 | A UART or USB CDC | `stream.link(uart)` | `stream.link(uart)` |
 | Bluetooth LE, the Nordic UART service | `ble.serve("rack")` | `ble.connect("rack")` |
@@ -78,8 +82,8 @@ and runs a device or a panel over `stream.link()`, as
 [`hmilink/web.py`](https://github.com/PyDevices/omnipython/blob/main/lib/hmilink/web.py) shows.
 
 Announce the device and a panel finds it without its address.
-`tcp.serve(9000, page="index.html", announce=True)` announces the board's
-name over mDNS and SSDP, so a phone opens `http://<name>.local:9000/`, an mDNS
+`tcp.serve(page="index.html", announce=True)` announces the board's
+name over mDNS and SSDP, so a phone opens `http://<name>.local/hmi/`, an mDNS
 browser app lists the page, and so does the Network folder in Windows' File
 Explorer. On a panel, `tcp.find()` returns `(name, (ip, port))` for each
 device it hears, and `tcp.find("kitchen")` just that one. It uses each of the

@@ -20,13 +20,6 @@ Then open the address it prints in a browser.
 
 Tested on: CPython 3.12 on Linux and the MicroPython unix port, with the
 page open in Chromium.
-
-Also on stock firmware: MicroPython 1.29.0 on an Ai-Thinker
-ESP32-Audio-Kit, and CircuitPython 10.3.2 on an Adafruit Qualia ESP32-S3.
-
-Also on OmniPython 0.8.2.dev9: micropython on Linux and micropython.exe on
-Windows 11, and its MicroPython firmware on a Waveshare ESP32-P4-WIFI6-DEV-
-KIT.
 """
 
 import time
@@ -37,7 +30,7 @@ from displaydev.remotedisplay import RemoteDisplay
 
 # Change these to match your setup.
 WIDTH, HEIGHT = 320, 240
-PORT = 8080  # the page's TCP port
+PORT = 8080  # the web server's port
 SECONDS = 60
 
 # Make the display, and draw a background and three boxes on it.
