@@ -182,7 +182,14 @@ def _bmi270():
     if _imu is None:
         from bmi270 import BMI270
 
-        _imu = BMI270(_i2c_bus(), address=_BMI270_ADDR)
+        class _IMU(BMI270):
+            # micropython-lib's driver reads with accel(); the apps read the
+            # ``acceleration`` every other board's accelerometer has.
+            @property
+            def acceleration(self):
+                return self.accel()
+
+        _imu = _IMU(_i2c_bus(), address=_BMI270_ADDR)
         # The gyroscope takes about 45 ms to start once the configuration
         # loads; reading before then returns zeros.
         time.sleep_ms(50)
@@ -190,7 +197,8 @@ def _bmi270():
 
 
 def accelerometer():
-    """The shield's BMI270: ``accel()`` in g (same object as ``gyroscope``)."""
+    """The shield's BMI270: ``acceleration`` (or ``accel()``) in g (same object
+    as ``gyroscope``)."""
     return _bmi270()
 
 
