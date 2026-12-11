@@ -124,9 +124,9 @@ and Android.
 - [`applibs`](https://github.com/PyDevices/apps/tree/main/lib): Install every shared app library at once.\
   Get it: `mip applibs`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop, Web.
 - [`applibs.ui`](https://github.com/PyDevices/apps/tree/main/lib/applibs/ui): Build an app's screen from the widgets the apps share: title bar pieces, the theme, settings rows, pickers, notices, busy indicators and meters.\
-  Get it: `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop, Web.
+  Get it: `mip applibs.ui`, `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop, Web.
 - [`applibs.app`](https://github.com/PyDevices/apps/tree/main/lib/applibs/app): Run several apps in one program, switch between them, get each app's memory back when it closes, and hand a file to the app that opens it.\
-  Get it: `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop, Web.
+  Get it: `mip applibs.app`, `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop, Web.
 
 ## Make and shape sound
 
@@ -410,7 +410,7 @@ and Android.
 - [`omnipython-apps`](https://github.com/PyDevices/apps/blob/main/docs/get-started/install.md): Install every app at once, on a board or a desktop, from a release or the main branch.\
   Get it: `mip apps`, `pip omnipython-apps`, `omip` for every app, from source. Runs on: MP, Desktop.
 - [`apps-small`](https://github.com/PyDevices/apps/blob/main/docs/guides/install-an-app.md): Install the apps for a board with less than 16 MB of flash: every app under 100 KB, and Chess and Spotify.\
-  Get it: `omip` from GitHub. Runs on: MP.
+  Get it: `mip apps-small`, `omip` from GitHub. Runs on: MP.
 - [`OmniPython Apps launcher`](https://github.com/PyDevices/apps/blob/main/docs/get-started/install.md): Start Home, or one app, on a computer with one command, and add Home to the Windows Start menu.\
   Get it: `pip omnipython-apps`. Runs on: Desktop.
 - [`Synth Station`](https://github.com/PyDevices/apps/tree/main/apps/synthstation): Pick an instrument and play it from a MIDI keyboard, with a front panel for its knobs and patches.\
@@ -424,7 +424,7 @@ and Android.
 - [`Huey`](https://github.com/PyDevices/apps/tree/main/apps/huey): Hold Huey the chameleon and talk to him; he answers aloud and acts out his reply.\
   Get it: `omip`, from the app's folder, `mip app-huey`, from source. Runs on: MP with touch, Wi-Fi, a microphone and PSRAM.
 - [`Bit World`](https://github.com/PyDevices/apps/tree/main/apps/bitworld): Watch a pixel robot's world, play its sky game and drive its deck.\
-  Get it: `omip`, from the app's folder, `mip app-bit_world`, from source. Runs on: MP, Desktop, Web.
+  Get it: `omip`, from the app's folder, `mip app-bitworld`, from source. Runs on: MP, Desktop, Web.
 - [`Ostinato`](https://github.com/PyDevices/apps/blob/main/docs/guides/run-ostinato.md): Sequence patterns and edit songs in a groovebox.\
   Get it: from source. Runs on: Desktop, Web.
 - [`Internet radio`](https://github.com/PyDevices/apps/tree/main/programs/internet-radio): Play MP3 streams over Wi-Fi, with a press to change station.\
@@ -525,13 +525,13 @@ and Android.
 ## Libraries the apps use
 
 - [`applibs.time`](https://github.com/PyDevices/apps/blob/main/docs/guides/put-a-clock-on-your-desk.md): Tell the time: clock faces, alarms, chimes, the local time and the forecast, and a clock and the weather on a screen on your desk.\
-  Get it: `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop.
+  Get it: `mip applibs.time`, `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop.
 - [`applibs.bt`](https://github.com/PyDevices/apps/tree/main/lib/applibs/bt): Use Bluetooth from an app: a speaker, sending and receiving files, a REPL over BLE, and Wi-Fi setup over Bluetooth (Improv).\
-  Get it: `pip omnipython-applibs`, from source. Runs on: MP with Bluetooth.
+  Get it: `mip applibs.bt`, `pip omnipython-applibs`, from source. Runs on: MP with Bluetooth.
 - [`applibs.media`](https://github.com/PyDevices/apps/tree/main/lib/applibs/media): Play and send media from an app: the synth, Spotify, casting, the camera, a Roku remote and what's playing now.\
-  Get it: `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop; its camera on ESP32-P4.
+  Get it: `mip applibs.media`, `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop; its camera on ESP32-P4.
 - [`applibs.program`](https://github.com/PyDevices/apps/tree/main/lib/applibs/program): Give a program the board it runs on: its roles, a press from any key, touch or Boot button, and rows of text on any display.\
-  Get it: `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop.
+  Get it: `mip applibs.program`, `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop.
 - [`chatclient`](https://github.com/PyDevices/apps/tree/main/lib/chatclient): Ask any OpenAI-compatible server for a chat reply, whole, streamed, or as JSON held to a schema.\
   Get it: `mip chatclient`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop.
 - [`sayso`](https://github.com/PyDevices/apps/tree/main/lib/sayso): Call the Spotify Web API from a small object layer, with sign-in helpers.\
