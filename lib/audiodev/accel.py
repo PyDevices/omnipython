@@ -6,7 +6,7 @@
 
 This module exists to be a *choice*. ``audiodev/__init__.py`` and every
 transport backend import no audiodsp at all -- that is what lets a headless
-PCM consumer (a Spotify Connect speaker, a USB audio pump) run on firmware
+PCM consumer (a Spotify Connect receiver, a USB audio pump) run on firmware
 with no DSP package in it. But the pure-Python channel remix in
 ``audiodev`` is a per-sample Python loop, which is fine for a 10 ms chunk on
 a desktop and much too slow for 44.1 kHz stereo on an MCU.

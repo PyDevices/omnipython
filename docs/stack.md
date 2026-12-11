@@ -449,7 +449,7 @@ and Android.
   Get it: `omip`, from the app's folder, `mip app-mp3`, from source. Runs on: ESP32-P4 touch board.
 - [`Sound card`](https://github.com/PyDevices/apps/tree/main/apps/card): Make the board a USB speaker for a computer, with a spectrum of what plays.\
   Get it: `omip`, from the app's folder, `mip app-card`, from source. Runs on: ESP32-P4 touch board.
-- [`Spotify`](https://github.com/PyDevices/apps/tree/main/apps/spotify): Make the board a Spotify Connect speaker, with the screen as its remote.\
+- [`Spotify`](https://github.com/PyDevices/apps/tree/main/apps/spotify): Make the board a Spotify Connect receiver, with the screen as its remote.\
   Get it: `omip`, from the app's folder, `mip app-spotify`, from source. Runs on: Boards, Desktop, Web.
 - [`Walkie-talkie`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/medialink.md): Talk to another device while you hold a button.\
   Get it: `omip`, from the app's folder, `mip app-medialink_walkie_talkie`, from source. Runs on: Touch boards.
