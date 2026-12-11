@@ -1,3 +1,8 @@
+## v0.9.1rc6 (2026-12-11)
+
+- lib-lock: applibs 0.2.1rc6, audioinstruments 0.5.6rc4, audioeffects 0.5.4rc3 (#1263)
+- docs: the stack page lists the mip packages for applibs' parts (#1262)
+
 ## v0.9.1rc5 (2026-12-10)
 
 - library: audioinstruments 0.5.6rc3, audioeffects 0.5.4rc2, applibs 0.2.1rc5 (#1260)
