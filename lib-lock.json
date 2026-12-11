@@ -37,17 +37,17 @@
     },
     "audioinstruments": {
       "repository": "PyDevices/audioinstruments",
-      "ref": "v0.5.6rc3",
+      "ref": "v0.5.6rc4",
       "description": "Playable synthesizers, organs, electric pianos and drum machines on audiodsp; import as audioinstruments"
     },
     "audioeffects": {
       "repository": "PyDevices/audioeffects",
-      "ref": "v0.5.4rc2",
+      "ref": "v0.5.4rc3",
       "description": "Studio and guitar-pedal effects on audiodsp (reverbs, delays, compressors, overdrive, EQs); import as audioeffects"
     },
     "applibs": {
       "repository": "PyDevices/apps",
-      "ref": "v0.2.1rc5",
+      "ref": "v0.2.1rc6",
       "description": "Every library the apps share; each is a package of its own too",
       "bundle": true,
       "apps": "apps",
