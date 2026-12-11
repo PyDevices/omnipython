@@ -293,7 +293,7 @@ def _pcm_out(format=None, *, latency=None, queue_ms=None):
     matches -- the DAC still feeds one speaker, and nothing is mixed down.
 
     Needs no audiodsp: nothing here pulls a sample graph. That is what lets a
-    Spotify Connect speaker or a USB sound card run on firmware built
+    Spotify Connect receiver or a USB sound card run on firmware built
     without a DSP package.
 
     The ring is a physical ceiling, not the latency governor. I2SPCMOutput

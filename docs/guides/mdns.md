@@ -47,7 +47,7 @@ types you'll meet:
 | `"_display", "_tcp"` | Screens that take a Miracast cast over the network (Rokus, many smart TVs) |
 | `"_googlecast", "_tcp"` | Chromecasts and Google TVs |
 | `"_airplay", "_tcp"` | AirPlay receivers |
-| `"_spotify-connect", "_tcp"` | Spotify Connect speakers, and the Spotify app on a computer |
+| `"_spotify-connect", "_tcp"` | Spotify Connect receivers, and the Spotify app on a computer |
 | `"_ipp", "_tcp"` | Printers |
 | `"_http", "_tcp"` | Anything with a web page it announces |
 
