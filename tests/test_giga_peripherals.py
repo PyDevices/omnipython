@@ -68,6 +68,9 @@ def _fakes(events):
             self.address = address
             events.append(("BMI270", bus, address))
 
+        def accel(self):
+            return (0.0, 0.0, 1.0)
+
     bmi270.BMI270 = BMI270
     # MicroPython's time, which has sleep_ms.
     clock = types.ModuleType("time")
@@ -96,6 +99,13 @@ class GigaPeripheralsTests(unittest.TestCase):
             gyro = bp.gyroscope()
         self.assertIs(accel, gyro)
         self.assertEqual(events, [("BMI270", shared, 0x68)])
+
+    def test_accelerometer_reads_acceleration(self):
+        modules = _fakes([])
+        bp = _load(modules)
+        with mock.patch.dict(sys.modules, modules):
+            accel = bp.accelerometer()
+        self.assertEqual(accel.acceleration, (0.0, 0.0, 1.0))
 
     def test_without_board_config_port_4_opens_once(self):
         events = []
