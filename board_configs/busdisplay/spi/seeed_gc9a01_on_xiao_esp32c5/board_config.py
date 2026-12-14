@@ -53,7 +53,6 @@ display_bus = SPIBus(
     miso=_MISO,
     command=_D3,
     chip_select=_D1,
-    swap_bytes=True,  # the bus swaps each colour as it copies it
 )
 
 display_drv = GC9A01(
@@ -69,7 +68,7 @@ display_drv = GC9A01(
     mirrored=True,
     color_depth=16,
     bgr=True,
-    reverse_bytes_in_word=False,
+    reverse_bytes_in_word=True,
     invert=True,
     brightness=1.0,
     backlight_pin=_D6,
