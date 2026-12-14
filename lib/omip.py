@@ -599,9 +599,9 @@ def _firmware_paths(paths=None):
     return [p for p in (sys.path if paths is None else paths) if p == ".frozen" or p in _ROMFS]
 
 
-def _ahead_of_frozen(folder):
+def _ahead_of_frozen(folder, firmware=None):
     """Whether a module in folder would be imported ahead of a frozen or ROMFS one."""
-    firmware = _firmware_paths()
+    firmware = _firmware_paths() if firmware is None else firmware
     if not firmware:
         return True
     names = [folder]
@@ -751,6 +751,18 @@ def _skip_for_stock(plan, spec):
         return False
     print("Skipping %s: %s is installed in %s and stands in for it. force=True installs it anyway." % (spec, stock, plan.libs))
     return True
+
+
+def _romfs_copy(spec, version, target):
+    """The version and folder of a ROMFS package that would run ahead of target."""
+    if "/" in spec or _is_url(spec):
+        return None
+    for folder in _firmware_paths():
+        if folder in _ROMFS and not _ahead_of_frozen(target, [folder]):
+            record = _read_record(_record_path(folder, spec))
+            if record is not None and version in (None, "latest", record[0]):
+                return record[0], folder
+    return None
 
 
 def _look_up(plan, spec, version, indexes):
@@ -935,6 +947,10 @@ def _check_needs(plan):
                 + "%s %s in %s stands in for it. Install %s again for a newer one" % (stock, record[0] or "of no known version", plan.libs, stock)
             )
         have, where = plan.versions.get(spec, ("", None))
+        if where in _ROMFS:
+            if _newer_than(have, need):
+                continue
+            raise OSError(wanted + "%s has %s %s. Deploy a newer ROMFS image" % (where, spec, have))
         if _newer_than(have, need):
             if plan.finals and _is_pre(have):
                 kept = _read_record(_record_path(plan.libs, _record_name(spec)))
@@ -983,6 +999,15 @@ def _walk(plan, spec, version, indexes, owner=None):
     owner is the root whose folder spec's files land in; with none, spec is a root.
     """
     if spec in plan.seen:
+        return None
+    romfs = _romfs_copy(spec, None, plan.libs) if plan.roots and not _forced(plan, spec) else None
+    if romfs is not None:
+        if spec in plan.pins and romfs[0] != version:
+            raise OSError("%s needs %s exactly at %s. %s has %s. Deploy a matching ROMFS image"
+                          % (plan.pins[spec][0], spec, version, romfs[1], romfs[0]))
+        print("Skipping %s: %s is in %s" % (spec, romfs[0], romfs[1]))
+        plan.versions[spec] = romfs
+        plan.seen.append(spec)
         return None
     pinned_copy = spec in plan.pins and _pinned_copy(plan, spec)
     if spec not in plan.pins and plan.roots and _skip_for_stock(plan, spec):
@@ -1580,12 +1605,14 @@ def _what_runs(paths=None):
     found = {}
     firmware = False
     for folder in sys.path if paths is None else paths:
-        if folder == ".frozen" or folder in _ROMFS:
+        is_firmware = folder == ".frozen" or folder in _ROMFS
+        if is_firmware:
             if not firmware:
                 firmware = True
                 for name, version in _firmware_packages().items():
                     found.setdefault(name, (version, True))
-            continue
+            if folder == ".frozen":
+                continue
         try:
             names = os.listdir("%s/%s" % (folder.rstrip("/") if folder else ".", RECORDS))
         except (OSError, TypeError):
@@ -1594,7 +1621,7 @@ def _what_runs(paths=None):
             if name not in found and not name.endswith(".part"):
                 record = _read_record("%s/%s/%s" % (folder.rstrip("/") if folder else ".", RECORDS, name))
                 if record is not None:
-                    found[name] = (record[0], False)
+                    found[name] = (record[0], is_firmware)
     left_out = _left_out() if firmware else ()
     for name in left_out:
         for spelling in (name, name.replace("_", "-")):
@@ -2060,6 +2087,10 @@ def _channel(mpy):
 def install(package, index=None, target=None, version=None, mpy=True, prompt=True, force=False, url_base=None):
     """Install a package and everything it needs.
 
+    A package recorded in ROMFS is skipped when that copy runs ahead of the
+    target and satisfies the requested version. Use ``force=True`` to install it
+    anyway.
+
     A package the firmware has frozen in is skipped, with a message, because a
     frozen module runs ahead of a copy in `/lib`. What it needs is still checked
     and installed. When the target folder comes before `.frozen` on `sys.path`,
@@ -2109,6 +2140,10 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
     _console_off_screen()
     # "/" stays itself: mip would read an empty target as its default, /lib.
     target = (target or _default_target()).rstrip("/") or "/"
+    romfs = None if force else _romfs_copy(package, version, target)
+    if romfs is not None:
+        print("Skipping %s: %s is in %s" % (package, romfs[0], romfs[1]))
+        return True
     _check_writable(target)
     if not connect(prompt) and _CP and (not prompt or _never_ask):
         raise OSError("Not online: the Wi-Fi join failed and this install may not ask for another network")

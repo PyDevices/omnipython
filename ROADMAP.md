@@ -53,9 +53,6 @@ with each kind of peripheral described honestly by its role.
 
 - `omnipython-stock` on the package index as well as from GitHub, so a board
   installs it compiled (`.mpy`): about half the flash the source takes.
-- A ROMFS image of the library with each release, one per `.mpy` version, so a
-  board with a ROMFS partition, stock samd, nrf and mimxrt among them, runs it
-  in place after `mcuctl romfs deploy`.
 - The install guide starts from stock MicroPython, and the stack page says which
   parts run on stock firmware and which need OmniPython's.
 

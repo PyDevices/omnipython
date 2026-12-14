@@ -98,6 +98,31 @@ Each board installer includes its board-specific Python display, touch, and
 peripheral drivers. It does not pull optional Python bus fallbacks when the
 firmware is expected to provide the hardware interface.
 
+### Use ROMFS on stock MicroPython
+
+If your board's stock firmware has a ROMFS partition, you can import the
+OmniPython stock libraries from flash without using space in the writable
+filesystem. Download `omnipython-stock-<version>-mpy6.romfs` from the
+[OmniPython releases](https://github.com/PyDevices/omnipython/releases). Choose
+the image matching your firmware's bytecode version. At the board's REPL,
+`sys.implementation._mpy & 0xff` gives that version after `import sys`.
+
+Run `mpremote romfs query` to check that partition 0 is at least as large as the
+download. Deploy the image with either command, replacing `<version>` with the
+release version. This replaces the contents of partition 0.
+
+```sh
+mcuctl romfs deploy "omnipython-stock-<version>-mpy6.romfs"
+# Or use mpremote.
+mpremote romfs deploy "omnipython-stock-<version>-mpy6.romfs"
+```
+
+After a soft reset, MicroPython mounts the image at `/rom` and finds the
+libraries in `/rom/lib`. Run `import omip` and `omip.versions()` to see which
+packages the image provides. The image includes the Python implementation of
+`pygraphics`. Install board configs and optional drivers such as `i80bus`
+separately when you need them.
+
 ## CircuitPython board
 
 On CircuitPython, `omip` also finds Adafruit's libraries, the ones `circup`
