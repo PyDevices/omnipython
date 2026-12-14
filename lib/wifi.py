@@ -66,6 +66,15 @@ from time import sleep_ms, ticks_diff, ticks_ms
 
 import network
 
+try:
+    from boarddev import log as _log
+except ImportError:  # this file was copied here on its own
+
+    def _log(source, message, exc=None):
+        line = "%s: %s" % (source, message)
+        print(line if exc is None else "%s %r" % (line, exc))
+
+
 # Long enough for ESP-IDF debug builds, which log on the REPL's UART and run
 # slowly.  A wrong password or a missing network ends the wait sooner.
 _TIMEOUT_S = 45
@@ -429,10 +438,10 @@ def sync_time():
         import ntptime
 
         ntptime.settime()
-        print("wifi: ntp ok")
+        _log("wifi", "ntp ok")
         return True
     except Exception as exc:
-        print("wifi: ntp", type(exc).__name__, exc)
+        _log("wifi", "ntp failed.", exc)
         return False
 
 
