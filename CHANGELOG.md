@@ -1,6 +1,6 @@
 ## v0.9.1rc7 (2026-12-13)
 
-- library: applibs 0.2.1rc8 (#NUM)
+- library: applibs 0.2.1rc8 (#1268)
 - omip: installs on a CircuitPython board with a screen take half the time (#1267)
 - Docs: call a board running earful a Spotify Connect receiver (#1266)
 - arduino-giga-display-shield: the accelerometer reads acceleration, as on every other board (#1265)
