@@ -62,12 +62,15 @@ then re-probe.
 ## 2. Installing, over Wi-Fi
 
 Serial file transfer is slow. On a Wi-Fi board, let the board fetch everything
-itself with `omip`: one file that gets the board online, then installs a package
-and what it needs. If `import omip` works on the freshly flashed board, your
-firmware already has it. Otherwise copy it on from the computer:
+itself with `omip`, which installs a package and what it needs, and
+`wifi_manager`, which gets the board online for it. If `import omip` and
+`import wifi_manager` both work on the freshly flashed board, your firmware
+already has them. Otherwise copy them on from the computer, with the `boarddev`
+that `wifi_manager` imports:
 
 ```bash
-mpremote connect <port> mip install github:PyDevices/omnipython/lib/omip.py
+L=github:PyDevices/omnipython/lib
+mpremote connect <port> mip install $L/omip.py $L/wifi_manager.py $L/boarddev.py
 ```
 
 Then, on the board:
@@ -78,8 +81,8 @@ omip.install("omnipython")
 omip.install("github:PyDevices/omnipython/board_configs/fbdisplay/esp32-s3-touch-lcd-4_3")
 ```
 
-If the board is offline, `omip` joins the network in `secrets.py`, and with no
-`secrets.py` it asks at the REPL and only saves what you type if you say so. To
+If the board is offline, `omip` has `wifi_manager` join the network in
+`secrets.py`, and with no `secrets.py` it asks at the REPL and only saves what you type if you say so. To
 skip the question, put `secrets.py` on the board first, as two plain assignments.
 It holds credentials and is per-user, so it's not in any package:
 

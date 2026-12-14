@@ -23,6 +23,8 @@ omip.install("wifi_manager")
 `omip` comes with OmniPython firmware. On other MicroPython firmware, run
 `mip.install("github:PyDevices/omnipython/lib/omip.py")` once to put it on the board.
 On CircuitPython, copy [`lib/omip.py`](https://github.com/PyDevices/omnipython/blob/main/lib/omip.py) to the board's `/lib`.
+The board has to be online for this first install: join once with
+`network.WLAN` on MicroPython or `wifi.radio` on CircuitPython.
 
 ## Three kinds of app
 
@@ -219,10 +221,22 @@ for the `pygraphics` page.
 
 ## Which networks it knows
 
-`connect()` knows the network in `secrets.py` (`WIFI_SSID` and
-`WIFI_PASSWORD`), the one in CircuitPython's `settings.toml`
-(`CIRCUITPY_WIFI_SSID` and `CIRCUITPY_WIFI_PASSWORD`), and every network it
-has joined before. Once a board has joined, you can delete `secrets.py`.
+Put `WIFI_SSID` and `WIFI_PASSWORD` in `secrets.py` to give the board a
+network to join. You can also use lowercase `ssid` and `password` variables,
+or a dictionary named `secrets` with those lowercase keys. Uppercase
+variables take precedence, then lowercase variables, then the dictionary.
+
+On CircuitPython you can also put `CIRCUITPY_WIFI_SSID` and
+`CIRCUITPY_WIFI_PASSWORD` in `settings.toml`. When the same network is in
+both files, `secrets.py` takes precedence in `connect()`. `connect()` also
+tries remembered networks. Once a board has joined through `connect()`, you
+can delete `secrets.py`.
+
+To join from the REPL, call `connect_repl()`. It tries the credential files
+in order and asks for a network if they don't work. Press Enter to skip.
+If you type a password and the join succeeds, it asks before saving it.
+On CircuitPython it prompts only when the serial console is connected.
+`omip.connect()` uses this path when the board is offline.
 
 When it knows one network, it joins it straight away. When it knows more, it
 scans first and tries the known networks it saw, strongest first, then the
@@ -335,6 +349,7 @@ sets another.
 | Call | Does |
 |---|---|
 | `connect(*, setup=True, hostname=None, display_drv=None, timeout=20, wait=True, ntp=False, module="secrets")` | Joins a known network and returns its IPv4 address. With none in range, runs setup mode, or returns `None` when `setup=False`. |
+| `connect_repl(*, prompt=True, timeout=20)` | Tries the credential files, then offers a REPL prompt. Returns whether the board is online. Pass `prompt=False` to skip the prompt. |
 | `run(*, hostname=None, display_drv=None, timeout=20)` | Starts setup mode now and returns the address of the network joined, or `None` after `cancel()`. |
 | `cancel()` | Ends a waiting setup mode without a network. Call it from a timer or another app. |
 | `networks()` | The remembered SSIDs. |

@@ -230,7 +230,8 @@ def connect(
         ntp (bool): Set the clock from NTP once a network is joined. Skipped
             when the board was already connected.
         module (str): The module holding ``WIFI_SSID`` and ``WIFI_PASSWORD``
-            (or ``ssid`` and ``password``).  Default ``secrets``.
+            (or ``ssid`` and ``password``, as variables or in a dictionary
+            named ``secrets``).  Default ``secrets``.
         retry_s (int): Seconds to keep trying when a network turns away a
             password that has joined it before.  Default
             ``REFUSED_RETRY_S``; 0 gives up after two rounds.
@@ -266,6 +267,58 @@ def connect(
     if ip and ntp:
         _sync_time()
     return ip
+
+
+def connect_repl(*, prompt=True, timeout=JOIN_TIMEOUT_S):
+    """Join from the credential files or ask for a network at the REPL.
+
+    Press Enter at the network prompt to skip Wi-Fi. A typed password is
+    saved only if you say yes. CircuitPython only asks with a serial console.
+
+    Args:
+        prompt (bool): Ask at the REPL if the credential files did not work.
+        timeout (int): Seconds to wait for each network.
+
+    Returns:
+        bool: Whether the board joined or was already online.
+    """
+    radio = _radio()
+    if radio.ip():
+        return True
+    for net in _from_settings():
+        if _join_repl(radio, net["ssid"], net["password"], timeout):
+            return True
+    if not prompt:
+        return False
+    if _CP:
+        import supervisor
+
+        if not supervisor.runtime.serial_connected:
+            return False
+    try:
+        ssid = input("Wi-Fi network (Enter to skip): ").strip()
+        if not ssid:
+            return False
+        password = input("Password: ")
+        if not _join_repl(radio, ssid, password, timeout):
+            return False
+        if input("Save them on this board for next time? [y/N] ").strip().lower() == "y":
+            _save_credentials(ssid, password)
+        return True
+    except EOFError:
+        return False
+
+
+def _join_repl(radio, ssid, password, timeout):
+    print("Connecting to", ssid)
+    try:
+        reason = radio.join(ssid, password, timeout)
+    except OSError as exc:
+        reason = exc
+    if reason is None:
+        return True
+    print("Couldn't join %s: %s" % (ssid, reason))
+    return False
 
 
 def run(*, hostname=None, display_drv=None, timeout=JOIN_TIMEOUT_S):
@@ -469,8 +522,9 @@ def _from_settings(module="secrets"):
         print("wifi_manager:", module, "failed to import:", exc)
         s = None
     if s is not None:
-        ssid = getattr(s, "WIFI_SSID", None) or getattr(s, "ssid", None)
-        password = getattr(s, "WIFI_PASSWORD", None) or getattr(s, "password", None)
+        table = getattr(s, "secrets", {})
+        ssid = getattr(s, "WIFI_SSID", None) or getattr(s, "ssid", None) or table.get("ssid")
+        password = getattr(s, "WIFI_PASSWORD", None) or getattr(s, "password", None) or table.get("password")
         if ssid:
             found.append({"ssid": ssid, "password": password or ""})
     if _CP:
@@ -480,6 +534,21 @@ def _from_settings(module="secrets"):
         if ssid:
             found.append({"ssid": ssid, "password": os.getenv("CIRCUITPY_WIFI_PASSWORD") or ""})
     return found
+
+
+def _save_credentials(ssid, password):
+    """Keep a typed password, only because its owner just said to."""
+    try:
+        if _CP:
+            # settings.toml uses double-quoted strings.
+            quoted = [s.replace("\\", "\\\\").replace('"', '\\"') for s in (ssid, password)]
+            with open("settings.toml", "a") as f:
+                f.write('CIRCUITPY_WIFI_SSID = "%s"\nCIRCUITPY_WIFI_PASSWORD = "%s"\n' % tuple(quoted))
+        else:
+            with open("secrets.py", "a") as f:
+                f.write("WIFI_SSID = %r\nWIFI_PASSWORD = %r\n" % (ssid, password))
+    except OSError as exc:
+        print("Couldn't save them:", exc)
 
 
 def _known(module="secrets"):

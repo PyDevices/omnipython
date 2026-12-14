@@ -440,8 +440,8 @@ def connect_from_secrets(module="secrets", *, wait=True, ntp=True, timeout=None)
     """Deprecated: call ``wifi_manager.connect()``, which this now does.
 
     Boards set up before the move still have this call in their ``boot.py``.
-    It needs ``wifi_manager.py`` beside this file (the ``omnipython`` package
-    has both).
+    ``wifi_manager`` reads the credentials and joins the network with setup mode
+    disabled. The ``wifi_manager`` package includes both files.
     """
     import wifi_manager
 

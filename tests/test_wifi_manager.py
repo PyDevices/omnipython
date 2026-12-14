@@ -28,6 +28,49 @@ from fake_wlan import ticks_ms as _fake_ticks_ms
 _clock = [0]
 
 
+class CredentialsTest(unittest.TestCase):
+    def test_each_secrets_module_shape(self):
+        for attributes in (
+            {"WIFI_SSID": "sample", "WIFI_PASSWORD": "fake-pass"},
+            {"ssid": "sample", "password": "fake-pass"},
+            {"secrets": {"ssid": "sample", "password": "fake-pass"}},
+        ):
+            with self.subTest(attributes=attributes):
+                module = types.SimpleNamespace(**attributes)
+                with mock.patch.dict(sys.modules, {"_test_wifi_credentials": module}), mock.patch.object(wm, "_CP", False):
+                    self.assertEqual(
+                        wm._from_settings("_test_wifi_credentials"),
+                        [{"ssid": "sample", "password": "fake-pass"}],
+                    )
+
+    def test_secrets_keys_take_precedence_over_settings_toml(self):
+        module = types.SimpleNamespace(
+            WIFI_SSID="upper", WIFI_PASSWORD="upper-pass",
+            ssid="lower", password="lower-pass",
+            secrets={"ssid": "table", "password": "table-pass"},
+        )
+        config = {"CIRCUITPY_WIFI_SSID": "toml", "CIRCUITPY_WIFI_PASSWORD": "toml-pass"}
+        with (
+            mock.patch.dict(sys.modules, {"_test_wifi_credentials": module}),
+            mock.patch.dict("os.environ", config),
+            mock.patch.object(wm, "_CP", True),
+        ):
+            toml = {"ssid": "toml", "password": "toml-pass"}
+            self.assertEqual(wm._from_settings("_test_wifi_credentials"), [
+                {"ssid": "upper", "password": "upper-pass"}, toml,
+            ])
+            del module.WIFI_SSID, module.WIFI_PASSWORD
+            self.assertEqual(wm._from_settings("_test_wifi_credentials"), [
+                {"ssid": "lower", "password": "lower-pass"}, toml,
+            ])
+            self.assertEqual(wm._from_settings("_test_wifi_no_such_module"), [toml])
+
+    def test_an_open_network_needs_no_password(self):
+        module = types.SimpleNamespace(WIFI_SSID="open")
+        with mock.patch.dict(sys.modules, {"_test_wifi_credentials": module}), mock.patch.object(wm, "_CP", False):
+            self.assertEqual(wm._from_settings("_test_wifi_credentials"), [{"ssid": "open", "password": ""}])
+
+
 class FakeRadio:
     """``scan()`` returns *seen*; ``join()`` takes its result for each SSID
     from *script* (``None`` joins, a string is the reason it didn't), and

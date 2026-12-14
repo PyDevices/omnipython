@@ -53,6 +53,7 @@ boards, a desktop, a browser and an Android phone.
 - [castdisplay](https://github.com/PyDevices/apps/blob/main/docs/reference/castdisplay.md)
 - [API reference](https://docs.omnipython.org/en/latest/reference/index.html)
 - [Other modules](modules.md)
+- [omip package.json](reference/omip-package-json.md)
 - [Board peripherals contract](boards/board-contract.md)
 - [Board configs](boards/board-configs.md)
 - [Tested boards](boards/tested-boards.md)
