@@ -26,8 +26,8 @@ updates. Each `await` that suspends the task gives the loop a chance to run
 other tasks. A blocking C call such as MicroPython's `WLAN.scan()` holds the
 thread for the duration, so both the prompt and the other tasks wait.
 
-A server answers while you type. Keep it inside a coroutine that waits for
-it, so cancelling the task closes the server too:
+A server answers while you type. Wait for it inside your coroutine and close it
+in a `finally`, so cancelling the task closes the server too:
 
 ```python
 import asyncio
@@ -39,7 +39,10 @@ async def echo(reader, writer):
 
 async def serve():
     server = await asyncio.start_server(echo, "0.0.0.0", 9000)
-    await server.wait_closed()
+    try:
+        await server.wait_closed()
+    finally:
+        server.close()
 
 task = multimer.background(serve())
 ```
