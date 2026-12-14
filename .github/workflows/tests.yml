@@ -28,6 +28,7 @@ on:
       - 'packages/endpointkit/**'
       - 'packages/icons/**'
       - 'packages/midiports/**'
+      - 'packages/usb/**'
       # The interpreters' pins and recipe, which tests/test_release_interpreters.py runs.
       - 'scripts/release_interpreters.sh'
       - 'scripts/release_interpreters/**'
@@ -58,6 +59,7 @@ on:
       - 'packages/endpointkit/**'
       - 'packages/icons/**'
       - 'packages/midiports/**'
+      - 'packages/usb/**'
       # The interpreters' pins and recipe, which tests/test_release_interpreters.py runs.
       - 'scripts/release_interpreters.sh'
       - 'scripts/release_interpreters/**'
@@ -156,8 +158,9 @@ jobs:
   #
   # audiodsp is checked out at a release tag, not its default branch, so a
   # change there cannot redden this repository's main with nothing here
-  # having moved (#42). v0.6.7 is the newest final release; move the ref
-  # when this repository needs something newer.
+  # having moved (#42). v0.6.21rc3 is a pre-release because the five
+  # modules audiodev and medialink import (audiotone, audioanalysis and the
+  # rest) aren't in a final release yet.
   pump:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -266,6 +269,17 @@ jobs:
           OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
         timeout-minutes: 5
         run: python -m unittest discover -s tests -p 'test_usb_host_net.py' -k EcmOnMicroPythonTests -v
+
+      # The webcam and sound card roles run as background tasks, which a timer
+      # steps on MicroPython and the event loop steps on CPython.
+      - name: usbdev.device.endpoints on MicroPython
+        working-directory: omnipython
+        env:
+          OMNIPYTHON_MICROPYTHON: >-
+            ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
+          OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
+        timeout-minutes: 5
+        run: python -m unittest discover -s tests -p 'test_usb_device_endpoints.py' -k OnMicroPython -v
 
       - name: multimer background tasks on MicroPython
         working-directory: omnipython

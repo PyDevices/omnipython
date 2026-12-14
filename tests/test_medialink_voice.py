@@ -182,7 +182,7 @@ class Level(unittest.TestCase):
         self.assertTrue(all(heard))
 
     @unittest.skipUnless(HAVE_FEATURES, "needs audioanalysis with voice activity")
-    def test_audiofeatures_is_the_default_where_there_is_one(self):
+    def test_audioanalysis_is_the_default_where_there_is_one(self):
         voice = medialink.VoiceActivity(hold_ms=0)
         self.assertEqual(voice.detector, "audioanalysis")
         heard = [voice.feed(f) for f in frames(hiss(16000))]

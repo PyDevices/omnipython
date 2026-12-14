@@ -19,16 +19,12 @@ intercom.press()        # take the floor and talk
 intercom.release()      # let go: the other side may talk now
 ```
 
-[`medialink_walkie_talkie`](https://github.com/PyDevices/apps/blob/main/apps/medialink_walkie_talkie/__init__.py)
-is the whole walkie-talkie, finding the other side by name.
+[Link](https://github.com/PyDevices/apps/blob/main/apps/link/README.md),
+in the app set, is the whole walkie-talkie, finding the other side by
+name. It's also a hands-free intercom, a baby monitor, a doorbell and
+three video modes, described below: one app, with a mode for each.
 [`examples/medialink_simpletest.py`](https://github.com/PyDevices/omnipython/blob/main/examples/medialink_simpletest.py)
-sends one frame and shows a send to an absent peer failing. Three more
-put the same pieces to other uses:
-[`medialink_baby_monitor`](https://github.com/PyDevices/apps/blob/main/apps/medialink_baby_monitor/__init__.py),
-[`medialink_doorbell`](https://github.com/PyDevices/apps/blob/main/apps/medialink_doorbell/__init__.py)
-and
-[`medialink_hands_free`](https://github.com/PyDevices/apps/blob/main/apps/medialink_hands_free/__init__.py),
-described below.
+sends one frame and shows a send to an absent peer failing.
 
 ## Install
 
@@ -206,8 +202,7 @@ listens again, so it doesn't send the peer's own voice back. It also
 ignores the microphone's first 60 ms each time it opens (`settle_ms`),
 since a microphone can click as it starts, and the click would otherwise
 take a turn of nothing back after every turn the peer took.
-[`medialink_hands_free`](https://github.com/PyDevices/apps/blob/main/apps/medialink_hands_free/__init__.py)
-is the whole thing.
+Link's Hands free mode is the whole thing.
 
 To send only when someone says a wake word, put a `medialink.WakeWord` where
 the `VoiceActivity` was. It runs one of ESPHome's microWakeWord models, such
@@ -225,22 +220,21 @@ intercom = medialink.Intercom(link, mic, speaker, voice=wake)
 The model's `.json` manifest and its `.tflite` sit side by side, from
 ESPHome's micro-wake-word-models. It needs firmware with `tflite` and
 audiodsp's `audioanalysis`, which the ESP32-S3 and ESP32-P4 MicroPython
-builds can carry; `WAKE_WORD` in the hands-free example turns it on. On
+builds can carry; **Wake word** in Hands free's settings turns it on. On
 CPython it runs on LiteRT: `pip install ai-edge-litert`.
 
 An `Intercom` with no speaker only sends, and one with no microphone only
 listens: `Intercom(link, mic, None, voice=voice)` is a baby monitor that
 sends while there is sound and nothing otherwise.
-[`medialink_baby_monitor`](https://github.com/PyDevices/apps/blob/main/apps/medialink_baby_monitor/__init__.py)
-shows "sound" and "quiet" on the listening side.
+Link's Baby monitor mode shows "Sound" and "Quiet" on the listening side.
 
 `link.send_event("ring")` sends a short message the peer acknowledges, sent
 again until it does, and `link.events()` on the other side returns what
 arrived, each once. `intercom.play(pcm)` plays a sound of this side's own,
 such as a chime, without the microphone hearing it as speech.
-[`medialink_doorbell`](https://github.com/PyDevices/apps/blob/main/apps/medialink_doorbell/__init__.py)
-uses both: the door's button rings a chime in the house, the visitor speaks
-hands-free, and the house holds a button to answer.
+Link's Doorbell mode uses both: the door's button rings a chime in the
+house, the visitor speaks hands-free, and the house holds a button to
+answer.
 
 ## Sound quality and delay
 
@@ -302,14 +296,11 @@ if frame is not None:
     screen.show(frame.payload)
 ```
 
-Three examples put it together.
-[`medialink_surveillance_camera`](https://github.com/PyDevices/apps/blob/main/apps/medialink_surveillance_camera/__init__.py)
-is a camera you watch and listen to from another room.
-[`medialink_video_doorbell`](https://github.com/PyDevices/apps/blob/main/apps/medialink_video_doorbell/__init__.py)
-shows the door inside, with sound both ways.
-[`medialink_videophone`](https://github.com/PyDevices/apps/blob/main/apps/medialink_videophone/__init__.py)
-sends pictures both ways. On a computer without a camera, set `PICTURES` to
-a folder of JPEG files and `medialink.FileCamera` sends them in turn.
+Three of Link's modes put it together. Surveillance camera is a camera you
+watch and listen to from another room. Video doorbell shows the door
+inside, with sound both ways. Videophone sends pictures both ways. On a
+computer without a camera, set **Pictures folder** in the mode's settings
+to a folder of JPEG files and `medialink.FileCamera` sends them in turn.
 
 A picture is cut into packets of the link's size and put back together on
 the other side, byte for byte. If one packet is lost, that picture is

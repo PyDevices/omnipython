@@ -165,7 +165,7 @@ and Android.
 - [`audiograph`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/sources-and-synthesis.md): Render a whole patch with one C call per block.\
   Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiovorbis`](https://github.com/PyDevices/audiodsp/blob/main/docs/guides/decode-vorbis.md): Decode Ogg Vorbis files.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip audiovorbis`, `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiopump`](https://github.com/PyDevices/audiodsp/blob/main/docs/guides/run-the-audio-pump.md): Pull audio off the interpreter thread, so a slow redraw doesn't stop the sound.\
   Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiodsp_util`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/modules.md): Hold a setting at the 32-bit float a board would use, so a desktop renders the same bytes.\
