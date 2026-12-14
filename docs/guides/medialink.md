@@ -181,7 +181,7 @@ intercom = medialink.Intercom(link, mic, speaker, voice=voice)
 ```
 
 `VoiceActivity` uses audiodsp's speech detector where the firmware has
-`audiofeatures`, which ignores a fan or road noise that stays on. On its own
+`audioanalysis`, which ignores a fan or road noise that stays on. On its own
 that detector takes a beep, a knock or a door shutting for speech too, so a
 turn starts only on a sound shaped like a voice: one whose shape across the
 bands keeps changing for 200 ms, with its energy low where a voice's pitch
@@ -219,7 +219,7 @@ intercom = medialink.Intercom(link, mic, speaker, voice=wake)
 
 The model's `.json` manifest and its `.tflite` sit side by side, from
 ESPHome's micro-wake-word-models. It needs firmware with `tflite` and
-audiodsp's `audiofeatures`, which the ESP32-S3 and ESP32-P4 MicroPython
+audiodsp's `audioanalysis`, which the ESP32-S3 and ESP32-P4 MicroPython
 builds can carry; **Wake word** in Hands free's settings turns it on. On
 CPython it runs on LiteRT: `pip install ai-edge-litert`.
 

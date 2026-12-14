@@ -23,7 +23,7 @@ class VoiceActivity:
     rate: int
     channels: int
     hold_ms: int
-    detector: Literal["audiofeatures", "level"]
+    detector: Literal["audioanalysis", "level"]
     speech_only: bool
     onset_ms: int
     level: int
@@ -33,7 +33,7 @@ class VoiceActivity:
         channels: int = 1,
         *,
         hold_ms: int = 600,
-        detector: Literal["audiofeatures", "level"] | None = None,
+        detector: Literal["audioanalysis", "level"] | None = None,
         speech_only: bool = True,
     ) -> None: ...
     @property

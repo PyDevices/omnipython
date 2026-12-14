@@ -5,7 +5,7 @@
 """medialink.WakeWord: a wake word opens the hands-free floor.
 
 The model and the feature frontend are stand-ins here, since tflite and
-audiofeatures are firmware modules; what is tested is when the floor opens
+audioanalysis are firmware modules; what is tested is when the floor opens
 and closes, and the detector's sliding window, which follows ESPHome's
 micro_wake_word.
 """

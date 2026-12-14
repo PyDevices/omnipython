@@ -158,8 +158,9 @@ jobs:
   #
   # audiodsp is checked out at a release tag, not its default branch, so a
   # change there cannot redden this repository's main with nothing here
-  # having moved (#42). v0.6.7 is the newest final release; move the ref
-  # when this repository needs something newer.
+  # having moved (#42). v0.6.21rc3 is a pre-release because the five
+  # modules audiodev and medialink import (audiotone, audioanalysis and the
+  # rest) aren't in a final release yet.
   pump:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -175,7 +176,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: PyDevices/audiodsp
-          ref: v0.6.7
+          ref: v0.6.21rc3
           path: audiodsp
 
       - name: Fetch audiodsp's pinned dependencies

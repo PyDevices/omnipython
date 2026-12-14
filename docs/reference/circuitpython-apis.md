@@ -132,8 +132,9 @@ keep CircuitPython's names where there is a CircuitPython module of the same job
 | `dotclockframebuffer` | ESP32 (RGB LCD), i.MX RT 1062 |
 | `rgbmatrix` | ESP32-S3, i.MX RT 1062, SAMD51, RP2 |
 
-On a port that isn't listed, the constructor raises. Boards running
-CircuitPython have these modules natively.
+On a port that isn't listed, importing `mipidsi` or `dotclockframebuffer` fails.
+`rgbmatrix` still imports there, and raises `NotImplementedError` for any `tile`
+but 1. Boards running CircuitPython have these modules natively.
 
 The arguments aren't always CircuitPython's: each module's stub, such as
 [`mipidsi.pyi`](https://github.com/PyDevices/omnipython-builds/blob/main/modules/displayif/mipidsi.pyi),

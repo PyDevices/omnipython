@@ -64,7 +64,7 @@ and Android.
   Get it: `mip displaydev`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`RemoteDisplay`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/show-a-display-in-a-browser.md): Show a board's screen in a browser and use it from there, or give a board with no screen one; VLC can watch it too.\
   Get it: `mip displaydev`, `pip omnipython`. Runs on: MP, CP, Desktop.
-- [`displayif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/displayif): Reach display hardware from C: the I80, QSPI, MIPI DSI and RGB panel buses that `displaydev` sits on.\
+- [`displayif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/displayif): Reach display hardware from C: the I80, MIPI DSI and RGB panel buses that `displaydev` sits on.\
   Get it: firmware build. Runs on: MP, by chip.
 - [`pygraphics`](https://github.com/PyDevices/pygraphics/blob/main/docs/index.md): Draw shapes, text and images into a framebuffer.\
   Get it: `mip pygraphics`, `pip omnipython-pygraphics`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
@@ -152,40 +152,20 @@ and Android.
   Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiomp3`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/modules.md): Decode MP3 files, as CircuitPython does.\
   Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
-- [`audiobiquad`](https://github.com/PyDevices/audiodsp/blob/main/docs/guides/filter-a-sound.md): Filter with biquads and all-passes whose tails reach exact zero.\
+- [`audiotone`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/filters-and-effects.md): Filter, shape and control dynamics: biquads, all-passes, a transistor ladder, a waveshaper, and compression, limiting and gating.\
   Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
-- [`audiodynamics`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/filters-and-effects.md): Compress, limit, expand, gate and shape transients.\
+- [`audiospace`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/filters-and-effects.md): Add a delay with a processed feedback loop, a reverberation tank, or an impulse response.\
   Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
-- [`audioecho`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/filters-and-effects.md): Add a delay with a filter, a soft-clip and a cross-feed in its feedback loop.\
+- [`audiovoices`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/sources-and-synthesis.md): Make sound from recorded notes, band-limited oscillators, struck resonators and six-operator FM.\
+  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android; FM not on CP.
+- [`audioutility`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/analysis-and-utilities.md): Fan a stream out, scale stereo width, re-point a wire while it plays, multiply two streams, or drop one an octave.\
   Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
-- [`audioroute`](https://github.com/PyDevices/audiodsp/blob/main/docs/guides/change-without-a-click.md): Fan a stream out, scale stereo width, or re-point a wire while it plays.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
-- [`audioshaper`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/filters-and-effects.md): Waveshape with a curve that is data, and sample-and-hold at an exact ratio.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
-- [`audioladder`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/filters-and-effects.md): Filter through a transistor ladder.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
-- [`audioverb`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/filters-and-effects.md): Build a reverberation tank whose line lengths and taps come from Python.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
-- [`audiomath`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/modules.md): Multiply one stream by another, and divide one down in frequency.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
-- [`audioconvolve`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/modules.md): Apply an impulse response by partitioned FFT.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
-- [`audiooscillator`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/sources-and-synthesis.md): Read a band-limited oscillator sample by sample.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
-- [`audiofm`](https://github.com/PyDevices/audiodsp/blob/main/docs/guides/play-fm-voices.md): Play six-operator FM voices, and read and write the classic voice format and its 32-voice banks.\
+- [`audioanalysis`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/analysis-and-utilities.md): Measure band levels for a spectrum meter, and extract speech features for a wake word model.\
   Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, Desktop, Web, Android.
-- [`audiomodal`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/sources-and-synthesis.md): Ring a bank of resonators, for struck and plucked sounds.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiograph`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/sources-and-synthesis.md): Render a whole patch with one C call per block.\
   Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
-- [`audiosampler`](https://github.com/PyDevices/audiodsp/blob/main/docs/guides/play-recorded-notes.md): Play recorded notes at any pitch, looped, under an envelope.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
-- [`audiometer`](https://github.com/PyDevices/audiodsp/blob/main/docs/guides/meter-levels.md): Measure band levels for a spectrum meter.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, Desktop, Web, Android.
-- [`audiofeatures`](https://github.com/PyDevices/audiodsp/blob/main/docs/guides/speech-features.md): Extract speech features and detect voice, for a wake word model.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, Desktop, Web, Android.
 - [`audiovorbis`](https://github.com/PyDevices/audiodsp/blob/main/docs/guides/decode-vorbis.md): Decode Ogg Vorbis files.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip audiovorbis`, `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiopump`](https://github.com/PyDevices/audiodsp/blob/main/docs/guides/run-the-audio-pump.md): Pull audio off the interpreter thread, so a slow redraw doesn't stop the sound.\
   Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiodsp_util`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/modules.md): Hold a setting at the 32-bit float a board would use, so a desktop renders the same bytes.\
@@ -533,7 +513,7 @@ and Android.
 ## A to Z
 
 - **_:** [`_sdl2`](#run-somewhere-other-than-a-board)
-- **A:** [`About`](#run-a-finished-app), [`Alarms`](#run-a-finished-app), [`All-apps page`](#run-a-finished-app), [`android-runner`](#run-somewhere-other-than-a-board), [`android-template`](#run-somewhere-other-than-a-board), [`android.py`](#run-somewhere-other-than-a-board), [`appdev`](#write-an-app), [`appdev.lvgl`](#draw-on-a-screen), [`applibs`](#write-an-app), [`applibs.app`](#write-an-app), [`applibs.bt`](#libraries-the-apps-use), [`applibs.media`](#libraries-the-apps-use), [`applibs.program`](#libraries-the-apps-use), [`applibs.time`](#libraries-the-apps-use), [`applibs.ui`](#write-an-app), [`applibs.ui.controls`](#draw-on-a-screen), [`apps-init`](#run-a-finished-app), [`apps-small`](#run-a-finished-app), [`Audio codecs`](#drive-a-chip), [`audioairwindows`](#make-and-shape-sound), [`audiobiquad`](#make-and-shape-sound), [`audioconvolve`](#make-and-shape-sound), [`audiocore`](#make-and-shape-sound), [`audiodelays`](#make-and-shape-sound), [`audiodev`](#make-and-shape-sound), [`audiodsp_util`](#make-and-shape-sound), [`audiodynamics`](#make-and-shape-sound), [`audioecho`](#make-and-shape-sound), [`audioeffects`](#make-and-shape-sound), [`audiofeatures`](#make-and-shape-sound), [`audiofilters`](#make-and-shape-sound), [`audiofm`](#make-and-shape-sound), [`audiofreeverb`](#make-and-shape-sound), [`audiograph`](#make-and-shape-sound), [`audioif`](#make-and-shape-sound), [`audioinstruments`](#make-and-shape-sound), [`audioladder`](#make-and-shape-sound), [`audiomath`](#make-and-shape-sound), [`audiometer`](#make-and-shape-sound), [`audiomixer`](#make-and-shape-sound), [`audiomodal`](#make-and-shape-sound), [`audiomp3`](#make-and-shape-sound), [`audiooscillator`](#make-and-shape-sound), [`audiopump`](#make-and-shape-sound), [`audiorender`](#make-and-shape-sound), [`audioroute`](#make-and-shape-sound), [`audiosampler`](#make-and-shape-sound), [`audioshaper`](#make-and-shape-sound), [`audiospeed`](#make-and-shape-sound), [`audioverb`](#make-and-shape-sound), [`audiovorbis`](#make-and-shape-sound)
+- **A:** [`About`](#run-a-finished-app), [`Alarms`](#run-a-finished-app), [`All-apps page`](#run-a-finished-app), [`android-runner`](#run-somewhere-other-than-a-board), [`android-template`](#run-somewhere-other-than-a-board), [`android.py`](#run-somewhere-other-than-a-board), [`appdev`](#write-an-app), [`appdev.lvgl`](#draw-on-a-screen), [`applibs`](#write-an-app), [`applibs.app`](#write-an-app), [`applibs.bt`](#libraries-the-apps-use), [`applibs.media`](#libraries-the-apps-use), [`applibs.program`](#libraries-the-apps-use), [`applibs.time`](#libraries-the-apps-use), [`applibs.ui`](#write-an-app), [`applibs.ui.controls`](#draw-on-a-screen), [`apps-init`](#run-a-finished-app), [`apps-small`](#run-a-finished-app), [`Audio codecs`](#drive-a-chip), [`audioairwindows`](#make-and-shape-sound), [`audioanalysis`](#make-and-shape-sound), [`audiocore`](#make-and-shape-sound), [`audiodelays`](#make-and-shape-sound), [`audiodev`](#make-and-shape-sound), [`audiodsp_util`](#make-and-shape-sound), [`audioeffects`](#make-and-shape-sound), [`audiofilters`](#make-and-shape-sound), [`audiofreeverb`](#make-and-shape-sound), [`audiograph`](#make-and-shape-sound), [`audioif`](#make-and-shape-sound), [`audioinstruments`](#make-and-shape-sound), [`audiomixer`](#make-and-shape-sound), [`audiomp3`](#make-and-shape-sound), [`audiopump`](#make-and-shape-sound), [`audiorender`](#make-and-shape-sound), [`audiospace`](#make-and-shape-sound), [`audiospeed`](#make-and-shape-sound), [`audiotone`](#make-and-shape-sound), [`audioutility`](#make-and-shape-sound), [`audiovoices`](#make-and-shape-sound), [`audiovorbis`](#make-and-shape-sound)
 - **B:** [`Backline`](#run-a-finished-app), [`Backline in a web page`](#run-a-finished-app), [`Battery`](#run-a-finished-app), [`Bit World`](#run-a-finished-app), [`bledev`](#connect-devices), [`bledev_hid`](#connect-devices), [`Bluetooth Receiver`](#run-a-finished-app), [`Bluetooth speaker`](#run-a-finished-app), [`Board configs`](#set-up-a-board), [`boarddev`](#set-up-a-board), [`btclassic`](#make-and-shape-sound), [`Bus drivers`](#drive-a-chip), [`Buttons and keypads`](#drive-a-chip)
 - **C:** [`Camera`](#run-a-finished-app), [`Camera sensors`](#drive-a-chip), [`cameraio`](#use-cameras-video-and-ai-on-a-board), [`castdisplay`](#use-cameras-video-and-ai-on-a-board), [`castio`](#use-cameras-video-and-ai-on-a-board), [`chatclient`](#libraries-the-apps-use), [`Chess`](#run-a-finished-app), [`Clock`](#run-a-finished-app)
 - **D:** [`Display drivers`](#drive-a-chip), [`displaydev`](#draw-on-a-screen), [`displayif`](#draw-on-a-screen)

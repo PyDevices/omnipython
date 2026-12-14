@@ -1105,7 +1105,7 @@ class RemixInjectionTests(unittest.TestCase):
         import pathlib
 
         audiodsp_names = {
-            "audiocore", "audiomath", "audiomixer", "audiofilters",
+            "audiocore", "audioutility", "audiomixer", "audiofilters",
             "synthio", "_audiodsp", "audioeffects", "audioinstruments",
             # The pump's platform driver. Not a DSP package, but the same
             # rule for the same reason: stock firmware does not have it.
