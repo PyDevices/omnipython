@@ -1264,7 +1264,11 @@ class LogTest(_Patched):
                 self.assertEqual(real_record(), [])
 
         # SyntaxError in a credentials module whose offending line holds the password.
-        def bad_import(name):
+        real_import = __import__
+
+        def bad_import(name, *args):
+            if name != "broken_secrets":
+                return real_import(name, *args)
             raise SyntaxError("unterminated string", ("secrets.py", 2, 17, 'WIFI_PASSWORD = "%s\n' % self.SECRET))
 
         with mock.patch("builtins.__import__", side_effect=bad_import), mock.patch.object(wm, "_CP", False):
