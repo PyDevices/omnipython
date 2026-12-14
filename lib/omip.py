@@ -1825,98 +1825,22 @@ def update(*packages, pre=False, target=None, prompt=True):
 # Getting online.
 
 
-def _radio():
-    """The Wi-Fi station to bring up, or None where there is none to manage."""
+def _online():
+    """Check Wi-Fi without loading the join code. Hosts without Wi-Fi use their own network."""
     try:
         if _CP:
             import wifi
 
-            return wifi.radio
-        if _MP:
+            radio = wifi.radio
+        elif _MP:
             import network
 
-            return network.WLAN(network.STA_IF)
-    except (ImportError, AttributeError):
-        pass
-    return None
-
-
-def _join(radio, ssid, password, timeout):
-    print("Connecting to", ssid)
-    try:
-        if _CP:
-            radio.connect(ssid, password, timeout=timeout)
-            return True
-        radio.active(True)
-        try:
-            radio.disconnect()
-        except OSError:
-            pass
-        radio.connect(ssid, password)
-        start = time.time()
-        while time.time() - start < timeout:
-            if radio.isconnected():
-                return True
-            time.sleep(0.25)
-        radio.disconnect()
-        print("%s didn't answer in %d seconds" % (ssid, timeout))
-    except OSError as exc:
-        print("%s: %s" % (ssid, exc))
-    return False
-
-
-def _from_secrets():
-    """The (ssid, password) in a secrets module, in any of the usual shapes."""
-    try:
-        module = __import__("secrets")
-    except ImportError:
-        return None, None
-    table = getattr(module, "secrets", {})
-    ssid = getattr(module, "WIFI_SSID", None) or getattr(module, "ssid", None) or table.get("ssid")
-    password = getattr(module, "WIFI_PASSWORD", None) or getattr(module, "password", None) or table.get("password")
-    return ssid, password
-
-
-def _from_settings():
-    """The (ssid, password) in settings.toml, CircuitPython's usual place for them."""
-    if _CP:
-        return os.getenv("CIRCUITPY_WIFI_SSID"), os.getenv("CIRCUITPY_WIFI_PASSWORD")
-    return None, None
-
-
-def _save(ssid, password):
-    """Keep a typed password, only because its owner just said to."""
-    try:
-        if _CP:
-            quoted = [s.replace("\\", "\\\\").replace('"', '\\"') for s in (ssid, password)]
-            with open("settings.toml", "a") as f:
-                f.write('CIRCUITPY_WIFI_SSID = "%s"\nCIRCUITPY_WIFI_PASSWORD = "%s"\n' % tuple(quoted))
+            radio = network.WLAN(network.STA_IF)
         else:
-            with open("secrets.py", "a") as f:
-                f.write("WIFI_SSID = %r\nWIFI_PASSWORD = %r\n" % (ssid, password))
-    except OSError as exc:
-        print("Couldn't save them:", exc)
-
-
-def _ask(radio, timeout):
-    """Ask at the REPL. Enter on its own skips Wi-Fi, for a board that's online some other way."""
-    try:
-        if _CP:
-            import supervisor
-
-            if not supervisor.runtime.serial_connected:
-                return False
-        ssid = input("Wi-Fi network (Enter to skip): ").strip()
-        if not ssid:
-            return False
-        password = input("Password: ")
-        if not _join(radio, ssid, password, timeout):
-            return False
-        if input("Save them on this board for next time? [y/N] ").strip().lower() == "y":
-            _save(ssid, password)
+            return True
+    except (ImportError, AttributeError):
         return True
-    except (EOFError, ImportError):
-        return False
+    return bool(radio.ipv4_address if _CP else radio.isconnected())
 
 
 # Set when a program has said it can't be asked, so a later install doesn't ask either.
@@ -1942,15 +1866,18 @@ def connect(prompt=True, timeout=30):
     global _never_ask
     if not prompt:
         _never_ask = True
-    radio = _radio()
-    if radio is None:
+    if _online():
         return True
-    if radio.ipv4_address if _CP else radio.isconnected():
-        return True
-    for ssid, password in (_from_secrets(), _from_settings()):
-        if ssid and _join(radio, ssid, password or "", timeout):
-            return True
-    return bool(prompt and not _never_ask and _ask(radio, timeout))
+    try:
+        import wifi_manager
+    except ImportError as exc:
+        if str(exc) != "no module named 'wifi_manager'" and getattr(exc, "name", None) != "wifi_manager":
+            raise
+        raise OSError(
+            "Not online and wifi_manager is missing. Join Wi-Fi with network.WLAN (MicroPython) "
+            "or wifi.radio (CircuitPython) first, or install from a computer with mcuctl."
+        )
+    return wifi_manager.connect_repl(prompt=prompt and not _never_ask, timeout=timeout)
 
 
 def _each_package(found):

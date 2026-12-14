@@ -69,6 +69,12 @@ is the guide: what the firmware already has so you do not install it twice,
 how to let the board fetch its own files over Wi-Fi instead of feeding them
 down a serial line, and the handful of traps that look like broken hardware.
 
+If you copied just `omip.py` onto a stock board, get the board online
+first. Join with `network.WLAN` on MicroPython or `wifi.radio` on
+CircuitPython, or use `mcuctl` to install from your computer. If your board
+has `wifi_manager`, omip can join from its credential files or ask at the
+REPL.
+
 Install the library family you use, such as `wifi_manager`, or choose
 `omnipython` for the full board library bundle. Install `bledev` separately
 when you need Bluetooth LE. Each package brings its dependencies.
@@ -160,12 +166,6 @@ firmware froze in, as an app library can need a newer `endpointkit`: its
 `frozen` is a string saying which, such as `"needs endpointkit 0.9.1 or newer,
 and the firmware's is 0.8.2"`. A program that imported a package that `update` replaced has
 to restart to run the new copy, and `update` says which ones those were.
-
-If you installed the old all-in-one `omnipython` package, install a current
-copy of `omip` and restart before you run `omip.update("omnipython")`. The new
-installer transfers file ownership to the families and removes obsolete files.
-On firmware with a frozen installer, see
-[how to load a newer copy](#replace-a-frozen-omip).
 
 ## Desktop with MicroPython MIP
 
