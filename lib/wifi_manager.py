@@ -521,7 +521,7 @@ def _from_settings(module="secrets"):
     except Exception as exc:
         if isinstance(exc, SyntaxError) and getattr(exc, "text", None):
             exc = SyntaxError("%s (%s, line %s)" % (exc.msg, exc.filename, exc.lineno))
-        boarddev.log("wifi_manager", "%s failed to import" % module, exc)
+        boarddev.log("wifi_manager", "%s failed to import." % module, exc)
         s = None
     if s is not None:
         table = getattr(s, "secrets", {})
@@ -586,7 +586,7 @@ def _record():
     try:
         raw = _store_read()
     except Exception as exc:
-        boarddev.log("wifi_manager", "can't read saved networks", exc)
+        boarddev.log("wifi_manager", "can't read saved networks.", exc)
         return []
     if not raw:
         return []
@@ -626,7 +626,7 @@ def _write_record(nets, settings):
         _store_write(data)
         return True
     except Exception as exc:
-        boarddev.log("wifi_manager", "can't save networks", exc)
+        boarddev.log("wifi_manager", "can't save networks.", exc)
         return False
 
 
@@ -686,7 +686,7 @@ def _store_read():
             return f.read()
     except OSError as exc:
         if not exc.args or exc.args[0] not in (2, 44):  # ENOENT: nothing saved yet
-            boarddev.log("wifi_manager", "can't read %s" % CACHE_FILE, exc, quiet=True)
+            boarddev.log("wifi_manager", "can't read %s." % CACHE_FILE, exc, quiet=True)
         return None
 
 
@@ -726,7 +726,7 @@ def _set_hostname(radio, name):
     try:
         radio.set_hostname(name)
     except Exception as exc:
-        boarddev.log("wifi_manager", "can't set hostname", exc)
+        boarddev.log("wifi_manager", "can't set hostname.", exc)
 
 
 def _apply_power_save():
@@ -741,7 +741,7 @@ def _apply_power_save():
         if wifi.radio.power_management != mode:
             wifi.radio.power_management = mode
     except Exception as exc:
-        boarddev.log("wifi_manager", "can't set power saving", exc)
+        boarddev.log("wifi_manager", "can't set power saving.", exc)
 
 
 def _has_battery():
@@ -755,7 +755,7 @@ def _has_battery():
     try:
         return board_peripherals.battery().voltage is not None
     except Exception as exc:
-        boarddev.log("wifi_manager", "can't read the battery", exc)
+        boarddev.log("wifi_manager", "can't read the battery.", exc)
         return False
 
 
@@ -779,7 +779,7 @@ def _sync_time():
         boarddev.log("wifi_manager", "ntp ok")
         return True
     except Exception as exc:
-        boarddev.log("wifi_manager", "ntp failed", exc)
+        boarddev.log("wifi_manager", "ntp failed.", exc)
         return False
 
 
@@ -813,7 +813,7 @@ def _join_known(radio, timeout, module="secrets", retry_s=None, deadline_s=None,
         try:
             seen = radio.scan()
         except Exception as exc:
-            boarddev.log("wifi_manager", "scan failed", exc)
+            boarddev.log("wifi_manager", "scan failed.", exc)
     if seen is None:
         order = known
     else:
@@ -1236,7 +1236,7 @@ class _Setup:
         try:
             self.seen = radio.scan()  # before the AP is up: a cleaner scan
         except Exception as exc:
-            boarddev.log("wifi_manager", "scan failed", exc)
+            boarddev.log("wifi_manager", "scan failed.", exc)
         ap_name = AP_NAME or boarddev.name()
         ap_pass = "".join(_PW_CHARS[b % len(_PW_CHARS)] for b in _random_bytes(8))
         ap_ip = radio.start_ap(ap_name, ap_pass)
@@ -1273,7 +1273,7 @@ class _Setup:
                     try:
                         self.seen = radio.scan() or self.seen
                     except Exception as exc:
-                        boarddev.log("wifi_manager", "scan failed", exc, quiet=True)
+                        boarddev.log("wifi_manager", "scan failed.", exc, quiet=True)
                     ui.status(self.message or "Waiting for setup", error=bool(self.message))
                     last_scan = _ticks_ms()
                 _sleep_ms(20)
@@ -1284,7 +1284,7 @@ class _Setup:
             try:
                 radio.stop_ap()
             except Exception as exc:
-                boarddev.log("wifi_manager", "stopping the setup access point failed", exc, quiet=True)
+                boarddev.log("wifi_manager", "stopping the setup access point failed.", exc, quiet=True)
             ui.close()
 
     # -- sockets
@@ -1332,7 +1332,7 @@ class _Setup:
             try:
                 self.dns.sendto(reply, addr)
             except OSError as exc:
-                boarddev.log("wifi_manager", "captive DNS reply failed", exc, quiet=True)
+                boarddev.log("wifi_manager", "captive DNS reply failed.", exc, quiet=True)
 
     def _serve_http(self):
         try:
@@ -1345,7 +1345,7 @@ class _Setup:
             if req is not None:
                 _sendall(conn, self._respond(*req))
         except Exception as exc:
-            boarddev.log("wifi_manager", "page error", exc)
+            boarddev.log("wifi_manager", "page error.", exc)
         finally:
             conn.close()
 
@@ -1566,7 +1566,7 @@ def _board_display():
     except ImportError:
         return None
     except Exception as exc:
-        boarddev.log("wifi_manager", "board_config failed", exc)
+        boarddev.log("wifi_manager", "board_config failed.", exc)
         return None
     return getattr(board_config, "display_drv", None)
 
@@ -1578,14 +1578,14 @@ def _make_ui(display_drv):
     except ImportError:
         pass
     except Exception as exc:
-        boarddev.log("wifi_manager", "LVGL screen unavailable", exc)
+        boarddev.log("wifi_manager", "LVGL screen unavailable.", exc)
     if display_drv is not None:
         try:
             return _GfxUI(display_drv)
         except ImportError:
             pass
         except Exception as exc:
-            boarddev.log("wifi_manager", "screen unavailable", exc)
+            boarddev.log("wifi_manager", "screen unavailable.", exc)
     return _ReplUI()
 
 
@@ -1766,7 +1766,7 @@ class _GfxUI(_ReplUI):
             try:
                 show()
             except Exception as exc:
-                boarddev.log("wifi_manager", "display refresh failed", exc, quiet=True)
+                boarddev.log("wifi_manager", "display refresh failed.", exc, quiet=True)
 
     def _text(self, x, y, w, text, color, scale):
         """One opaque line: composed in a strip, sent in one blit."""
@@ -1797,7 +1797,7 @@ class _GfxUI(_ReplUI):
             qr.make()
             return qr.matrix
         except Exception as exc:
-            boarddev.log("wifi_manager", "QR code failed", exc)
+            boarddev.log("wifi_manager", "QR code failed.", exc)
             return None
 
     def _draw_qr(self, matrix, x, y, side):
@@ -1916,7 +1916,7 @@ class _LvUI(_ReplUI):
                 qr.update(data, len(data))
                 qr.set_pos(qx, qy)
             except Exception as exc:
-                boarddev.log("wifi_manager", "lv.qrcode failed", exc)
+                boarddev.log("wifi_manager", "lv.qrcode failed.", exc)
         lv.screen_load(scr)
         self.scr = scr
         self._refresh()
@@ -1930,7 +1930,7 @@ class _LvUI(_ReplUI):
             self.status_lbl.set_style_text_color(self.lv.color_hex(color), 0)
             self.status_lbl.set_text(text)
         except Exception as exc:
-            boarddev.log("wifi_manager", "LVGL status update failed", exc, quiet=True)
+            boarddev.log("wifi_manager", "LVGL status update failed.", exc, quiet=True)
             self.status_lbl = None  # deleted by an app switch: the REPL still gets it
             return
         self._refresh()
@@ -1944,7 +1944,7 @@ class _LvUI(_ReplUI):
                     self.lv.screen_load(self.prev)
                 self.scr.delete()
             except Exception as exc:
-                boarddev.log("wifi_manager", "closing the LVGL setup screen failed", exc, quiet=True)
+                boarddev.log("wifi_manager", "closing the LVGL setup screen failed.", exc, quiet=True)
             self.scr = self.status_lbl = None
 
     def _refresh(self):
@@ -1952,5 +1952,5 @@ class _LvUI(_ReplUI):
         try:
             self.lv.refr_now(None)
         except Exception as exc:
-            boarddev.log("wifi_manager", "LVGL display refresh failed", exc, quiet=True)
+            boarddev.log("wifi_manager", "LVGL display refresh failed.", exc, quiet=True)
         _sleep_ms(10)

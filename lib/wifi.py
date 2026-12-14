@@ -72,7 +72,7 @@ except ImportError:  # this file was copied here on its own
 
     def _log(source, message, exc=None):
         line = "%s: %s" % (source, message)
-        print(line if exc is None else "%s. %r" % (line, exc))
+        print(line if exc is None else "%s %r" % (line, exc))
 
 
 # Long enough for ESP-IDF debug builds, which log on the REPL's UART and run
@@ -441,7 +441,7 @@ def sync_time():
         _log("wifi", "ntp ok")
         return True
     except Exception as exc:
-        _log("wifi", "ntp failed", exc)
+        _log("wifi", "ntp failed.", exc)
         return False
 
 

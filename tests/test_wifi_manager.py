@@ -1238,7 +1238,7 @@ class LogTest(_Patched):
         entries = []
         wm.boarddev.set_log(lambda source, message, exc: entries.append((source, message, exc)))
         self.assertIsNone(s.run())
-        self.assertIn(("wifi_manager", "stopping the setup access point failed", ap_err), entries)
+        self.assertIn(("wifi_manager", "stopping the setup access point failed.", ap_err), entries)
 
     def test_no_message_or_exception_carries_the_password(self):
         entries = []

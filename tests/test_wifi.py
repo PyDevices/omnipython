@@ -200,7 +200,7 @@ class SyncTimeLogTests(unittest.TestCase):
             entries = []
             boarddev.set_log(lambda source, message, exc: entries.append((source, message, exc)))
             self.assertFalse(wifi.sync_time())
-            self.assertEqual(entries, [("wifi", "ntp failed", err)])
+            self.assertEqual(entries, [("wifi", "ntp failed.", err)])
         finally:
             boarddev.set_log(prev)
 
