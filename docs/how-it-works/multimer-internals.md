@@ -178,9 +178,15 @@ interrupted one, that loop entered before the guard was in place. The timer
 then leaves the queue alone while `cur_task` holds a task. An empty `cur_task`
 means that no loop is running, that one hasn't resumed a task yet, or that all
 of one's tasks wait for something outside the queue, such as an
-`asyncio.Event`. The last looks at the queue every 3 ms. So once any task that
-was already asleep is due, the timer queues an empty task, and takes over when
-nobody has run it for five periods.
+`asyncio.Event`. The last looks at the queue every 3 ms.
+
+A sleeping loop looks again when the first task that was asleep is due. Tasks
+the callback has just woken or created are due already, and the loop doesn't
+know about them, so they don't count. Once that time comes, the timer queues an
+empty task, and takes over when nobody has run it for five periods. With only
+streams to wait for, or when the one task asleep was cancelled, there is no
+such time. The timer then waits until ordinary code runs the loop, even if the
+program that opened the stream has ended.
 
 On CPython, the input hook gives the prompt's loop single turns
 while waiting for a key. An existing host asyncio loop schedules its own

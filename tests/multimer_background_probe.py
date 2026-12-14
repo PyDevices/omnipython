@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Exercise the shared asyncio scheduler under stock MicroPython."""
 
+import io
 import sys
 import time
 
@@ -189,9 +190,17 @@ def callback_in_event_wait():
 
 def callback_in_run_forever():
     """The first background task starts while run_forever() sleeps."""
+    # Nothing first, then work the sleeping loop doesn't know is there.
+    for first in ("nothing", "set", "create", "cancel"):
+        _in_run_forever(first)
+
+
+def _in_run_forever(first):
     loop = asyncio.get_event_loop()
+    event = asyncio.Event()
     count = []
     woke = []
+    naps = []
 
     async def sleeper():
         await asyncio.sleep_ms(300)
@@ -201,6 +210,12 @@ def callback_in_run_forever():
         await asyncio.sleep_ms(60)
         loop.stop()
 
+    async def nap():
+        await asyncio.sleep_ms(250)
+
+    async def nothing():
+        pass
+
     async def ticking():
         while True:
             count.append(1)
@@ -208,16 +223,104 @@ def callback_in_run_forever():
 
     async def main():
         asyncio.create_task(sleeper())
+        asyncio.create_task(event.wait())
+        if first == "cancel":
+            naps.append(asyncio.create_task(nap()))
+        await asyncio.sleep_ms(0)
+
+    def start(_):
+        if first == "set":
+            event.set()
+        elif first == "create":
+            asyncio.create_task(nothing())
+        elif first == "cancel":
+            naps[0].cancel()
+        multimer.background(ticking())
+
+    asyncio.run(main())
+    timer = multimer.after(30, start)
+    loop.run_forever()
+    timer.deinit()
+    # The loop may run ticking() a few times before sleeper().
+    assert woke[0] == woke[1] < (20 if first == "cancel" else 2), "the timer stepped a running loop"
+    assert len(count) > 5
+    event.set()
+    multimer.stop_background()
+    wait(quiet, "run_forever() left a timer armed")
+    forget()
+
+
+class Never(io.IOBase):
+    """A stream with nothing to read until ready is set."""
+
+    ready = False
+
+    def ioctl(self, request, arg):
+        if request != 3:  # only polling; -1 says it has no file number
+            return -1
+        return arg & 1 if self.ready else 0
+
+    def read(self, n):
+        return b"A"
+
+
+def callback_in_io_wait():
+    """The first background task starts while a loop has only I/O to wait for."""
+    loop = asyncio.get_event_loop()
+    event = asyncio.Event()
+    stream = Never()
+    count = []
+    woke = []
+
+    async def reader():
+        await asyncio.StreamReader(stream).read(1)
+        woke.append(len(count))
+        time.sleep_ms(60)
+        woke.append(len(count))
+        loop.stop()
+
+    async def ticking():
+        while True:
+            count.append(1)
+            await asyncio.sleep_ms(5)
+
+    async def main():
+        asyncio.create_task(reader())
+        asyncio.create_task(event.wait())
         await asyncio.sleep_ms(0)
 
     asyncio.run(main())
-    multimer.after(30, lambda _: multimer.background(ticking()))
+    timer = multimer.after(30, lambda _: (event.set(), multimer.background(ticking())))
+    ready = multimer.after(250, lambda _: setattr(stream, "ready", True))
     loop.run_forever()
-    # The loop may run ticking() once before sleeper().
+    timer.deinit()
+    ready.deinit()
     assert woke[0] == woke[1] < 2, "the timer stepped a running loop"
-    assert len(count) > 5
     multimer.stop_background()
-    wait(quiet, "run_forever() left a timer armed")
+    wait(quiet, "the reading loop left a timer armed")
+    forget()
+
+
+def callback_after_io():
+    """A finished program's open stream looks the same as a loop waiting for it."""
+    from micropython import schedule
+
+    stream = Never()
+    started = []
+
+    async def main():
+        asyncio.create_task(asyncio.StreamReader(stream).read(1))
+        await asyncio.sleep_ms(0)
+
+    asyncio.run(main())
+    schedule(lambda _: started.append(multimer.background(child())), None)
+    for _ in range(20):
+        time.sleep(0.01)
+    assert not started[0].done(), "the timer took over a loop that may be reading"
+    multimer.sleep_ms(50)
+    assert started[0].done(), "multimer's wait didn't let the timer take over"
+    stream.ready = True
+    wait(quiet, "the stream's task left its timer armed")
     forget()
 
 
@@ -438,7 +541,8 @@ def foreground_entry():
     try:
         scheduler._create = delayed_create
         assert asyncio.run(main()) == 42
-        assert calls == ["queued", "main"], calls
+        # The timer's next turn may add a "queued" of its own.
+        assert calls[:2] == ["queued", "main"], calls
         calls.clear()
         # A reference saved before the guard was installed may reach it
         # after its main task has already run. It must still return.
@@ -598,7 +702,7 @@ def outliving_child():
     wait(quiet, "the last child left a timer armed")
 
 
-checks = (interrupted_before, callback_only, callback_in_event_wait, callback_in_run_forever, callback_first, cancelled_then_interrupted, handed_over, late_attach, foreground, foreground_entry, interrupted_asleep, exits, tasks, step_interrupt, reset, outliving_child, socket_io)
+checks = (interrupted_before, callback_only, callback_in_event_wait, callback_in_run_forever, callback_in_io_wait, callback_after_io, callback_first, cancelled_then_interrupted, handed_over, late_attach, foreground, foreground_entry, interrupted_asleep, exits, tasks, step_interrupt, reset, outliving_child, socket_io)
 for check in checks:
     check()
     print("PASS", check.__name__)

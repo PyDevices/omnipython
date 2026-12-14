@@ -61,17 +61,21 @@ background tasks carry on. If it lands while a background task's own code is
 running, that task ends as well. Check `task.done()`, and start it again if you
 still want it.
 
-If you interrupt a program and then start your first background task from a
-timer or Pin callback, the task waits until you call `asyncio.run()` again or
-let multimer wait a moment, as `multimer.sleep_ms(50)` does.
+If your first background task starts from a timer or Pin callback, it can wait
+for something an earlier program left behind. That happens when you interrupted
+the program, when it left a server or another stream open, or when a task it
+left is still asleep. From a callback, a program that is blocked in its loop
+looks the same, so the timer leaves the queue alone. Call `asyncio.run()`
+again, or let multimer wait a moment as `multimer.sleep_ms(50)` does, and the
+task starts. To avoid the wait, start the first one at the prompt or in your
+program.
 
 Calling `asyncio.new_event_loop()` cancels the old background tasks before
 replacing the queue. If a task is still cleaning up, let it finish before
 retrying.
 
-You can start your first background task at the prompt, inside `asyncio.run()`
-or from a callback. If a loop was already running, it runs your tasks, and the
-timer takes them over about 60 ms after that loop ends.
+If a loop was already running when you started your first background task, it
+runs your tasks, and the timer takes them over about 60 ms after that loop ends.
 
 On CPython, a running asyncio loop, including Pyodide's, owns the tasks you
 start inside it. At a plain CPython prompt, multimer's input hook services a

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Give MicroPython's shared asyncio queue short turns between REPL commands."""
 
-from time import ticks_diff, ticks_ms
+from time import ticks_add, ticks_diff, ticks_ms
 
 from micropython import schedule
 
@@ -23,8 +23,8 @@ _prune_at = 16
 _timer = None
 _running = False
 _unobserved = False
-# When a run we can't see must look at the queue again, None for not before
-# its I/O, then a task it would take and the timer periods that has waited.
+# When a run we can't see must look at the queue again, None if we can't tell,
+# then a task it would take and the timer periods that has waited.
 _due = None
 _probe = None
 _waited = 0
@@ -157,6 +157,27 @@ def _busy():
     return False
 
 
+def _next_look():
+    """The latest a run underneath us looks at the queue again, None if unknown.
+
+    It sleeps until the first task that was asleep when it last looked. One
+    that the same callback woke, created or cancelled is in the queue too, but
+    due already, and the run doesn't know.
+    """
+    now = ticks_ms()
+    cancelled = False
+    waits = []
+    for task in _queued():
+        wait = ticks_diff(task.ph_key, now)
+        if wait > 0:
+            waits.append(wait)
+        elif task.data is not None:
+            cancelled = True  # it may have been the one the run sleeps for
+    if waits:
+        return ticks_add(now, min(waits))
+    return None if cancelled or _core._io_queue.map else now
+
+
 def _alone():
     """Whether several timer periods show that no run is underneath us.
 
@@ -260,11 +281,7 @@ def _install():
     if current is not None and not _unobserved:
         # A run that finishes clears cur_task. One that Ctrl-C ended doesn't.
         _discard_interrupted()
-    head = _core._task_queue.peek()
-    if head is not None:
-        _due = head.ph_key
-    elif not _core._io_queue.map:
-        _due = ticks_ms()
+    _due = _next_look()
     _core.run_until_complete = _foreground
     _core.run = _run_coro
     _core.Loop.run_until_complete = _run_awaitable
