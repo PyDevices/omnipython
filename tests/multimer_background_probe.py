@@ -13,6 +13,8 @@ import asyncio
 from asyncio import core
 
 original_run = asyncio.run
+original_until = core.run_until_complete
+original_create = core.create_task
 
 
 def wait(check, label):
@@ -37,6 +39,111 @@ async def tally():
 
 async def interrupt():
     raise KeyboardInterrupt
+
+
+def interrupted_before():
+    """A run that Ctrl-C ended before the first background task."""
+    left = []
+
+    async def program():
+        while True:
+            left.append(True)
+            await asyncio.sleep_ms(5)
+
+    async def main():
+        asyncio.create_task(program())
+        await asyncio.sleep_ms(20)
+        raise KeyboardInterrupt
+
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass
+    assert core.cur_task is not None, "the stale-task condition was not reached"
+    task = multimer.background(child())
+    count = len(left)
+    wait(quiet, "background stalled after an earlier Ctrl-C")
+    assert task.done() and len(left) == count, "an interrupted run came back"
+    # Put the stock entry points back, for the next check's first use.
+    del sys.modules["multimer._background_mp"]
+    multimer._background = None
+    core.run_until_complete = original_until
+    core.create_task = asyncio.create_task = original_create
+    asyncio.run = core.run = original_run
+
+
+def interrupted_asleep():
+    """Ctrl-C arrives while the program's tasks sleep, not in one of them."""
+    steps = []
+    cleaned = []
+    served = []
+
+    async def server():
+        while True:
+            served.append(True)
+            await asyncio.sleep_ms(5)
+
+    async def parent():
+        asyncio.create_task(server())
+
+    async def worker():
+        while True:
+            steps.append(True)
+            await asyncio.sleep_ms(5)
+
+    async def main():
+        asyncio.create_task(worker())
+        try:
+            while True:
+                steps.append(True)
+                await asyncio.sleep_ms(20)
+        finally:
+            cleaned.append(True)
+
+    io = core._io_queue
+    poll = io.wait_io_event
+    deadline = time.ticks_add(time.ticks_ms(), 80)
+
+    def ctrl_c(dt):
+        # Raise where the poll does, with every task in a queue.
+        if steps and time.ticks_diff(deadline, time.ticks_ms()) <= 0:
+            io.wait_io_event = poll
+            raise KeyboardInterrupt
+        poll(dt)
+
+    multimer.background(tally())
+    multimer.background(parent())
+    multimer.sleep_ms(30)
+    io.wait_io_event = ctrl_c
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass
+    else:
+        assert False, "the interrupt was lost"
+    assert cleaned == [True], "main's cleanup did not run before the prompt"
+    count = len(steps), len(served), len(hits)
+    multimer.sleep_ms(100)
+    assert len(steps) == count[0], "the interrupted program kept running"
+    assert len(served) > count[1], "a background task's child stopped with the program"
+    assert len(hits) > count[2], "the background task stopped with the program"
+    asyncio.new_event_loop()
+
+
+def exits():
+    async def leave():
+        sys.exit(3)
+
+    task = multimer.background(leave())
+    try:
+        multimer.sleep_ms(200)
+    except SystemExit:
+        pass
+    else:
+        assert False, "SystemExit was lost"
+    wait(quiet, "SystemExit left a timer armed")
+    assert task.done()
+    asyncio.new_event_loop()
 
 
 def late_attach():
@@ -80,9 +187,6 @@ def foreground():
             pass
         else:
             assert False, "foreground interrupt was lost"
-        assert core.cur_task is not None, "the stock stale-task condition was not reached"
-        if "naive" in sys.argv:
-            sys.modules["multimer._background_mp"]._busy = lambda: core.cur_task is not None
         count = len(hits)
         wait(lambda: len(hits) > count, "background stalled after foreground Ctrl-C")
         tick.deinit()
@@ -94,7 +198,8 @@ def foreground():
 
 
 def foreground_entry():
-    create_task = core.create_task
+    scheduler = sys.modules["multimer._background_mp"]
+    create_task = scheduler._create
     calls = []
     multimer.background(tally())
 
@@ -109,20 +214,20 @@ def foreground_entry():
         return task
 
     try:
-        core.create_task = delayed_create
+        scheduler._create = delayed_create
         assert asyncio.run(main()) == 42
         assert calls == ["queued", "main"], calls
         calls.clear()
         # A reference saved before the guard was installed may reach it
         # after its main task has already run. It must still return.
-        core.create_task = create_task
+        scheduler._create = create_task
         with multimer.hold():
             task = create_task(main())
         wait(task.done, "scheduled main did not finish")
         assert asyncio.get_event_loop().run_until_complete(task) == 42
         assert original_run(main()) == 42
     finally:
-        core.create_task = create_task
+        scheduler._create = create_task
         multimer.stop_background()
 
 
@@ -271,7 +376,7 @@ def outliving_child():
     wait(quiet, "the last child left a timer armed")
 
 
-checks = (late_attach, foreground, foreground_entry, tasks, step_interrupt, reset, outliving_child, socket_io)
+checks = (interrupted_before, late_attach, foreground, foreground_entry, interrupted_asleep, exits, tasks, step_interrupt, reset, outliving_child, socket_io)
 for check in checks:
     check()
     print("PASS", check.__name__)

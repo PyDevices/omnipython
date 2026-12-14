@@ -10,22 +10,38 @@ _aio = load_asyncio()
 _core = getattr(_aio, "core", _aio)
 _run = getattr(_core, "run_until_complete", None)
 _new_loop = getattr(_core, "new_event_loop", None)
+_create = getattr(_core, "create_task", None)
 _tasks = []
+# The run the program entered, and the tasks it and its own tasks created.
+_main = None
+_started = []
+_prune_at = 16
 _timer = None
 _running = False
 _unobserved = False
 _installed = False
 
 
-def _foreground(main_task=None, create=False):
-    global _running, _unobserved
+def _end_run(main_task):
+    """Cancel an interrupted run's tasks, which the timer would carry on with."""
+    _core.cur_task = None
+    if main_task is not None:
+        main_task.cancel()
+    for task in _started:
+        task.cancel()
+    # Their cleanup runs before the prompt comes back, as in CPython.
+    _run(_create(_turn()))
+
+
+def _foreground(main_task=None, create=False, step=False):
+    global _running, _unobserved, _main
     if _running:
         raise RuntimeError("asyncio loop is already running")
     try:
         _running = True
         _core.cur_task = None
         if create:
-            main_task = _core.create_task(main_task)
+            main_task = _create(_interruptible(main_task))
         elif main_task is not None and main_task.done():
             # A saved reference to the original asyncio.run can enqueue its
             # main task before reaching our guard. It may already have run.
@@ -34,8 +50,20 @@ def _foreground(main_task=None, create=False):
             if isinstance(result, StopIteration):
                 return result.value
             raise result
-        return _run(main_task)
+        if step:
+            return _run(main_task)
+        _main = main_task
+        try:
+            return _run(main_task)
+        except (_core.CancelledError, Exception):
+            raise
+        except BaseException:
+            _end_run(main_task)
+            raise
     finally:
+        if not step:
+            _main = None
+            del _started[:]
         _running = False
         _unobserved = False
 
@@ -46,6 +74,18 @@ def _run_coro(coro):
 
 def _run_awaitable(aw):
     return _foreground(aw, not isinstance(aw, _core.Task))
+
+
+def _create_task(coro):
+    global _prune_at
+    task = _create(_interruptible(coro))
+    current = _core.cur_task
+    if _main is not None and (current is _main or current in _started):
+        if len(_started) >= _prune_at:
+            _prune(_started)
+            _prune_at = 2 * len(_started) + 16
+        _started.append(task)
+    return task
 
 
 def _busy():
@@ -73,28 +113,65 @@ def _reset_loop():
     return _new_loop()
 
 
+def _executing(task):
+    """Whether task's coroutine is on the call stack."""
+    try:
+        coro = task.coro
+        coro.pend_throw(coro.pend_throw(None))
+    except ValueError:
+        return True  # "generator already executing"
+    except AttributeError:
+        return True  # nothing to ask: assume its loop is live
+    return False
+
+
+def _discard_interrupted():
+    """Cancel what a run that Ctrl-C ended before `_install` left waiting."""
+    _core.cur_task = None
+    queue = _core._task_queue
+    waiting = []
+    while queue.peek() is not None:
+        waiting.append(queue.pop())
+    for task in waiting:
+        queue.push(task, task.ph_key)
+    io = _core._io_queue
+    if io:
+        for entry in io.map.values():
+            waiting.extend([task for task in entry[:2] if task is not None])
+    for task in waiting:
+        task.cancel()
+
+
 def _install():
     global _installed, _unobserved
     if _run is None or _new_loop is None:
         raise RuntimeError("background tasks need MicroPython's asyncio scheduler")
-    _unobserved = _core.cur_task is not None or _dispatch._in_deliver
+    current = _core.cur_task
+    _unobserved = _dispatch._in_deliver or (current is not None and _executing(current))
+    if current is not None and not _unobserved:
+        # A run that finishes clears cur_task. One that Ctrl-C ended doesn't.
+        _discard_interrupted()
     _core.run_until_complete = _foreground
     _core.run = _run_coro
     _core.Loop.run_until_complete = _run_awaitable
     _core.new_event_loop = _reset_loop
+    _core.create_task = _create_task
     _aio.run_until_complete = _foreground
     _aio.run = _run_coro
     _aio.new_event_loop = _reset_loop
+    _aio.create_task = _create_task
     _installed = True
 
 
 async def _interruptible(coro):
     try:
         return await coro
-    except KeyboardInterrupt:
-        # asyncio lets Ctrl-C escape without completing the popped task.
-        # Requeue the unwound coroutine so the next turn finishes the Task
-        # and wakes its awaiters, then let multimer deliver the interrupt.
+    except (_core.CancelledError, Exception, GeneratorExit):
+        raise
+    except BaseException:
+        # asyncio lets KeyboardInterrupt and SystemExit escape without
+        # completing the popped task. Requeue the unwound coroutine so the next
+        # turn finishes the Task and wakes its awaiters, then let it escape.
         _core._task_queue.push(_core.cur_task)
         raise
 
@@ -103,10 +180,10 @@ async def _turn():
     await _core.sleep_ms(0)
 
 
-def _prune():
-    for i in range(len(_tasks) - 1, -1, -1):
-        if _tasks[i].done():
-            del _tasks[i]
+def _prune(tasks):
+    for i in range(len(tasks) - 1, -1, -1):
+        if tasks[i].done():
+            del tasks[i]
 
 
 def _drained():
@@ -119,8 +196,8 @@ def _step(timer):
         return
     had_tasks = bool(_tasks)
     # A ready sentinel bounds the poll to zero even with only I/O waiters.
-    _foreground(_turn(), True)
-    _prune()
+    _foreground(_create(_turn()), step=True)
+    _prune(_tasks)
     # An extra turn lets asyncio report failures from detached tasks whose
     # completion it noticed before it reached their exception handler. A task
     # these started, such as start_server()'s, may outlive them in the queue.
@@ -142,7 +219,7 @@ def start(coro):
             raise RuntimeError("background tasks need a multimer wake source on this host. Use asyncio.run()")
         if not _installed:
             _install()
-        task = _core.create_task(_interruptible(coro))
+        task = _create(_interruptible(coro))
         _tasks.append(task)
         _arm()
     return task
@@ -166,4 +243,4 @@ def stop():
         if _tasks and not busy:
             _step(None)
         else:
-            _prune()
+            _prune(_tasks)

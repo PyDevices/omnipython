@@ -154,8 +154,13 @@ every 10 ms. A short sentinel task keeps the scheduler's I/O poll
 nonblocking. A foreground `asyncio.run()` runs the same queue, so the timer
 skips delivery for the full lifetime of that call. The guard wraps the
 scheduler entry and clears its active flag in `finally`. MicroPython's
-`cur_task` can still point to a task after Ctrl-C, so a task pointer alone
-cannot tell whether the scheduler owns the thread.
+`cur_task` can still point to a task after Ctrl-C, so the first
+`background()` also asks whether that task's coroutine is on the call stack.
+
+Ctrl-C ends the program that `asyncio.run()` was running. Stock MicroPython
+leaves that program's sleeping tasks in the queue, where the timer would wake
+them again, so multimer cancels them: the one passed to `run()` and those it
+started. The tasks of `background()` and their children carry on.
 
 The timer disarms itself once the queue and the poller are both empty, so a
 task started by a background task keeps running after its parent returns. At a
