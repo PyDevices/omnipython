@@ -44,7 +44,7 @@ multimer.sleep_ms(120000)
 wifi_manager: joining my-network
 wifi_manager: connected to my-network as 192.0.2.20
 displaydev: Initializing RemoteDisplay...
-RemoteDisplay: initialized.
+displaydev: RemoteDisplay initialized.
 displaydev.remotedisplay: Display at http://192.0.2.20:8080/ and http://omnipython-c6d8c0.local:8080/
 ```
 
