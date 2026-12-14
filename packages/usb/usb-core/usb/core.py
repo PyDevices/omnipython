@@ -251,7 +251,8 @@ def computer_attached():
     Returns:
         bool: True when a computer has configured the USB device on that
         controller. False on older firmware or with a separate controller.
-        The check leaves the port as it is.
+        It can stay True after the computer's cable is pulled, until the
+        board restarts. The check leaves the port as it is.
     """
     query = getattr(_usbhost, "computer_attached", None)
     return query() if query is not None else False

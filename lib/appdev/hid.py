@@ -19,7 +19,9 @@ once ``endpointkit.providers.bthid`` is registered (applibs.app's Shell register
 paired before).
 
 The host port is followed on a board whose USB host has a port of its own
-(`USB_HOST_APART`), or whose host something has already started. Finding a
+(`USB_HOST_APART`), or whose host something has already started. While a
+computer is using the controller the host would take, the port is left to the
+computer and looked at again later. Finding a
 device is a look at the host's plug counters once a second, and nothing is
 read until a mouse or keyboard is in use. A computer's mouse and keyboard
 come through its window (``HOST``) instead, and nothing here runs there.
@@ -104,11 +106,17 @@ def register_usb(registry=None):
 
     Returns:
         bool: True when it's registered; False where there's no host port
-        to follow, or endpointkit or usbdev-host-endpoints isn't installed.
+        to follow, while a computer is using the port, or when endpointkit
+        or usbdev-host-endpoints isn't installed.
     """
-    start = usb_host_start()
-    if start is None:
-        return False
+    return bool(_register_usb(registry))
+
+
+def _register_usb(registry):
+    # register_usb's answer, or None while a computer has the port for now.
+    plan = _usb_host_plan()
+    if not isinstance(plan, dict):
+        return False if plan is None else None
     try:
         import endpointkit
         from usbdev.host import endpoints
@@ -118,10 +126,14 @@ def register_usb(registry=None):
     reg = registry if registry is not None else endpointkit.registry
     if usb_registered(reg):
         return True
-    if start:
+    # A computer can finish connecting during those imports, so ask again.
+    plan = _usb_host_plan()
+    if not isinstance(plan, dict):
+        return False if plan is None else None
+    if plan:
         import usb.core
 
-        usb.core.start(**start)
+        usb.core.start(**plan)
     endpoints.register(reg, start=False)
     return True
 
@@ -202,8 +214,11 @@ class Follower:
         self._timer = multimer.every(look_ms, self._look, name="appdev.hid")
 
     def _start(self):
-        self._started = True
-        if register_usb(self.registry):
+        self._started = True  # first: a look can run in the middle of this one
+        registered = _register_usb(self.registry)
+        if registered is None:
+            self._started = False  # the computer has the port: the next look tries again
+        elif registered:
             import usb.core
             from usbdev.host import endpoints, hid
 
@@ -252,7 +267,7 @@ class Follower:
         self.update()
 
     def _look(self, timer=None):
-        if not self._started and _usb_host_plan() is not False:
+        if not self._started:
             self._start()
         if self._bthid is None:
             # bthid is in sys.modules from the moment its import starts, and

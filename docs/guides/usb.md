@@ -200,7 +200,10 @@ On an ESP32-S2 or S3 the USB host is the same port, so the board is either a
 USB device or a USB host, never both. While a program runs the host there,
 choosing a role is refused and says why. While a role is on,
 `usb.core.start()` and `find()` raise `USBError` instead of taking the port.
-`usb.core.shares_port()` says whether a board works this way.
+`usb.core.shares_port()` says whether a board works this way. An ESP32-P4 has
+two USB controllers, so it answers False there. Whether the host would still
+take the one a computer is connected to is what `computer_attached()` answers,
+[under the USB host](#the-board-as-a-usb-host).
 
 A microphone is the same stream the other way round. Write 16-bit stereo
 frames into `mic.mic`, a ring, at the sample rate, and the computer records
@@ -269,6 +272,23 @@ between reads, so nothing that arrives in between is lost. With `timeout=-1`
 the read doesn't wait at all, which brings an idle poll down to microseconds. `usb.core.running()` and
 `usb.core.stats()` say whether the host is up and what it has seen.
 Adafruit's `adafruit_usb_host_midi` runs on it unchanged.
+
+On some ESP32-P4 boards a computer connects to the same USB controller the host
+uses, and starting the host drops the computer's serial port, webcam or sound
+card. `usb.core.computer_attached()` returns True while a computer is using
+that controller, so a program that starts the host by itself can wait:
+
+```python
+if not usb.core.computer_attached():
+    usb.core.start()
+```
+
+It only answers. `start()` and `find()` still take the port when you call them.
+An `App` asks before it starts the host for mice and keyboards. The answer can
+stay True after the computer's cable is pulled, because the firmware doesn't
+watch the connector's power. Restart the board to use that port for a keyboard
+or drive, or call `usb.core.start()`. On firmware that can't tell, it returns
+False.
 
 A board with no radio can get online through a phone. Turn on USB tethering
 on an Android phone, plug it into the board's high-speed host port, and:

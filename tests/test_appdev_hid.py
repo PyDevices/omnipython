@@ -281,7 +281,7 @@ class FollowerTest(unittest.TestCase):
         self.app = App(_BoardConfig)
         self.timers = []
         patches = [
-            mock.patch.object(appdev_hid, "register_usb", lambda registry=None: True),
+            mock.patch.object(appdev_hid, "_register_usb", lambda registry: True),
             mock.patch.dict(sys.modules, {"usb.core": self.core, "usbdev.host.hid": self.hid,
                                           "usbdev.host.endpoints": self.endpoints}),
         ]
@@ -525,6 +525,27 @@ class FirstLookDuringAnImportTest(unittest.TestCase):
         self.assertFalse(follower._usb)
 
         usb.core.computer_attached.return_value = False
+        follower._look()
+        follower._look()
+        usb.core.start.assert_called_once_with(full_speed=False)
+        self.assertTrue(follower._usb)
+
+    def test_a_computer_that_connects_during_a_look_keeps_its_port(self):
+        import usb.core
+
+        usb.core.running = mock.Mock(return_value=False)
+        usb.core.computer_attached = mock.Mock(return_value=False)
+        usb.core.start = mock.Mock()
+        follower = appdev_hid.Follower(self.app, registry=_Registry(), look_ms=100000)
+        self.addCleanup(follower.close)
+
+        # Nobody at the first question, and connected by the second.
+        usb.core.computer_attached.side_effect = (False, True)
+        follower._look()
+        usb.core.start.assert_not_called()
+        self.assertFalse(follower._usb)
+
+        usb.core.computer_attached.side_effect = None
         follower._look()
         follower._look()
         usb.core.start.assert_called_once_with(full_speed=False)
