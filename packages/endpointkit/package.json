@@ -14,10 +14,9 @@
     ["endpointkit/providers/lora.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/lora.py"],
     ["endpointkit/providers/thread.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/thread.py"],
     ["endpointkit/providers/webserial.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/webserial.py"],
-    ["endpointkit/providers/wifi.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/wifi.py"]
+    ["endpointkit/providers/wifi.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/wifi.py"],
+    ["boarddev.py", "github:PyDevices/omnipython/lib/boarddev.py"]
   ],
-  "deps": [
-    ["github:PyDevices/omnipython/packages/boarddev", "main"]
-  ],
+  "deps": [],
   "version": "0.0.1"
 }

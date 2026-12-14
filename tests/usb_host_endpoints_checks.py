@@ -47,7 +47,7 @@ for _d in ("", "/usb", "/usbdev", "/usbdev/host"):
 _copy(_root + "/packages/usb/usb-core/usb/core.py", _tree + "/usb/core.py")
 _copy(_root + "/packages/usb/usb-core/usb/util.py", _tree + "/usb/util.py")
 _copy(_root + "/packages/usb/usbdev-host-endpoints/usbdev/host/endpoints.py", _tree + "/usbdev/host/endpoints.py")
-for _p in (_root + "/utils", _tree, _root + "/packages/endpointkit", _root + "/tests"):
+for _p in (_root + "/lib", _root + "/utils", _tree, _root + "/packages/endpointkit", _root + "/tests"):
     sys.path.insert(0, _p)
 
 FAILS = []

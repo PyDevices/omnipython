@@ -135,10 +135,12 @@
     [
       "adafruit_midi/timing_clock.py",
       "https://raw.githubusercontent.com/adafruit/Adafruit_CircuitPython_MIDI/1.6.0/adafruit_midi/timing_clock.py"
+    ],
+    [
+      "boarddev.py",
+      "github:PyDevices/omnipython/lib/boarddev.py"
     ]
   ],
-  "deps": [
-    ["github:PyDevices/omnipython/packages/boarddev", "main"]
-  ],
+  "deps": [],
   "version": "0.0.1"
 }

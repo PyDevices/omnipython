@@ -17,6 +17,7 @@ import sys
 
 _root = os.getcwd()
 sys.path.insert(0, _root + "/packages/endpointkit")
+sys.path.insert(0, _root + "/lib")
 
 import endpointkit  # noqa: E402
 
