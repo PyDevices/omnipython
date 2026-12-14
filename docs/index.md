@@ -19,6 +19,7 @@ boards, a desktop, a browser and an Android phone.
 - [Show a display in a browser](guides/show-a-display-in-a-browser.md)
 - [appdev](guides/the-app-loop.md)
 - [multimer](guides/timers.md)
+- [Run things in the background](guides/background-tasks.md)
 - [Upgrade multimer from OmniPython 0.5](guides/upgrade-multimer-from-0.5.md)
 - [Portable audio](guides/audio.md)
 - [USB, both ways round](guides/usb.md)

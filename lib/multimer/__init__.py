@@ -35,7 +35,7 @@ from ._dispatch import (
     run_until,
     schedule,
     sleep_ms,
-    stop_all,
+    stop_all as _stop_timers,
     timers,
     uninterrupted,
 )
@@ -50,6 +50,8 @@ from ._ticks import (
     ticks_ms,
     ticks_us,
 )
+
+_background = None
 
 
 def every(ms, callback, *, name=None):
@@ -74,6 +76,38 @@ async def asleep_ms(ms):
         await aio.sleep(ms / 1000)
     pump()
     run_deadline_hook()
+
+
+def background(coro):
+    """Start a coroutine and return its asyncio Task."""
+    global _background
+    if not hasattr(coro, "send"):
+        raise TypeError("coroutine expected")
+    try:
+        if _background is None:
+            native_mp = sys.implementation.name == "micropython" and sys.platform != "webassembly"
+            name = "_background_mp" if native_mp else "_background_host"
+            _background = __import__(__name__ + "." + name, None, None, (name,))
+        return _background.start(coro)
+    except RuntimeError:
+        close = getattr(coro, "close", None)
+        if close is not None:
+            close()
+        raise
+
+
+def stop_background():
+    """Cancel background tasks and disarm their timer."""
+    if _background is not None:
+        _background.stop()
+
+
+def stop_all():
+    """Stop every armed timer and cancel background tasks."""
+    try:
+        stop_background()
+    finally:
+        _stop_timers()
 
 
 def strategy():
@@ -125,6 +159,7 @@ __all__ = [
     "after",
     "alive",
     "asleep_ms",
+    "background",
     "defer_while",
     "every",
     "hold",
@@ -141,6 +176,7 @@ __all__ = [
     "set_deadline_hook",
     "sleep_ms",
     "stop_all",
+    "stop_background",
     "strategy",
     "ticks_add",
     "ticks_diff",

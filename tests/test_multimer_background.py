@@ -1,0 +1,152 @@
+# SPDX-FileCopyrightText: 2026 Brad Barnett
+#
+# SPDX-License-Identifier: MIT
+"""Check multimer background tasks on asyncio and at real prompts."""
+
+import os
+import select
+import signal
+import subprocess
+import sys
+import time
+import unittest
+
+import _mprun
+
+
+def environment():
+    env = dict(os.environ, PYTHONPATH=str(_mprun.LIB), MICROPYPATH=f"{_mprun.LIB}:.frozen")
+    env.pop("MULTIMER_SOURCE", None)
+    env.pop("MULTIMER_INPUTHOOK", None)
+    return env
+
+
+class BackgroundTasks(unittest.TestCase):
+    def test_micropython_scheduler(self):
+        interpreter = _mprun.need_micropython(self)
+        run = subprocess.run(
+            [interpreter, str(_mprun.TESTS / "multimer_background_probe.py")],
+            env=environment(), capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertEqual(run.stderr.count("ValueError: unique background failure"), 1, run.stderr)
+        self.assertEqual(run.stdout.count("PASS "), 7, run.stdout)
+
+    def test_cpython_running_loop(self):
+        code = """
+import sys
+import multimer
+assert "asyncio" not in sys.modules
+import asyncio
+
+async def work():
+    try:
+        await asyncio.sleep(60)
+    finally:
+        print("cancelled")
+
+async def main():
+    task = multimer.background(work())
+    assert type(task) is asyncio.Task
+    assert task.get_loop() is asyncio.get_running_loop()
+    assert multimer.timers() == ()
+    await asyncio.sleep(0)
+    multimer.stop_background()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+
+asyncio.run(main())
+"""
+        run = subprocess.run(
+            [sys.executable, "-c", code], env=environment(),
+            capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertEqual(run.stdout.strip(), "cancelled")
+        self.assertEqual(run.stderr, "")
+
+    @unittest.skipUnless(os.name == "posix", "requires a Unix pty")
+    def test_micropython_prompt(self):
+        self.check_prompt([_mprun.need_micropython(self)], "time.sleep_ms(10)", interrupt=True)
+
+    @unittest.skipUnless(os.name == "posix", "requires a Unix pty")
+    def test_cpython_prompt(self):
+        self.check_prompt([sys.executable, "-q", "-i"], "time.sleep(.01)")
+
+    def check_prompt(self, cmd, sleep, interrupt=False):
+        import pty
+
+        master, slave = pty.openpty()
+        try:
+            proc = subprocess.Popen(cmd, env=environment(), stdin=slave, stdout=slave, stderr=slave)
+        finally:
+            os.close(slave)
+        buffer = b""
+
+        def expect(marker):
+            nonlocal buffer
+            deadline = time.monotonic() + 4
+            while marker not in buffer:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not select.select([master], [], [], remaining)[0]:
+                    self.fail(f"prompt did not print {marker!r}: {buffer!r}")
+                buffer += os.read(master, 4096)
+            buffer = buffer.split(marker, 1)[1]
+
+        def send(line):
+            os.write(master, line.encode() + b"\r")
+
+        try:
+            expect(b">>> ")
+            send("import multimer, time; marks = []")
+            expect(b">>> ")
+            send('exec("async def tick():\\n while True:\\n  marks.append(1)\\n  await multimer.asleep_ms(10)")')
+            expect(b">>> ")
+            send("task = multimer.background(tick()); print('ARMED', type(task).__name__)")
+            expect(b"ARMED Task")
+            expect(b">>> ")
+            time.sleep(.2)
+            send("print('ALIVE', len(marks) > 2)")
+            expect(b"ALIVE True")
+            expect(b">>> ")
+            if interrupt:
+                send('import asyncio; exec("async def busy():\\n print(\'BUSY\', 17)\\n while True: pass")')
+                expect(b">>> ")
+                send("asyncio.run(busy())")
+                expect(b"BUSY 17")
+                proc.send_signal(signal.SIGINT)
+                expect(b"KeyboardInterrupt")
+                expect(b">>> ")
+                send("before = len(marks)")
+                expect(b">>> ")
+                time.sleep(.15)
+                send("print('RECOVERED', len(marks) > before)")
+                expect(b"RECOVERED True")
+                expect(b">>> ")
+                send('exec("async def busy_step():\\n print(\'STEPPING\', 17)\\n while True: pass")')
+                expect(b">>> ")
+                send("interrupted = multimer.background(busy_step()); multimer.sleep_ms(2000)")
+                expect(b"STEPPING 17")
+                proc.send_signal(signal.SIGINT)
+                expect(b"KeyboardInterrupt")
+                expect(b">>> ")
+                time.sleep(.1)
+                send("print('STEP_ENDED', interrupted.done(), not task.done())")
+                expect(b"STEP_ENDED True True")
+                expect(b">>> ")
+            send(f"multimer.stop_background(); {sleep}; print('STOPPED', not multimer.timers(), task.done())")
+            expect(b"STOPPED True True")
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=3)
+            os.close(master)
+
+
+if __name__ == "__main__":
+    unittest.main()

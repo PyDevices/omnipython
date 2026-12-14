@@ -176,6 +176,9 @@ and `multimer.loop_running()` when a library must know whether a loop is up;
 `get_event_loop()` and `get_running_loop()` are not portable enough for that
 test across MicroPython and CircuitPython.
 
+Use `multimer.background(coro)` to start a coroutine from the prompt.
+[Run things in the background](background-tasks.md).
+
 ## OmniPython integration
 
 `appdev.App` is built on this: `app.every()` returns a `multimer.Timer`, the

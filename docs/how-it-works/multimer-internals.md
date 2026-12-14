@@ -146,3 +146,19 @@ otherwise) and never in a notebook.
 A script that crashed does not enter the loop (the crash guard). On
 CircuitPython boards the loop drains the serial ring each pass, so Ctrl-C
 still means stop.
+
+## Background tasks
+
+On MicroPython, one multimer timer gives the shared asyncio queue a turn
+every 10 ms. A short sentinel task keeps the scheduler's I/O poll
+nonblocking. A foreground `asyncio.run()` runs the same queue, so the timer
+skips delivery for the full lifetime of that call. The guard wraps the
+scheduler entry and clears its active flag in `finally`. MicroPython's
+`cur_task` can still point to a task after Ctrl-C, so a task pointer alone
+cannot tell whether the scheduler owns the thread.
+
+If the first call comes from a scheduler already on the stack, the timer
+waits for a guarded scheduler exit or for the firmware to confirm that the
+REPL is idle. A polling scheduler can also leave `cur_task` empty. On CPython, the input hook gives the prompt's loop single turns
+while waiting for a key. An existing host asyncio loop schedules its own
+tasks. See [Run things in the background](../guides/background-tasks.md).

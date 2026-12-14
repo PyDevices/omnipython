@@ -1,0 +1,50 @@
+# Run things in the background
+
+Run this at a MicroPython or CPython prompt. The prompt comes back while
+the task waits, so you can enter another command between messages.
+
+```python
+import multimer
+
+async def count():
+    for number in range(1, 4):
+        await multimer.asleep_ms(1000)
+        print("count", number)
+
+task = multimer.background(count())
+```
+
+```text
+count 1
+count 2
+count 3
+```
+
+Use a [timer](timers.md) for a short periodic callback. Use an asyncio task
+for work that waits, such as reading from a socket or sleeping between
+updates. Each `await` that suspends the task gives the loop a chance to run
+other tasks. A blocking C call such as MicroPython's `WLAN.scan()` holds the
+thread for the duration, so both the prompt and the other tasks wait.
+
+Call `task.cancel()` to request cancellation. A task can release resources in
+a `finally` block. Call `multimer.stop_background()` from the prompt to cancel
+background tasks and disarm their timer before resetting the board.
+`multimer.stop_all()` also stops your other timers. If a task needs to await
+during cleanup, cancel it and give the loop time to finish before resetting.
+
+On MicroPython, your own `asyncio.run()` carries the background tasks along on
+the shared loop. Calling `asyncio.new_event_loop()` cancels the old background
+tasks before replacing the queue. If a task is still cleaning up, let it finish
+before retrying. Start your first background task at the prompt or before
+entering `asyncio.run()`. If you first start it inside an already-running
+loop on firmware without a REPL idle probe, run
+`asyncio.run(multimer.asleep_ms(0))` after that loop exits to enable prompt
+delivery.
+
+On CPython, a running asyncio loop, including Pyodide's, owns the tasks you
+start inside it. At a plain CPython prompt, multimer's input hook services a
+separate loop while the prompt waits for input. MicroPython WebAssembly uses
+the browser's asyncio scheduler. On CircuitPython, install Adafruit asyncio
+and start the task inside `asyncio.run()`.
+
+[How background tasks are delivered](../how-it-works/multimer-internals.md#background-tasks).

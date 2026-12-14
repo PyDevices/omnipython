@@ -1,0 +1,259 @@
+# SPDX-FileCopyrightText: 2026 Brad Barnett
+#
+# SPDX-License-Identifier: MIT
+"""Exercise the shared asyncio scheduler under stock MicroPython."""
+
+import sys
+import time
+
+import multimer
+
+assert "asyncio" not in sys.modules
+import asyncio
+from asyncio import core
+
+original_run = asyncio.run
+
+
+def wait(check, label):
+    deadline = time.ticks_add(time.ticks_ms(), 800)
+    while not check() and time.ticks_diff(deadline, time.ticks_ms()) > 0:
+        multimer.sleep_ms(5)
+    assert check(), label
+
+
+def quiet():
+    return not multimer.timers()
+
+
+hits = []
+
+
+async def tally():
+    while True:
+        hits.append(time.ticks_ms())
+        await asyncio.sleep_ms(5)
+
+
+async def interrupt():
+    raise KeyboardInterrupt
+
+
+def late_attach():
+    async def first_use():
+        task = multimer.background(child())
+        time.sleep_ms(30)
+        assert not task.done(), "re-entered the foreground loop during first use"
+        return task
+
+    task = asyncio.run(first_use())
+    asyncio.run(multimer.asleep_ms(0))
+    wait(quiet, "late attachment did not start stepping when the foreground returned")
+    assert task.done()
+
+
+def foreground():
+    task = multimer.background(tally())
+    wait(lambda: len(hits) > 1, "initial background work stalled")
+    wakes = []
+    tick = multimer.every(5, lambda _: wakes.append(core.cur_task))
+
+    async def busy():
+        owner = asyncio.current_task()
+        count = len(hits)
+        time.sleep_ms(60)
+        assert owner in wakes, "no timer callback ran inside time.sleep_ms"
+        wakes.clear()
+        deadline = time.ticks_add(time.ticks_ms(), 60)
+        while time.ticks_diff(deadline, time.ticks_ms()) > 0:
+            pass
+        assert owner in wakes, "no timer callback ran inside the live loop"
+        assert len(hits) == count, "re-entered the live loop"
+        await asyncio.sleep_ms(30)
+        assert len(hits) > count, "foreground loop did not carry the task"
+
+    try:
+        asyncio.run(busy())
+        try:
+            asyncio.run(interrupt())
+        except KeyboardInterrupt:
+            pass
+        else:
+            assert False, "foreground interrupt was lost"
+        assert core.cur_task is not None, "the stock stale-task condition was not reached"
+        if "naive" in sys.argv:
+            sys.modules["multimer._background_mp"]._busy = lambda: core.cur_task is not None
+        count = len(hits)
+        wait(lambda: len(hits) > count, "background stalled after foreground Ctrl-C")
+        tick.deinit()
+        assert task.cancel()
+        wait(quiet, "last task cancellation left a timer armed")
+    finally:
+        tick.deinit()
+        multimer.stop_background()
+
+
+def foreground_entry():
+    create_task = core.create_task
+    calls = []
+    multimer.background(tally())
+
+    async def main():
+        calls.append("main")
+        return 42
+
+    def delayed_create(coro):
+        task = create_task(coro)
+        time.sleep_ms(40)
+        calls.append("queued")
+        return task
+
+    try:
+        core.create_task = delayed_create
+        assert asyncio.run(main()) == 42
+        assert calls == ["queued", "main"], calls
+        calls.clear()
+        # A reference saved before the guard was installed may reach it
+        # after its main task has already run. It must still return.
+        core.create_task = create_task
+        with multimer.hold():
+            task = create_task(main())
+        wait(task.done, "scheduled main did not finish")
+        assert asyncio.get_event_loop().run_until_complete(task) == 42
+        assert original_run(main()) == 42
+    finally:
+        core.create_task = create_task
+        multimer.stop_background()
+
+
+async def fail():
+    raise ValueError("unique background failure")
+
+
+async def child():
+    await asyncio.sleep_ms(10)
+    return 42
+
+
+def tasks():
+    output = []
+
+    async def parent():
+        output.append(await multimer.background(child()))
+
+    broken = multimer.background(fail())
+    nesting = multimer.background(parent())
+    wait(quiet, "finished tasks left a timer armed")
+    assert broken.done() and nesting.done() and output == [42]
+
+
+def step_interrupt():
+    task = multimer.background(tally())
+    broken = multimer.background(interrupt())
+    deadline = time.ticks_add(time.ticks_ms(), 800)
+    while time.ticks_diff(deadline, time.ticks_ms()) > 0:
+        try:
+            multimer.sleep_ms(10)
+        except KeyboardInterrupt:
+            break
+    else:
+        assert False, "step interrupt was lost"
+    count = len(hits)
+    wait(lambda: broken.done() and len(hits) > count, "background stalled after step Ctrl-C")
+    multimer.stop_background()
+    assert task.done() and quiet()
+
+
+def reset():
+    cleaned = []
+
+    async def waiting():
+        try:
+            await asyncio.sleep_ms(60_000)
+        finally:
+            cleaned.append(True)
+
+    task = multimer.background(waiting())
+    multimer.sleep_ms(40)
+    old_queue = core._task_queue
+    asyncio.new_event_loop()
+    assert task.done() and cleaned == [True] and quiet()
+    assert core._task_queue is not old_queue
+    t = multimer.background(child())
+    wait(quiet, "new asyncio queue did not run")
+    assert t.done()
+
+    async def slow_cleanup():
+        try:
+            await asyncio.sleep_ms(60_000)
+        finally:
+            await asyncio.sleep_ms(25)
+
+    task = multimer.background(slow_cleanup())
+    multimer.sleep_ms(40)
+    try:
+        asyncio.new_event_loop()
+    except RuntimeError:
+        pass
+    else:
+        assert False, "reset discarded a task that was still cleaning up"
+    wait(quiet, "reset did not let cancellation finish")
+    assert task.done()
+    asyncio.new_event_loop()
+
+    task = multimer.background(waiting())
+    multimer.sleep_ms(40)
+    multimer.stop_all()
+    assert task.done() and cleaned == [True, True] and quiet()
+
+
+def socket_io():
+    import socket
+
+    data = []
+    reading = []
+    server = socket.socket()
+    peer = None
+
+    async def read(port):
+        stream, writer = await asyncio.open_connection("127.0.0.1", port)
+        try:
+            reading.append(True)
+            data.append(await stream.read(2))
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    try:
+        for port in range(38452, 38472):
+            address = socket.getaddrinfo("127.0.0.1", port)[0][-1]
+            try:
+                server.bind(address)
+                break
+            except OSError:
+                pass
+        else:
+            raise RuntimeError("no free loopback port")
+        server.listen(1)
+        server.setblocking(False)
+        task = multimer.background(read(port))
+        # A task waiting on the poller must leave the REPL thread free.
+        wait(lambda: reading and core._io_queue.map, "socket never entered the I/O queue")
+        peer, _ = server.accept()
+        assert not task.done()
+        multimer.sleep_ms(40)
+        assert not task.done()
+        peer.send(b"ok")
+        wait(quiet, "socket task did not finish")
+        assert data == [b"ok"]
+    finally:
+        multimer.stop_background()
+        if peer is not None:
+            peer.close()
+        server.close()
+
+
+checks = (late_attach, foreground, foreground_entry, tasks, step_interrupt, reset, socket_io)
+for check in checks:
+    check()
+    print("PASS", check.__name__)

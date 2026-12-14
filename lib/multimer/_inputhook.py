@@ -23,6 +23,7 @@ _HOOK = ctypes.CFUNCTYPE(ctypes.c_int)
 _installed = None
 _wait_for_key = None
 _MAX_SLICE_MS = 50
+delivering = False
 
 
 def _unix_wait(fd):
@@ -52,12 +53,14 @@ def _win32_wait(fd):
 
 
 def _hook():
+    global delivering
     from . import _dispatch
 
     # Until a key comes the prompt wants nothing, so a timer that overruns
     # its period may run back to back; the key is looked for between rounds.
     mark = _dispatch._idle_mark()
     try:
+        delivering = True
         _dispatch._idle_waits += mark
         while True:
             wait = _dispatch.deliver()
@@ -68,6 +71,7 @@ def _hook():
     except Exception:
         return 0
     finally:
+        delivering = False
         _dispatch._idle_waits -= mark
         _dispatch._hand_back(mark)
 
