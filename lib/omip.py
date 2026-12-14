@@ -462,6 +462,8 @@ class _Plan:
         self.empty = []
         # (package, its version, the package it needs, the oldest version that will do)
         self.needs = []
+        # {dependency: (owner, exact version)} for a release installed as a set.
+        self.pins = {}
         # {package: (version, index)} for each package the walk read from an index.
         self.versions = {}
         # The packages the firmware has frozen in, whole or in part, where that copy runs.
@@ -934,8 +936,45 @@ def _check_needs(plan):
             )
         have, where = plan.versions.get(spec, ("", None))
         if _newer_than(have, need):
+            if plan.finals and _is_pre(have):
+                kept = _read_record(_record_path(plan.libs, _record_name(spec)))
+                if kept is None or kept[0] != have:
+                    raise OSError(wanted + "%s is a pre-release. Run update with pre=True to allow it" % have)
             continue
+        if plan.finals:
+            wanted += "Run update with pre=True if a pre-release meets this requirement. "
         raise OSError(wanted + "The newest %s on %s is %s" % (spec, where, have or "of no known version"))
+
+
+def _pin(plan, owner, spec, version):
+    """Require the same release even when more than one package needs it."""
+    earlier = plan.pins.get(spec)
+    if earlier and earlier[1] != version:
+        raise OSError("%s needs %s exactly at %s, but %s needs it at %s" % (owner, spec, version, earlier[0], earlier[1]))
+    plan.pins[spec] = (owner, version)
+
+
+def _pinned_copy(plan, spec):
+    """Skip a matching frozen or stock copy, or report a version mismatch."""
+    owner, version = plan.pins[spec]
+    name = _record_name(spec)
+    if _frozen_wins(plan, spec):
+        have = _firmware_packages().get(name)
+        if have is not None:
+            if have != version:
+                raise OSError(
+                    "%s needs %s exactly at %s. This firmware has %s %s frozen in. Flash a firmware with %s %s"
+                    % (owner, name, version, name, have or "of no known version", name, version)
+                )
+            print("Skipping %s: %s is frozen into this firmware." % (name, version))
+            return True
+    stock = _STOCK.get(name)
+    record = _read_record(_record_path(plan.libs, stock)) if stock and not _forced(plan, spec) else None
+    if record is not None:
+        if record[0] != version:
+            raise OSError("%s needs %s exactly at %s. %s %s in %s stands in for it" % (owner, name, version, stock, record[0], plan.libs))
+        return True
+    return False
 
 
 def _walk(plan, spec, version, indexes, owner=None):
@@ -943,7 +982,10 @@ def _walk(plan, spec, version, indexes, owner=None):
 
     owner is the root whose folder spec's files land in; with none, spec is a root.
     """
-    if spec in plan.seen or (plan.roots and _skip_for_stock(plan, spec)):
+    if spec in plan.seen:
+        return None
+    pinned_copy = spec in plan.pins and _pinned_copy(plan, spec)
+    if spec not in plan.pins and plan.roots and _skip_for_stock(plan, spec):
         return None
     if not plan.seen:
         plan.forced += [spec, _CP_PREFIX + spec]
@@ -980,11 +1022,11 @@ def _walk(plan, spec, version, indexes, owner=None):
             entry[0] = spec
             plan.seen.append(spec)
         elif body is None:
-            raise OSError("Package not found: %s (looked on %s)" % (spec, ", ".join(indexes)))
+            raise OSError("Package not found: %s%s (looked on %s)" % (spec, " " + version if version else "", ", ".join(indexes)))
         entry[1] = where
         indexes = [where]
     entry[4] = body.get("version") or entry[4]
-    if plan.finals and spec not in plan.chosen and _is_pre(entry[4]):
+    if plan.finals and spec not in plan.chosen and spec not in plan.pins and _is_pre(entry[4]):
         # An update off pre-releases takes what a package needs at its newest
         # final, and leaves one with no newer final as it is.
         kept = _read_record(_record_path(plan.libs, _record_name(spec)))
@@ -1012,7 +1054,7 @@ def _walk(plan, spec, version, indexes, owner=None):
         entry[3] = _beside(plan.target, folder)
         if entry is plan.roots[0]:
             plan.libs = _libs_for_app(plan.target)
-    elif _skip_stand_in(plan, spec, body.get("stands_in_for")):
+    elif pinned_copy or _skip_stand_in(plan, spec, body.get("stands_in_for")):
         hashes = urls = ()
     else:
         if "native" in body:
@@ -1027,7 +1069,7 @@ def _walk(plan, spec, version, indexes, owner=None):
             urls = [u for u in urls if not _in_modules(u[0], drop)]
     if hashes or urls:
         plan.records.append(entry)
-    elif empty:
+    elif empty and not pinned_copy:
         # Stage meta-packages after their payload owners have recorded their files.
         plan.empty.append(entry)
     for path, short in hashes:
@@ -1045,6 +1087,8 @@ def _walk(plan, spec, version, indexes, owner=None):
             # looked up, and _check_needs holds the copy that runs to it.
             plan.needs.append((entry[0], entry[4], dep, dep_version[2:]))
             dep_version = None
+        elif dep_version and dep_version != "latest" and not _is_url(dep):
+            _pin(plan, entry[0], dep, dep_version)
         found = _walk(plan, dep, dep_version, indexes, None if folder else owner)
         # mip looks up all of a package.json's named deps on the one index it is given.
         if base and first and found and not _is_url(dep):
@@ -1526,7 +1570,7 @@ def versions():
     return dict((name, found[0]) for name, found in _what_runs().items())
 
 
-def _what_runs():
+def _what_runs(paths=None):
     """``{name: (version, frozen)}`` for each package `versions` lists.
 
     frozen is True when the copy that runs is the firmware's, which an install
@@ -1535,7 +1579,7 @@ def _what_runs():
     """
     found = {}
     firmware = False
-    for folder in sys.path:
+    for folder in sys.path if paths is None else paths:
         if folder == ".frozen" or folder in _ROMFS:
             if not firmware:
                 firmware = True
@@ -1619,21 +1663,21 @@ def _final_of(plan, spec, index):
     return finals.get(spec)
 
 
-def _available(names, pre):
-    """``{name: (newest, index, latest, needs)}`` for each of names an index has a release of.
+def _available(names, pre, alongside=()):
+    """``{name: (newest, index, latest, needs, pins)}`` for each package found.
 
     Each index's `index.json` is read a package at a time, in the order a bare
     name is looked for, and a name stays with the first index that lists it,
     as an install takes it from there. newest is its newest release, a
     pre-release only when pre, and latest the version the index gives first.
-    needs is ``[[package, oldest], ...]``, the oldest copy of each package
-    that newest works with, what it needs included, as the index lists it for
-    latest; empty when newest isn't latest or the index doesn't say.
+    The index gives minimums and exact pins for latest. For a retained final,
+    use the latest release's same-version pins to find peers, then walk the
+    final's own dependencies.
     """
-    left = list(names)
+    left = set(names).union(alongside)
     found = {}
     for index in _indexes():
-        if not left:
+        if not left.intersection(names):
             break
         channel = str(_CP_CHANNEL if index == ADAFRUIT and _CP else _channel(True))
 
@@ -1644,7 +1688,11 @@ def _available(names, pre):
                 newest = _newest(package.get("versions", {}).get(channel, ()), pre)
                 if newest:
                     latest = package.get("version")
-                    found[name] = (newest, index, latest, package.get("needs", ()) if newest == latest else ())
+                    needs = package.get("needs", ()) if newest == latest else ()
+                    pins = package.get("pins", ())
+                    if newest != latest:
+                        pins = [(dep, newest) for dep, version in pins if version == latest] if alongside else ()
+                    found[name] = (newest, index, latest, needs, pins)
 
         _read_index(index, seen)
     return found
@@ -1661,15 +1709,10 @@ def outdated(pre=False, prompt=True):
         for package, have, newest, frozen in omip.outdated():
             print(package, have, "->", newest)
 
-    A frozen package is the firmware's copy, which runs ahead of anything in
-    the library folder: a newer release of it comes with a firmware update,
-    and `update` won't install one beside it. A newer release that needs a
-    newer copy of a package the firmware froze in, as an app library can need
-    a newer `endpointkit`, comes with a firmware update too: its frozen is a
-    string saying which, such as ``"needs endpointkit 0.9.1 or newer, and the
-    firmware's is 0.8.2"``, and `update` won't install it either. A package
-    whose version omip can't read, such as one installed from a branch,
-    isn't listed.
+    Frozen packages need a firmware update. When the index lists a version
+    requirement the firmware can't meet, the frozen field gives the reason,
+    such as ``"needs endpointkit 0.9.1 or newer, and the firmware's is 0.8.2"``.
+    Packages with no known version are omitted.
 
     Args:
         pre (bool): Offer pre-releases (aN, bN, rcN, .devN) too. By default
@@ -1691,18 +1734,22 @@ def outdated(pre=False, prompt=True):
     for name in sorted(runs):
         have, frozen = runs[name]
         if name in found and _version_key_or_none(have) is not None:
-            newest, _, _, needs = found[name]
+            newest, _, _, needs, pins = found[name]
             if _version_key(newest) > _version_key(have):
-                result.append((name, have, newest, frozen or _held(needs, runs)))
+                result.append((name, have, newest, frozen or _held(needs, runs, pins)))
     return result
 
 
-def _held(needs, runs):
+def _held(needs, runs, pins=()):
     """Why the firmware can't run a release with these needs, or False when it can.
 
     runs is `_what_runs`'s answer. Only a frozen copy holds a release back: an
     installed one is updated with it, and `update` checks that copy itself.
     """
+    for spec, version in pins:
+        have, frozen = runs.get(spec, ("", False))
+        if frozen and have != version:
+            return "needs %s exactly at %s, and the firmware's is %s" % (spec, version, have or "of no known version")
     for need in needs:
         try:
             spec, oldest = need
@@ -1746,9 +1793,10 @@ def update(*packages, pre=False, target=None, prompt=True):
     is finished the next time omip is imported or runs, so a package is never
     left half old and half new. Before anything downloads, it checks the
     drive has room for the new copies beside the ones they replace.
-    What they need comes at its newest too: with pre False, its newest final
-    release, and a package already here that has no newer final is kept
-    rather than moved to a pre-release::
+    Exact dependencies come at the required release. Other dependencies
+    come at their newest, or their newest final when pre is False. An
+    installed copy with no newer final can still satisfy a minimum. Installed
+    packages that need a shared dependency at its new version update together::
 
         omip.update(*[p[0] for p in omip.outdated() if not p[3]])
 
@@ -1770,7 +1818,7 @@ def update(*packages, pre=False, target=None, prompt=True):
             it in target, no index has a release of it, the drive lacks room,
             or a download failed. Nothing has changed then, except that a
             package that didn't fit is skipped while the others land, as
-            `install` does.
+            `install` does. A set with exact dependencies never lands in part.
     """
     _console_off_screen()
     target = (target or _default_target()).rstrip("/") or "/"
@@ -1793,16 +1841,23 @@ def update(*packages, pre=False, target=None, prompt=True):
     _check_writable(target)
     if not connect(prompt) and _CP and (not prompt or _never_ask):
         raise OSError("Not online: the Wi-Fi join failed and this update may not ask for another network")
-    found = _available(names, pre)
+    installed = _what_runs([target])
+    found = _available(names, pre, installed)
     plan = _Plan(_channel(True), target, False)
     plan.chosen = names
     plan.finals = not pre
     for name in names:
         if name not in found:
             raise OSError("No %srelease of %s on %s" % ("" if pre else "final ", name, ", ".join(_indexes())))
-        newest, index, latest, _ = found[name]
+        newest, index, latest, _, _ = found[name]
         # The index's latest is the one it surely has a JSON for.
         _walk(plan, name, None if newest == latest else newest, [index])
+        moving = {p[0]: p[4] for p in plan.records + plan.empty if installed.get(p[0], ("",))[0] != p[4]}
+        names.extend(other for other, (wanted, _, _, _, pins) in found.items()
+                     if other not in names and other in installed
+                     and not runs.get(other, ("", False))[1] and installed[other][0] != wanted
+                     and any(moving.get(dep) == pin for dep, pin in pins))
+    left = _left_behind(plan, installed, found)
     before = {}
     loaded = {}
     for entry in plan.records + plan.empty:
@@ -1818,9 +1873,36 @@ def update(*packages, pre=False, target=None, prompt=True):
         if record is not None and record[0] != before[name]:
             changed.append((name, before[name], record[0], loaded[name]))
             print("%s: %s -> %s" % (name, before[name] or "new", record[0]))
+    for name in left:
+        print("%s stays at %s: no release of it goes with the libraries just updated, so it may not run" % (name, installed[name][0]))
     if not landed:
         raise OSError("Not everything fitted: what did is listed above, and the rest is as it was")
     return changed
+
+
+def _left_behind(plan, installed, found):
+    """The installed packages an update can't bring along with the pinned libraries it moves.
+
+    A release can drop or rename a package. One the index still lists says
+    which library version it pins. One it no longer lists is taken to belong
+    with the library when the two are installed at the same version.
+    """
+    moving = {}
+    for entry in plan.records + plan.empty:
+        have = installed.get(entry[0], ("",))[0]
+        if entry[0] in plan.pins and have and have != entry[4]:
+            moving[entry[0]] = (have, entry[4])
+    old = [have for have, _ in moving.values()]
+    left = []
+    for name in sorted(installed):
+        if name in plan.seen:
+            continue
+        if name in found:
+            if any(dep in moving and moving[dep][1] != pin for dep, pin in found[name][4]):
+                left.append(name)
+        elif installed[name][0] in old:
+            left.append(name)
+    return left
 
 
 # Getting online.
@@ -2056,6 +2138,19 @@ def _apply(plan):
     the install stops and every staged file goes.
     """
     _check_needs(plan)
+    for spec, (owner, version) in plan.pins.items():
+        if spec in plan.frozen:
+            frozen = _firmware_packages().get(_record_name(spec))
+            if frozen != version:
+                raise OSError("%s needs %s exactly at %s. This firmware has %s frozen in. %s"
+                              % (owner, _record_name(spec), version, frozen or "an unversioned copy", _how_to_replace()))
+            if not any(entry[0] == spec for entry in plan.records):
+                # All of it is frozen, so what the index provides doesn't land.
+                continue
+        have, where = plan.versions.get(spec, ("", None))
+        if have != version:
+            raise OSError("%s needs %s exactly at %s, but %s provides %s"
+                          % (owner, spec, version, where, have or "no version"))
     gc.collect()
     del _made[:]
     if plan.libs != plan.target:
@@ -2132,6 +2227,15 @@ def _apply(plan):
         raise OSError("%s can't be installed. Missing: %s" % (plan.roots[0][0], ", ".join(missing)))
     records, stale = _stage_records(plan, skipped, staged)
     parts = [part for part, entry in staged if not any(entry is p for p in skipped)]
+    # An app that isn't here yet can be left out. A skipped library, or an app
+    # left at its old release, would mix two releases.
+    if plan.pins and any(
+        not any(entry is r for r in plan.roots) or _exists(_record_path(plan.libs, _record_name(entry[0]))) for entry in skipped
+    ):
+        for part in parts + records:
+            _remove(part)
+        _unmake()
+        raise OSError("Not enough room for %s and its required releases. Nothing was installed" % plan.roots[0][0])
     _swap(plan.libs, parts + records, stale)
     if skipped:
         print(

@@ -33,3 +33,8 @@ In `deps` you can also give a minimum version, such as
 `[["appdev", ">=1.2.0"]]`. omip looks up the latest release and checks
 that the version your board would actually run meets the minimum. Stock mip
 treats the second string as a version to fetch for a named package.
+
+An exact dependency such as `[["applibs.ui", "0.2.2"]]` takes that release,
+including during an update. A matching copy frozen into firmware satisfies the
+requirement without another download. Omip reports a version mismatch before
+it changes files.

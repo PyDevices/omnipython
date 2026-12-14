@@ -694,6 +694,34 @@ class CPythonInstall(Indexes):
             },
         )
 
+    def test_github_apps_use_their_own_init_and_the_exact_index_bundle(self):
+        repo = "github:Org/repo/"
+        raw = "https://raw.githubusercontent.com/Org/repo/"
+        version = "1.2.3"
+        app = {
+            "target": "apps/demo",
+            "urls": [["main.py", "main.py"]],
+            "deps": [[repo + "apps/apps-init.json", "main"], ["applibs", version]],
+        }
+        bundle = self.ours_url + "/package/py/applibs/" + version + ".json"
+        init = {"target": "apps", "urls": [["__init__.py", "__init__.py"]]}
+        for ref in (None, "v" + version):
+            with self.subTest(ref=ref):
+                root = raw + (ref or "HEAD") + "/"
+                own = raw + (ref or "main") + "/"
+                bodies = {root + "apps/demo/package.json": app, own + "apps/apps-init.json": init}
+                plan = self.omip._Plan("py", str(self.target), False)
+                with mock.patch.object(self.omip, "_read_json", side_effect=bodies.get):
+                    with self.assertRaisesRegex(OSError, "Package not found: applibs 1.2.3"):
+                        self.install(repo + "apps/demo", version=ref)
+                self.assertEqual(self.landed(), [])
+                bodies[bundle] = {"version": version, "hashes": [["applibs/ui/__init__.py", "abc12345"]]}
+                with mock.patch.object(self.omip, "_read_json", side_effect=bodies.get):
+                    self.omip._walk(plan, repo + "apps/demo", ref, [self.ours_url])
+                self.assertEqual({url for _, url, *_ in plan.files}, {
+                    root + "apps/demo/main.py", own + "apps/__init__.py", self.ours_url + "/file/ab/abc12345",
+                })
+
     def test_a_single_file_by_url(self):
         self.install(self.ours_url + "/repo/single.py")
         self.assertEqual(self.landed(), ["single.py"])
@@ -2090,7 +2118,7 @@ class CircuitPythonRun(Indexes):
 
     def test_a_version_adafruits_bundle_lacks_says_where_it_looked(self):
         out = self.run_cp(self.script("adafruit_ticks@0.1"))
-        self.assertIn("Package not found: adafruit_ticks (looked on https://ours.test, https://adafruit.test", out)
+        self.assertIn("Package not found: adafruit_ticks 0.1 (looked on https://ours.test, https://adafruit.test", out)
         self.assertNotIn("RESULT", out)
 
     def test_deps_arrive_byte_for_byte_through_the_http_parser(self):

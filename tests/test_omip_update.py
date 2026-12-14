@@ -24,7 +24,7 @@ import unittest
 from unittest import mock
 
 import _mprun
-from test_omip import CP_CHANNELS, LIB, MPY_CHANNEL, Indexes, files_in, records_in
+from test_omip import CP_CHANNELS, LIB, MPY_CHANNEL, Indexes, files_in, records_in, write_package
 
 CHANNELS = ("py", MPY_CHANNEL) + CP_CHANNELS
 
@@ -162,6 +162,175 @@ class Updates(_Releases, _ResetSet, Indexes):
         self.release("stock-client", "1.1", {"client.py": "import boarddev\n"}, needs=[("boarddev", "1.2")])
         with self.assertRaisesRegex(OSError, "omnipython-stock 1.1 .* stands in for it"):
             self.install("stock-client")
+
+    def test_an_exact_pin_skips_a_matching_frozen_package_and_refuses_a_mismatch(self):
+        self.firmware({"applibs.ui": "1.0"})
+        sys.path.insert(0, ".frozen")
+        self.release("applibs.ui", "1.0", {"applibs/ui/__init__.py": "V = 1\n"})
+        self.release("applibs.ui", "2.0", {"applibs/ui/__init__.py": "V = 2\n"})
+        folder = self.ours_dir / "package" / "py" / "gizmo"
+        for version, pin in (("1.1", "1.0"), ("1.3.dev2", "2.0")):
+            path = folder / (version + ".json")
+            body = json.loads(path.read_text())
+            path.write_text(json.dumps(dict(body, deps=[["applibs.ui", pin]])))
+        (folder / "latest.json").write_text((folder / "1.3.dev2.json").read_text())
+        listing = self.ours_dir / "index.json"
+        index = json.loads(listing.read_text())
+        next(row for row in index["packages"] if row["name"] == "gizmo")["pins"] = [["applibs.ui", "2.0"]]
+        listing.write_text(json.dumps(index))
+        self.assertTrue(self.install("gizmo@1.1"))
+        self.assertFalse((self.target / "applibs").exists())
+        self.assertIn(
+            ("gizmo", "1.1", "1.3.dev2", "needs applibs.ui exactly at 2.0, and the firmware's is 1.0"),
+            self.quiet(self.omip.outdated, pre=True, prompt=False),
+        )
+        with self.assertRaisesRegex(OSError, "needs applibs.ui exactly at 2.0. This firmware has applibs.ui 1.0 frozen in"):
+            self.quiet(self.omip.update, "gizmo", pre=True, target=str(self.target), prompt=False)
+        self.assertEqual(self.omip.versions()["gizmo"], "1.1")
+
+    def test_an_update_names_the_apps_no_release_of_which_goes_with_the_new_library(self):
+        def app(name, version):
+            self.release(name, version, {name.replace("-", "_") + ".py": "V = '%s'\n" % version})
+            folder = self.ours_dir / "package" / "py" / name
+            for path in (folder / (version + ".json"), folder / "latest.json"):
+                path.write_text(json.dumps(dict(json.loads(path.read_text()), deps=[["applibs.ui", version]])))
+
+        self.release("applibs.ui", "1.0", {"applibs/ui/__init__.py": "V = 1\n"})
+        self.release("bystander", "3.0", {"bystander.py": "V = 3\n"})
+        self.install("bystander")
+        for name in ("app-clock", "app-home", "app-gone"):
+            app(name, "1.0")
+            self.install(name)
+        self.release("applibs.ui", "2.0", {"applibs/ui/__init__.py": "V = 2\n"})
+        app("app-clock", "2.0")
+        listing = self.ours_dir / "index.json"
+        index = json.loads(listing.read_text())
+        index["packages"] = [row for row in index["packages"] if row["name"] not in ("app-gone", "bystander")]
+        for row in index["packages"]:
+            if row["name"].startswith("app-"):
+                row["pins"] = [["applibs.ui", row["version"]]]
+        listing.write_text(json.dumps(index))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.omip.update("app-clock", target=str(self.target), prompt=False)
+        self.assertEqual(self.omip.versions()["applibs.ui"], "2.0")
+        stays = [line.split(":")[0] for line in out.getvalue().splitlines() if " stays at " in line]
+        self.assertEqual(stays, ["app-gone stays at 1.0", "app-home stays at 1.0"])
+
+    def test_a_frozen_copy_meets_a_pin_found_after_a_loose_dep_unless_files_would_land_beside_it(self):
+        self.firmware({"applibs.ui": "1.0"})
+        kit = self.home / ".frozen" / "uikit"
+        kit.mkdir()
+        (kit / "__init__.py").write_text("V = 1\n")
+        sys.path.insert(0, ".frozen")
+        self.release("applibs.ui", "1.0", {"uikit/__init__.py": "V = 1\n"})
+        self.release("applibs.ui", "2.0", {"uikit/__init__.py": "V = 2\n"})
+        write_package(self.ours_dir, "loose", {"loose.py": "L = 1\n"}, deps=[["applibs.ui", "latest"]])
+        write_package(self.ours_dir, "exact", {"exact.py": "E = 1\n"}, deps=[["applibs.ui", "1.0"]])
+        for name, deps in (("loose-first", ("loose", "exact")), ("exact-first", ("exact", "loose"))):
+            with self.subTest(name):
+                write_package(self.ours_dir, name, {}, deps=[[dep, "latest"] for dep in deps])
+                self.assertTrue(self.install(name))
+                self.assertFalse((self.target / "uikit").exists())
+        # 2.0 adds a module the firmware lacks, which would land beside the frozen 1.0.
+        self.release("applibs.ui", "2.0", {"uikit/__init__.py": "V = 2\n", "uikit_extra.py": "V = 2\n"})
+        with self.assertRaisesRegex(OSError, "exact needs applibs.ui exactly at 1.0, but .* provides 2.0"):
+            self.install("loose-first")
+        self.assertFalse((self.target / "uikit_extra.py").exists())
+
+    def test_conflicting_exact_pins_fail_before_any_files_land(self):
+        write_package(self.ours_dir, "left", {"left.py": "LEFT = 1\n"}, deps=[["gizmo", "1.0"]])
+        write_package(self.ours_dir, "right", {"right.py": "RIGHT = 1\n"}, deps=[["gizmo", "1.1"]])
+        write_package(self.ours_dir, "both", {}, deps=[["left", "latest"], ["right", "latest"]])
+        with self.assertRaisesRegex(OSError, "right needs gizmo exactly at 1.1, but left needs it at 1.0"):
+            self.install("both")
+        self.assertFalse((self.target / "left.py").exists())
+        self.assertFalse((self.target / "right.py").exists())
+
+    def test_a_pruned_exact_release_does_not_fall_back_to_latest(self):
+        self.release("applibs.ui", "2.0", {"applibs/ui/__init__.py": "V = 2\n"})
+        write_package(self.ours_dir, "app-old", {"old.py": "V = 1\n"}, deps=[["applibs.ui", "1.0"]])
+        with self.assertRaisesRegex(OSError, "Package not found: applibs.ui 1.0"):
+            self.install("app-old")
+        self.assertFalse((self.target / "old.py").exists())
+        self.assertFalse((self.target / "applibs").exists())
+
+    def test_a_retained_final_uses_same_release_pins_to_find_update_peers(self):
+        listing = self.ours_dir / "index.json"
+        index = json.loads(listing.read_text())
+        row = next(row for row in index["packages"] if row["name"] == "gizmo")
+        row["pins"] = [["applibs.ui", row["version"]]]
+        listing.write_text(json.dumps(index))
+        found = self.omip._available(["gizmo"], False, ("app-home",))
+        self.assertEqual(found["gizmo"][4], [("applibs.ui", "1.1")])
+
+    def test_update_does_not_land_an_app_when_its_pinned_library_cannot_fit(self):
+        self.release("widget", "1.0", {"widget.py": "W = 1\n"})
+        self.install("widget")
+        self.release("widget", "2.0", {"widget.py": "W = 2\n"})
+        self.release("gizmo", "2.0", {"gizmo/__init__.py": "V = '2.0'\n"})
+        folder = self.ours_dir / "package" / "py" / "gizmo"
+        latest = folder / "latest.json"
+        body = dict(json.loads(latest.read_text()), deps=[["widget", "2.0"]])
+        latest.write_text(json.dumps(body))
+        fetch = self.omip._fetch
+
+        def no_room_for_widget(path, *args):
+            if path == "widget.py":
+                raise OSError(errno.ENOSPC)
+            return fetch(path, *args)
+
+        with mock.patch.object(self.omip, "_fetch", no_room_for_widget):
+            with self.assertRaisesRegex(OSError, "required releases. Nothing was installed"):
+                self.quiet(self.omip.update, "gizmo", target=str(self.target), prompt=False)
+        self.assertEqual(self.omip.versions()["gizmo"], "1.0")
+        self.assertEqual(self.omip.versions()["widget"], "1.0")
+        self.assertEqual(self.text("widget.py"), "W = 1\n")
+
+    def test_a_new_app_that_does_not_fit_is_skipped_but_an_installed_one_stops_the_set(self):
+        def app(name, version):
+            write_package(self.ours_dir, name, {"main.py": "V = '%s'\n" % version}, version=version)
+            path = self.ours_dir / "package" / "py" / name / "latest.json"
+            path.write_text(json.dumps(dict(json.loads(path.read_text()), target="apps/" + name)))
+
+        def bundle(version):
+            for name in ("app-small", "app-large"):
+                app(name, version)
+            write_package(self.ours_dir, "apps", {}, deps=[["app-small", version], ["app-large", version]], version=version)
+            for name in ("apps", "app-small", "app-large"):
+                folder = self.ours_dir / "package" / "py" / name
+                shutil.copy(folder / "latest.json", folder / (version + ".json"))
+
+        fetch = self.omip._fetch
+
+        def no_room(path, short, base, folder, *args):
+            if folder.endswith("app-large"):
+                raise OSError(errno.ENOSPC)
+            return fetch(path, short, base, folder, *args)
+
+        small = self.target.parent / "apps" / "app-small" / "main.py"
+        target = self.target.parent / "lib"
+        target.mkdir(exist_ok=True)
+        bundle("1.0")
+        with mock.patch.object(self.omip, "_fetch", no_room):
+            self.assertFalse(self.quiet(self.omip.install, "apps", target=str(target), prompt=False))
+        self.assertEqual(small.read_text(), "V = '1.0'\n")
+        self.assertTrue(self.quiet(self.omip.install, "apps", target=str(target), prompt=False))
+        bundle("2.0")
+        with mock.patch.object(self.omip, "_fetch", no_room), self.assertRaisesRegex(OSError, "Nothing was installed"):
+            self.quiet(self.omip.install, "apps", target=str(target), prompt=False)
+        self.assertEqual(small.read_text(), "V = '1.0'\n")
+
+    def test_a_floor_only_a_pre_release_meets_requires_pre_true(self):
+        self.release("widget", "1.0", {"widget.py": "W = 1\n"})
+        self.release("widget", "2.0rc1", {"widget.py": "W = 2\n"})
+        self.release("gizmo", "2.0", {"gizmo/__init__.py": "V = '2.0'\n"}, needs=[("widget", "2.0rc1")])
+        with self.assertRaisesRegex(OSError, "gizmo 2.0 needs widget 2.0rc1 or newer.*pre=True"):
+            self.quiet(self.omip.update, "gizmo", target=str(self.target), prompt=False)
+        self.assertEqual(self.omip.versions()["gizmo"], "1.0")
+        self.quiet(self.omip.update, "gizmo", pre=True, target=str(self.target), prompt=False)
+        self.assertEqual(self.omip.versions()["gizmo"], "2.0")
+        self.assertEqual(self.omip.versions()["widget"], "2.0rc1")
 
     def test_update_transfers_files_from_omnipython_to_a_family(self):
         shared = "screenkit/__init__.py"
