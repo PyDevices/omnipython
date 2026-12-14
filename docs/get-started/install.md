@@ -120,8 +120,16 @@ mpremote romfs deploy "omnipython-stock-<version>-mpy6.romfs"
 After a soft reset, MicroPython mounts the image at `/rom` and finds the
 libraries in `/rom/lib`. Run `import omip` and `omip.versions()` to see which
 packages the image provides. The image includes the Python implementation of
-`pygraphics`. Install board configs and optional drivers such as `i80bus`
-separately when you need them.
+`pygraphics`. With the default import order, `omip.install("pygraphics")` skips
+the install, including selection of a native build for your board. Passing
+`force=True` can install a native build to `/lib`, but imports still use the
+image's copy while `/rom/lib` comes first on `sys.path`. To import the installed
+copy, put its target ahead of `/rom/lib` on `sys.path` before the first import.
+
+Install board configs and optional drivers such as `i80bus` separately when
+you need them. For PNG support, install `pngio` on boards with a matching
+native build. To update a package from the stock ROMFS image, deploy a newer
+image.
 
 ## CircuitPython board
 
@@ -174,7 +182,7 @@ needed, since another package may need it too.
 import omip
 
 for package, have, newest, frozen in omip.outdated():
-    print(package, have, "->", newest, "(firmware)" if frozen else "")
+    print(package, have, "->", newest, frozen or "")
 omip.update("bledev", "gt911")
 ```
 
@@ -186,11 +194,12 @@ the new copies beside the old. If the board resets while the copies go in
 place, the next `import omip` finishes the job, so a package is never left
 half old and half new. A package the firmware froze in is listed with
 `frozen` true, and `update` won't install it: its newer release comes with a
-firmware update. So does a release that needs a newer copy of a package the
-firmware froze in, as an app library can need a newer `endpointkit`: its
-`frozen` is a string saying which, such as `"needs endpointkit 0.9.1 or newer,
-and the firmware's is 0.8.2"`. A program that imported a package that `update` replaced has
-to restart to run the new copy, and `update` says which ones those were.
+firmware update. A package from a stock ROMFS image also has `frozen` true
+and needs a newer image. If a release needs a different version of a dependency
+carried by the firmware or stock image, `frozen` is a string that names the
+dependency and its version. A program that imported a package that `update`
+replaced has to restart to run the new copy, and `update` says which packages
+it replaced.
 
 ## Desktop with MicroPython MIP
 

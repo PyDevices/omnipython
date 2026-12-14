@@ -2531,6 +2531,54 @@ def render_stock_package(root: Path) -> dict[Path, str]:
     return {root / STOCK_DIR / "package.json": json.dumps(body, indent=2, ensure_ascii=False) + "\n"}
 
 
+# The GitHub installer also serves boards with small writable filesystems.
+# ROMFS carries whole index packages so an install can safely skip them.
+_STOCK_ROMFS_PACKAGES = (
+    "appdev", "audiodev", "displaydev", "omip", "palettes", "pdwidgets",
+    "wifi_manager", *STOCK_DEPS,
+    "ch422g", "i2cbus", "ili9341", "machinei2c", "spibus",
+)
+_STOCK_ROMFS_LIMIT = 512 * 1024
+
+
+def _stock_romfs_packages(root: Path, cache: Path, overrides: dict[str, Path]):
+    """Yield each selected index package and its portable dependencies."""
+    pins = read_lock(root).pinned
+    drivers = read_drivers(root)
+    version = (root / "VERSION").read_text(encoding="utf-8").strip()
+    pending = list(_STOCK_ROMFS_PACKAGES)
+    seen = set()
+    for name in pending:
+        if name in seen:
+            continue
+        seen.add(name)
+        if name in pins:
+            pin = pins[name]
+            if pin.native:
+                # Native-only packages such as pngio can be installed separately
+                # on a matching architecture. They have no portable payload.
+                continue
+            checkout = overrides.get(name) or fetch(pin, cache)
+            source = checkout / "lib" / name
+            manifest = Manifest(DEFAULT_LIBRARY_NAME, checkout, None)
+            manifest.package(name, base_path=str(source.parent))
+            pending.extend(pin.deps)
+            yield name, pin.version, manifest.files
+        elif name in drivers:
+            driver = drivers[name]
+            manifest = Manifest(DEFAULT_LIBRARY_NAME, root, None)
+            for path in driver.modules:
+                manifest.module(Path(path).name, base_path=str(root / DRIVERS_DIR / Path(path).parent))
+            pending.extend(driver.requires)
+            yield name, driver.version, manifest.files
+        else:
+            manifest = Manifest(DEFAULT_LIBRARY_NAME, root / "packages", None)
+            manifest.include(package_source(root, name) / "manifest.py")
+            pending.extend((*manifest.deps, *manifest.left_out))
+            declared = manifest._metadata[0]["version"]
+            yield name, version if declared == CHECKOUT_VERSION else declared, manifest.files
+
+
 def cmd_stock_romfs(args) -> int:
     """Build the stock MicroPython image with portable bytecode and omip records."""
     try:
@@ -2539,7 +2587,6 @@ def cmd_stock_romfs(args) -> int:
         raise BuildError("stock-romfs needs mpremote with ROMFS support: pip install mpremote==1.29.0") from exc
 
     root = ROOT
-    split = read_split(root)
     version = (root / "VERSION").read_text(encoding="utf-8").strip()
     cross = MpyCross(args.mpy_cross)
     out = Path(args.out).resolve()
@@ -2549,65 +2596,47 @@ def cmd_stock_romfs(args) -> int:
     unknown = sorted(set(overrides) - set(STOCK_DEPS))
     if unknown:
         raise BuildError(f"--source names packages stock-romfs doesn't use: {', '.join(unknown)}")
-    pins = read_lock(root).pinned
-    drivers = read_drivers(root)
-
-    files = [(root / source, Path(lands)) for source, lands in _stock_files(root, split)]
-    # i80bus uses native emitters and ships as source in the stock installer.
-    extra = [Path(source) for source in (*STOCK_MICROPYTHON, "lib/omip.py") if source != "drivers/bus/i80bus.py"]
-    files.extend((root / source, Path(source.name)) for source in extra)
-    versions = {"omnipython-stock": version}
-    for name in STOCK_DEPS:
-        pin = pins[name]
-        checkout = overrides.get(name) or fetch(pin, Path(args.cache))
-        files.extend(
-            (checkout / source, Path(name) / lands)
-            for source, lands in _stock_folder(checkout, f"lib/{name}", split)
-        )
-        versions[name] = pin.version
-
+    omip = _omip()
     with tempfile.TemporaryDirectory(dir=out) as folder:
         stage = Path(folder)
-        records = stage / "lib" / _omip().RECORDS
+        lib = stage / "lib"
+        records = lib / omip.RECORDS
         records.mkdir(parents=True)
-        packages = {}
-        for source, lands in files:
-            bytecode = lands.with_suffix(".mpy")
-            dest = stage / "lib" / bytecode
+        (lib / omip._STOCK_ROMFS_MARKER).touch()
+
+        def compile_module(source: Path, target: str, opt) -> str:
+            bytecode = Path(target).with_suffix(".mpy")
+            dest = lib / bytecode
             if dest.exists():
-                raise BuildError(f"two stock modules land at {lands}")
+                raise BuildError(f"two stock modules land at {target}")
             dest.parent.mkdir(parents=True, exist_ok=True)
-            cross.compile(source, lands.as_posix(), dest, None)
+            # The firmware builds compile these libraries at the same level.
+            cross.compile(source, target, dest, 3 if opt is None else opt)
             with dest.open("rb") as compiled:
                 header = compiled.read(4)
             if header[:3] != bytes((ord("M"), int(cross.mpy_version), 0)):
-                raise BuildError(f"{lands} did not compile to portable MicroPython bytecode")
+                raise BuildError(f"{target} did not compile to portable MicroPython bytecode")
+            return bytecode.as_posix()
 
-            name = lands.parts[0] if len(lands.parts) > 1 else lands.stem
-            if name == "omnipython" and lands.name != "__init__.py":
-                name = "omnipython-web" if lands.stem in ("ssdp", "webserver") else "omnipython-core"
-            elif name == "wifi":
-                name = "wifi_manager"
-            packages.setdefault(name, []).append(bytecode.as_posix())
-
-        for name in packages:
-            if name in versions:
-                continue
-            own_version = root / "packages" / name / "VERSION"
-            if own_version.is_file():
-                versions[name] = own_version.read_text(encoding="utf-8").strip()
-            else:
-                versions[name] = drivers[name].version if name in drivers else version
-        for name, install_version in versions.items():
-            lines = [install_version, *sorted(packages.get(name, ()))]
+        # The namespace initializer lets the image's omnipython submodules
+        # import. Installing the index umbrella still resolves its dependencies.
+        compile_module(root / "lib" / UMBRELLA_FILE, UMBRELLA_FILE, None)
+        modules = 1
+        packages = 0
+        for name, install_version, files in _stock_romfs_packages(root, Path(args.cache), overrides):
+            paths = [compile_module(item.full_path, item.target_path, item.opt) for item in files]
+            lines = [install_version, *sorted(paths)]
             (records / name).write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-
+            modules += len(paths)
+            packages += 1
         with redirect_stdout(io.StringIO()):
             image = make_romfs(str(stage), mpy_cross=False)
+        if len(image) > _STOCK_ROMFS_LIMIT:
+            raise BuildError(f"stock ROMFS needs {len(image):,} bytes, more than the {_STOCK_ROMFS_LIMIT:,}-byte partition")
         draft = stage / output.name
         draft.write_bytes(image)
         draft.replace(output)
-    print(f"{output}: {len(image):,} bytes, {len(files)} modules, {len(versions)} package records")
+    print(f"{output}: {len(image):,} bytes, {modules} modules, {packages} package records")
     return 0
 
 
