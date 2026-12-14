@@ -1,3 +1,8 @@
+## v0.1.1rc1 (2026-12-14)
+
+- `color_rgb()` reads all six green bits of an RGB565 color, so green no longer comes back slightly off
+- A short example, `palettes_simpletest.py`
+
 ## v0.1.0 (2026-11-17)
 
 - First final release, on PyPI and the library index
