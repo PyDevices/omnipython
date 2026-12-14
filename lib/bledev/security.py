@@ -555,7 +555,7 @@ def poll():
         try:
             fn(arg)
         except Exception as e:
-            boarddev.log("bledev.security", "Running deferred pairing work failed.", e)
+            boarddev.log("bledev.security", "Running deferred pairing work failed.", e, trace=True)
 
 
 def _call_hide(_arg=None):
@@ -563,7 +563,7 @@ def _call_hide(_arg=None):
         try:
             _hide()
         except Exception as e:
-            boarddev.log("bledev.security", "Clearing the Bluetooth passkey prompt failed.", e)
+            boarddev.log("bledev.security", "Clearing the Bluetooth passkey prompt failed.", e, trace=True)
 
 
 def _passkey_action(args):
@@ -586,7 +586,7 @@ def _passkey_action(args):
             # pairing fails now rather than when the host times out.
             ble.gap_passkey(conn, action, int(given) if given is not None else random_passkey())
     except Exception as e:
-        boarddev.log("bledev.security", "Answering the Bluetooth passkey request failed.", e)
+        boarddev.log("bledev.security", "Answering the Bluetooth passkey request failed.", e, trace=True)
 
 
 # ---------------------------------------------------------------- the display
@@ -618,7 +618,7 @@ def display_passkey(display=None):
             try:
                 box[:] = [_draw(display, text[:3] + " " + text[3:])]
             except Exception as e:
-                boarddev.log("bledev.security", "Drawing the Bluetooth passkey failed.", e)
+                boarddev.log("bledev.security", "Drawing the Bluetooth passkey failed.", e, trace=True)
 
     def hide():
         if display is not None and box:
@@ -628,7 +628,7 @@ def display_passkey(display=None):
                     display.fill_rect(x, y, w, h, 0)
                     _refresh(display)
             except Exception as e:
-                boarddev.log("bledev.security", "Removing the Bluetooth passkey from the display failed.", e)
+                boarddev.log("bledev.security", "Removing the Bluetooth passkey from the display failed.", e, trace=True)
 
     return show, hide
 

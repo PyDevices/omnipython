@@ -23,10 +23,11 @@ seen = []
 
 def record(source, message, exc):
     seen.append((source, message, exc))
-    boarddev.log("hook", "Nested.")
+    if message == "Status.":
+        boarddev.log("hook", "Nested.")
 
 def broken(source, message, exc):
-    raise ValueError
+    raise ValueError("bad hook")
 
 assert boarddev.set_log(record) is None
 boarddev.log("test", "Status.")
@@ -41,8 +42,50 @@ assert seen[-1] == ("test", "Hook recovered.", None)
 
 assert boarddev.set_log(None) is record
 boarddev.log("test", "Console restored.")
+for off in ("0", "false", ""):
+    boarddev.env_set("OMNIPYTHON_LOG", off)
+    boarddev.log("test", "Hidden.", error, quiet=True)
 boarddev.env_set("OMNIPYTHON_LOG", "1")
 boarddev.log("test", "Visible.", error, quiet=True)
+"""
+
+THREADS_SCRIPT = """
+import _thread
+import time
+import boarddev
+
+seen = []
+done = []
+
+def slow(source, message, exc):
+    time.sleep(0.02)
+    seen.append(message)
+
+def work(n):
+    boarddev.log("test", "from %d" % n)
+    done.append(n)
+
+boarddev.set_log(slow)
+for n in range(5):
+    _thread.start_new_thread(work, (n,))
+for _ in range(200):
+    if len(done) == 5:
+        break
+    time.sleep(0.02)
+assert sorted(seen) == ["from %d" % n for n in range(5)], seen
+"""
+
+
+TRACE_SCRIPT = """
+import boarddev
+
+def breaks():
+    raise TypeError("broken")
+
+try:
+    breaks()
+except TypeError as error:
+    boarddev.log("test", "Failed.", error, trace=True)
 """
 
 
@@ -87,21 +130,45 @@ class TestLog(unittest.TestCase):
             os.environ.pop("OMNIPYTHON_LOG", None)
             result = run([interpreter, "-c", script], timeout=10)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        return result.stdout
+        return result.stdout + result.stderr
 
     def check_hook(self, interpreter):
-        lines = self.run_script(interpreter, HOOK_SCRIPT).splitlines()
-        self.assertEqual(len(lines), 4, lines)
-        self.assertEqual(lines[::2], ["test: Ready.", "test: Console restored."])
-        for line, message in ((lines[1], "test: Failed."), (lines[3], "test: Visible.")):
-            self.assertTrue(line.startswith(message), lines)
-            self.assertIn("broken device", line)
+        out = self.run_script(interpreter, HOOK_SCRIPT)
+        lines = [line for line in out.splitlines() if line.startswith(("test: ", "hook: "))]
+        for line, start in zip(lines, (
+            "test: Ready.",
+            "test: Failed. ValueError('broken device'",
+            "hook: Nested.",
+            "test: Hook fails.",
+            "test: Console restored.",
+            "test: Visible. ValueError('broken device'",
+        )):
+            self.assertTrue(line.startswith(start), out)
+        self.assertEqual(len(lines), 6, out)
+        self.assertIn("bad hook", out)
+
+    def check_trace(self, interpreter):
+        out = self.run_script(interpreter, TRACE_SCRIPT)
+        self.assertIn("in breaks", out)
+        self.assertIn("test: Failed. TypeError('broken'", out)
 
     def test_hook_cpython(self):
         self.check_hook(sys.executable)
 
     def test_hook_micropython(self):
         self.check_hook(need_micropython(self))
+
+    def test_threads_cpython(self):
+        self.run_script(sys.executable, THREADS_SCRIPT)
+
+    def test_threads_micropython(self):
+        self.run_script(need_micropython(self), THREADS_SCRIPT)
+
+    def test_trace_cpython(self):
+        self.check_trace(sys.executable)
+
+    def test_trace_micropython(self):
+        self.check_trace(need_micropython(self))
 
     def test_library_failures_cpython(self):
         self.run_script(sys.executable, LIBRARY_SCRIPT)

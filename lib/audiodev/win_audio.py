@@ -19,6 +19,7 @@ except ImportError:  # pragma: no cover
 
 import time
 
+import boarddev
 from audiodev import AudioFormat, PCMInput, PCMOutput, check_latency
 from audiodev.bytequeue import ByteQueue
 import uwin32 as win
@@ -340,7 +341,7 @@ class WinPCMOutput(PCMOutput):
             self._last_push_ms = _monotonic_ms()
             return written
         except OSError as exc:
-            print("win_audio GetBuffer/Release failed", exc)
+            boarddev.log("audiodev.win_audio", "GetBuffer/Release failed.", exc)
             if got:
                 try:
                     win.IAudioRenderClient_ReleaseBuffer(self._render, frames)
@@ -414,7 +415,7 @@ class WinPCMOutput(PCMOutput):
             queued_ms = queued * 1000 // max(1, self._bytes_per_second)
             self._play_origin_ms = _monotonic_ms() - queued_ms
         except OSError as exc:
-            print("win_audio Start failed", exc)
+            boarddev.log("audiodev.win_audio", "Start failed.", exc)
             self._recover_client()
 
     def _flush_coalesce(self, force=False):
@@ -504,8 +505,9 @@ class WinPCMOutput(PCMOutput):
         self.lost_bytes += int(stalled_bytes)
         self.recycles += 1
         pending = len(self._coalesce)
-        print(
-            "win_audio stall recycle rate=%s hw=%d pending=%d"
+        boarddev.log(
+            "audiodev.win_audio",
+            "stall recycle rate=%s hw=%d pending=%d"
             % (rate, int(stalled_bytes), pending)
         )
         try:
@@ -515,11 +517,11 @@ class WinPCMOutput(PCMOutput):
             self._flush_coalesce(force=False)
             pushed = before - len(self._coalesce)
             if pushed > 0:
-                print("win_audio stall recover inplace pushed=%d" % pushed)
+                boarddev.log("audiodev.win_audio", "stall recover inplace pushed=%d" % pushed)
             else:
-                print("win_audio stall recover inplace no-push")
+                boarddev.log("audiodev.win_audio", "stall recover inplace no-push")
         except OSError as exc:
-            print("win_audio stall recover failed", exc)
+            boarddev.log("audiodev.win_audio", "stall recover failed.", exc)
         finally:
             # Reopen (Close + Initialize) native-crashed 0xc0000005 on WSLg.
             self._grace_until = _deadline_ms(RECOVER_GRACE_MS * 4)
