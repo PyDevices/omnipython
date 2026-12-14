@@ -167,9 +167,15 @@ def _stash(exc):
     caught where it could not propagate, for the main thread's next idle
     point. Every entry point a scheduler, an interrupt or a C callback calls
     catches these two around its whole body and hands them here. It may run
-    with the heap locked (a signal handler), so it prints nothing."""
+    with the heap locked (a signal handler), so it prints nothing.
+
+    A source that says ``returns_interrupts = True`` has a runtime that raises
+    the Ctrl-C again in the program the callback interrupted. Keeping it here
+    as well would stop whatever program sleeps next, so it isn't kept."""
     global _stashed
-    if _stashed is None:
+    if isinstance(exc, KeyboardInterrupt) and getattr(_source, "returns_interrupts", False):
+        pass
+    elif _stashed is None:
         _stashed = exc
         _stashed_at[0] = ticks_ms()
         _said[0] = False

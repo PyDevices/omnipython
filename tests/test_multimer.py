@@ -406,6 +406,41 @@ class TestRulesThatKeepOldBugsDead(unittest.TestCase):
 
 
 
+class TestKeptInterrupt(unittest.TestCase):
+    """What becomes of a Ctrl-C caught where nothing can propagate it."""
+
+    def _keep(self, exc, returns):
+        class Source:
+            returns_interrupts = returns
+
+            @staticmethod
+            def arm(_ms):
+                pass
+
+            @staticmethod
+            def cancel():
+                pass
+
+        old = _dispatch._source, _dispatch._stashed
+        _dispatch._source, _dispatch._stashed = Source, None
+        try:
+            _dispatch._stash(exc)
+            return _dispatch._stashed
+        finally:
+            _dispatch._source, _dispatch._stashed = old
+
+    def test_kept_for_the_programs_next_idle_point(self):
+        exc = KeyboardInterrupt()
+        self.assertIs(self._keep(exc, False), exc)
+
+    def test_not_kept_when_the_runtime_raises_it_again(self):
+        self.assertIsNone(self._keep(KeyboardInterrupt(), True))
+
+    def test_a_system_exit_is_always_kept(self):
+        exc = SystemExit()
+        self.assertIs(self._keep(exc, True), exc)
+
+
 class TestOverrunningTimers(unittest.TestCase):
     """A callback slower than its period runs again as soon as it returns
     while the main thread waits inside multimer, where no code of the
