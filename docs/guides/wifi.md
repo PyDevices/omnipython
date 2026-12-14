@@ -12,18 +12,17 @@ import wifi_manager
 ip = wifi_manager.connect()
 ```
 
-It runs on MicroPython and CircuitPython. It's part of the `omnipython`
-package, so a firmware that freezes OmniPython already has it. Otherwise:
+OmniPython firmware already includes `wifi_manager`. On other MicroPython
+or CircuitPython firmware, install it with `omip`.
 
 ```python
 import omip
-omip.install("omnipython")
+omip.install("wifi_manager")
 ```
 
 `omip` comes with OmniPython firmware. On other MicroPython firmware, run
 `mip.install("github:PyDevices/omnipython/lib/omip.py")` once to put it on the board.
-
-On CircuitPython, copy [`lib/wifi_manager.py`](https://github.com/PyDevices/omnipython/blob/main/lib/wifi_manager.py) to the board's `/lib`.
+On CircuitPython, copy [`lib/omip.py`](https://github.com/PyDevices/omnipython/blob/main/lib/omip.py) to the board's `/lib`.
 
 ## Three kinds of app
 

@@ -117,6 +117,10 @@
       "github:PyDevices/omnipython/lib/omnipython/__init__.py"
     ],
     [
+      "omnipython/backends.py",
+      "github:PyDevices/omnipython/lib/omnipython/backends.py"
+    ],
+    [
       "omnipython/events.py",
       "github:PyDevices/omnipython/lib/omnipython/events.py"
     ],

@@ -10,9 +10,9 @@ From the repository root:
     python -m http.server -d build/lib/index 8000
     python tools/libbuild.py compare build/lib/index https://lib.omnipython.org
 
-``build`` assembles every package this repository publishes (the ones
-``mip-split.toml`` names, plus ``omnipython`` and ``omnipython-desktop``, all at
-the repository's version), the packages in their own folders here that
+``build`` assembles every package this repository publishes (a family of
+``lib/`` for each manifest under ``packages/``, plus ``omnipython`` and
+``omnipython-desktop``, all at the repository's version), the packages in their own folders here that
 ``lib-lock.json`` lists under ``folders`` (palettes and pdwidgets, each
 at the version in its folder's ``VERSION``), and every package
 ``lib-lock.json`` pins from another repository, into
@@ -72,8 +72,11 @@ AUTHOR = "Brad Barnett"
 PYPI_DISTRIBUTIONS = frozenset({"omnipython", "omnipython-desktop"})
 
 #: Every key a mip-split.toml section may use. An unknown key fails the
-#: build, so a misspelt ``own-package`` can't quietly ship inside OmniPython.
-MIP_SPLIT_KEYS = frozenset({"host-only", "own-package", "requires", "pypi-extras", "pypi-desktop", "top-level"})
+#: build, so a misspelt ``host-only`` can't quietly put desktop code on a board.
+MIP_SPLIT_KEYS = frozenset({"host-only", "pypi-extras", "pypi-desktop", "top-level"})
+
+#: What the omnipython package itself holds; the families it requires have the rest.
+UMBRELLA_FILE = "omnipython/__init__.py"
 
 #: The desktop package ships utils/ plus this board config, whole.
 DESKTOP_BOARD_DIR = "board_configs/desktop"
@@ -314,6 +317,7 @@ def render_manifest(
     payloads: tuple[str, ...],
     library: str,
     local: frozenset[str],
+    minimums: dict[str, str] | None = None,
 ) -> str:
     lines = [
         "metadata(",
@@ -330,10 +334,11 @@ def render_manifest(
     # none, so what mip installs is compiled as it always was.
     lines.append("options.defaults(opt=None)")
     for name in requires:
+        floor = f', version=">={minimums[name]}"' if minimums and name in minimums else ""
         if name in local:
-            lines.append(f'require("{name}", library="{library}", opt=options.opt)')
+            lines.append(f'require("{name}", library="{library}", opt=options.opt{floor})')
         else:
-            lines.append(f'require("{name}")')
+            lines.append(f'require("{name}"{floor})')
     lines.extend(_PAYLOAD_CALL.sub(r"\1(\2, opt=options.opt)", payload) for payload in payloads)
     lines.append("")
     return "\n".join(lines)
@@ -355,11 +360,6 @@ def read_split(root: Path) -> dict[str, dict]:
                     f"{MIP_SPLIT_FILE} [{package}] is top-level, so it takes no other keys "
                     f"(remove {', '.join(extra)}). Its manifest.py says what it requires and ships to a board."
                 )
-        elif "requires" in section and not section.get("own-package"):
-            raise BuildError(
-                f"{MIP_SPLIT_FILE} [{package}] has requires but is not an own-package; "
-                f"a package inside OmniPython has no manifest of its own to put them in"
-            )
     return declared
 
 
@@ -438,7 +438,7 @@ def check_no_host_imports(package_dir: Path, host_only: frozenset[str]) -> None:
 
 
 _VERSION_LINE = re.compile(r'^(\s*version\s*=\s*)(["\'])[^"\']*\2', re.MULTILINE)
-_REQUIRE_LINE = re.compile(r'^(\s*require\(\s*)(["\'])([^"\']+)\2(\s*)\)', re.MULTILINE)
+_REQUIRE_LINE = re.compile(r'^(\s*require\(\s*)(["\'])([^"\']+)\2(\s*(?:,[^)\n]*)?\))', re.MULTILINE)
 
 
 def stamp_version(manifest: str, package: str, version: str) -> str:
@@ -498,9 +498,10 @@ def point_requires_at_library(manifest: str, local: frozenset[str], library: str
 
     def repl(match: re.Match) -> str:
         name = match.group(3)
-        if name not in local:
+        arguments = match.group(4)
+        if name not in local or re.search(r"\blibrary\s*=", arguments):
             return match.group(0)
-        return f'{match.group(1)}"{name}", library="{library}")'
+        return f'{match.group(1)}"{name}", library="{library}"{arguments}'
 
     return _REQUIRE_LINE.sub(repl, manifest)
 
@@ -538,78 +539,93 @@ class Tree:
     minimums: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
+def family_names(root: Path, lock: Lock, split: dict[str, dict]) -> list[str]:
+    """Find the manifests that publish source modules from lib/."""
+    standalone = {name for name, section in split.items() if section.get("top-level")} | set(lock.folders)
+    return sorted(path.parent.name for path in (root / "packages").glob("*/manifest.py") if path.parent.name not in standalone)
+
+
+def assemble_family(root: Path, name: str, destination: Path, available: set[str], version: str, library: str, local: frozenset[str]) -> None:
+    """Stage a family using the file list and requirements from its source manifest."""
+    manifest = read_manifest(library, root / "packages", name, None)
+    if manifest.left_out:
+        raise BuildError(f"packages/{name}/manifest.py names missing dependencies: {', '.join(manifest.left_out)}")
+    groups: dict[str, list[str]] = {}
+    payloads = []
+    for item in manifest.files:
+        target = item.target_path
+        if target not in available or item.full_path != (root / "lib" / target).resolve():
+            raise BuildError(f"packages/{name}/manifest.py ships {target}, which is outside lib/, host-only, or already shipped")
+        available.remove(target)
+        source = destination / target
+        _copy(item.full_path, source)
+        package, _, file = target.partition("/")
+        if file:
+            groups.setdefault(package, []).append(file)
+        else:
+            payloads.append(_payload(source))
+    if not payloads and not groups:
+        raise BuildError(f"packages/{name}/manifest.py ships no files")
+    payloads.extend(_files_payload(package, files) for package, files in groups.items())
+    (destination / "manifest.py").write_text(
+        render_manifest(
+            description=manifest._metadata[0]["description"],
+            version=version,
+            pypi=None,
+            requires=tuple(manifest.deps),
+            payloads=tuple(payloads),
+            library=library,
+            local=local,
+            minimums=manifest.minimums,
+        ),
+        encoding="utf-8",
+    )
+
+
 def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, library: str, local: frozenset[str]) -> None:
-    """This repository's packages: OmniPython, omnipython-desktop, own-packages, top-level ones."""
+    """Assemble the library families, the umbrella, and the desktop and standalone packages."""
     split = read_split(root)
-    own = {name: section for name, section in split.items() if section.get("own-package")}
+    families = family_names(root, lock, split)
     top_level = [name for name, section in split.items() if section.get("top-level")]
     host_only = {name: _host_only(root, name, section) for name, section in split.items() if not section.get("top-level")}
 
-    for name in ("omnipython", "omnipython-desktop", *own):
-        if name not in lock.repo:
-            raise BuildError(f"{LOCKFILE} has no repo.{name} entry (its description)")
-        if lock.repo[name].get("upstream"):
-            tree.upstream[name] = tuple(lock.repo[name]["upstream"])
-        if lock.repo[name].get("circuitpython"):
-            tree.circuitpython[name] = tuple(lock.repo[name]["circuitpython"])
+    for name, section in lock.repo.items():
+        if section.get("upstream"):
+            tree.upstream[name] = tuple(section["upstream"])
+        if section.get("circuitpython"):
+            tree.circuitpython[name] = tuple(section["circuitpython"])
 
-    def add(name: str, origin: str) -> Path:
-        if name in tree.packages:
-            raise BuildError(f"two packages are named {name!r}: {tree.packages[name]} and {origin}")
-        tree.packages[name] = origin
-        destination = tree.path / name
-        destination.mkdir(parents=True)
-        return destination
-
-    package = add("omnipython", "lib/")
-    payloads: list[str] = []
-    names: list[str] = []
-    host_components: list[tuple[Path, frozenset[str]]] = []
-    for source in sorted(filter(_publishable, (root / "lib").iterdir()), key=lambda p: p.name):
-        names.append(source.stem if source.is_file() else source.name)
-        split_names = host_only.get(source.name, frozenset()) if source.is_dir() else frozenset()
-        if source.is_dir() and source.name in own:
-            check_no_host_imports(source, split_names)
-            own_root = add(source.name, f"lib/{source.name}")
-            device_files = sorted(p.name for p in source.glob("*.py") if p.stem not in split_names)
-            (own_root / source.name).mkdir()
-            for file_name in device_files:
-                shutil.copy2(source / file_name, own_root / source.name / file_name)
-            (own_root / "manifest.py").write_text(
-                render_manifest(
-                    description=lock.repo[source.name]["description"],
-                    version=version,
-                    pypi=None,
-                    requires=tuple(own[source.name].get("requires", ())),
-                    payloads=(_files_payload(source.name, device_files),),
-                    library=library,
-                    local=local,
-                ),
-                encoding="utf-8",
-            )
-            if split_names:
-                host_components.append((source, split_names))
-            continue
-        if not split_names:
-            _copy(source, package / source.name)
-            payloads.append(_payload(source))
-            continue
-        check_no_host_imports(source, split_names)
-        device_files = sorted(p.name for p in source.glob("*.py") if p.stem not in split_names)
-        (package / source.name).mkdir(parents=True)
-        for file_name in device_files:
-            shutil.copy2(source / file_name, package / source.name / file_name)
-        payloads.append(_files_payload(source.name, device_files))
-        host_components.append((source, split_names))
+    lib = root / "lib"
+    names = [path.stem if path.is_file() else path.name for path in lib.iterdir() if _publishable(path)]
     if len(names) != len(set(names)):
         raise BuildError("lib/ contains colliding module and package names")
+    available = {
+        path.relative_to(lib).as_posix()
+        for path in lib.rglob("*.py")
+        if all(_publishable(lib / part) for part in path.relative_to(lib).parents if part != Path("."))
+        and _publishable(path)
+    }
+    for name, modules in host_only.items():
+        check_no_host_imports(lib / name, modules)
+        available.difference_update(f"{name}/{module}.py" for module in modules)
+    for name in families:
+        destination = _claim(tree, name, f"packages/{name}/")
+        assemble_family(root, name, destination, available, version, library, local)
+    # The umbrella's one file. Firmware that froze the library has it, which is
+    # how omip there knows that its own omnipython runs ahead of a newer one.
+    available.discard(UMBRELLA_FILE)
+    if available:
+        raise BuildError(f"lib/ modules missing from family manifests: {', '.join(sorted(available))}")
+
+    package = _claim(tree, "omnipython", "lib/")
+    _copy(lib / UMBRELLA_FILE, package / UMBRELLA_FILE)
     (package / "manifest.py").write_text(
         render_manifest(
             description=lock.repo["omnipython"]["description"],
             version=version,
             pypi="omnipython",
-            requires=(),
-            payloads=tuple(payloads),
+            requires=tuple(name for name in families if name != "bledev") + ("endpointkit",),
+            payloads=(_files_payload("omnipython", ["__init__.py"]),),
             library=library,
             local=local,
         ),
@@ -629,12 +645,12 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
             raise BuildError(f"top-level package {name!r} collides with a lib/ module")
         manifest = (source / "manifest.py").read_text(encoding="utf-8")
         for required in re.findall(r'^\s*require\(\s*["\']([^"\']+)["\']', manifest, re.MULTILINE):
-            if required not in top_level and (package_source(root, required) / "manifest.py").is_file():
+            if required not in (*top_level, *families) and (package_source(root, required) / "manifest.py").is_file():
                 raise BuildError(
                     f"top-level package {name!r} requires {required!r}, which is a directory here but is "
                     f"not listed in {MIP_SPLIT_FILE}; add [{required}] with top-level = true"
                 )
-        destination = add(name, f"{name}/")
+        destination = _claim(tree, name, f"{name}/")
         for path in sorted(source.iterdir()):
             if path.name == "manifest.py":
                 text = point_requires_at_library(stamp_version(manifest, name, version), local, library)
@@ -649,7 +665,7 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
         host_files = _top_level_host_only(source, name, split[name], manifest)
         if host_files:
             host_name = name + HOST_SUFFIX
-            host_root = add(host_name, f"{name}/ host-only modules")
+            host_root = _claim(tree, host_name, f"{name}/ host-only modules")
             (host_root / name).mkdir()
             for file_name in host_files:
                 shutil.copy2(source / name / file_name, host_root / name / file_name)
@@ -667,14 +683,16 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
             )
             desktop_requires.append(host_name)
 
-    desktop = add("omnipython-desktop", "lib/ host-only modules, utils/")
+    desktop = _claim(tree, "omnipython-desktop", "lib/ host-only modules, utils/")
     desktop_payloads: list[str] = []
-    for source, split_names in host_components:
-        host_files = sorted(p.name for p in source.glob("*.py") if p.stem in split_names)
-        (desktop / source.name).mkdir(parents=True)
+    for name, modules in host_only.items():
+        if not modules:
+            continue
+        host_files = [f"{module}.py" for module in sorted(modules)]
+        (desktop / name).mkdir()
         for file_name in host_files:
-            shutil.copy2(source / file_name, desktop / source.name / file_name)
-        desktop_payloads.append(_files_payload(source.name, host_files))
+            shutil.copy2(lib / name / file_name, desktop / name / file_name)
+        desktop_payloads.append(_files_payload(name, host_files))
     # The desktop board config is the "desktop" board package's, not this
     # one's: a board package for another host (pygamedisplay, windisplay) depends
     # on this package, and mip installs deps last, so a board_config here
@@ -1348,7 +1366,8 @@ def local_names(root: Path, lock: Lock) -> frozenset[str]:
     names.update(read_drivers(root))
     if (root / DESKTOP_BOARD_DIR).is_dir():
         names.add(DESKTOP_BOARD_PACKAGE)
-    names.update(name for name, section in split.items() if section.get("own-package") or section.get("top-level"))
+    names.update(family_names(root, lock, split))
+    names.update(name for name, section in split.items() if section.get("top-level"))
     names.update(name + HOST_SUFFIX for name, section in split.items() if section.get("top-level") and section.get("host-only"))
     return frozenset(names)
 
@@ -2412,6 +2431,7 @@ STOCK_FILES = (
     ("lib/audiodev/sample_out.py", "audiodev/sample_out.py"),
     ("lib/appdev", "appdev"),
     ("lib/omnipython/__init__.py", "omnipython/__init__.py"),
+    ("lib/omnipython/backends.py", "omnipython/backends.py"),
     ("lib/omnipython/events.py", "omnipython/events.py"),
     ("lib/omnipython/keys.py", "omnipython/keys.py"),
     ("lib/boarddev.py", "boarddev.py"),

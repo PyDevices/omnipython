@@ -131,7 +131,8 @@ class BuiltRepository(unittest.TestCase):
     def test_every_package_this_repository_publishes_is_in_the_index(self):
         split = _split()
         expected = {"omnipython", "omnipython-desktop"}
-        expected.update(name for name, section in split.items() if section.get("top-level") or section.get("own-package"))
+        expected.update(libbuild.family_names(ROOT, libbuild.read_lock(ROOT), split))
+        expected.update(name for name, section in split.items() if section.get("top-level"))
         expected.update(name + "-desktop" for name, section in split.items() if section.get("top-level") and section.get("host-only"))
         expected.update(_folders())
         tested = {p["name"] for p in self.everything["packages"] if p.get("tested")}
@@ -197,8 +198,8 @@ class BuiltRepository(unittest.TestCase):
         for channel in CP_CHANNELS:
             with self.subTest(channel=channel):
                 # The same files as MicroPython's channel: native code ships as source on both.
-                compiled = dict(self.package("omnipython", channel)["hashes"])
-                self.assertEqual(sorted(compiled), sorted(self.paths("omnipython", "6")))
+                compiled = dict(self.package("appdev", channel)["hashes"])
+                self.assertEqual(sorted(compiled), sorted(self.paths("appdev", "6")))
                 short = compiled["appdev/__init__.mpy"]
                 stored = (self.untested / "file" / short[:2] / short).read_bytes()
                 self.assertTrue(stored.startswith(b"# CircuitPython %s\n" % channel.split(".")[0].encode()), stored[:40])
@@ -270,12 +271,12 @@ class BuiltRepository(unittest.TestCase):
             self.assertNotIn("github", url)
 
     def test_installed_source_carries_its_version(self):
-        path, short = next(item for item in self.package("omnipython")["hashes"] if item[0] == "omnipython/events.py")
+        path, short = next(item for item in self.package("omnipython-core")["hashes"] if item[0] == "omnipython/events.py")
         text = (self.out / "index" / "file" / short[:2] / short).read_text(encoding="utf-8")
         self.assertTrue(text.endswith(f"\n\n__version__ = {self.version!r}\n"))
 
     def test_host_only_modules_ship_in_the_desktop_package_not_the_device_one(self):
-        device = set(self.paths("omnipython")) | set(self.paths("bledev"))
+        device = {path for name in (*self.deps("omnipython"), "bledev") for path in self.paths(name)}
         desktop = set(self.paths("omnipython-desktop"))
         for package, section in _split().items():
             if section.get("top-level"):
@@ -315,7 +316,7 @@ class BuiltRepository(unittest.TestCase):
     def test_a_firmware_build_can_choose_the_optimisation_of_what_it_freezes(self):
         # The index compiles with no opt, as it always did; a build that
         # require()s the package passes opt= and every file it freezes takes it.
-        manifest = (self.out / "library" / "omnipython" / "manifest.py").read_text(encoding="utf-8")
+        manifest = (self.out / "library" / "omnipython-core" / "manifest.py").read_text(encoding="utf-8")
         self.assertIn("options.defaults(opt=None)", manifest)
         calls = [line for line in manifest.splitlines() if line.startswith(("package(", "module("))]
         self.assertTrue(calls)
@@ -349,8 +350,8 @@ class BuiltRepository(unittest.TestCase):
         # aioble is micropython-lib's. In deps, mip would stop at it; in the
         # manifest, a CircuitPython firmware freezing bledev would look for it.
         self.assertNotIn("aioble/core.py", self.paths("bledev"))
-        # OmniPython, for boarddev.name(); aioble never.
-        self.assertEqual(self.deps("bledev"), ["omnipython"])
+        # Board identity and HID key events are shared with other families.
+        self.assertEqual(self.deps("bledev"), ["boarddev", "omnipython-core"])
         manifest = (self.out / "library" / "bledev" / "manifest.py").read_text(encoding="utf-8")
         self.assertNotIn('require("aioble")', manifest)
         for kind in ("py", "6"):
@@ -416,12 +417,12 @@ class BuiltRepository(unittest.TestCase):
             self.assertEqual(libbuild.main(["compare", str(index), str(index)]), 0)
         changed = self.scratch / "changed"
         shutil.copytree(index, changed)
-        target = changed / "package" / "py" / "omnipython" / "latest.json"
+        target = changed / "package" / "py" / "omnipython-core" / "latest.json"
         body = json.loads(target.read_text())
         body["hashes"][0][1] = "00000000"
         target.write_text(json.dumps(body))
         with redirect_stdout(StringIO()) as out:
-            self.assertEqual(libbuild.main(["compare", str(index), str(changed), "--package", "omnipython"]), 1)
+            self.assertEqual(libbuild.main(["compare", str(index), str(changed), "--package", "omnipython-core"]), 1)
         self.assertIn("different content", out.getvalue())
 
 
@@ -1327,7 +1328,7 @@ class Lockfile(unittest.TestCase):
 
     def test_no_pinned_package_shadows_one_built_here(self):
         lock = libbuild.read_lock(ROOT)
-        here = {"omnipython", "omnipython-desktop", *lock.folders, *(n for n, s in _split().items() if s.get("top-level") or s.get("own-package"))}
+        here = {"omnipython", "omnipython-desktop", *lock.folders, *(n for n, s in _split().items() if s.get("top-level"))}
         self.assertEqual(set(lock.pinned) & here, set())
 
     def test_every_folder_package_has_a_version_and_its_sources(self):
