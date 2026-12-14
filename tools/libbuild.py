@@ -10,9 +10,9 @@ From the repository root:
     python -m http.server -d build/lib/index 8000
     python tools/libbuild.py compare build/lib/index https://lib.omnipython.org
 
-``build`` assembles every package this repository publishes (the ones
-``mip-split.toml`` names, plus ``omnipython`` and ``omnipython-desktop``, all at
-the repository's version), the packages in their own folders here that
+``build`` assembles every package this repository publishes (a family of
+``lib/`` for each manifest under ``packages/``, plus ``omnipython`` and
+``omnipython-desktop``, all at the repository's version), the packages in their own folders here that
 ``lib-lock.json`` lists under ``folders`` (palettes and pdwidgets, each
 at the version in its folder's ``VERSION``), and every package
 ``lib-lock.json`` pins from another repository, into
@@ -72,8 +72,11 @@ AUTHOR = "Brad Barnett"
 PYPI_DISTRIBUTIONS = frozenset({"omnipython", "omnipython-desktop"})
 
 #: Every key a mip-split.toml section may use. An unknown key fails the
-#: build, so a misspelt ``own-package`` can't quietly ship inside OmniPython.
+#: build, so a misspelt ``host-only`` can't quietly put desktop code on a board.
 MIP_SPLIT_KEYS = frozenset({"host-only", "pypi-extras", "pypi-desktop", "top-level"})
+
+#: What the omnipython package itself holds; the families it requires have the rest.
+UMBRELLA_FILE = "omnipython/__init__.py"
 
 #: The desktop package ships utils/ plus this board config, whole.
 DESKTOP_BOARD_DIR = "board_configs/desktop"
@@ -608,17 +611,21 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
     for name in families:
         destination = _claim(tree, name, f"packages/{name}/")
         assemble_family(root, name, destination, available, version, library, local)
+    # The umbrella's one file. Firmware that froze the library has it, which is
+    # how omip there knows that its own omnipython runs ahead of a newer one.
+    available.discard(UMBRELLA_FILE)
     if available:
         raise BuildError(f"lib/ modules missing from family manifests: {', '.join(sorted(available))}")
 
     package = _claim(tree, "omnipython", "lib/")
+    _copy(lib / UMBRELLA_FILE, package / UMBRELLA_FILE)
     (package / "manifest.py").write_text(
         render_manifest(
             description=lock.repo["omnipython"]["description"],
             version=version,
             pypi="omnipython",
             requires=tuple(name for name in families if name != "bledev") + ("endpointkit",),
-            payloads=(),
+            payloads=(_files_payload("omnipython", ["__init__.py"]),),
             library=library,
             local=local,
         ),

@@ -164,18 +164,18 @@ class Updates(_Releases, _ResetSet, Indexes):
             self.install("stock-client")
 
     def test_update_transfers_files_from_omnipython_to_a_family(self):
-        shared = "displaydev/__init__.py"
+        shared = "screenkit/__init__.py"
         self.release("omnipython", "1.0", {shared: "V = 1\n", "obsolete.py": "V = 1\n"})
         self.install("omnipython")
-        self.release("displaydev", "1.1", {shared: "V = 2\n"})
-        self.release("omnipython", "1.1", {}, deps=["displaydev"])
+        self.release("screenkit", "1.1", {shared: "V = 2\n"})
+        self.release("omnipython", "1.1", {}, deps=["screenkit"])
         changed = self.quiet(self.omip.update, "omnipython", target=str(self.target), prompt=False)
         self.assertIn(("omnipython", "1.0", "1.1", False), changed)
         self.assertEqual(self.text(shared), "V = 2\n")
         self.assertFalse((self.target / "obsolete.py").exists())
         self.quiet(self.omip.uninstall, "omnipython", target=str(self.target))
         self.assertEqual(self.text(shared), "V = 2\n")
-        self.quiet(self.omip.uninstall, "displaydev", target=str(self.target))
+        self.quiet(self.omip.uninstall, "screenkit", target=str(self.target))
         self.assertFalse((self.target / shared).exists())
 
     def test_split_update_keeps_the_old_record_if_a_family_cannot_fit(self):

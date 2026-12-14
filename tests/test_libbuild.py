@@ -1328,7 +1328,7 @@ class Lockfile(unittest.TestCase):
 
     def test_no_pinned_package_shadows_one_built_here(self):
         lock = libbuild.read_lock(ROOT)
-        here = {"omnipython", "omnipython-desktop", *lock.folders, *(n for n, s in _split().items() if s.get("top-level") or s.get("own-package"))}
+        here = {"omnipython", "omnipython-desktop", *lock.folders, *(n for n, s in _split().items() if s.get("top-level"))}
         self.assertEqual(set(lock.pinned) & here, set())
 
     def test_every_folder_package_has_a_version_and_its_sources(self):

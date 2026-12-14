@@ -78,7 +78,9 @@ class FamilyPackages(unittest.TestCase):
         )
         self.assertEqual(set(libbuild.family_names(ROOT, self.lock, self.split)), FAMILIES)
         self.assertEqual(set(self.manifests["omnipython"].deps), FAMILIES - {"bledev"} | {"endpointkit"})
-        self.assertEqual(self.manifests["omnipython"].files, [])
+        # Firmware from before the split has this file frozen in, and omip refuses a
+        # package that needs a newer omnipython only when it finds it there.
+        self.assertEqual([file.target_path for file in self.manifests["omnipython"].files], ["omnipython/__init__.py"])
         self.assertEqual(self.paths(self.closure("omnipython")), before | self.paths({"endpointkit"}))
         for name in FAMILIES | {"omnipython", "endpointkit"}:
             self.assertEqual(self.manifests[name]._metadata[0]["version"], self.version)
