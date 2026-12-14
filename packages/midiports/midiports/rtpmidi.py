@@ -137,18 +137,16 @@ def _rand32():
 
 def _default_name():
     try:
-        import boarddev
-
         return boarddev.name()
-    except Exception:
-        pass
+    except Exception as exc:
+        boarddev.log("midiports.rtpmidi", "Reading the RTP-MIDI session name failed.", exc, quiet=True)
     try:
         import socket
 
         host = socket.gethostname()
         if host:
             return host.split(".")[0]
-    except Exception:
+    except (ImportError, AttributeError, OSError):
         pass
     return "OmniPython"
 

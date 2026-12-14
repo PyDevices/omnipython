@@ -289,7 +289,8 @@ class Peripheral:
         self.last_send_us = None
         try:
             self._write_notifies = bool(ble.capabilities().get("write_notifies", False))
-        except Exception:
+        except Exception as exc:
+            boarddev.log("bledev.hid", "Reading BLE HID capabilities failed.", exc, quiet=True)
             self._write_notifies = False
         self._leds = []
         self._leds_flag = asyncio.Event()

@@ -123,6 +123,143 @@ assert seen == [
 """
 
 
+HANDLED_FAILURES = {
+    "appdev": (
+        "appdev.app", "The before_quit callback failed.", "error",
+        """
+from appdev import App
+
+app = App(displays=[])
+app.before_quit = fail
+app.request_quit()
+assert app.quit_requested
+""",
+    ),
+    "audiodev": (
+        "audiodev.web_audio", "Resuming browser audio failed.", "error",
+        """
+from audiodev import web_audio
+
+class SuspendedContext:
+    state = "suspended"
+    resume = fail
+
+assert web_audio._try_resume_context(SuspendedContext()) == "suspended"
+""",
+    ),
+    "bledev": (
+        "bledev.hid", "Reading BLE HID capabilities failed.", "error",
+        """
+from bledev import hid
+
+class BrokenAdapter:
+    capabilities = fail
+
+peripheral = hid.Peripheral(BrokenAdapter(), name="Test keyboard")
+assert not peripheral._write_notifies
+""",
+    ),
+    "displaydev": (
+        "displaydev.sdldisplay", "Reading the SDL screen size failed.", "error",
+        """
+class SDL:
+    pass
+
+sdl = SDL()
+sdl.SDL_PIXELFORMAT_ABGR8888 = sdl.SDL_PIXELFORMAT_RGBA8888 = 0
+sdl.SDL_WINDOW_SHOWN = 0
+sdl.SDL_RENDERER_ACCELERATED = sdl.SDL_RENDERER_PRESENTVSYNC = 0
+sdl.SDL_WINDOWPOS_CENTERED = 0
+sdl.SDL_Event = object
+sdl.SDL_GetDisplayUsableBounds = sdl.SDL_GetDesktopDisplayMode = fail
+sys.modules["_sdl2"] = sdl
+
+from displaydev import sdldisplay
+
+assert sdldisplay._desktop_usable() == (0, 0, 0, 0)
+""",
+    ),
+    "midiports": (
+        "midiports.rtpmidi", "Reading the RTP-MIDI session name failed.", "error",
+        """
+sys.path.insert(0, "../packages/midiports")
+
+from midiports import rtpmidi
+
+boarddev.name = fail
+assert rtpmidi._default_name()
+""",
+    ),
+}
+
+# A browser reports a resume() that fails by rejecting its promise.
+REJECTED_SCRIPT = """
+import sys
+
+import boarddev
+
+seen = []
+boarddev.set_log(lambda *entry: seen.append(entry))
+
+class Promise:
+    def __init__(self, error):
+        self.error = error
+
+    def then(self, ok, err):
+        err(self.error)
+
+class Context:
+    state = "suspended"
+
+    def __init__(self, error):
+        self.error = error
+
+    def resume(self):
+        return Promise(self.error)
+
+listeners = {}
+
+class Document:
+    def addEventListener(self, name, callback, *opts):
+        listeners[name] = callback
+
+class JS:
+    document = Document()
+
+from audiodev import web_audio
+
+web_audio.create_proxy = lambda callback: callback
+sys.modules["js"] = JS()
+error = RuntimeError("closed")
+
+def check(message):
+    # A JS error object isn't an exception, so the hook gets one that holds its text.
+    assert [entry[:2] for entry in seen] == [("audiodev.web_audio", message)] * 2, seen
+    assert seen[0][2] is error
+    assert isinstance(seen[1][2], RuntimeError) and str(seen[1][2]) == "InvalidStateError"
+    del seen[:]
+
+for reason in (error, "InvalidStateError"):
+    assert web_audio._try_resume_context(Context(reason)) == "suspended"
+check("Resuming browser audio failed.")
+for reason in (error, "InvalidStateError"):
+    web_audio._arm_resume_on_gesture(Context(reason))
+listeners["pointerdown"]()
+check("Resuming browser audio after a gesture failed.")
+"""
+
+FAILURE_SETUP = """
+import boarddev
+
+seen = []
+boarddev.set_log(lambda *entry: seen.append(entry))
+error = RuntimeError("private failure details")
+
+def fail(*args):
+    raise error
+"""
+
+
 class TestLog(unittest.TestCase):
     def run_script(self, interpreter, code):
         script = "import sys\nsys.path.insert(0, %r)\n" % str(LIB) + code
@@ -175,3 +312,21 @@ class TestLog(unittest.TestCase):
 
     def test_library_failures_micropython(self):
         self.run_script(need_micropython(self), LIBRARY_SCRIPT)
+
+    def check_handled_failures(self, interpreter):
+        for package, (source, message, exc, script) in HANDLED_FAILURES.items():
+            with self.subTest(package=package):
+                expected = "\nassert seen == [(%r, %r, %s)], seen\n" % (source, message, exc or "None")
+                self.run_script(interpreter, FAILURE_SETUP + script + expected)
+
+    def test_rejected_resume_cpython(self):
+        self.run_script(sys.executable, REJECTED_SCRIPT)
+
+    def test_rejected_resume_micropython(self):
+        self.run_script(need_micropython(self), REJECTED_SCRIPT)
+
+    def test_handled_failures_cpython(self):
+        self.check_handled_failures(sys.executable)
+
+    def test_handled_failures_micropython(self):
+        self.check_handled_failures(need_micropython(self))

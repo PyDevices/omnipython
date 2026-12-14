@@ -8,6 +8,7 @@ displaydev.windisplay — Win32 HWND display driver (CPython on Windows).
 
 import struct
 
+import boarddev
 import uwin32 as win
 
 from displaydev import _DESKTOP_WINDOW_CHROME_H, _windowicon
@@ -499,7 +500,8 @@ class WinDisplay(DesktopDisplay):
         """
         try:
             ptr = win.VirtualAlloc(nbytes)
-        except Exception:
+        except Exception as exc:
+            boarddev.log("displaydev.windisplay", "Allocating the Windows framebuffer failed.", exc, quiet=True)
             ptr = 0
         if ptr:
             self._buffer_ptr = ptr

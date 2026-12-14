@@ -69,7 +69,7 @@ def _main_file():
     if m is None:
         try:
             import __main__ as m
-        except Exception:
+        except ImportError:
             return None
     return getattr(m, "__file__", None)
 
@@ -87,7 +87,7 @@ def _cmdline_tokens():
             toks = tuple(t.decode() for t in f.read().split(b"\0") if t)
         if toks:
             return toks
-    except Exception:
+    except (OSError, UnicodeError):
         pass
     if sys.platform == "win32":
         try:
@@ -249,7 +249,7 @@ def _crashed():
         return False
     try:
         return sys.exc_info()[0] is not None
-    except Exception:
+    except AttributeError:
         return False
 
 
@@ -319,7 +319,7 @@ def _cp_break_watch():
         import supervisor
 
         rt = supervisor.runtime
-    except Exception:
+    except (ImportError, AttributeError):
         return None
     try:
         backlog = rt.serial_bytes_available

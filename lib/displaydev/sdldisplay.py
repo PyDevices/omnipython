@@ -398,8 +398,8 @@ def _desktop_usable(display_index=0):
             w, h = struct.unpack_from("<ii", mode, 4)
             if w > 0 and h > 0:
                 return 0, 0, w, h
-    except Exception:
-        pass
+    except Exception as exc:
+        boarddev.log("displaydev.sdldisplay", "Reading the SDL screen size failed.", exc, quiet=True)
     return 0, 0, 0, 0
 
 

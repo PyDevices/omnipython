@@ -368,14 +368,14 @@ class _Server:
         ble = self.ble
         try:
             ble.config(mtu=nus.MTU)
-        except Exception:
-            pass
+        except Exception as exc:
+            boarddev.log("bledev.repl", "Setting the BLE REPL MTU failed.", exc, quiet=True)
         try:
             # The name hosts show for a paired board (Windows' Settings list)
             # is the GAP name, not the advertised one: make them the same.
             ble.config(gap_name=self.name)
-        except Exception:
-            pass
+        except Exception as exc:
+            boarddev.log("bledev.repl", "Setting the BLE REPL device name failed.", exc, quiet=True)
         # With pairing, the stack itself refuses the protected characteristics
         # to a link that isn't encrypted (or, for a passkey, authenticated),
         # before anything here sees the request.
