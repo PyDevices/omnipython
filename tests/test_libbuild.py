@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -24,6 +25,9 @@ from contextlib import redirect_stdout
 from io import StringIO
 from unittest import mock
 from pathlib import Path
+
+import _mprun
+from test_omip import MPY_CHANNEL, serve
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -921,7 +925,7 @@ class Bundle(unittest.TestCase):
         for kind in ("6", "py"):
             body = json.loads((out / "package" / kind / "app-clock" / "latest.json").read_text())
             self.assertEqual(body["target"], "apps")
-            self.assertEqual(body["deps"], [["one", "latest"], ["two", "latest"], ["icons", "latest"], ["app-perch", "latest"]])
+            self.assertEqual(body["deps"], [["one", "1.2.3"], ["two", "1.2.3"], ["icons", "latest"], ["app-perch", "1.2.3"]])
             self.assertEqual(body["upstream"], [["requests", "latest"]])
             self.assertEqual(body["urls"], [["clock/bank.sf2", "https://example.com/bank.sf2"]])
             self.assertEqual(body["url_hashes"], [["clock/bank.sf2", "5f" * 32]])
@@ -931,9 +935,10 @@ class Bundle(unittest.TestCase):
         every = json.loads((out / "package" / "6" / "apps" / "latest.json").read_text())
         self.assertEqual(every["hashes"][0][0], "__init__.mpy")
         self.assertEqual(every["target"], "apps")
+        self.assertEqual(every["deps"], [["app-clock", "1.2.3"], ["app-perch", "1.2.3"]])
         bundle = json.loads((out / "package" / "6" / "all" / "latest.json").read_text())
         self.assertEqual(bundle["hashes"], [])
-        self.assertEqual(bundle["deps"], [["one", "latest"], ["three", "latest"], ["two", "latest"]])
+        self.assertEqual(bundle["deps"], [["one", "1.2.3"], ["three", "1.2.3"], ["two", "1.2.3"]])
 
     def namespace(self):
         """lib/kit with no __init__.py, holding the subpackages kit.ui and kit.app."""
@@ -1015,13 +1020,13 @@ class Bundle(unittest.TestCase):
             ext = "mpy" if kind == "6" else "py"
             for app in ("app-clock", "app-perch"):
                 body = json.loads((out / "package" / kind / app / "latest.json").read_text())
-                self.assertIn(["apps-init", "latest"], body["deps"], app)
+                self.assertIn(["apps-init", "1.2.3"], body["deps"], app)
             init = json.loads((out / "package" / kind / "apps-init" / "latest.json").read_text())
             self.assertEqual(init["target"], "apps")
             self.assertEqual([path for path, _ in init["hashes"]], [f"__init__.{ext}"])
             self.assertEqual(init.get("deps", []), [])
         every = json.loads((out / "package" / "6" / "apps" / "latest.json").read_text())
-        self.assertNotIn(["apps-init", "latest"], every.get("deps", []))
+        self.assertNotIn("apps-init", dict(every.get("deps", [])))
 
     def test_an_app_needing_a_folder_package_that_isnt_there_fails(self):
         pinned = self.with_apps_init()
@@ -1057,7 +1062,7 @@ class Bundle(unittest.TestCase):
             ext = "mpy" if kind == "6" else "py"
             small = json.loads((out / "package" / kind / "apps-small" / "latest.json").read_text())
             self.assertEqual(small["target"], "apps")
-            self.assertEqual(small["deps"], [["app-perch", "latest"]])
+            self.assertEqual(small["deps"], [["app-perch", "1.2.3"]])
             self.assertEqual([path for path, _ in small["hashes"]], [f"__init__.{ext}"])
 
     def test_apps_small_listing_an_app_that_isnt_there_fails(self):
@@ -1072,7 +1077,7 @@ class Bundle(unittest.TestCase):
             "two": {"deps": ["one"], "upstream": [], "circuitpython": []},
         }}), encoding="utf-8")
 
-    def test_a_members_minimum_goes_in_its_deps_and_in_the_index_needs(self):
+    def test_a_members_minimum_goes_in_its_json_and_in_the_index_needs(self):
         pinned = self.with_apps()
         self.floors({"icons": "0.9.1.dev6"})
         libbuild.assemble_pinned(pinned, self.scratch / "src", self.tree, "lib", self.local)
@@ -1088,13 +1093,121 @@ class Bundle(unittest.TestCase):
         libbuild.compile_index(self.tree, out, [FakeMpyCross()], "lib", None, 8)
         for kind in ("6", "py"):
             body = json.loads((out / "package" / kind / "one" / "latest.json").read_text())
-            self.assertEqual(body["deps"], [["icons", ">=0.9.1.dev6"]])
+            self.assertEqual(body["deps"], [["icons", "latest"]])
+            self.assertEqual(body["minimums"], {"icons": "0.9.1.dev6"})
+            sibling = json.loads((out / "package" / kind / "two" / "latest.json").read_text())
+            self.assertEqual(sibling["omip_deps"], [["one", "1.2.3"]])
+            self.assertNotIn("deps", sibling)
         listed = {entry["name"]: entry.get("needs") for entry in json.loads((out / "index.json").read_text())["packages"]}
         # What needs one, directly or through an app, carries its floor too.
         for name in ("one", "two", "all", "app-clock", "apps"):
             self.assertEqual(listed[name], [["icons", "0.9.1.dev6"]], name)
         self.assertIsNone(listed["three"])
         self.assertIsNone(listed["icons"])
+
+    def test_an_app_cannot_pin_a_different_release_or_give_an_invalid_floor(self):
+        pinned = self.with_apps()
+        path = self.scratch / "src" / "apps" / "perch" / "package.json"
+        body = json.loads(path.read_text())
+        for dep, version, wanted in (("all", "9.0.0", "all must be 1.2.3"), ("icons", ">=oops", "isn't a version")):
+            with self.subTest(dep=dep):
+                path.write_text(json.dumps(dict(body, deps=[[dep, version]])), encoding="utf-8")
+                tree = libbuild.Tree(self.scratch / ("new-" + dep))
+                tree.path.mkdir()
+                shutil.copytree(self.tree.path / "icons", tree.path / "icons")
+                tree.packages["icons"] = "icons/"
+                with self.assertRaisesRegex(libbuild.BuildError, wanted):
+                    libbuild.assemble_pinned(pinned, self.scratch / "src", tree, "lib", self.local)
+
+    def test_installing_and_updating_an_app_keeps_its_release_together(self):
+        source = self.scratch / "src"
+        apps = source / "apps"
+        (apps / "app.schema.json").parent.mkdir()
+        (apps / "app.schema.json").write_text("{}")
+        for name in ("clock", "home"):
+            self.app(name, {"applibs": ["applibs.ui"]})
+        (apps / "apps-init.json").write_text(json.dumps({"target": "apps", "urls": [["__init__.py", "__init__.py"]]}))
+        self.member("applibs/ui")
+        self.member("applibs/app")
+        (source / "lib" / "applibs.json").write_text(json.dumps({"libraries": {
+            "applibs.app": {"deps": ["applibs.ui"]},
+            "applibs.ui": {"deps": ["applibs.app", "icons"], "minimums": {"icons": "1.0.0"}},
+        }}))
+        out = self.scratch / "index"
+        versions = ["1.0.0", "2.0.0"]
+        for version in versions:
+            for name in ("clock", "home"):
+                app = apps / name / "package.json"
+                body = json.loads(app.read_text())
+                app.write_text(json.dumps(dict(body, deps=[
+                    ["applibs", version], ["github:Org/repo/apps/apps-init.json", "main"], ["icons", ">=" + version],
+                ])))
+            (apps / "__init__.py").write_text(f"RELEASE = {version!r}\n")
+            tree = libbuild.Tree(self.scratch / version)
+            tree.path.mkdir()
+            icons = libbuild._claim(tree, "icons", "icons/")
+            (icons / "manifest.py").write_text(f'metadata(version="{version}")\nmodule("icons.py")\n')
+            (icons / "icons.py").write_text(f"RELEASE = {version!r}\n")
+            pinned = libbuild.Pinned("applibs", "Org/repo", "v" + version, "App libraries", None, bundle=True, apps="apps")
+            libbuild.assemble_pinned(pinned, source, tree, "lib", self.local)
+            libbuild.compile_index(tree, out, [], "lib", None, 8)
+        index = out / "index.json"
+        listing = json.loads(index.read_text())
+        for entry in listing["packages"]:
+            entry["versions"] = {"py": versions, MPY_CHANNEL: versions}
+        index.write_text(json.dumps(listing))
+        # Serve Python source on the MicroPython channel, as a package can.
+        shutil.copytree(out / "package" / "py", out / "package" / MPY_CHANNEL)
+        server, url = serve(out)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        runtime = """
+import sys
+import omip
+omip.INDEX = omip.UPSTREAM = {url!r}
+root = {root!r}
+lib = root + "/lib"
+sys.path.insert(0, lib)
+assert omip.install("app-clock@1.0.0", target=lib, prompt=False)
+assert omip.install("app-home@1.0.0", target=lib, prompt=False)
+for name in ("app-clock", "app-home", "applibs.ui", "applibs.app", "apps-init"):
+    assert omip.versions()[name] == "1.0.0", omip.versions()
+with open(root + "/apps/__init__.py") as stream:
+    assert "RELEASE = '1.0.0'" in stream.read()
+assert omip.install("icons@1.0.0", target=lib, prompt=False)
+assert ("app-clock", "1.0.0", "2.0.0", False) in omip.outdated(prompt=False)
+changed = omip.update("app-clock", target=lib, prompt=False)
+for name in ("app-clock", "app-home", "applibs.ui", "applibs.app", "apps-init", "icons"):
+    assert (name, "1.0.0", "2.0.0", False) in changed, changed
+with open(root + "/apps/__init__.py") as stream:
+    assert "RELEASE = '2.0.0'" in stream.read()
+print("LOCKSTEP OK")
+"""
+        stock = """
+import mip
+mip.install("applibs", index={url!r}, target=root + "/stock", version="1.0.0", mpy=False)
+for member in ("ui", "app"):
+    with open(root + "/stock/applibs/" + member + "/__init__.py") as stream:
+        assert "1.0.0" in stream.read()
+print("STOCK MIP OK")
+"""
+        interpreters = [("CPython", sys.executable)]
+        if _mprun.micropython():
+            interpreters.append(("MicroPython", _mprun.micropython()))
+        for name, interpreter in interpreters:
+            with self.subTest(runtime=name):
+                home = self.scratch / name
+                home.mkdir()
+                env = dict(os.environ, PYTHONPATH=str(ROOT / "lib"), MICROPYPATH=str(ROOT / "lib") + ":.frozen")
+                script = runtime + stock if name == "MicroPython" else runtime
+                result = subprocess.run(
+                    [interpreter, "-c", script.format(url=url, root=str(home))], cwd=home, env=env,
+                    text=True, capture_output=True, timeout=45,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("LOCKSTEP OK", result.stdout)
+                if name == "MicroPython":
+                    self.assertIn("STOCK MIP OK", result.stdout)
 
     def test_a_minimum_no_release_meets_stops_the_build(self):
         pinned = self.with_apps()

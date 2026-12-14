@@ -437,8 +437,7 @@ def minimum_of(name: str, version) -> str:
     A version names the oldest copy of one of our packages that will do, the
     firmware's frozen one included, so a board config that passes displaydev an
     argument an older copy lacks can say so. omip refuses a board whose copy is
-    older, before anything lands. An exact version isn't one: the index keeps
-    only the newest of each package.
+    older, before anything lands. A manifest's version constraint is a minimum.
     """
     text = str(version)
     if not text.startswith(">="):
@@ -517,9 +516,11 @@ class Tree:
     native: dict[str, "NativeRelease"] = field(default_factory=dict)
     # Deps a package's JSON lists beside what its manifest requires: lib-lock.json's pinned.<name>.deps.
     lock_deps: dict[str, tuple[str, ...]] = field(default_factory=dict)
-    # The oldest version of a dep a bundle member works with, from applibs.json's
-    # "minimums": {member: {dep: version}}. A manifest's require(version=">=X") says the same.
+    # The oldest version of a dep an app or library works with.
     minimums: dict[str, dict[str, str]] = field(default_factory=dict)
+    # Packages that share a release, and libraries whose sibling deps only omip follows.
+    release_groups: dict[str, frozenset[str]] = field(default_factory=dict)
+    app_libraries: set[str] = field(default_factory=set)
 
 
 def family_names(root: Path, split: dict[str, dict]) -> list[str]:
@@ -824,10 +825,8 @@ def render_bundle_manifest(pinned: Pinned, members: dict[str, tuple[str, ...]], 
 BUNDLE_NEEDS_FILE = "applibs.json"
 _NEEDS_KEYS = ("deps", "upstream", "circuitpython")
 #: Beside those, a member can give the oldest version of a dep it works with:
-#: ``"minimums": {"endpointkit": "0.9.1.dev6"}``. Its JSON then lists that dep
-#: as ``[name, ">=0.9.1.dev6"]``, as a board config's ``require(name,
-#: version=">=X")`` does, so omip won't install it on a firmware whose frozen
-#: copy is older.
+#: ``"minimums": {"endpointkit": "0.9.1.dev6"}``. The index gives omip that
+#: floor separately for app libraries, so stock mip can fetch their deps.
 _MINIMUMS_KEY = "minimums"
 
 
@@ -918,7 +917,11 @@ def assemble_bundle(pinned: Pinned, source_root: Path, tree: Tree, library: str,
         if name in needs:
             tree.needs[name] = needs[name]
     if pinned.apps:
+        before = set(tree.packages)
         assemble_apps(pinned, source_root, tree, library, here)
+        group = frozenset({pinned.name, *members} | (set(tree.packages) - before))
+        tree.release_groups.update(dict.fromkeys(group, group))
+        tree.app_libraries.update(members)
 
 
 #: What an app package is called on the index, and the package of every app.
@@ -963,13 +966,16 @@ def app_needs(body: dict, name: str, pinned: Pinned, apps: set[str], members: se
     """
     own = f"github:{pinned.repository}/{pinned.apps}/"
     deps: list[str] = []
+    floors: dict[str, str] = {}
 
     def add(dep: str) -> None:
         if dep not in deps:
             deps.append(dep)
 
-    for dep, _version in body.get("deps", ()):
+    for dep, version in body.get("deps", ()):
         if dep == pinned.name:
+            if version not in (None, "latest", pinned.version):
+                raise BuildError(f"{where}: {dep} must be {pinned.version} at {pinned.ref}")
             # An app from a release that doesn't list them needs the bundle whole.
             listed = body.get(pinned.name) or [pinned.name]
             for member in listed:
@@ -997,8 +1003,12 @@ def app_needs(body: dict, name: str, pinned: Pinned, apps: set[str], members: se
             add(package)
         elif dep in tree.packages or dep in members:
             add(dep)
+            if version and version.startswith(">="):
+                floors[dep] = minimum_of(dep, version)
         else:
             raise BuildError(f"{where}: needs {dep!r}, which isn't on the index")
+    if floors:
+        tree.minimums[APP_PREFIX + name] = floors
     return {
         "deps": deps,
         "upstream": [dep for dep, _version in body.get("upstream", ())],
@@ -1029,7 +1039,7 @@ def assemble_folder_packages(
     """
     own = f"github:{pinned.repository}/{pinned.apps}/"
     for where in sorted(folder.glob("*.json")):
-        if where.name == "package.json":
+        if where.name in ("package.json", "app.schema.json"):
             continue
         try:
             body = json.loads(where.read_text(encoding="utf-8"))
@@ -1895,6 +1905,7 @@ def compile_index(
     entries = []
     # Each package's floors, {dep: oldest version}, and its version, for index.json's needs.
     floors_of: dict[str, dict[str, str]] = {}
+    pins_of: dict[str, dict[str, str]] = {}
     versions_of: dict[str, str] = {}
     with tempfile.TemporaryDirectory(prefix="libbuild-") as scratch:
         scratch_dir = Path(scratch)
@@ -1952,6 +1963,19 @@ def compile_index(
             floors = {**tree.minimums.get(name, {}), **manifest.minimums}
             floors_of[name] = {dep: floor for dep, floor in floors.items() if dep in deps}
             versions_of[name] = version
+            siblings = tree.release_groups.get(name, ())
+            pins_of[name] = {dep: version for dep in deps if dep in siblings}
+            pairs = []
+            omip_deps = []
+            for dep in deps:
+                if dep in pins_of[name]:
+                    pair = [dep, pins_of[name][dep]]
+                    # The bundle lists every member for mip, which would recurse
+                    # forever on cyclic member imports.
+                    (omip_deps if name in tree.app_libraries else pairs).append(pair)
+                else:
+                    wanted = ">=" + floors[dep] if dep in floors and name not in tree.app_libraries else "latest"
+                    pairs.append([dep, wanted])
             # What the package needs from micropython-lib. mip and mpremote
             # stop at the first dep they can't find on the index they were
             # given, so these aren't deps: only omip reads this key.
@@ -1976,8 +2000,12 @@ def compile_index(
                 if tree.url_hashes.get(name):
                     # Only omip reads this key: mip fetches each URL every time.
                     body["url_hashes"] = tree.url_hashes[name]
-                if deps:
-                    body["deps"] = [[dep, ">=" + floors[dep] if dep in floors else "latest"] for dep in deps]
+                if pairs:
+                    body["deps"] = pairs
+                if omip_deps:
+                    body["omip_deps"] = omip_deps
+                if name in tree.app_libraries and floors_of[name]:
+                    body["minimums"] = floors_of[name]
                 if needed:
                     body["upstream"] = [[dep, "latest"] for dep in needed]
                 if adafruit:
@@ -2008,6 +2036,10 @@ def compile_index(
             # Only omip reads this key: outdated() holds back a release whose
             # needs the firmware's frozen copies don't meet, with no JSON to fetch.
             entry["needs"] = [[dep, needs[dep]] for dep in sorted(needs)]
+        if entry["name"] in tree.release_groups:
+            pins = index_needs(entry["name"], compiled_info.deps, pins_of)
+            if pins:
+                entry["pins"] = [[dep, pins[dep]] for dep in sorted(pins)]
     updated = int(os.environ.get("SOURCE_DATE_EPOCH") or time.time())
     _write_json({"v": INDEX_JSON_VERSION, "updated": updated, "packages": entries}, out / "index.json", minify=False)
     check_no_overwrites(out, sorted(tree.packages))
@@ -2123,7 +2155,8 @@ def check_no_overwrites(index: Path, names: list[str]) -> None:
                             f"contents; mip would leave {current}'s"
                         )
                     seen.setdefault(key, (current, short))
-                stack.extend(dep for dep, _version in body.get("deps", ()))
+                for key in ("deps", "omip_deps"):
+                    stack.extend(dep for dep, _version in body.get(key, ()))
 
 
 def _package_files(index: Path, name: str) -> set[str]:
