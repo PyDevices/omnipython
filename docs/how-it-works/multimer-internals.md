@@ -157,6 +157,10 @@ scheduler entry and clears its active flag in `finally`. MicroPython's
 `cur_task` can still point to a task after Ctrl-C, so a task pointer alone
 cannot tell whether the scheduler owns the thread.
 
+The timer disarms itself once the queue and the poller are both empty, so a
+task started by a background task keeps running after its parent returns. At a
+CPython prompt it stays armed until `stop_background()`.
+
 If the first call comes from a scheduler already on the stack, the timer
 waits for a guarded scheduler exit or for the firmware to confirm that the
 REPL is idle. A polling scheduler can also leave `cur_task` empty. On CPython, the input hook gives the prompt's loop single turns

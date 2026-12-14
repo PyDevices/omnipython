@@ -109,6 +109,11 @@ def _prune():
             del _tasks[i]
 
 
+def _drained():
+    io = _core._io_queue
+    return _core._task_queue.peek() is None and not (io and io.map)
+
+
 def _step(timer):
     if _busy():
         return
@@ -117,8 +122,9 @@ def _step(timer):
     _foreground(_turn(), True)
     _prune()
     # An extra turn lets asyncio report failures from detached tasks whose
-    # completion it noticed before it reached their exception handler.
-    if not had_tasks and not _tasks and timer is not None:
+    # completion it noticed before it reached their exception handler. A task
+    # these started, such as start_server()'s, may outlive them in the queue.
+    if not had_tasks and not _tasks and timer is not None and _drained():
         timer.deinit()
 
 

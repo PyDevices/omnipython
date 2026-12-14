@@ -253,7 +253,25 @@ def socket_io():
         server.close()
 
 
-checks = (late_attach, foreground, foreground_entry, tasks, step_interrupt, reset, socket_io)
+def outliving_child():
+    ran = []
+
+    async def child_loop():
+        for _ in range(8):
+            ran.append(True)
+            await asyncio.sleep_ms(10)
+
+    async def parent():
+        asyncio.create_task(child_loop())
+
+    task = multimer.background(parent())
+    wait(task.done, "parent did not finish")
+    # As start_server() leaves its server running after it returns.
+    wait(lambda: len(ran) == 8, "a child task stopped when its parent finished")
+    wait(quiet, "the last child left a timer armed")
+
+
+checks = (late_attach, foreground, foreground_entry, tasks, step_interrupt, reset, outliving_child, socket_io)
 for check in checks:
     check()
     print("PASS", check.__name__)

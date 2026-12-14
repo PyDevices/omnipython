@@ -6,6 +6,7 @@
 import os
 import select
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -30,7 +31,7 @@ class BackgroundTasks(unittest.TestCase):
         )
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertEqual(run.stderr.count("ValueError: unique background failure"), 1, run.stderr)
-        self.assertEqual(run.stdout.count("PASS "), 7, run.stdout)
+        self.assertEqual(run.stdout.count("PASS "), 8, run.stdout)
 
     def test_cpython_running_loop(self):
         code = """
@@ -136,6 +137,19 @@ asyncio.run(main())
                 send("print('STEP_ENDED', interrupted.done(), not task.done())")
                 expect(b"STEP_ENDED True True")
                 expect(b">>> ")
+            # start_server() returns at once and leaves the server on the loop.
+            send('import asyncio; exec("async def echo(r, w):\\n w.write(await r.read(9))\\n await w.drain()\\n w.close()")')
+            expect(b">>> ")
+            with socket.socket() as free:
+                free.bind(("127.0.0.1", 0))
+                port = free.getsockname()[1]
+            send(f"task.cancel(); server = multimer.background(asyncio.start_server(echo, '127.0.0.1', {port}))")
+            expect(b">>> ")
+            time.sleep(.3)
+            with socket.create_connection(("127.0.0.1", port), 3) as client:
+                client.settimeout(3)
+                client.sendall(b"hello")
+                self.assertEqual(client.recv(9), b"hello")
             send(f"multimer.stop_background(); {sleep}; print('STOPPED', not multimer.timers(), task.done())")
             expect(b"STOPPED True True")
         finally:

@@ -26,9 +26,29 @@ updates. Each `await` that suspends the task gives the loop a chance to run
 other tasks. A blocking C call such as MicroPython's `WLAN.scan()` holds the
 thread for the duration, so both the prompt and the other tasks wait.
 
+A server answers while you type. Keep it inside a coroutine that waits for
+it, so cancelling the task closes the server too:
+
+```python
+import asyncio
+
+async def echo(reader, writer):
+    writer.write(await reader.read(64))
+    await writer.drain()
+    writer.close()
+
+async def serve():
+    server = await asyncio.start_server(echo, "0.0.0.0", 9000)
+    await server.wait_closed()
+
+task = multimer.background(serve())
+```
+
 Call `task.cancel()` to request cancellation. A task can release resources in
 a `finally` block. Call `multimer.stop_background()` from the prompt to cancel
-background tasks and disarm their timer before resetting the board.
+background tasks and disarm their timer before resetting the board. It cancels
+the tasks you passed to `background()`. Tasks those started with
+`asyncio.create_task()` stop running until the next background task.
 `multimer.stop_all()` also stops your other timers. If a task needs to await
 during cleanup, cancel it and give the loop time to finish before resetting.
 

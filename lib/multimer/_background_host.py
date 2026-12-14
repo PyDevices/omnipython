@@ -35,9 +35,9 @@ def _turn():
 
 def _step(timer):
     if _inputhook.delivering:
+        # Stays armed until stop(): a finished task can leave a server or a
+        # reader on the loop, and no public call says whether one is there.
         _turn()
-        if not any(task.get_loop() is _prompt_loop for task in _tasks):
-            timer.deinit()
 
 
 async def _native_task(coro):
