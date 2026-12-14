@@ -100,7 +100,8 @@ import sys
 
 import endpointkit
 from endpointkit import device as devside
-from multimer import asleep_ms, background, hold, load_asyncio, sleep_ms, ticks_add, ticks_diff, ticks_ms
+import multimer
+from multimer import asleep_ms, background, hold, sleep_ms, ticks_add, ticks_diff, ticks_ms
 import usb.device
 
 #: The HID devices each kind serves, by the names ``usb_hid.Device`` gives them.
@@ -610,7 +611,7 @@ class _TaskOut(DeviceProvider):
             if task is None:
                 return
             if sys.implementation.name == "micropython":
-                aio = load_asyncio()
+                aio = multimer.asyncio
                 try:
                     current = aio.current_task()
                 except RuntimeError:
