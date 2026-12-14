@@ -508,6 +508,28 @@ class FirstLookDuringAnImportTest(unittest.TestCase):
         follower._look()
         self.assertTrue(follower._usb, "the first look found the host port")
 
+    def test_an_attached_computer_defers_the_host_until_a_later_look(self):
+        import usb.core
+
+        usb.core.running = mock.Mock(return_value=False)
+        usb.core.computer_attached = mock.Mock(return_value=True)
+        usb.core.start = mock.Mock()
+        follower = appdev_hid.Follower(self.app, registry=_Registry(), look_ms=100000)
+        self.addCleanup(follower.close)
+
+        self.assertIsNone(appdev_hid.usb_host_start())
+        self.assertFalse(appdev_hid.register_usb(follower.registry))
+        follower._look()
+        follower._look()
+        usb.core.start.assert_not_called()
+        self.assertFalse(follower._usb)
+
+        usb.core.computer_attached.return_value = False
+        follower._look()
+        follower._look()
+        usb.core.start.assert_called_once_with(full_speed=False)
+        self.assertTrue(follower._usb)
+
 
 class OnBoardTest(unittest.TestCase):
     def test_a_computer_is_not_a_board(self):

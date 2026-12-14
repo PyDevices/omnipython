@@ -245,6 +245,18 @@ def stop():
     _started = _full_speed = _classes = None
 
 
+def computer_attached():
+    """Check whether a computer is using the controller the USB host would take.
+
+    Returns:
+        bool: True when a computer has configured the USB device on that
+        controller. False on older firmware or with a separate controller.
+        The check leaves the port as it is.
+    """
+    query = getattr(_usbhost, "computer_attached", None)
+    return query() if query is not None else False
+
+
 def running():
     """Whether the host port is running: True from start() (or the first
     find()) until stop(), as the C host reports it."""

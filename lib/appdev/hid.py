@@ -38,8 +38,8 @@ from .devices import Keyboard, Mouse
 #: How often to look for a mouse or keyboard plugged in, pulled out or chosen, in ms.
 LOOK_MS = 1000
 
-#: Chips whose USB host has a controller of its own, so starting it leaves
-#: the REPL's USB port alone, and whether that host is full speed only.
+#: Chips eligible for automatic USB host startup and whether to use full speed.
+#: A computer using the same controller takes priority over automatic startup.
 #: On an ESP32-S2 or S3 the host and the REPL share the one port, so the
 #: host port is used there only once something else has started it.
 USB_HOST_APART = {"ESP32P4": False, "ESP32S31": False, "STM32H747": True}
@@ -66,7 +66,14 @@ def _machine():
 def usb_host_start():
     """How to start this board's USB host port: ``{"full_speed": ...}``,
     ``{}`` when it's running already, or None to leave it alone (no host
-    in this firmware, a computer, or a host that shares the REPL's port)."""
+    in this firmware, a computer, or a host that would take the port away
+    from a computer)."""
+    start = _usb_host_plan()
+    return start if start is not False else None
+
+
+def _usb_host_plan():
+    # False means the computer has the port for now, so the next look retries.
     if not on_board():
         return None
     try:
@@ -80,6 +87,9 @@ def usb_host_start():
     machine = _machine()
     for chip, full_speed in USB_HOST_APART.items():
         if chip in machine:
+            attached = getattr(usb.core, "computer_attached", None)
+            if attached is not None and attached():
+                return False
             return {"full_speed": full_speed}
     return None
 
@@ -187,7 +197,7 @@ class Follower:
         # though: on a board the look is a scheduled callback, which can run
         # in the middle of an import this thread has started (of endpointkit,
         # say), and an import from the callback would get that module half made.
-        if usb_host_start() is not None:
+        if _usb_host_plan() is not None:
             _import_usb()
         self._timer = multimer.every(look_ms, self._look, name="appdev.hid")
 
@@ -242,7 +252,7 @@ class Follower:
         self.update()
 
     def _look(self, timer=None):
-        if not self._started:
+        if not self._started and _usb_host_plan() is not False:
             self._start()
         if self._bthid is None:
             # bthid is in sys.modules from the moment its import starts, and

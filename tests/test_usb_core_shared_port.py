@@ -93,6 +93,24 @@ class SharedPortTests(unittest.TestCase):
         endpoints.port = FakePort(names)
         sys.modules["usbdev.device.endpoints"] = endpoints
 
+    def test_computer_attachment_tracks_the_firmware_without_starting_the_host(self):
+        self.host.computer_attached = mock.Mock(side_effect=(True, False))
+        self.assertTrue(self.core.computer_attached())
+        self.assertFalse(self.core.computer_attached())
+        self.assertEqual(self.host.computer_attached.call_count, 2)
+        self.assertEqual(self.host.calls, [])
+
+    def test_older_firmware_defaults_to_no_computer_attachment(self):
+        self.assertFalse(self.core.computer_attached())
+        self.assertEqual(self.host.calls, [])
+
+    def test_an_explicit_start_still_works(self):
+        self.board(P4)
+        self.host.computer_attached = mock.Mock(return_value=True)
+        self.assertTrue(self.core.start())
+        self.assertEqual(self.host.calls, ["start"])
+        self.host.computer_attached.assert_not_called()
+
     def test_which_chips_share_the_port(self):
         for machine, shared in ((S3, True), (S3_DASHED, True), (S2, True), (S31, False), (P4, False), ("", False)):
             with mock.patch.object(sys.implementation, "_machine", machine, create=True):
