@@ -42,8 +42,6 @@ from medialink.video import JPEG, FileCamera, Screen, Video
 from medialink.voice import VoiceActivity
 from medialink.wakeword import MicroWakeWord, WakeWord
 
-__version__ = "0.1.0"
-
 __all__ = [
     "ADPCM",
     "BLE",

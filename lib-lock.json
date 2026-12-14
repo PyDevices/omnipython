@@ -12,16 +12,6 @@
       "circuitpython": ["asyncio"]
     }
   },
-  "folders": {
-    "palettes": {
-      "description": "Color palette toolkit for OmniPython (wheel, cube, material_design)",
-      "pypi": "omnipython-palettes"
-    },
-    "pdwidgets": {
-      "description": "Cross-platform widget toolkit for OmniPython",
-      "pypi": "omnipython-pdwidgets"
-    }
-  },
   "pinned": {
     "pygraphics": {
       "repository": "PyDevices/pygraphics",

@@ -11,7 +11,6 @@ _Bytes = bytes | bytearray | memoryview
 _UUIDLike = UUID | int | str | bytes | bytearray | memoryview
 _Passkey = int | str | Callable[[], int | str | None | Awaitable[int | str | None]]
 
-__version__: str
 FLAG_READ: int
 FLAG_WRITE_NO_RESPONSE: int
 FLAG_WRITE: int

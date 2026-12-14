@@ -93,14 +93,15 @@ class TestTopLevelPackages(unittest.TestCase):
 
     def test_every_package_directory_is_listed(self):
         listed = set(top_level_sections(load_split()))
-        # A folder lib-lock.json publishes (palettes, say) reaches the index by
-        # its own versioned path, and needs no line in mip-split.toml.
-        folders = set(json.loads((ROOT / "lib-lock.json").read_text(encoding="utf-8")).get("folders", {}))
-        on_disk = {path.parent.name for path in [*ROOT.glob("packages/*/manifest.py"), *ROOT.glob("packages/usb/*/manifest.py")] if (path.parent / "package.json").is_file()}
+        manifests = [*ROOT.glob("packages/*/manifest.py"), *ROOT.glob("packages/usb/*/manifest.py")]
+        on_disk = {
+            path.parent.name for path in manifests
+            if (path.parent / "package.json").is_file() or (path.parent / "VERSION").is_file()
+        }
         self.assertEqual(
-            sorted(on_disk - listed - folders),
+            sorted(on_disk - listed),
             [],
-            "these directories have a package.json and a manifest.py but are not in mip-split.toml, "
+            "these standalone package manifests are missing from mip-split.toml, "
             "so mip.install(<name>, index=...) can't find them",
         )
         self.assertEqual(sorted(listed - on_disk), [])
@@ -119,11 +120,14 @@ class TestTopLevelPackages(unittest.TestCase):
                     with self.subTest(package=package, requires=required):
                         self.assertIn(required, listed)
 
-    def test_every_manifest_has_one_version_for_the_publisher_to_set(self):
-        for package in sorted(top_level_sections(load_split())):
-            manifest = (package_dir(package) / "manifest.py").read_text(encoding="utf-8")
-            with self.subTest(package=package):
-                self.assertEqual(len(re.findall(r'^\s*version\s*=\s*["\']', manifest, re.MULTILINE)), 1)
+    def test_each_release_stamped_manifest_has_the_checkout_version(self):
+        manifests = [*ROOT.glob("packages/*/manifest.py"), *ROOT.glob("packages/usb/*/manifest.py")]
+        for path in sorted(manifests):
+            if (path.parent / "VERSION").is_file():
+                continue
+            with self.subTest(package=path.parent.name):
+                versions = re.findall(r'^\s*version\s*=\s*"([^"]*)"', path.read_text(encoding="utf-8"), re.MULTILINE)
+                self.assertEqual(versions, ["0.0.0"])
 
 
 if __name__ == "__main__":

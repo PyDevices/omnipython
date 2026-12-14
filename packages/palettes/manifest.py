@@ -2,20 +2,18 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Freeze the palettes package from its canonical source tree.
+"""Freeze palettes into your firmware."""
 
-A firmware build that wants palettes frozen includes this file from its own
-freeze manifest -- omnipython-builds' ``build.py --modules palettes``
-does exactly that.
-"""
+with open("VERSION", encoding="utf-8") as version_file:
+    version = version_file.read().strip()
 
-if 0:
+metadata(
+    description="Color palette toolkit for OmniPython (wheel, cube, material_design)",
+    version=version,
+    license="MIT",
+    author="Brad Barnett",
+    pypi_publish="omnipython-palettes",
+)
 
-    def package(*args, **kwargs):
-        pass
-
-    def module(*args, **kwargs):
-        pass
-
-
-package("palettes", base_path="./lib", opt=3)  # type: ignore[name-defined]  # noqa: PGH003
+options.defaults(opt=None)
+package("palettes", base_path="lib", opt=options.opt)

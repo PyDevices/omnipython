@@ -12,7 +12,6 @@ from medialink.video import FileCamera as FileCamera, JPEG as JPEG, Screen as Sc
 from medialink.voice import VoiceActivity as VoiceActivity
 from medialink.wakeword import MicroWakeWord as MicroWakeWord, WakeWord as WakeWord
 
-__version__: str
 
 def ticks_ms() -> int:
     """Milliseconds on a clock that wraps at 2**30, counted the same on every runtime."""

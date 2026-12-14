@@ -71,8 +71,6 @@ try:
 except ImportError:
     os = None
 
-__version__ = "0.0.4"
-
 #: One endpoint of the kind is chosen at a time.
 ONE = 1
 #: Any number of endpoints of the kind are chosen at once.

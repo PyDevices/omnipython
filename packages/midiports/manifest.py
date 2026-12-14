@@ -14,7 +14,7 @@
 # lists the Bluetooth MIDI devices nearby, and needs ble's.
 metadata(
     description="MIDI ports for adafruit_midi: USB device and host, UART, Bluetooth LE, and a computer's own MIDI ports.",
-    version="0.0.1",
+    version="0.0.0",
     license="MIT",
 )
 

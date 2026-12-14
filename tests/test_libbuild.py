@@ -32,24 +32,31 @@ libbuild = importlib.util.module_from_spec(_spec)
 sys.modules["libbuild"] = libbuild
 _spec.loader.exec_module(libbuild)
 
-FAKE_MPY_CROSS = f"""#!{sys.executable}
-import shutil, sys
-args = sys.argv[1:]
-if args == ["--version"]:
-    print("MicroPython stand-in; mpy-cross emitting mpy v6.3")
-    sys.exit(0)
-shutil.copyfile(args[-1], args[args.index("-o") + 1])
+# Keep the stand-in cheap: the repository build starts it once per file and channel.
+FAKE_MPY_CROSS = """#!/bin/sh
+if [ "$1" = "--version" ]; then
+    printf '%s\\n' 'MicroPython stand-in; mpy-cross emitting mpy v6.3'
+    exit
+fi
+shift 3
+output=$1
+for source in "$@"; do :; done
+cp "$source" "$output"
 """
 
-# CircuitPython's: each file it writes starts with a line naming its major, so a test can tell whose a file is.
-FAKE_CP_MPY_CROSS = f"""#!{sys.executable}
-import sys
-args = sys.argv[1:]
-if args == ["--version"]:
-    print("CircuitPython {{major}}.0.0 on 2026-12-02; mpy-cross emitting mpy v6.3")
-    sys.exit(0)
-with open(args[-1], "rb") as source, open(args[args.index("-o") + 1], "wb") as out:
-    out.write(b"# CircuitPython {{major}}\\n" + source.read())
+# Each CircuitPython file starts with its major so a test can tell whose it is.
+FAKE_CP_MPY_CROSS = """#!/bin/sh
+if [ "$1" = "--version" ]; then
+    printf '%s\\n' 'CircuitPython {major}.0.0 on 2026-12-02; mpy-cross emitting mpy v6.3'
+    exit
+fi
+shift 3
+output=$1
+for source in "$@"; do :; done
+(
+    printf '%s\\n' '# CircuitPython {major}'
+    cat "$source"
+) > "$output"
 """
 
 
@@ -67,8 +74,7 @@ def _split():
     return tomllib.loads((ROOT / "mip-split.toml").read_text(encoding="utf-8"))
 
 
-def _folders():
-    return json.loads((ROOT / "lib-lock.json").read_text(encoding="utf-8")).get("folders", {})
+INDEPENDENT_PACKAGES = ("palettes", "pdwidgets")
 
 
 def _folder_version(name):
@@ -90,15 +96,15 @@ class BuiltRepository(unittest.TestCase):
         lock_dir.mkdir()
         (lock_dir / "lib-lock.json").write_text(json.dumps(lock), encoding="utf-8")
         cls.out = cls.scratch / "out"
+        cls.version = "9.8.7.dev6"
         # Given out of order: the channels come out by major all the same.
         cp_crosses = [arg for major in (11, 10) for arg in ("--cp-mpy-cross", str(fake_cp_mpy_cross(cls.scratch, major)))]
         with redirect_stdout(StringIO()) as cls.report:
             status = libbuild.main(
-                ["build", "--out", str(cls.out), "--lock", str(lock_dir), "--mpy-cross", str(mpy_cross), *cp_crosses]
+                ["build", "--out", str(cls.out), "--version", cls.version, "--lock", str(lock_dir), "--mpy-cross", str(mpy_cross), *cp_crosses]
                 + ["--base-url", "http://example.invalid/lib"]
             )
         assert status == 0, cls.report.getvalue()
-        cls.version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
         cls.index = json.loads((cls.out / "index" / "index.json").read_text(encoding="utf-8"))
         cls.untested = cls.out / "index" / "untested"
         cls.everything = json.loads((cls.untested / "index.json").read_text(encoding="utf-8"))
@@ -114,7 +120,7 @@ class BuiltRepository(unittest.TestCase):
             return self.drivers[name].version
         if name in self.boards:
             return libbuild.read_manifest("omnipython-lib", self.out / "library", name, None)._metadata[0]["version"]
-        return _folder_version(name) if name in _folders() else self.version
+        return _folder_version(name) if name in INDEPENDENT_PACKAGES else self.version
 
     def cp_configs(self):
         return {p["name"] for p in self.everything["packages"] if p.get("interpreter") == "circuitpython"}
@@ -131,10 +137,9 @@ class BuiltRepository(unittest.TestCase):
     def test_every_package_this_repository_publishes_is_in_the_index(self):
         split = _split()
         expected = {"omnipython", "omnipython-desktop"}
-        expected.update(libbuild.family_names(ROOT, libbuild.read_lock(ROOT), split))
+        expected.update(libbuild.family_names(ROOT, split))
         expected.update(name for name, section in split.items() if section.get("top-level"))
         expected.update(name + "-desktop" for name, section in split.items() if section.get("top-level") and section.get("host-only"))
-        expected.update(_folders())
         tested = {p["name"] for p in self.everything["packages"] if p.get("tested")}
         self.assertEqual({p["name"] for p in self.index["packages"]}, expected | tested)
         hardware = set(self.boards) | set(self.drivers) | {"desktop"} | self.cp_configs()
@@ -271,9 +276,16 @@ class BuiltRepository(unittest.TestCase):
             self.assertNotIn("github", url)
 
     def test_installed_source_carries_its_version(self):
-        path, short = next(item for item in self.package("omnipython-core")["hashes"] if item[0] == "omnipython/events.py")
-        text = (self.out / "index" / "file" / short[:2] / short).read_text(encoding="utf-8")
-        self.assertTrue(text.endswith(f"\n\n__version__ = {self.version!r}\n"))
+        families = libbuild.family_names(ROOT, _split())
+        top_level = [name for name, section in _split().items() if section.get("top-level")]
+        names = {*families, *top_level, *self.drivers, "midiports-desktop", "omnipython-desktop"}
+        for name in sorted(names):
+            for path, short in self.package(name)["hashes"]:
+                if not path.endswith(".py"):
+                    continue
+                with self.subTest(package=name, module=path):
+                    text = (self.untested / "file" / short[:2] / short).read_text(encoding="utf-8")
+                    self.assertTrue(text.endswith(f"\n\n__version__ = {self.version_of(name)!r}\n"))
 
     def test_host_only_modules_ship_in_the_desktop_package_not_the_device_one(self):
         device = {path for name in (*self.deps("omnipython"), "bledev") for path in self.paths(name)}
@@ -323,18 +335,18 @@ class BuiltRepository(unittest.TestCase):
         self.assertTrue(all(line.endswith("opt=options.opt)") for line in calls), calls)
 
     def test_a_folder_package_has_its_own_version_and_only_its_sources(self):
-        for name in _folders():
+        for name in INDEPENDENT_PACKAGES:
             with self.subTest(package=name):
                 version = _folder_version(name)
-                manifest = (self.out / "library" / name / "manifest.py").read_text(encoding="utf-8")
-                self.assertIn(f'version="{version}"', manifest)
+                manifest = libbuild.read_manifest("omnipython-lib", self.out / "library", name, None)
+                self.assertEqual(manifest._metadata[0]["version"], version)
                 own = [path for path in self.paths(name) if path.startswith(f"{name}/")]
                 self.assertTrue(own)
                 for path, short in self.package(name)["hashes"]:
                     if path.startswith(f"{name}/"):
                         text = (self.out / "index" / "file" / short[:2] / short).read_text(encoding="utf-8")
                         self.assertTrue(text.endswith(f"\n\n__version__ = {version!r}\n"), path)
-                self.assertEqual(sorted(p.name for p in (self.out / "library" / name).iterdir()), sorted([name, "manifest.py"]))
+                self.assertEqual(sorted(p.name for p in (self.out / "library" / name).iterdir()), ["VERSION", "lib", "manifest.py"])
 
 
     def test_an_upstream_requirement_is_left_out_and_said(self):
@@ -373,7 +385,7 @@ class BuiltRepository(unittest.TestCase):
         lock_dir = self.scratch / "lock"
         out = self.scratch / "tree-only"
         with redirect_stdout(StringIO()), mock.patch.dict(os.environ, {"PATH": "", "MPY_CROSS": ""}):
-            status = libbuild.main(["build", "--tree-only", "--out", str(out), "--lock", str(lock_dir)])
+            status = libbuild.main(["build", "--tree-only", "--out", str(out), "--version", self.version, "--lock", str(lock_dir)])
         self.assertEqual(status, 0)
         self.assertFalse((out / "index").exists())
         self.assertEqual(
@@ -406,8 +418,8 @@ class BuiltRepository(unittest.TestCase):
             ("PyDevices/audioinstruments/lib/organ", "https://github.com/PyDevices/audioinstruments/tree/v0.5.5/lib/organ"),
         )
         self.assertEqual(
-            libbuild.source_link("palettes/"),
-            ("PyDevices/omnipython/palettes", "https://github.com/PyDevices/omnipython/tree/main/palettes"),
+            libbuild.source_link("packages/palettes/"),
+            ("PyDevices/omnipython/packages/palettes", "https://github.com/PyDevices/omnipython/tree/main/packages/palettes"),
         )
         self.assertEqual(libbuild.source_link("lib/ host-only modules, utils/")[0], "PyDevices/omnipython/lib")
 
@@ -1328,26 +1340,34 @@ class Lockfile(unittest.TestCase):
 
     def test_no_pinned_package_shadows_one_built_here(self):
         lock = libbuild.read_lock(ROOT)
-        here = {"omnipython", "omnipython-desktop", *lock.folders, *(n for n, s in _split().items() if s.get("top-level"))}
+        split = _split()
+        here = {"omnipython", "omnipython-desktop", *libbuild.family_names(ROOT, split)}
+        here.update(name for name, section in split.items() if section.get("top-level"))
         self.assertEqual(set(lock.pinned) & here, set())
 
-    def test_every_folder_package_has_a_version_and_its_sources(self):
-        lock = libbuild.read_lock(ROOT)
-        self.assertTrue(lock.folders)
-        for name in lock.folders:
-            with self.subTest(package=name):
-                self.assertRegex(_folder_version(name), r"^\d+\.\d+\.\d+")
-                self.assertTrue((ROOT / "packages" / name / "lib" / name / "__init__.py").is_file())
-                self.assertNotIn(name, _split(), "a folder package has its own version; mip-split.toml is for the repository's")
 
-    def test_a_package_both_pinned_and_in_a_folder_is_refused(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            entry = {"repository": "PyDevices/x", "ref": "v1.0.0", "description": "x"}
-            Path(tmp, "lib-lock.json").write_text(
-                json.dumps({"repo": {}, "pinned": {"x": entry}, "folders": {"x": {"description": "x"}}}), encoding="utf-8"
-            )
-            with self.assertRaises(libbuild.BuildError):
-                libbuild.read_lock(Path(tmp))
+class SourceVersions(unittest.TestCase):
+    def test_check_rejects_a_source_version(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            for entry in ROOT.iterdir():
+                if entry.name in {"lib", "packages"}:
+                    shutil.copytree(entry, root / entry.name)
+                else:
+                    (root / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+            source = root / "lib" / "multimer" / "__init__.py"
+            original = source.read_text(encoding="utf-8")
+            for assignment in ('__version__ = "1.2.3"', '__version__="1.2.3"'):
+                with self.subTest(assignment=assignment):
+                    source.write_text(f"{original}\n{assignment}\n", encoding="utf-8")
+                    with self.assertRaisesRegex(libbuild.BuildError, r"multimer/__init__\.py: remove the __version__"):
+                        libbuild.check_shape(root, None)
+
+    def test_a_checkout_version_is_valid_and_below_a_release_floor(self):
+        self.assertEqual(libbuild.minimum_of("multimer", ">=0.0.0"), "0.0.0")
+        self.assertLess(libbuild.version_key("0.0.0"), libbuild.version_key("0.9.1rc7"))
+        with self.assertRaisesRegex(libbuild.BuildError, 'version="0.0.0"'):
+            libbuild.stamp_version('metadata(\n    version="1.2.3",\n)', "multimer", "9.8.7")
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@
 # keyboard through usbdev-host-hid, and a BLE keyboard through bledev.
 metadata(
     description="A VT100 terminal with ANSI colors on a display, for a board's own REPL or another device's.",
-    version="0.0.1",
+    version="0.0.0",
     license="MIT",
 )
 

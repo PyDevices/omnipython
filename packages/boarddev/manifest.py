@@ -6,7 +6,7 @@
 
 metadata(
     description="Board settings, identity and peripheral discovery.",
-    version="0.9.1rc7",
+    version="0.0.0",
 )
 
 # Audio helpers use audiodev when you call them.

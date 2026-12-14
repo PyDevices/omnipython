@@ -20,7 +20,6 @@ Implementation Notes
   https://github.com/adafruit/circuitpython/releases
 """
 
-__version__ = "0.0.0-auto.0"
 __repo__ = "https://github.com/tylercrumpton/CircuitPython_GC9A01.git"
 
 from displaydev.busdisplay import BusDisplay

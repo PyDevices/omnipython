@@ -104,8 +104,6 @@ audio block.
 import json
 import time
 
-__version__ = "0.0.1"
-
 try:
     from time import ticks_diff, ticks_ms
 except ImportError:  # CPython

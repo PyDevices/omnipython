@@ -6,7 +6,6 @@
 from collections.abc import Callable, Iterable
 from typing import Any
 
-__version__: str
 ONE: int
 MANY: int
 KINDS: dict[str, int]

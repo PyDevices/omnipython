@@ -30,7 +30,6 @@
 * Author(s): Damien P. George, Limor Fried, Scott Shawcroft, Matt Trentini
 """
 
-__version__ = "0.0.0-auto.0"
 __repo__ = "https://github.com/mattytrentini/micropython-dotstar"
 
 START_HEADER_SIZE = 4

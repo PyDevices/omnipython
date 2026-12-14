@@ -10,14 +10,10 @@ From the repository root:
     python -m http.server -d build/lib/index 8000
     python tools/libbuild.py compare build/lib/index https://lib.omnipython.org
 
-``build`` assembles every package this repository publishes (a family of
-``lib/`` for each manifest under ``packages/``, plus ``omnipython`` and
-``omnipython-desktop``, all at the repository's version), the packages in their own folders here that
-``lib-lock.json`` lists under ``folders`` (palettes and pdwidgets, each
-at the version in its folder's ``VERSION``), and every package
-``lib-lock.json`` pins from another repository, into
-``<out>/library``: one directory per package, each with a ``manifest.py``
-beside its sources. A firmware manifest uses it with::
+``build`` assembles the published packages declared in ``packages/``, the
+umbrella packages, boards, drivers and the packages pinned in ``lib-lock.json``.
+Each gets a directory in ``<out>/library`` with a ``manifest.py`` beside its
+sources. A firmware manifest uses it with::
 
     add_library("omnipython-lib", "<out>/library")
     require("omnipython", library="omnipython-lib")
@@ -167,25 +163,9 @@ class Pinned:
 
 
 @dataclass(frozen=True)
-class Folder:
-    """A package in a folder of this repository, with a version of its own.
-
-    The folder holds ``VERSION`` and the sources in ``lib/<name>/``; the
-    folder's own ``manifest.py`` is for freezing it from a checkout, and the
-    library tree gets one written from this entry instead.
-    """
-
-    name: str
-    description: str
-    pypi: str | None
-    requires: tuple[str, ...]
-
-
-@dataclass(frozen=True)
 class Lock:
     repo: dict[str, dict]
     pinned: dict[str, Pinned]
-    folders: dict[str, Folder] = field(default_factory=dict)
 
 
 def _native_folder(name: str, folder, bundle: bool) -> str | None:
@@ -210,7 +190,7 @@ def read_lock(root: Path) -> Lock:
         raise BuildError(f"{path} is missing") from None
     except json.JSONDecodeError as exc:
         raise BuildError(f"{path} is not valid JSON: {exc}") from None
-    unknown = sorted(set(data) - {"repo", "pinned", "folders"})
+    unknown = sorted(set(data) - {"repo", "pinned"})
     if unknown:
         raise BuildError(f"{LOCKFILE} has unknown keys: {', '.join(unknown)}")
     repo = data.get("repo", {})
@@ -245,17 +225,7 @@ def read_lock(root: Path) -> Lock:
             native=_native_folder(name, entry.get("native"), bundle),
             deps=_lock_deps(name, entry.get("deps", []), bundle),
         )
-    folders = {}
-    for name, entry in data.get("folders", {}).items():
-        extra = sorted(set(entry) - {"description", "pypi", "requires"})
-        if extra:
-            raise BuildError(f"{LOCKFILE} folders.{name} has unknown keys: {', '.join(extra)}")
-        if not entry.get("description"):
-            raise BuildError(f"{LOCKFILE} folders.{name} has no description")
-        if name in pinned:
-            raise BuildError(f"{LOCKFILE} names {name!r} both as pinned and as a folder")
-        folders[name] = Folder(name, entry["description"], entry.get("pypi"), tuple(entry.get("requires", ())))
-    return Lock(repo, pinned, folders)
+    return Lock(repo, pinned)
 
 
 # ---------------------------------------------------------------------------
@@ -437,15 +407,28 @@ def check_no_host_imports(package_dir: Path, host_only: frozenset[str]) -> None:
                 )
 
 
-_VERSION_LINE = re.compile(r'^(\s*version\s*=\s*)(["\'])[^"\']*\2', re.MULTILINE)
+CHECKOUT_VERSION = "0.0.0"
+_VERSION_LINE = re.compile(r"""^(\s*version\s*=\s*)(["'])([^"']*)\2""", re.MULTILINE)
 _REQUIRE_LINE = re.compile(r'^(\s*require\(\s*)(["\'])([^"\']+)\2(\s*(?:,[^)\n]*)?\))', re.MULTILINE)
 
 
 def stamp_version(manifest: str, package: str, version: str) -> str:
-    stamped, count = _VERSION_LINE.subn(lambda m: f'{m.group(1)}"{version}"', manifest)
-    if count != 1:
-        raise BuildError(f"{package}/manifest.py needs exactly one version=... line in metadata(), found {count}")
-    return stamped
+    versions = [match.group(3) for match in _VERSION_LINE.finditer(manifest)]
+    if versions != [CHECKOUT_VERSION]:
+        raise BuildError(f'{package}/manifest.py needs exactly one version="{CHECKOUT_VERSION}" line in metadata()')
+    return _VERSION_LINE.sub(lambda match: f'{match.group(1)}{json.dumps(version)}', manifest)
+
+
+def check_source_version(path: Path) -> None:
+    source = path.read_text(encoding="utf-8")
+    if "__version__" not in source:
+        return
+    # MicroPython's tagger also skips a file when this text appears in a comment.
+    if "__version__ =" in source or any(
+        isinstance(node, ast.Name) and node.id == "__version__" and isinstance(node.ctx, ast.Store)
+        for node in ast.walk(ast.parse(source, filename=str(path)))
+    ):
+        raise BuildError(f"{path}: remove the __version__ assignment so the manifest can stamp the version")
 
 
 def minimum_of(name: str, version) -> str:
@@ -539,15 +522,17 @@ class Tree:
     minimums: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
-def family_names(root: Path, lock: Lock, split: dict[str, dict]) -> list[str]:
+def family_names(root: Path, split: dict[str, dict]) -> list[str]:
     """Find the manifests that publish source modules from lib/."""
-    standalone = {name for name, section in split.items() if section.get("top-level")} | set(lock.folders)
+    standalone = {name for name, section in split.items() if section.get("top-level")}
     return sorted(path.parent.name for path in (root / "packages").glob("*/manifest.py") if path.parent.name not in standalone)
 
 
 def assemble_family(root: Path, name: str, destination: Path, available: set[str], version: str, library: str, local: frozenset[str]) -> None:
     """Stage a family using the file list and requirements from its source manifest."""
     manifest = read_manifest(library, root / "packages", name, None)
+    if manifest._metadata[0].get("version") != CHECKOUT_VERSION:
+        raise BuildError(f'packages/{name}/manifest.py needs version="{CHECKOUT_VERSION}" in metadata()')
     if manifest.left_out:
         raise BuildError(f"packages/{name}/manifest.py names missing dependencies: {', '.join(manifest.left_out)}")
     groups: dict[str, list[str]] = {}
@@ -558,6 +543,7 @@ def assemble_family(root: Path, name: str, destination: Path, available: set[str
             raise BuildError(f"packages/{name}/manifest.py ships {target}, which is outside lib/, host-only, or already shipped")
         available.remove(target)
         source = destination / target
+        check_source_version(item.full_path)
         _copy(item.full_path, source)
         package, _, file = target.partition("/")
         if file:
@@ -585,7 +571,7 @@ def assemble_family(root: Path, name: str, destination: Path, available: set[str
 def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, library: str, local: frozenset[str]) -> None:
     """Assemble the library families, the umbrella, and the desktop and standalone packages."""
     split = read_split(root)
-    families = family_names(root, lock, split)
+    families = family_names(root, split)
     top_level = [name for name, section in split.items() if section.get("top-level")]
     host_only = {name: _host_only(root, name, section) for name, section in split.items() if not section.get("top-level")}
 
@@ -643,20 +629,37 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
             raise BuildError(f"{MIP_SPLIT_FILE} [{name}] is top-level but lib/{name} also exists")
         if name in names:
             raise BuildError(f"top-level package {name!r} collides with a lib/ module")
-        manifest = (source / "manifest.py").read_text(encoding="utf-8")
-        for required in re.findall(r'^\s*require\(\s*["\']([^"\']+)["\']', manifest, re.MULTILINE):
+        manifest_path = source / "manifest.py"
+        manifest = manifest_path.read_text(encoding="utf-8")
+        declaration = Manifest(library, root / "packages", None)
+        declaration.include(manifest_path)
+        for required in (*declaration.deps, *declaration.left_out):
             if required not in (*top_level, *families) and (package_source(root, required) / "manifest.py").is_file():
                 raise BuildError(
                     f"top-level package {name!r} requires {required!r}, which is a directory here but is "
                     f"not listed in {MIP_SPLIT_FILE}; add [{required}] with top-level = true"
                 )
-        destination = _claim(tree, name, f"{name}/")
-        for path in sorted(source.iterdir()):
-            if path.name == "manifest.py":
-                text = point_requires_at_library(stamp_version(manifest, name, version), local, library)
-                (destination / "manifest.py").write_text(text, encoding="utf-8")
-            elif path.name != "package.json" and _publishable(path):
-                _copy(path, destination / path.name)
+        destination = _claim(tree, name, source.relative_to(root).as_posix() + "/")
+        version_file = source / "VERSION"
+        package_version = version
+        if version_file.is_file():
+            package_version = version_file.read_text(encoding="utf-8").strip()
+            if not package_version or declaration._metadata[0].get("version") != package_version:
+                raise BuildError(f"{manifest_path}: metadata must use the version from VERSION")
+            try:
+                version_key(package_version)
+            except ValueError as exc:
+                raise BuildError(f"{version_file}: {exc}") from None
+            _copy(version_file, destination / version_file.name)
+        else:
+            manifest = stamp_version(manifest, name, version)
+        (destination / "manifest.py").write_text(point_requires_at_library(manifest, local, library), encoding="utf-8")
+        source = source.resolve()
+        for item in declaration.files:
+            if not item.full_path.is_relative_to(source):
+                raise BuildError(f"{manifest_path}: {item.full_path} is outside the package directory")
+            check_source_version(item.full_path)
+            _copy(item.full_path, destination / item.full_path.relative_to(source))
         # The modules its manifest keeps off a board (a computer's MIDI
         # ports) publish as <name>-desktop beside it, which omnipython-desktop
         # requires. Not inside omnipython-desktop: a desktop firmware freezes
@@ -668,11 +671,13 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
             host_root = _claim(tree, host_name, f"{name}/ host-only modules")
             (host_root / name).mkdir()
             for file_name in host_files:
-                shutil.copy2(source / name / file_name, host_root / name / file_name)
+                path = source / name / file_name
+                check_source_version(path)
+                shutil.copy2(path, host_root / name / file_name)
             (host_root / "manifest.py").write_text(
                 render_manifest(
                     description=f"{name} for a computer or a browser page: the modules a board doesn't carry.",
-                    version=version,
+                    version=package_version,
                     pypi=None,
                     requires=(name,),
                     payloads=(_files_payload(name, host_files),),
@@ -691,7 +696,9 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
         host_files = [f"{module}.py" for module in sorted(modules)]
         (desktop / name).mkdir()
         for file_name in host_files:
-            shutil.copy2(lib / name / file_name, desktop / name / file_name)
+            path = lib / name / file_name
+            check_source_version(path)
+            shutil.copy2(path, desktop / name / file_name)
         desktop_payloads.append(_files_payload(name, host_files))
     # The desktop board config is the "desktop" board package's, not this
     # one's: a board package for another host (pygamedisplay, windisplay) depends
@@ -699,6 +706,8 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
     # would overwrite the host's own.
     for folder in ("utils",):
         for source in sorted(filter(_publishable, (root / folder).iterdir()), key=lambda p: p.name):
+            for path in source.rglob("*.py") if source.is_dir() else (source,):
+                check_source_version(path)
             _copy(source, desktop / source.name)
             desktop_payloads.append(_payload(source))
     (desktop / "manifest.py").write_text(
@@ -1324,49 +1333,15 @@ def package_source(root: Path, name: str) -> Path:
     return root / name
 
 
-def folder_version(root: Path, name: str) -> str:
-    path = package_source(root, name) / "VERSION"
-    if not path.is_file():
-        raise BuildError(f"{LOCKFILE} lists folder package {name!r}, but {name}/VERSION is missing")
-    version = path.read_text(encoding="utf-8").strip()
-    if not version:
-        raise BuildError(f"{name}/VERSION is empty")
-    return version
-
-
-def assemble_folder(folder: Folder, root: Path, tree: Tree, library: str, local: frozenset[str]) -> None:
-    source = package_source(root, folder.name) / "lib" / folder.name
-    if not source.is_dir():
-        raise BuildError(f"{LOCKFILE} lists folder package {folder.name!r}, but {folder.name}/lib/{folder.name} is not a directory")
-    if folder.name in tree.packages:
-        raise BuildError(f"two packages are named {folder.name!r}: {tree.packages[folder.name]} and {folder.name}/")
-    version = folder_version(root, folder.name)
-    tree.packages[folder.name] = f"{folder.name}/"
-    destination = tree.path / folder.name
-    shutil.copytree(source, destination / folder.name, ignore=_ignore_debris)
-    (destination / "manifest.py").write_text(
-        render_manifest(
-            description=folder.description,
-            version=version,
-            pypi=folder.pypi,
-            requires=folder.requires,
-            payloads=(f'package("{folder.name}")',),
-            library=library,
-            local=local,
-        ),
-        encoding="utf-8",
-    )
-
-
 def local_names(root: Path, lock: Lock) -> frozenset[str]:
     """Every package name the library will hold, known before assembling it."""
     split = read_split(root)
-    names = {"omnipython", "omnipython-desktop", *lock.pinned, *lock.folders}
+    names = {"omnipython", "omnipython-desktop", *lock.pinned}
     names.update(find_boards(root))
     names.update(read_drivers(root))
     if (root / DESKTOP_BOARD_DIR).is_dir():
         names.add(DESKTOP_BOARD_PACKAGE)
-    names.update(family_names(root, lock, split))
+    names.update(family_names(root, split))
     names.update(name for name, section in split.items() if section.get("top-level"))
     names.update(name + HOST_SUFFIX for name, section in split.items() if section.get("top-level") and section.get("host-only"))
     return frozenset(names)
@@ -1533,7 +1508,9 @@ def assemble_drivers(root: Path, drivers: dict[str, Driver], tree: Tree, library
             target = Path(module).name
             if (destination / target).exists():
                 raise BuildError(f"{DRIVERS_FILE} [{name}] installs two files named {target}")
-            shutil.copy2(root / DRIVERS_DIR / module, destination / target)
+            source = root / DRIVERS_DIR / module
+            check_source_version(source)
+            shutil.copy2(source, destination / target)
             payloads.append(f'module("{target}")')
         (destination / "manifest.py").write_text(
             render_manifest(
@@ -1685,6 +1662,7 @@ class Manifest:
                     "package": self.package,
                     "module": self.module,
                     "options": _Options(),
+                    "open": self._open,
                 },
             )
         except BuildError:
@@ -1719,6 +1697,10 @@ class Manifest:
         self._add(self._resolve(base_path) / module_path, module_path, opt)
 
     # Helpers.
+
+    def _open(self, path, *args, **kwargs):
+        # MicroPython runs a manifest with its own directory as the cwd.
+        return self._resolve(path).open(*args, **kwargs)
 
     def _resolve(self, path) -> Path:
         path = Path(path)
@@ -2220,7 +2202,7 @@ def write_pyscript_toml(index: Path, base_url: str, packages: tuple[str, ...], o
 def source_link(origin: str) -> tuple[str, str] | None:
     """(label, URL) of where a package's source is on GitHub, from where the build says it came from.
 
-    Origins read ``lib/``, ``palettes/``, ``drivers/x.py``, ``PyDevices/repo@ref``
+    Origins read ``lib/``, ``packages/palettes/``, ``drivers/x.py``, ``PyDevices/repo@ref``
     or ``PyDevices/repo@ref lib/name``: a pinned package carries the repository
     and tag it was built from, and anything else is this repository's main branch.
     """
@@ -2401,8 +2383,9 @@ def render_installers(root: Path) -> dict[Path, str]:
 
 # omnipython-stock: the libraries that run on stock MicroPython and CircuitPython
 #
-# One package.json whose files and deps all come from GitHub's main branch, so a
-# board on firmware from micropython.org or circuitpython.org gets the current
+# Stock mip reads package.json directly from GitHub and cannot run a manifest.
+# The files and deps come from main, so a board on firmware from
+# micropython.org or circuitpython.org gets the current
 # libraries in one install. It names only modules that have run on stock
 # firmware; one joins by its entry here, and `installers --check` fails if the
 # package.json no longer matches these entries and the files they name.
@@ -2689,12 +2672,6 @@ def _imports(path: Path) -> set[str]:
     return names
 
 
-def _published_version(tree: Tree, name: str) -> str:
-    """The version of package name that the tree publishes, from its manifest's metadata()."""
-    found = re.search(r'version\s*=\s*["\']([^"\']+)["\']', (tree.path / name / "manifest.py").read_text(encoding="utf-8"))
-    return found.group(1) if found else ""
-
-
 def check_shape(root: Path, upstream: frozenset[str] | None, library: str = DEFAULT_LIBRARY_NAME) -> list[str]:
     """Every board and driver package, checked the way CI checks a contribution.
 
@@ -2717,8 +2694,6 @@ def check_shape(root: Path, upstream: frozenset[str] | None, library: str = DEFA
         local = local_names(root, lock)
         version = (root / "VERSION").read_text(encoding="utf-8").strip()
         assemble_repo_packages(root, lock, version, tree, library, local)
-        for folder in lock.folders.values():
-            assemble_folder(folder, root, tree, library, local)
         for pinned in lock.pinned.values():
             # Their contents don't matter here, only that the name resolves.
             stub = tree.path / pinned.name
@@ -2781,7 +2756,7 @@ def check_shape(root: Path, upstream: frozenset[str] | None, library: str = DEFA
                             f"{where}{item.target_path}: imports micropython-lib's {imported!r} but the package doesn't require it"
                         )
             for dep, minimum in sorted(manifest.minimums.items()):
-                published = _published_version(tree, dep)
+                published = read_manifest(library, tree.path, dep, None)._metadata[0].get("version")
                 if published and version_key(minimum) > version_key(published):
                     problems.append(
                         f"{where}: needs {dep} {minimum}, and the index publishes it over {dep} {published}, where no "
@@ -2830,8 +2805,6 @@ def cmd_build(args) -> int:
     tree.path.mkdir(parents=True)
     local = local_names(root, lock)
     assemble_repo_packages(root, lock, version, tree, library, local)
-    for folder in lock.folders.values():
-        assemble_folder(folder, root, tree, library, local)
     cache = Path(args.cache).resolve()
     for pinned in lock.pinned.values():
         source = overrides.get(pinned.name) or fetch(pinned, cache)

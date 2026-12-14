@@ -6,7 +6,7 @@
 
 metadata(
     description="One list of everything a device connects to, by kind, and one choice per kind.",
-    version="0.0.1",
+    version="0.0.0",
     license="MIT",
 )
 

@@ -2,20 +2,18 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Freeze the pdwidgets package from its canonical source tree.
+"""Freeze pdwidgets into your firmware."""
 
-Discovered automatically by a workspace's aggregator manifests
-(``manifest-micropython.py`` / ``manifest-circuitpython.py``), which include
-``<repo>/manifest.py`` for every sibling checked out beside it.
-"""
+with open("VERSION", encoding="utf-8") as version_file:
+    version = version_file.read().strip()
 
-if 0:
+metadata(
+    description="Cross-platform widget toolkit for OmniPython",
+    version=version,
+    license="MIT",
+    author="Brad Barnett",
+    pypi_publish="omnipython-pdwidgets",
+)
 
-    def package(*args, **kwargs):
-        pass
-
-    def module(*args, **kwargs):
-        pass
-
-
-package("pdwidgets", base_path="./lib", opt=3)  # type: ignore[name-defined]  # noqa: PGH003
+options.defaults(opt=None)
+package("pdwidgets", base_path="lib", opt=options.opt)

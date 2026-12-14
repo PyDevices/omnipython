@@ -13,6 +13,19 @@
 | [docs/](docs/) | The documentation site's source. |
 | [tests/](tests/) | Unit tests for the libraries. |
 
+## Package versions
+
+Set `version="0.0.0"` in a manifest for a package released with OmniPython.
+Freezing that manifest directly from a checkout stamps `0.0.0`. To freeze with
+the release version, build the library with `python tools/libbuild.py build --tree-only --out build/lib`
+and require the package from `build/lib/library`. The root manifest freezes all of
+`lib/` together at the root `VERSION` for firmware that uses that layout.
+
+Palettes and pdwidgets read their own `VERSION` files in their manifests.
+Stock mip reads `package.json` for GitHub installs. The `bledev_hid` installer
+uses it to fetch Adafruit's HID modules at a pinned tag alongside the local
+media-key module, so it has no standalone freeze manifest.
+
 ## Run the tests
 
 ```bash

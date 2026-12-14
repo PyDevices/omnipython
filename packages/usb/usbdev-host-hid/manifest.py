@@ -4,7 +4,7 @@
 
 metadata(
     description="Keys, mouse buttons and movement from a keyboard or mouse, and buttons, axes and hats from a gamepad, plugged into this board's USB host port, named the way adafruit_hid names them.",
-    version="0.1.0",
+    version="0.0.0",
 )
 
 require("usb-core")
