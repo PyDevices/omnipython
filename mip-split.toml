@@ -1,33 +1,9 @@
-# Which modules in lib/ cannot run on a microcontroller, and which packages in
-# lib/ publish to MIP on their own instead of inside `omnipython` (`own-package`,
-# bledev), and which top-level directories publish to MIP under their own name
-# (`top-level`, at the end: midiports and the usb-* packages).
+# Host-only modules ship in omnipython-desktop. Device modules in lib/ ship
+# through the family manifests under packages/. libbuild.py check rejects a
+# file in both lists, a file in neither, or a missing host-only module.
 #
-# `displaydev`, `audiodev` and `multimer` each carry a full set of platform
-# backends and pick one at import time through their `auto` module. That design
-# is right and is not what this file is about: the question here is only what
-# gets *shipped* to a device. Installing a board config onto an ESP32-S3 used to
-# pull `windisplay`, `jupyterdisplay`, `wasmdisplay`, `pygamedisplay`, `sdldisplay`,
-# `androidsdl`, `alsa_audio`, `win_audio`, `pygame_audio`, `wasm_audio`, `web_audio`,
-# `sdl2_audio`, `android_audio`, `win32`, `sdl2`, `threading` and `wasm` — about
-# half of what landed, none of it able to execute, all of it minutes of install
-# time over WiFi and flash that could hold something (omnipython#30).
-#
-# Every module named here ships in **omnipython-desktop** instead, which already
-# `require("omnipython")`, so a desktop, browser or Android host gets exactly what
-# it got before, in one install, at the same import paths. An MCU gets the rest.
-#
-# `auto.py` stays in the MCU package in every case. Its host branches import
-# inside the function, never at module scope, so importing it on a board is fine;
-# calling `AutoDisplay()` there was never the intent ("board configs stay
-# MCU-shaped wiring only" — displaydev/auto.py).
-#
-# **The rules the publisher enforces**, so this file cannot rot quietly:
-# a name here that no longer exists fails the sync, and a new module in one of
-# these packages ships to the MCU unless it is added here — so the failure mode
-# of forgetting is a device carrying one file too many, never a host missing one.
-# It also refuses to publish if an MCU-side module imports a host-only one at
-# module scope.
+# Libraries under packages/ with their own sources use top-level = true.
+# The pypi-extras and pypi-desktop keys also configure wheel publication.
 
 [displaydev]
 # SDL, pygame, Windows GDI, Jupyter, PyScript, the browser canvas and camera, Android.
@@ -94,9 +70,6 @@ host-only = [
 # micropython-lib first (bledev's docs show the line). Firmware that freezes
 # aioble needs no step. On CircuitPython it needs Adafruit's asyncio instead,
 # named as repo.bledev.circuitpython for omip the same way.
-own-package = true
-# The services advertise the board's name, boarddev.name(), from OmniPython.
-requires = ["omnipython"]
 # The host backends (bleak, and winrt and bluez on top of it) go in
 # omnipython-desktop, as for the other packages here. A name listed before its file exists fails the sync.
 host-only = ["bleak", "winrt", "bluez", "webble"]
@@ -105,9 +78,8 @@ host-only = ["bleak", "winrt", "bluez", "webble"]
 # Windows and the dbus-fast bluez uses on Linux.
 pypi-extras = { ble = ["bleak>=1.0"] }
 
-# midiports and the USB packages are directories at the top of the repository,
-# not in lib/, each with its own manifest.py. `top-level = true` publishes that
-# directory to the index under its own name, so a board installs it with
+# midiports and the USB packages keep their sources beside their manifests.
+# `top-level = true` publishes the directory under its own name. Install one with
 #     omip.install("usbdev-host-msc")
 # and a board config can require() it by name. The manifest.py is the single
 # source for what a package is, requires and ships: the publisher reads it, and

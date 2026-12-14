@@ -6,7 +6,7 @@
 |---|---|
 | [board_configs/](board_configs/) | MicroPython board configurations; CircuitPython boards are under [board_configs/cp/](board_configs/cp/). |
 | [drivers/](drivers/) | Bus, display, touch, input, codec, sensor, power and storage drivers. |
-| [lib/](lib/) | The libraries that make up the `omnipython` package (`displaydev`, `audiodev`, `appdev`, `multimer`, `bledev` and the rest). |
+| [lib/](lib/) | Source for the OmniPython library families (`displaydev`, `audiodev`, `appdev`, `multimer`, `bledev` and the rest). |
 | [utils/](utils/) | Desktop helpers that ship in `omnipython-desktop` (`mdns`, `micropython`, `_sdl2`, `uwin32` and more). |
 | `packages/usb/usb-core/`, `usb-host-*/`, `usb-device-*/` | The USB packages ([docs/guides/usb.md](docs/guides/usb.md)). |
 | [packages/palettes/](packages/palettes/), [packages/pdwidgets/](packages/pdwidgets/), [packages/midiports/](packages/midiports/), [packages/endpointkit/](packages/endpointkit/), [packages/vtterm/](packages/vtterm/) | Packages that publish on their own, each with its own README. |
@@ -165,15 +165,16 @@ These hold the design together. Some are checked by a test or by `libbuild.py ch
 - A CircuitPython config under `board_configs/cp/` has no `manifest.py`, and no `board_peripherals.py` unless a role needs setup the native `board` module doesn't do (a codec, a power chip). That file never does `from board_config import ...`. `board_config.py` provides `display_drv`, the eager input hardware and the neutral read aliases (`touch_read`, `keypad_read`, `encoder_read`). Non-UI peripherals stay on `board` and CircuitPython's libraries. See [the contract](docs/boards/board-contract.md). A config named `<board>_<display>` that imports a module from its board's own folder, `<board>`, as the DEV-KIT's display configs take `board_peripherals`, installs that file with it; importing one from any other board's folder stops `installers`.
 - A board config never creates an `appdev.App` or any traffic controller.
 - Don't copy a micropython-lib driver into `drivers/`; `require()` upstream's package. Use `machine.SDCard` for SDMMC and SDIO, upstream's `sdcard` for SPI chip-select paths (`sdcard_nrf` on the nRF52).
-- Don't `module()` anything under `lib/` in a manifest: `require("omnipython")` installs all of it.
+- Use `require("omnipython")` or require the family you use. Keep the file list for `lib/` in the family manifests.
 - A board config runs on the firmware that's out, or its manifest names the OmniPython it needs with `require("omnipython", version=">=X")` (checked by `libbuild.py check` against the last release).
 
 **Package names and what ships**
 
-- `lib/` is the core, and it installs as the `omnipython` package. Each folder under `packages/` publishes on its own, under its own name, with its own version.
-- MIP names and Python imports are unprefixed (`displaydev`, `audiodev`, `appdev`, `omnipython.events`, `omnipython.keys`, `multimer`). PyPI distribution names are always `omnipython-*`.
-- `displaydev` needs `omnipython.events` and `omnipython.keys`; `appdev` needs `omnipython.events`, `omnipython.keys` and `multimer`.
-- Every top-level component in `lib/` ships inside the `omnipython` MIP package. Only a directory marked `own-package` in [`mip-split.toml`](mip-split.toml) also publishes on its own; `bledev` is the one that does (install aioble from micropython-lib first). Every library component in `utils/` is bundled into `omnipython-desktop`, which depends on `omnipython`. A top-level package's `host-only` modules in `mip-split.toml` publish as `<name>-desktop` (`midiports-desktop`), which `omnipython-desktop` also depends on.
+- Put a family's source in `lib/` and its `manifest.py` in `packages/<name>/`. Use `base_path="../../lib"` and list the files with `module()` or `package()`. Use `require()` for dependencies and keep the dependency graph acyclic.
+- Give a MIP package the same name as its import where possible, such as `displaydev` and `wifi_manager`. The shared `omnipython` import has three packages: `omnipython-core`, `omnipython-web` and `omnipython-mp4mux`. PyPI distributions keep their `omnipython-*` naming.
+- `omnipython` depends on all the board families except `bledev`, plus `endpointkit`. Install `bledev` when you use Bluetooth LE.
+- List host backends from `lib/` in [`mip-split.toml`](mip-split.toml). `omnipython-desktop` ships them with `utils/` and depends on `omnipython`. A standalone package's `host-only` modules ship as `<name>-desktop` and come with `omnipython-desktop`. Run `libbuild.py check` to catch missing or overlapping family files.
+- The index stamps library families and standalone packages with the repository's `VERSION`. Palettes and pdwidgets keep their own versions.
 - Don't rename the GitHub repository: MIP URLs and the docs pin its name.
 
 **Imports**
@@ -263,10 +264,6 @@ MicroPython and CircuitPython the interpreters are built on, marked "(a
 preview)" when either is not a release
 ([`notes.py`](scripts/release_interpreters/notes.py), which reads the line
 from `interpreters.json`). Attaching again replaces that line.
-
-MIP publishes `omnipython` as a
-single package rather than per-component (see
-[gallery's package names table](https://github.com/PyDevices/gallery#package-names)).
 
 All internal PyPI requirements use exact `==X.Y.Z` pins. MIP meta-package
 requirements intentionally resolve `latest`, while each generated manifest

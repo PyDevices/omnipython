@@ -28,9 +28,6 @@ with each kind of peripheral described honestly by its role.
 
 ## Packages
 
-- One mip package per family, each naming what it needs with `require()`, so a
-  board that wants `wifi_manager` doesn't also take displaydev and medialink.
-  `omnipython` stays, as the package that requires them all.
 - A short spec for the keys omip reads in `package.json` beyond mip's own, so
   another index or tool can publish packages that omip installs.
 - `icons` ships its font as a `.ttf` that ttfio reads in place, from ROMFS where

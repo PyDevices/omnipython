@@ -2,18 +2,20 @@
 #
 # SPDX-License-Identifier: MIT
 
-# Freezing endpointkit into a firmware. Both modules are pure Python with no
-# LVGL and run on MicroPython and CPython; fake is only for tests and demos,
-# so a board may leave it out.
+"""Freeze device discovery and selection into your firmware."""
+
 metadata(
     description="One list of everything a device connects to, by kind, and one choice per kind.",
     version="0.0.1",
     license="MIT",
 )
 
-# The providers are the ways a board reaches each kind of device. They use
-# OmniPython's library, such as multimer, bledev and appdev, so they freeze
-# beside it.
+options.defaults(opt=None)
+require("boarddev", opt=options.opt)
+require("omnipython-core", opt=options.opt)
+require("wifi_manager", opt=options.opt)
+
+# Bluetooth providers load bledev or btclassic when you use them.
 package(
     "endpointkit",
     files=(
@@ -23,4 +25,5 @@ package(
         "providers/eth.py", "providers/lora.py", "providers/thread.py",
         "providers/webserial.py", "providers/wifi.py",
     ),
+    opt=options.opt,
 )

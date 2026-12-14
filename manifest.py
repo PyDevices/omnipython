@@ -21,9 +21,10 @@ omnipython-builds' desktop and browser variants also include
 ``board_configs/desktop``, whose own manifest freezes the desktop board config
 and the pure-Python SDL2 and Win32 bindings.
 
-This file is not what ``mip`` installs from. The org's publisher builds the
-``omnipython`` and ``omnipython-desktop`` mip packages from ``lib/``, ``utils/``
-and ``mip-split.toml`` directly, with manifests of its own.
+For MIP, each family has a manifest under `packages/`. Install a family by
+name, or install `omnipython` to get all the board families except `bledev`.
+The desktop package also brings the host modules listed in `mip-split.toml`
+and the helpers in `utils/`.
 
 **What freezing costs you.** Frozen modules come before ``lib`` on
 ``sys.path`` (``.frozen`` is searched first), so a frozen OmniPython shadows any

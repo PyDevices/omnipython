@@ -456,6 +456,9 @@ class _Plan:
         self.roots = []
         # (target path, index or URL, short hash or None, root, the package it's for)
         self.files = []
+        # Packages with their own payload, or a deliberately empty one.
+        self.records = []
+        self.empty = []
         # (package, its version, the package it needs, the oldest version that will do)
         self.needs = []
         # {package: (version, index)} for each package the walk read from an index.
@@ -734,9 +737,8 @@ def _pick_native(spec, native, hashes, urls, needed):
     raise OSError("No native %s for %s, and it has no Python version. It's built for %s" % (spec, here, ", ".join(built)))
 
 
-# {package: the package that stands in for it once installed}: a board config's
-# dep on omnipython is met by omnipython-stock on stock firmware.
-_STOCK = {"omnipython": "omnipython-stock"}
+# The umbrella package and the complete families carried by omnipython-stock.
+_STOCK = dict.fromkeys(("omnipython", "appdev", "boarddev", "multimer", "omnipython-core", "omnipython-web", "wifi_manager"), "omnipython-stock")
 
 
 def _skip_for_stock(plan, spec):
@@ -959,6 +961,7 @@ def _walk(plan, spec, version, indexes, owner=None):
             name = spec.rsplit("/", 1)[-1]
             if not _frozen_part(plan, spec, [name])[1]:
                 plan.files.append((name, url, None, owner, entry))
+                plan.records.append(entry)
             return indexes[0]
         if not spec.endswith(".json"):
             url = url.rstrip("/") + "/package.json"
@@ -998,6 +1001,7 @@ def _walk(plan, spec, version, indexes, owner=None):
     plan.versions[spec] = (entry[4], entry[1])
     hashes = body.get("hashes", ())
     urls = body.get("urls", ())
+    empty = not hashes and not urls and "native" not in body
     folder = body.get("target")
     if folder:
         # Its own folder: what it needs is a root of its own, bound for the library folder.
@@ -1020,6 +1024,11 @@ def _walk(plan, spec, version, indexes, owner=None):
         elif drop:
             hashes = [h for h in hashes if not _in_modules(h[0], drop)]
             urls = [u for u in urls if not _in_modules(u[0], drop)]
+    if hashes or urls:
+        plan.records.append(entry)
+    elif empty:
+        # Stage meta-packages after their payload owners have recorded their files.
+        plan.empty.append(entry)
     for path, short in hashes:
         plan.files.append((path, "%s/file/%s/%s" % (entry[1], short[:2], short), short, owner, entry))
     # A URL file whose sha256 the package gives is left alone when the copy here matches.
@@ -1330,17 +1339,14 @@ def _stage_records(plan, skipped, staged):
     A package in skipped didn't fit, so it keeps whatever record it had. One
     whose record doesn't fit joins it, and the copies it staged go.
     """
-    packages = []
-    for _, _, _, _, entry in plan.files:
-        if not any(entry is p for p in packages) and not any(entry is p for p in skipped):
-            packages.append(entry)
     records = []
-    stale = []
-    # What every other package lists, and what this install brings, which a dropped file may still be.
-    claimed = _claims(plan.libs, [_record_name(entry[0]) for entry in packages])
-    for path, _, _, owner, _ in plan.files:
-        claimed.setdefault(_in(plan.folder(owner), path), None)
-    for entry in packages:
+    replaced = {}
+    for entry in plan.records + plan.empty:
+        if any(entry is p for p in skipped):
+            continue
+        if skipped and any(entry is p for p in plan.empty):
+            # An old umbrella record still owns files a new family couldn't install.
+            continue
         files = [_in(plan.folder(owner), path) for path, _, _, owner, e in plan.files if e is entry]
         path = _record_path(plan.libs, _record_name(entry[0]))
         try:
@@ -1356,11 +1362,16 @@ def _stage_records(plan, skipped, staged):
             _skip(entry, skipped, staged)
             continue
         records.append(path + ".part")
-        old = _read_record(path)
+        replaced[_record_name(entry[0])] = files
+    claimed = _claims(plan.libs, replaced)
+    for files in replaced.values():
+        for name in files:
+            claimed.setdefault(name, None)
+    stale = []
+    for name in replaced:
+        old = _read_record(_record_path(plan.libs, name))
         if old:
-            for name in old[1]:
-                if name not in files and name not in claimed:
-                    stale.append(name)
+            stale.extend(path for path in old[1] if path not in claimed)
     return records, stale
 
 
@@ -1793,7 +1804,7 @@ def update(*packages, pre=False, target=None, prompt=True):
         _walk(plan, name, None if newest == latest else newest, [index])
     before = {}
     loaded = {}
-    for _, _, _, _, entry in plan.files:
+    for entry in plan.records + plan.empty:
         name = _record_name(entry[0])
         if name not in before:
             record = _read_record(_record_path(plan.libs, name))
@@ -2091,7 +2102,7 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
     _walk(plan, package, version, indexes)
     if not _apply(plan):
         return False
-    if plan.files:
+    if plan.files or plan.empty:
         print("Installed %s in %s" % (package, plan.folder(plan.roots[0])))
     else:
         print("Nothing to install: the firmware has %s frozen in. %s" % (package, _how_to_replace()))

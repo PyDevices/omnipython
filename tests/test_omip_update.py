@@ -11,6 +11,7 @@ the other omip tests, or alone:
 """
 
 import contextlib
+import errno
 import hashlib
 import importlib.util
 import io
@@ -20,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 import _mprun
 from test_omip import CP_CHANNELS, LIB, MPY_CHANNEL, Indexes, files_in, records_in
@@ -148,6 +150,60 @@ class Updates(_Releases, _ResetSet, Indexes):
 
     def text(self, path):
         return (self.target / path).read_text()
+
+    def test_stock_satisfies_a_family_dependency_and_its_version_floor(self):
+        self.release("omnipython-stock", "1.1", {"boarddev.py": "STOCK = True\n"})
+        self.release("boarddev", "1.2", {"boarddev.py": "STOCK = False\n"})
+        self.release("stock-client", "1.0", {"client.py": "import boarddev\n"}, needs=[("boarddev", "1.1")])
+        self.install("omnipython-stock")
+        self.assertTrue(self.install("stock-client"))
+        self.assertEqual(self.text("boarddev.py"), "STOCK = True\n")
+        self.assertNotIn("boarddev", self.omip.versions())
+        self.release("stock-client", "1.1", {"client.py": "import boarddev\n"}, needs=[("boarddev", "1.2")])
+        with self.assertRaisesRegex(OSError, "omnipython-stock 1.1 .* stands in for it"):
+            self.install("stock-client")
+
+    def test_update_transfers_files_from_omnipython_to_a_family(self):
+        shared = "displaydev/__init__.py"
+        self.release("omnipython", "1.0", {shared: "V = 1\n", "obsolete.py": "V = 1\n"})
+        self.install("omnipython")
+        self.release("displaydev", "1.1", {shared: "V = 2\n"})
+        self.release("omnipython", "1.1", {}, deps=["displaydev"])
+        changed = self.quiet(self.omip.update, "omnipython", target=str(self.target), prompt=False)
+        self.assertIn(("omnipython", "1.0", "1.1", False), changed)
+        self.assertEqual(self.text(shared), "V = 2\n")
+        self.assertFalse((self.target / "obsolete.py").exists())
+        self.quiet(self.omip.uninstall, "omnipython", target=str(self.target))
+        self.assertEqual(self.text(shared), "V = 2\n")
+        self.quiet(self.omip.uninstall, "displaydev", target=str(self.target))
+        self.assertFalse((self.target / shared).exists())
+
+    def test_split_update_keeps_the_old_record_if_a_family_cannot_fit(self):
+        shared = "displaydev/__init__.py"
+        self.release("omnipython", "1.0", {shared: "V = 1\n", "obsolete.py": "V = 1\n"})
+        self.install("omnipython")
+        self.release("displaydev", "1.1", {shared: "V = 2\n"})
+        self.release("omnipython", "1.1", {}, deps=["displaydev"])
+        with mock.patch.object(self.omip, "_fetch", side_effect=OSError(errno.ENOSPC, "full")):
+            with self.assertRaisesRegex(OSError, "Not everything fitted"):
+                self.quiet(self.omip.update, "omnipython", target=str(self.target), prompt=False)
+        self.assertEqual(self.omip.versions().get("omnipython"), "1.0")
+        self.assertEqual(self.text(shared), "V = 1\n")
+        self.assertTrue((self.target / "obsolete.py").exists())
+        self.quiet(self.omip.update, "omnipython", target=str(self.target), prompt=False)
+        self.assertEqual(self.text(shared), "V = 2\n")
+        self.assertFalse((self.target / "obsolete.py").exists())
+
+    def test_empty_package_records_its_version_and_checks_a_floor(self):
+        self.release("omnipython", "1.1", {})
+        self.release("client", "1.0", {"client.py": "V = 1\n"}, needs=[("omnipython", "1.1")])
+        self.assertTrue(self.install("client"))
+        self.assertEqual(self.omip.versions().get("omnipython"), "1.1")
+        self.assertEqual(records_in(self.target)["omnipython"], ["1.1"])
+        self.release("client", "1.1", {"client.py": "V = 2\n"}, needs=[("omnipython", "1.2")])
+        with self.assertRaisesRegex(OSError, "needs omnipython 1.2"):
+            self.install("client")
+        self.assertEqual(self.text("client.py"), "V = 1\n")
 
     def test_finals_only_unless_pre_releases_are_asked_for(self):
         self.assertEqual(self.quiet(self.omip.outdated, prompt=False), [("gizmo", "1.0", "1.1", False)])

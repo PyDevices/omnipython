@@ -107,7 +107,12 @@ class TestTopLevelPackages(unittest.TestCase):
 
     def test_every_require_of_a_sibling_names_a_listed_package(self):
         listed = set(top_level_sections(load_split()))
-        for package in sorted(listed):
+        # A package backed by lib/ has a manifest and no standalone installer.
+        listed.update(
+            path.parent.name for path in ROOT.glob("packages/*/manifest.py")
+            if not (path.parent / "package.json").is_file()
+        )
+        for package in sorted(top_level_sections(load_split())):
             manifest = (package_dir(package) / "manifest.py").read_text(encoding="utf-8")
             for required in re.findall(r'^\s*require\(\s*["\']([^"\']+)["\']', manifest, re.MULTILINE):
                 if (package_dir(required) / "manifest.py").is_file():
