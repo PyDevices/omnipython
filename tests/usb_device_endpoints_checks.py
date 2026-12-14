@@ -958,6 +958,19 @@ def t_soundcard():
             steps += 1
         check(card.dropped == 768 and hs.mic.any() + 768 > card.QUEUE_MAX_MS * ms,
               "a chunk that finds the deepest queue waiting is dropped and counted")
+
+        # A task wakes every 10 ms or so and reads what has arrived in a
+        # rush. That isn't a pause: the queue still comes down by steps.
+        card._target = queue
+        dropped = card.dropped
+        card.slipped = 0
+        for _ in range(3000):
+            Clock.now += 12
+            hs.take(12)
+            for _ in range(3):
+                card.step()
+        check(card.slipped < 0 and card.dropped == dropped and abs(hs.mic.any() - queue) <= 4 * 768,
+              "read three chunks at a time, the queue keeps its depth: %d %d" % (card.slipped, hs.mic.any()))
         hs.recording = False
         card.step()
         check(hs.mic.any() == 0, "what waited is let go once the computer stops recording")

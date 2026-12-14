@@ -899,6 +899,9 @@ class SoundCardOut(_TaskOut):
     MARGIN_MS = 20
     #: Chunks between two one-sample steps that keep the queue at its depth.
     SLIP_EVERY = 4
+    #: The longest gap between two reads, in milliseconds, that isn't one of the
+    #: board's pauses: the task wakes every 10 ms and reads what has arrived.
+    PAUSE_MS = 24
     #: Chunks after one of the board's pauses before the queue's depth is judged again.
     SETTLE = 32
     #: How often, in milliseconds, the computer's clock is steered to the speaker's ring.
@@ -1179,7 +1182,7 @@ class SoundCardOut(_TaskOut):
                 waiting = mic.any()
         chunk = memoryview(self._chunk)[:n]
         level = waiting + n
-        if gap > 2 * self.CHUNK_MS:
+        if gap > self.PAUSE_MS:
             # The board paused: the sound it held back comes now, in a rush.
             # Let the queue settle before judging its depth.
             self._since_slip = -self.SETTLE

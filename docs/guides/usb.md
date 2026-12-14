@@ -184,6 +184,10 @@ microphone's gain.
 The webcam and sound card use [background tasks](background-tasks.md) from
 `multimer`, installed with `usbdev-device-endpoints` from the OmniPython
 package index. The webcam checks for frames with the camera's shortest timeout.
+A program that never waits gets as much of the processor as the webcam does, so
+the webcam slows while it runs: on an ESP32-P4, from 25 frames a second to
+about 17 at 640x480. A wait in `multimer.sleep_ms()` or at the prompt brings it
+back to 25.
 The sound card uses the microphone's async read when available. A microphone
 with a blocking read can hold up the prompt and other tasks until it returns.
 
