@@ -12,6 +12,8 @@ except ImportError:  # pragma: no cover
     except ImportError:
         asyncio = None
 
+import boarddev
+
 import sys
 import time
 
@@ -386,7 +388,10 @@ def _arm_resume_on_gesture(ctx):
         return
     try:
         from js import document
-    except Exception:
+    except ImportError:
+        return
+    except Exception as exc:
+        boarddev.log("audiodev.web_audio", "Loading the browser document failed.", exc, quiet=True)
         return
 
     def _on(_ev=None):
@@ -413,8 +418,8 @@ def _arm_resume_on_gesture(ctx):
             document.addEventListener("pointerdown", proxy)
             document.addEventListener("keydown", proxy)
         _GESTURE_ARMED = True
-    except Exception:
-        pass
+    except Exception as exc:
+        boarddev.log("audiodev.web_audio", "Installing audio unlock listeners failed.", exc, quiet=True)
 
 
 class WebPCMOutput(PCMOutput):
@@ -438,7 +443,7 @@ class WebPCMOutput(PCMOutput):
         state = _try_resume_context(self._ctx)
         if state == "suspended":
             _arm_resume_on_gesture(self._ctx)
-            print("web_audio: AudioContext suspended — click/tap the page to hear audio")
+            boarddev.log("audiodev.web_audio", "AudioContext suspended. Click or tap the page to hear audio.")
         self._next_time = float(self._ctx.currentTime)
 
     def locked(self):

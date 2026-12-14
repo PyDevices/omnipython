@@ -93,6 +93,8 @@ started then wouldn't reach the computer until the board resets. The other
 way round, ``usb.core.start()`` refuses while a role here is on.
 """
 
+import boarddev
+
 import os
 import sys
 import time
@@ -221,8 +223,8 @@ class Port:
         for itf in self.interfaces():
             try:
                 itf.on_reset()
-            except Exception:  # noqa: BLE001 - each one is told, whatever another does
-                pass
+            except Exception as exc:  # noqa: BLE001 - each one is told, whatever another does
+                boarddev.log("usbdev.device.endpoints", "Resetting the displaced USB interface failed.", exc, quiet=True)
         self.functions = {}
         self.order = []
         self._itfs = now
@@ -301,7 +303,7 @@ class DeviceProvider(endpointkit.Provider):
             try:
                 self.registry.select(self.kind, self.off_id())
             except Exception as exc:  # noqa: BLE001 - the role is off either way
-                print("usbdev.device.endpoints: %s: %s" % (self.kind, exc))
+                boarddev.log("usbdev.device.endpoints", "Turning off the %s role failed." % self.kind, exc)
         return True
 
     def off_id(self):
@@ -701,7 +703,7 @@ class CameraOut(DeviceProvider):
                 last = time.ticks_ms()
                 self.step()
         except Exception as exc:  # noqa: BLE001 - said, and the webcam stops sending
-            print("usbdev.device.endpoints: webcam: %s" % exc)
+            boarddev.log("usbdev.device.endpoints", "The USB webcam stopped.", exc)
         finally:
             self._alive = False
 
@@ -1013,7 +1015,7 @@ class SoundCardOut(DeviceProvider):
             while self._running:
                 self.step()
         except Exception as exc:  # noqa: BLE001 - said, and the sound card stops moving sound
-            print("usbdev.device.endpoints: sound card: %s" % exc)
+            boarddev.log("usbdev.device.endpoints", "The USB sound card stopped.", exc)
         finally:
             self._alive = False
 

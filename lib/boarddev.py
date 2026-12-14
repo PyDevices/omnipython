@@ -27,6 +27,77 @@ included -- can import from it without a cycle. Keep it that way.
 """
 
 
+_ENOENT = (2, 44)  # 44 in MicroPython's browser build
+
+_log_hook = None
+_hook_threads = []  # the threads running the hook now
+
+
+def set_log(hook):
+    """Set the library log hook and return the previous hook.
+
+    Pass a callable taking (source, message, exc), or None to restore
+    the default output.
+    """
+    global _log_hook
+    previous = _log_hook
+    _log_hook = hook
+    return previous
+
+
+def log(source, message, exc=None, quiet=False, trace=False):
+    """Send a library message or a handled exception to the log hook.
+
+    Without a hook, print it, with exc if there is one, and exc's traceback
+    too if trace is true. Pass quiet=True for a failure the library works
+    around: that prints only when OMNIPYTHON_LOG is on, but always reaches a
+    hook. A message logged while the hook runs is printed, and so is one the
+    hook fails on.
+    """
+    hook = _log_hook
+    if hook is not None:
+        me = _thread_id()
+        if me not in _hook_threads:
+            _hook_threads.append(me)
+            try:
+                hook(source, message, exc)
+                return
+            except Exception as error:
+                _print_trace(error)
+                print("boarddev: The log hook failed on the next message. %r" % error)
+                quiet = False
+            finally:
+                _hook_threads.remove(me)
+    if quiet and not env_bool("OMNIPYTHON_LOG"):
+        return
+    if exc is None:
+        print("%s: %s" % (source, message))
+        return
+    if trace:
+        _print_trace(exc)
+    print("%s: %s %r" % (source, message, exc))
+
+
+def _thread_id():
+    try:
+        import _thread
+
+        return _thread.get_ident()
+    except (ImportError, AttributeError):  # an interpreter without threads
+        return 0
+
+
+def _print_trace(exc):
+    import sys
+
+    if hasattr(sys, "print_exception"):  # MicroPython and CircuitPython
+        sys.print_exception(exc)
+    else:
+        import traceback
+
+        traceback.print_exception(type(exc), exc, exc.__traceback__)
+
+
 def bind_lazy(ns, peripherals_mod):
     """Install module ``__getattr__`` / ``__dir__`` on *ns* for lazy roles.
 
@@ -453,7 +524,12 @@ def _name_read(store):
     try:
         with open(_name_file()) as f:
             return json.load(f).get("board_name") or None
-    except (OSError, ValueError, AttributeError):
+    except OSError as exc:
+        if not exc.args or exc.args[0] not in _ENOENT:  # no saved name yet
+            log("boarddev", "Reading the saved board name failed.", exc, quiet=True)
+        return None
+    except (ValueError, AttributeError) as exc:
+        log("boarddev", "The saved board name could not be read.", exc, quiet=True)
         return None
 
 
@@ -485,8 +561,9 @@ def _name_write(store, new):
 
         try:
             os.remove(path)
-        except OSError:
-            pass
+        except OSError as exc:
+            if not exc.args or exc.args[0] not in _ENOENT:  # no saved name to remove
+                log("boarddev", "Removing the saved board name failed.", exc, quiet=True)
         return
     with open(path, "w") as f:
         json.dump({"board_name": new}, f)

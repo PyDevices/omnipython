@@ -65,6 +65,8 @@ except ImportError:  # pragma: no cover
     except ImportError:
         asyncio = None
 
+import boarddev
+
 import sys
 import time
 
@@ -546,8 +548,7 @@ class SDLPCMOutput(PCMOutput):
         self._shadow.clear()
         self._queued_total = 0
         self._prime_pause = True
-        print("[sdl2_audio] the output device went away (%s); trying it again every %d ms"
-              % (self._lost, LOST_RETRY_MS))
+        boarddev.log("audiodev.sdl2_audio", "The output device went away (%s). Retrying every %d ms." % (self._lost, LOST_RETRY_MS))
 
     def _reopen_lost(self, now=False):
         """Try to open a lost device again. True when the output has a device.
@@ -564,7 +565,7 @@ class SDLPCMOutput(PCMOutput):
             self._open_device()
         except OSError:
             return False
-        print("[sdl2_audio] the output device is back")
+        boarddev.log("audiodev.sdl2_audio", "The output device is back.")
         self._lost = None
         self._grace_until = _deadline_ms(RECOVER_GRACE_MS)
         return True

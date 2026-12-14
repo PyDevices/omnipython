@@ -64,8 +64,8 @@ with each kind of peripheral described honestly by its role.
 - One concurrency model: library code runs as asyncio tasks, stepped in the
   background by a multimer timer, so the REPL answers while they run. Library
   modules stop starting threads, `endpointkit.providers.wifi` first.
-- One log hook in place of `print()` and silenced exceptions, so a library's
-  messages and failures go where your program sends them.
+- The library log hook (`boarddev.set_log()`) also gets `wifi_manager`'s
+  messages and the handled failures the libraries still don't report.
 
 ## Wi-Fi
 

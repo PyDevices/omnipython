@@ -16,6 +16,8 @@ from __future__ import annotations
 import sys
 import threading
 
+import boarddev
+
 __all__ = ["AndroidMediaSession", "get_session"]
 
 _LOCK = threading.RLock()
@@ -120,8 +122,8 @@ class AndroidMediaSession:
             if am is not None and listener is not None:
                 try:
                     am.abandonAudioFocus(listener)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    boarddev.log("audiodev.android_audio", "Releasing Android audio focus failed.", exc, quiet=True)
             if activity is not None:
                 Service = autoclass(activity.getPackageName() + ".ServiceMediaplayback")
                 Service.stop(activity)

@@ -124,7 +124,7 @@ class HostAudio(endpointkit.Provider):
         except (OSError, AttributeError) as exc:
             # AttributeError: a Windows MicroPython build whose uwin32 has no
             # device enumeration; the system default still plays.
-            print("audiodev.endpoints: %s can't list devices: %s" % (self.backend, exc))
+            boarddev.log("audiodev.endpoints", "%s can't list devices." % self.backend, exc)
             names = ()
         for name in names:
             found.append(self.endpoint(name, name, caps={"backend": self.backend, "device": name}))

@@ -49,6 +49,8 @@ software queue interprets the raw bytes it's given, so a format mismatch
 there would misread every sample rather than merely mis-pitch it.
 """
 
+import boarddev
+
 from audiodev import AudioLocked
 
 try:
@@ -401,9 +403,11 @@ class AudioOut:
             if not _SAID or _SAID[-1] != self._pump_refused:
                 del _SAID[:]
                 _SAID.append(self._pump_refused)
-                print("audiodev: the audio pump is still down -",
-                      self._pump_refused,
-                      "- playing on the interpreter thread instead")
+                boarddev.log(
+                    "audiodev.sample_out",
+                    "the audio pump is still down - %s - playing on the interpreter thread instead"
+                    % self._pump_refused,
+                )
             return
         try:
             tail = sample
@@ -471,9 +475,11 @@ class AudioOut:
                 # count noticed.
                 self._release_prefetch()
                 self._pump_refused = str(engine.fault())
-                print("audiodev: the audio pump would not take this graph -",
-                      self._pump_refused,
-                      "- playing on the interpreter thread instead")
+                boarddev.log(
+                    "audiodev.sample_out",
+                    "the audio pump would not take this graph - %s - playing on the interpreter thread instead"
+                    % self._pump_refused,
+                )
                 return
         except Exception as exc:          # noqa: BLE001 - reported, not raised
             self._release_prefetch()
@@ -488,9 +494,11 @@ class AudioOut:
             # The sentence goes on the player too. A refusal that is only a
             # print looks, to an app, exactly like a firmware with no pump.
             self._pump_refused = str(exc)
-            print("audiodev: the audio pump would not start -", exc,
-                  "- playing on the interpreter thread instead"
-                  + ("; the next play will try again" if transient else ""))
+            boarddev.log(
+                "audiodev.sample_out",
+                "the audio pump would not start - %s - playing on the interpreter thread instead%s"
+                % (self._pump_refused, "; the next play will try again" if transient else ""),
+            )
             return
         self._engine = engine
         self._engine_seen = True
@@ -560,9 +568,11 @@ class AudioOut:
                                   "no `wire=` on its audio transport")
             if not _WARNED:
                 _WARNED.append(1)
-                print("audiodev: this firmware has the audio pump but this "
-                      "board's board_peripherals publishes no `wire=` on its "
-                      "audio transport - playing on machine.I2S instead")
+                boarddev.log(
+                    "audiodev.sample_out",
+                    "this firmware has the audio pump but this board's board_peripherals "
+                    "publishes no `wire=` on its audio transport - playing on machine.I2S instead",
+                )
             return None
         if pump_mod.speaker():
             driver = self._speaker_driver(pump_mod)
@@ -657,8 +667,8 @@ class AudioOut:
         # `pumped` goes False here, so this is the only place an app can
         # learn why: without it the player reads as never having had a pump.
         self._pump_refused = why
-        print("audiodev: the audio pump stopped -", why,
-              "- playing on the interpreter thread instead")
+        boarddev.log("audiodev.sample_out",
+                     "the audio pump stopped - %s - playing on the interpreter thread instead" % (why,))
         # Carry on from wherever the sample is. The pump consumed some of it
         # and there is no way to ask how much, so the join is not sample-exact;
         # it is a sentence and continued audio rather than a dead speaker.

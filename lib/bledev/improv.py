@@ -442,7 +442,8 @@ class Server:
         await self._set_state(STATE_PROVISIONING)
         try:
             ip = await self._join(ssid, password)
-        except Exception:
+        except Exception as exc:
+            boarddev.log("bledev.improv", "Joining the requested Wi-Fi network failed.", exc, quiet=True)
             ip = None
         if not ip:
             await self._set_error(ERROR_UNABLE_TO_CONNECT)

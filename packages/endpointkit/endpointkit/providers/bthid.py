@@ -53,6 +53,8 @@ computer's own keyboard, mouse and gamepads, which ``displaydev.endpoints``
 lists. `register` registers nothing there.
 """
 
+import boarddev
+
 import sys
 
 import endpointkit
@@ -328,8 +330,8 @@ class Link:
                 kept = json.load(f)
         except OSError:
             return
-        except ValueError:
-            print("bthid: %s isn't JSON; starting with no paired devices" % self.store)
+        except ValueError as exc:
+            boarddev.log("endpointkit.providers.bthid", "%s isn't JSON. Starting with no paired devices." % self.store, exc)
             return
         for row in kept.get(self.prefix, ()) if isinstance(kept, dict) else ():
             try:
@@ -360,7 +362,7 @@ class Link:
             with open(self.store, "w") as f:
                 json.dump(kept, f)
         except OSError as exc:  # no room, or a read-only filesystem: kept until the restart
-            print("bthid: the paired devices can't be kept: %s" % exc)
+            boarddev.log("endpointkit.providers.bthid", "The paired devices can't be saved.", exc)
 
 
 class HIDProvider(endpointkit.Provider):
@@ -503,7 +505,7 @@ class ClassicLink(Link):
         try:
             self.decoder = Decoder(ReportMap(descriptor))
         except HIDParseError as exc:
-            print("bthid: %s's report descriptor doesn't parse: %s" % (key, exc))
+            boarddev.log("endpointkit.providers.bthid", "The report descriptor for %s doesn't parse." % key, exc)
             return
         self.make_pad(key, self.decoder)
 
@@ -636,7 +638,7 @@ class BleLink(Link):
                     if kinds:
                         self._found.append((result.device, result.name(), kinds))
         except Exception as exc:  # noqa: BLE001 - a scan that fails is said, and the next one tries again
-            print("bthid: the Bluetooth LE scan failed: %s" % (exc,))
+            boarddev.log("endpointkit.providers.bthid", "The Bluetooth LE scan failed.", exc)
         finally:
             self._scan = None
 

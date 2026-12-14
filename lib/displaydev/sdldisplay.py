@@ -6,6 +6,8 @@
 displaydev.sdldisplay — SDL2 desktop display driver.
 """
 
+import boarddev
+
 import os
 import struct
 import sys
@@ -122,8 +124,8 @@ def _init_joysticks() -> None:
             handle = _sdl2.SDL_JoystickOpen(i)
             if handle:
                 _joysticks[_sdl2.SDL_JoystickInstanceID(handle)] = handle
-    except Exception:
-        pass
+    except Exception as exc:
+        boarddev.log("displaydev.sdldisplay", "Initializing SDL joysticks failed.", exc, quiet=True)
 
 
 def _close_joysticks() -> None:

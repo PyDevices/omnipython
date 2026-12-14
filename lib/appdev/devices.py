@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Device adapters and input mappers for appdev."""
 
+import boarddev
+
 from omnipython import events
 from omnipython import keys
 
@@ -466,8 +468,8 @@ class Encoder(Device):
         self._last_pressed = False
         try:
             self._last_pos = self._read() or 0
-        except Exception:
-            pass
+        except Exception as exc:
+            boarddev.log("appdev.devices", "Reading the encoder's initial position failed.", exc, quiet=True)
 
     def poll(self, *args):
         eventlist = []

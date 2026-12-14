@@ -21,6 +21,8 @@ keyword arguments go to the backend's constructor.
 A host with none raises `bledev.UnsupportedError` saying what to install.
 """
 
+import boarddev
+
 import sys
 
 try:
@@ -46,7 +48,10 @@ def _importable(name):
     try:
         __import__(name)
         return True
-    except Exception:
+    except ImportError:
+        return False
+    except Exception as exc:
+        boarddev.log("bledev.auto", "Loading the %s BLE backend failed." % name, exc, quiet=True)
         return False
 
 

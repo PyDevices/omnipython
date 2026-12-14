@@ -44,7 +44,7 @@ host_read = display_drv.get_events
 When the board starts, it prints where to look:
 
 ```text
-Display at http://192.168.1.150/display/
+displaydev.remotedisplay: Display at http://192.168.1.150/display/
 ```
 
 Open that address in a browser. The display lives at `/display` on the

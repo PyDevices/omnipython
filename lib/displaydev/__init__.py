@@ -13,6 +13,8 @@ Optional host selection lives in `displaydev.auto` and is never imported
 from here. Backends never import that module.
 """
 
+import boarddev
+
 import gc
 import sys
 
@@ -698,7 +700,7 @@ class DisplayDriver:
         if sys.implementation.name == "circuitpython":
             _console_off_screen()
         if not self._quiet:
-            print(f"Initializing {self.__class__.__name__}...")
+            boarddev.log("displaydev", f"Initializing {self.__class__.__name__}...")
         gc.collect()
 
         self.byteswap = byteswap
@@ -714,17 +716,11 @@ class DisplayDriver:
         self._deinitialized = False
         self._apply_refresh_override()
         if not self._quiet:
-            print(f"{self.__class__.__name__}: initialized.")
+            boarddev.log("displaydev", f"{self.__class__.__name__} initialized.")
             if self.requires_byteswap:
-                print(
-                    f"{self.__class__.__name__}: requires_byteswap = True"
-                    f" (byteswap={_BYTESWAP_BACKEND})"
-                )
+                boarddev.log("displaydev", f"{self.__class__.__name__} requires byte swapping (byteswap={_BYTESWAP_BACKEND}).")
                 if _BYTESWAP_BACKEND == "pure_python":
-                    print(
-                        f"{self.__class__.__name__}: warning: slow byteswap fallback; "
-                        "this port has no numpy, ulab or viper emitter"
-                    )
+                    boarddev.log("displaydev", f"{self.__class__.__name__} is using slow byte swapping. This port has no numpy, ulab or viper emitter.")
         # The environment helpers are boarddev's, imported where they are read
         # so displaydev never re-exports them.
         from boarddev import env_bool, env_float
@@ -797,10 +793,10 @@ class DisplayDriver:
             return
 
         if not self._quiet:
-            print(f"{self.__class__.__name__}.rotation():  Setting rotation to {value}")
+            boarddev.log("displaydev", f"Setting {self.__class__.__name__} rotation to {value}.")
         self._rotation_helper(value)
         if not self._quiet:
-            print("done setting rotation")
+            boarddev.log("displaydev", "Rotation set.")
 
         self._rotation = value
 
@@ -883,7 +879,7 @@ class DisplayDriver:
         else:
             self._auto_byteswap = False
         if not self._quiet:
-            print(f"{self.__class__.__name__}:  auto byte swapping = {self._auto_byteswap}")
+            boarddev.log("displaydev", f"{self.__class__.__name__} automatic byte swapping is {self._auto_byteswap}.")
         return not self._auto_byteswap
 
     @property
@@ -1182,7 +1178,7 @@ class DisplayDriver:
         def _print(_timer=None):
             meter = self._fps
             if meter is not None:
-                print(_fps_line(meter.snapshot()))
+                boarddev.log("displaydev", _fps_line(meter.snapshot()))
 
         self._fps_timer = multimer.every(
             max(1, int(seconds * 1000)), _print, name="fps:%s" % (self.__class__.__name__,)

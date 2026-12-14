@@ -4,6 +4,37 @@ Product-level problems when installing, importing, or running PyDevices.
 Harness- and example-specific issues are covered in
 [the gallery's README](https://github.com/PyDevices/gallery#readme).
 
+## Library messages and exceptions
+
+The libraries print their messages and failures on the console. A failure
+they work around, such as an optional part that won't load, stays quiet. Set
+`OMNIPYTHON_LOG` to `1` to see those too, or turn it on in your program with
+`boarddev.env_set("OMNIPYTHON_LOG", "1")`.
+
+To collect them yourself, install a hook before you start
+the libraries you want to observe. The hook receives the module name, the
+message, and the exception object (or `None`). For example, you can collect
+them in a list for a test:
+
+```python
+import boarddev
+
+messages = []
+
+def collect(source, message, exc):
+    messages.append((source, message, exc))
+
+previous = boarddev.set_log(collect)
+boarddev.log("my_app", "Ready.")
+boarddev.set_log(previous)
+```
+
+Call `boarddev.set_log(None)` to restore console output. A message logged
+while your hook runs, or one it fails on, is printed instead. A Bluetooth
+passkey always goes to the console and never to the hook, because someone has
+to read it there. Some libraries, the Wi-Fi ones among them, still print for
+themselves, and some handled failures aren't reported yet.
+
 ## Import errors
 
 ### `ModuleNotFoundError: No module named 'displaydev'`

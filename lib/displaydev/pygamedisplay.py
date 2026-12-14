@@ -6,6 +6,8 @@
 displaydev.pygamedisplay
 """
 
+import boarddev
+
 import time
 
 import pygame as pg
@@ -216,8 +218,8 @@ def _init_joysticks() -> None:
             js = pg.joystick.Joystick(i)
             js.init()
             _joysticks.append(js)
-    except Exception:
-        pass
+    except Exception as exc:
+        boarddev.log("displaydev.pygamedisplay", "Initializing Pygame joysticks failed.", exc, quiet=True)
 
 
 class PGDisplay(FrameRecorderMixin, DesktopDisplay):
@@ -300,9 +302,7 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
 
         if self._scale != 1 and not hasattr(pg.transform, "scale_by"):
             if not quiet:
-                print(
-                    f"PGDisplay:  Scaling is set to {self._scale}, but pygame {pg.ver} does not support it."
-                )
+                boarddev.log("displaydev.pygamedisplay", f"PGDisplay scale is {self._scale}, but Pygame {pg.ver} does not support scaling.")
             self._scale = 1
 
         pg.init()
@@ -349,8 +349,8 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
         if win is not None:
             try:
                 win.resizable = False
-            except Exception:
-                pass
+            except Exception as exc:
+                boarddev.log("displaydev.pygamedisplay", "Locking the Pygame window size failed.", exc, quiet=True)
 
     def _place_window(self, win_w, win_h) -> None:
         """Center the window in the usable work area (taskbar / chrome aware)."""
@@ -364,8 +364,8 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
         y = uy + _DESKTOP_WINDOW_CHROME_H + max(0, (uh - _DESKTOP_WINDOW_CHROME_H - win_h) // 2)
         try:
             win.position = (x, y)
-        except Exception:
-            pass
+        except Exception as exc:
+            boarddev.log("displaydev.pygamedisplay", "Positioning the Pygame window failed.", exc, quiet=True)
 
     def init(self) -> None:
         """
@@ -387,8 +387,8 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
             try:
                 self._pg_window.size = (win_w, win_h)
                 self._pg_window.title = self._title
-            except Exception:
-                pass
+            except Exception as exc:
+                boarddev.log("displaydev.pygamedisplay", "Updating the Pygame window failed.", exc, quiet=True)
         self._window = self._pg_window.get_surface()
         self._lock_window_size()
         self._place_window(win_w, win_h)

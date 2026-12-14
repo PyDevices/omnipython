@@ -14,6 +14,8 @@ from __future__ import annotations
 import sys
 import time
 
+import boarddev
+
 import _sdl2
 
 from displaydev import color_rgb
@@ -46,8 +48,8 @@ def _set_orientation_hint(landscape):
     value = "LandscapeLeft LandscapeRight" if landscape else "Portrait"
     try:
         set_hint(_HINT_ORIENTATIONS, value)
-    except Exception:
-        pass
+    except Exception as exc:
+        boarddev.log("displaydev.androidsdl", "Setting the SDL orientation hint failed.", exc, quiet=True)
 
 
 def _set_activity_orientation(landscape):
@@ -65,8 +67,8 @@ def _set_activity_orientation(landscape):
             return
         flag = _ORIENTATION_LANDSCAPE if landscape else _ORIENTATION_PORTRAIT
         activity.setRequestedOrientation(flag)
-    except Exception:
-        pass
+    except Exception as exc:
+        boarddev.log("displaydev.androidsdl", "Setting the Android activity orientation failed.", exc, quiet=True)
 
 
 def _activity_views():

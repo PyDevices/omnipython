@@ -14,6 +14,8 @@ a microcontroller. ``displaydev/__init__.py`` must never import it either --
 the dependency runs one way.
 """
 
+import boarddev
+
 import sys
 
 from displaydev import (
@@ -133,9 +135,7 @@ def notify_board_config_scale_override(driver_name, requested, fitted, *, quiet=
     """
     if quiet or fitted == requested:
         return
-    print(
-        f"{driver_name}: overriding board_config scale {requested} -> {fitted:.2f} to fit desktop"
-    )
+    boarddev.log("displaydev._desktop", f"{driver_name} scale {requested} changed to {fitted:.2f} to fit the desktop.")
 
 
 class DesktopDisplay(DisplayDriver):

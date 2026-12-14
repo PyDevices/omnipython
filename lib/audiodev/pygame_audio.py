@@ -31,6 +31,8 @@ because the failure they work around is in the host's audio sink, not in either
 library.
 """
 
+import boarddev
+
 import asyncio
 import collections
 import os
@@ -68,8 +70,8 @@ def _ensure_pygame():
     try:
         if pygame.mixer.get_init():
             pygame.mixer.quit()
-    except Exception:
-        pass
+    except Exception as exc:
+        boarddev.log("audiodev.pygame_audio", "Stopping the existing Pygame mixer failed.", exc, quiet=True)
     return pygame
 
 
@@ -516,8 +518,7 @@ class PygamePCMOutput(PCMOutput):
         self._shadow = bytearray()
         self._queued_total = 0
         self._prime_pause = True
-        print("[pygame_audio] the output device went away (%s); trying it again every %d ms"
-              % (self._lost, LOST_RETRY_MS))
+        boarddev.log("audiodev.pygame_audio", "The output device went away (%s). Retrying every %d ms." % (self._lost, LOST_RETRY_MS))
 
     def _reopen_lost(self, now=False):
         """Try to open a lost device again. True when the output has a device."""
@@ -530,7 +531,7 @@ class PygamePCMOutput(PCMOutput):
             self._open_device()
         except OSError:
             return False
-        print("[pygame_audio] the output device is back")
+        boarddev.log("audiodev.pygame_audio", "The output device is back.")
         self._lost = None
         self._grace_until = time.time() + RECOVER_GRACE_MS / 1000.0
         return True

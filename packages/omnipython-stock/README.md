@@ -43,9 +43,9 @@ multimer.sleep_ms(120000)
 ```text
 wifi_manager: joining my-network
 wifi_manager: connected to my-network as 192.0.2.20
-Initializing RemoteDisplay...
-RemoteDisplay: initialized.
-Display at http://192.0.2.20:8080/ and http://omnipython-c6d8c0.local:8080/
+displaydev: Initializing RemoteDisplay...
+displaydev: RemoteDisplay initialized.
+displaydev.remotedisplay: Display at http://192.0.2.20:8080/ and http://omnipython-c6d8c0.local:8080/
 ```
 
 The page shows red and green side by side.

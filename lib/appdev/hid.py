@@ -25,6 +25,8 @@ read until a mouse or keyboard is in use. A computer's mouse and keyboard
 come through its window (``HOST``) instead, and nothing here runs there.
 """
 
+import boarddev
+
 import errno
 import sys
 
@@ -101,7 +103,7 @@ def register_usb(registry=None):
         import endpointkit
         from usbdev.host import endpoints
     except ImportError:
-        print("appdev.hid: install endpointkit and usbdev-host-endpoints to use the USB host port's mice and keyboards")
+        boarddev.log("appdev.hid", "Install endpointkit and usbdev-host-endpoints to use USB host mice and keyboards.")
         return False
     reg = registry if registry is not None else endpointkit.registry
     if usb_registered(reg):
@@ -312,10 +314,10 @@ class Follower:
                 self.open[ep_id] = (hid.Device(dev, protocol, interface=self._endpoints.interface(ep)), kind)
             except OSError as e:  # usb.core's USBError, or the host's own for a device gone
                 if e.errno != _ENODEV:
-                    print("appdev.hid: %s won't start: %s" % (ep.label, e))
+                    boarddev.log("appdev.hid", "%s won't start." % ep.label, e)
                 self._gone[ep_id] = dev
             except ValueError as e:
-                print("appdev.hid: %s can't be read: %s" % (ep.label, e))
+                boarddev.log("appdev.hid", "%s can't be read." % ep.label, e)
                 self._gone[ep_id] = dev
 
     def _fit(self, dev, wanted, make):
@@ -357,7 +359,7 @@ class Follower:
                 self._gone[ep_id] = dev.dev
                 self._close(ep_id)
                 if e.errno != _ENODEV:
-                    print("appdev.hid: a USB %s stopped: %s" % ("mouse" if kind == "pointer" else "keyboard", e))
+                    boarddev.log("appdev.hid", "The USB %s stopped." % ("mouse" if kind == "pointer" else "keyboard"), e)
 
     def _take_mouse(self, ev):
         if ev[0] == self._hid.MOUSE_EVENT:

@@ -6,6 +6,8 @@
 displaydev.pyscriptdisplay
 """
 
+import boarddev
+
 from js import console, document
 try:
     from pyscript.ffi import create_proxy
@@ -72,15 +74,15 @@ class PSDevices(WebInput):
         if old_devices is not None and hasattr(old_devices, "deinit"):
             try:
                 old_devices.deinit()
-            except Exception:
-                pass
+            except Exception as exc:
+                boarddev.log("displaydev.pyscriptdisplay", "Releasing the previous page's input devices failed.", exc, quiet=True)
         self.canvas._ps_devices = self
 
         try:
             self.canvas.tabIndex = 0  # make the element focusable for key events
             self.canvas.style.touchAction = "none"  # don't scroll/zoom on touch
-        except Exception:
-            pass
+        except Exception as exc:
+            boarddev.log("displaydev.pyscriptdisplay", "Setting up browser canvas input failed.", exc, quiet=True)
 
 
         # Proxy functions are required for javascript

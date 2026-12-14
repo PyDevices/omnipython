@@ -15,9 +15,11 @@ import sys
 
 try:
     sys.path.insert(0, __file__.rsplit("/", 2)[0])
+    sys.path.insert(0, __file__.rsplit("/", 4)[0] + "/lib")  # boarddev
 except (NameError, IndexError):
     pass
 sys.path.insert(0, os.getcwd() + "/packages/endpointkit")
+sys.path.insert(0, os.getcwd() + "/lib")
 
 import endpointkit  # noqa: E402
 from endpointkit import Registry  # noqa: E402

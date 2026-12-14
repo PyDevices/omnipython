@@ -61,6 +61,8 @@ as long as one side announces the way the other finds. CircuitPython can
 find over SSDP but not announce over it.
 """
 
+import boarddev
+
 import sys
 
 from omnipython import webserver
@@ -207,7 +209,7 @@ class Link:
                     self.close()
                 return None
             if not self._in.startswith(b"HTTP/1.1 101"):
-                print("hmilink: no device here: %s" % self._in.split(b"\r\n", 1)[0].decode())
+                boarddev.log("hmilink.tcp", "No device here: %s" % self._in.split(b"\r\n", 1)[0].decode())
                 self.close()
                 return None
             self._in = self._in[end + 4 :]
@@ -325,10 +327,6 @@ class _Announced:
 
     def _announce(self, name):
         if name is None:
-            try:
-                import boarddev
-            except ImportError:
-                raise ImportError("announce=True needs OmniPython's boarddev for the board's name; or pass announce=\"a-name\"")
             name = boarddev.name()
         missing = []
         try:
@@ -342,7 +340,7 @@ class _Announced:
         if self._mdns is None and self._ssdp is None:
             _neither(missing, "announce")
         for way, e in missing:
-            print("hmilink: %r not announced over %s: %s" % (name, way, e))
+            boarddev.log("hmilink.tcp", "%r could not be announced over %s." % (name, way), e)
         self.name = name
 
     def _announce_mdns(self, name):

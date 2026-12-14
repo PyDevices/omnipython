@@ -59,7 +59,7 @@ so slow providers can report. Nothing here draws either: the picker is
 applibs.app's, and a script uses these calls directly.
 """
 
-import sys
+import boarddev
 
 try:
     import json
@@ -836,9 +836,7 @@ def _known(kind):
 
 
 def _report(what, who, exc):
-    if hasattr(sys, "print_exception"):
-        sys.print_exception(exc)
-    print("endpointkit: %s %s failed: %r" % (who, what, exc))
+    boarddev.log("endpointkit", "%s %s failed." % (who, what), exc, trace=True)
 
 
 def _load(path):
@@ -849,8 +847,8 @@ def _load(path):
             data = json.load(f)
     except OSError:
         return {}
-    except ValueError:
-        print("endpointkit: %s isn't JSON; starting with no saved choices" % path)
+    except ValueError as exc:
+        boarddev.log("endpointkit", "%s isn't JSON. Starting with no saved choices." % path, exc)
         return {}
     return data if isinstance(data, dict) else {}
 
