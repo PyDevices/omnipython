@@ -58,6 +58,7 @@ reference/circuitpython-apis
 reference/bluetooth-le-support
 reference/vtterm-escape-codes
 reference/vtterm-keys
+reference/omip-package-json
 modules
 boards/board-contract
 boards/board-configs

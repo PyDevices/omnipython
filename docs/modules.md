@@ -21,8 +21,6 @@ instead.
 
 .. automodule:: endpointkit.providers.lora
 
-.. automodule:: omip
-
 .. automodule:: omnipython.orientation
 
 .. automodule:: omnipython.ssdp
@@ -36,4 +34,13 @@ instead.
 .. automodule:: wifi_manager
 
 .. automodule:: endpointkit.providers.wifi
+```
+
+## omip
+
+You can use [omip's package.json keys](reference/omip-package-json.md) to
+choose install folders, runtime dependencies and native builds.
+
+```{eval-rst}
+.. automodule:: omip
 ```

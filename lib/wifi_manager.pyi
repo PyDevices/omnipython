@@ -45,6 +45,10 @@ def connect(
     """
     ...
 
+def connect_repl(*, prompt: bool = True, timeout: int = ...) -> bool:
+    """Join from the credential files or ask at the REPL, where Enter skips Wi-Fi."""
+    ...
+
 def run(*, hostname: str | None = None, display_drv: Any = None, timeout: int = ...) -> str | None:
     """Start setup mode now, even when a known network is in range.
 

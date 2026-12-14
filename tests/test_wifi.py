@@ -13,6 +13,7 @@ import importlib
 import sys
 import types
 import unittest
+from unittest import mock
 
 import _env  # noqa: F401
 from fake_wlan import FakeWLAN, clock as _clock, sleep_ms as _sleep_ms, ticks_diff as _ticks_diff, ticks_ms as _ticks_ms
@@ -73,6 +74,22 @@ class ConnectFromSecretsTests(unittest.TestCase):
             manager.calls,
             [{"setup": False, "wait": False, "ntp": False, "module": "mine", "timeout": 9}],
         )
+
+    def test_a_custom_credentials_module_uses_the_manager_reader(self):
+        wifi, _ = _load(FakeWLAN())
+        sys.modules.pop("wifi_manager")
+        manager = importlib.import_module("wifi_manager")
+        radio = mock.Mock()
+        radio.ip.return_value = None
+        module = types.SimpleNamespace(secrets={"ssid": "sample", "password": "fake-pass"})
+        with (
+            mock.patch.dict(sys.modules, {"_test_wifi_credentials": module}),
+            mock.patch.object(manager, "_radio", return_value=radio),
+            mock.patch.object(manager, "_load", return_value=[]),
+            mock.patch.object(manager, "_apply_power_save"),
+        ):
+            self.assertFalse(wifi.connect_from_secrets("_test_wifi_credentials", wait=False))
+        radio.start.assert_called_once_with("sample", "fake-pass")
 
 
 class StaticAddressTests(unittest.TestCase):
