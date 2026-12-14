@@ -26,6 +26,23 @@ try:
 except ImportError:  # CircuitPython names it socketpool
     _socket = None
 
+try:
+    import errno as _errno
+except ImportError:
+    _errno = None
+
+# EAGAIN, EINPROGRESS, BSD's EWOULDBLOCK, and the Winsock equivalents.
+_AGAIN = (11, 115, 35, 10035, 10036)
+
+_ACCEPT_ABORTED = (
+    getattr(_errno, "ECONNABORTED", 103),
+    getattr(_errno, "ECONNRESET", 104),
+    getattr(_errno, "ENOTCONN", 107),
+    getattr(_errno, "EPROTO", 71),
+    113, 128,  # ESP32 lwIP uses newlib's ECONNABORTED and ENOTCONN.
+    10053, 10054, 10057,  # Winsock's ECONNABORTED, ECONNRESET and ENOTCONN.
+)
+
 _pool_cache = []
 
 
@@ -67,6 +84,25 @@ def recv(sock, n):
     buf = bytearray(n)
     got = sock.recv_into(buf, n)
     return bytes(buf[:got])
+
+
+def _again(e):
+    """True when *e*, an ``OSError`` from a non-blocking socket, only means nothing is waiting."""
+    return bool(e.args) and e.args[0] in _AGAIN
+
+
+def _accept(listener):
+    """Accept from a non-blocking listener.
+
+    Return the client socket and address, or None if none is ready or the
+    queued client disconnected. Errors such as EBADF and EINVAL still raise.
+    """
+    try:
+        return listener.accept()
+    except OSError as e:
+        if _again(e) or (e.args and e.args[0] in _ACCEPT_ABORTED):
+            return None
+        raise
 
 
 def sendall(sock, data):

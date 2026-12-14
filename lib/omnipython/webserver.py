@@ -45,6 +45,7 @@ import hashlib
 
 from multimer import every, ticks_diff, ticks_ms
 from omnipython import sockets
+from omnipython.sockets import _again as again
 
 #: The port the board's web server listens on unless `start` is given another.
 PORT = 80
@@ -73,9 +74,6 @@ MJPEG_HEAD = (
 )
 
 _WS_GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-# What a non-blocking socket raises when nothing is waiting: EAGAIN,
-# EINPROGRESS, BSD's EWOULDBLOCK, Windows' WSAEWOULDBLOCK and WSAEINPROGRESS.
-_AGAIN = (11, 115, 35, 10035, 10036)
 _REASONS = {
     101: "Switching Protocols",
     200: "OK",
@@ -93,11 +91,6 @@ _REASONS = {
     501: "Not Implemented",
     503: "Service Unavailable",
 }
-
-
-def again(e):
-    """True when *e*, an ``OSError`` from a non-blocking socket, only means nothing is waiting."""
-    return bool(e.args) and e.args[0] in _AGAIN
 
 
 # -- decoding ----------------------------------------------------------------
@@ -615,12 +608,10 @@ class Server:
             # listen queue rather than getting a 404 for a service on its way.
             return
         while True:
-            try:
-                sock, peer = self._listener.accept()
-            except OSError as e:
-                if again(e):
-                    break
-                raise
+            accepted = sockets._accept(self._listener)
+            if accepted is None:
+                break
+            sock, peer = accepted
             self._pending.append(_Pending(sock, peer))
         if not self._pending:
             self._sleep()

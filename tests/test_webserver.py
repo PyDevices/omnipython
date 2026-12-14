@@ -149,6 +149,23 @@ class OnMicroPython(_Served, unittest.TestCase):
         self.start_server(mp, dict(os.environ, MICROPYPATH=str(_mprun.LIB)))
 
 
+class Accepting(unittest.TestCase):
+    def _check(self, interpreter):
+        result = _mprun.run(
+            [interpreter, "webserver_server.py", str(_free_port()), "--check-accept"],
+            timeout=10,
+            env={"MICROPYPATH": str(_mprun.LIB)},
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.strip(), "accept checks passed")
+
+    def test_aborted_clients_and_closed_listener_on_cpython(self):
+        self._check(sys.executable)
+
+    def test_aborted_clients_and_closed_listener_on_micropython(self):
+        self._check(_mprun.need_micropython(self))
+
+
 class Descriptions(unittest.TestCase):
     """ssdp's entries and the board's own are served from the board's one server."""
 

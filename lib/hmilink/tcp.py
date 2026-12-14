@@ -65,7 +65,7 @@ import boarddev
 
 import sys
 
-from omnipython import webserver
+from omnipython import sockets, webserver
 
 try:
     import socket as _socket
@@ -465,12 +465,10 @@ class Listener(_Announced):
             raise
 
     def accept(self):
-        try:
-            client, _addr = self.sock.accept()
-        except OSError as e:
-            if _again(e):
-                return None
-            raise
+        accepted = sockets._accept(self.sock)
+        if accepted is None:
+            return None
+        client, _addr = accepted
         return Link(client, page=self.page)
 
     def close(self):
