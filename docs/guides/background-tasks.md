@@ -61,6 +61,10 @@ background tasks carry on. If it lands while a background task's own code is
 running, that task ends as well. Check `task.done()`, and start it again if you
 still want it.
 
+If you interrupt a program and then start your first background task from a
+timer or Pin callback, the task waits until you call `asyncio.run()` again or
+let multimer wait a moment, as `multimer.sleep_ms(50)` does.
+
 Calling `asyncio.new_event_loop()` cancels the old background tasks before
 replacing the queue. If a task is still cleaning up, let it finish before
 retrying. Start your first background task at the prompt or before

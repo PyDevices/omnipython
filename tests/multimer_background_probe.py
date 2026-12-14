@@ -115,6 +115,47 @@ def callback_first():
     forget()
 
 
+def callback_only():
+    """The first background task starts in a callback, with no run to wait for."""
+    from micropython import schedule
+
+    started = []
+    schedule(lambda _: started.append(multimer.background(child())), None)
+    for _ in range(80):
+        time.sleep(0.01)
+    assert started[0].done(), "the callback's task waited for a run that isn't there"
+    wait(quiet, "the callback's task left its timer armed")
+    forget()
+
+
+def cancelled_then_interrupted():
+    """A program cancels a background task as Ctrl-C ends it."""
+    cleaned = []
+
+    async def ticking():
+        try:
+            while True:
+                await asyncio.sleep_ms(5)
+        finally:
+            cleaned.append(True)
+
+    async def main():
+        try:
+            await asyncio.sleep_ms(20)
+            raise KeyboardInterrupt
+        finally:
+            task.cancel()
+
+    task = multimer.background(ticking())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass
+    wait(task.done, "the cancellation was lost")
+    assert cleaned, "the cancelled task's cleanup did not run"
+    wait(quiet, "the cancelled task left its timer armed")
+
+
 def handed_over():
     """Ctrl-C lands in a background task while it delivers timers."""
     marks = []
@@ -464,7 +505,7 @@ def outliving_child():
     wait(quiet, "the last child left a timer armed")
 
 
-checks = (interrupted_before, callback_first, handed_over, late_attach, foreground, foreground_entry, interrupted_asleep, exits, tasks, step_interrupt, reset, outliving_child, socket_io)
+checks = (interrupted_before, callback_only, callback_first, cancelled_then_interrupted, handed_over, late_attach, foreground, foreground_entry, interrupted_asleep, exits, tasks, step_interrupt, reset, outliving_child, socket_io)
 for check in checks:
     check()
     print("PASS", check.__name__)

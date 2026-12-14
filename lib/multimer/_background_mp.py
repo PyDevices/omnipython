@@ -31,8 +31,15 @@ def _queued():
     while queue.peek() is not None:
         tasks.append(queue.pop())
     for task in tasks:
-        queue.push(task, task.ph_key)
+        _push(task, task.ph_key)
     return tasks
+
+
+def _push(task, *key):
+    """Queue a task, keeping the cancellation or exception data holds."""
+    data = task.data
+    _core._task_queue.push(task, *key)
+    task.data = data
 
 
 def _recover():
@@ -45,7 +52,7 @@ def _recover():
     if isinstance(task.data, _core.Task) or hasattr(task.data, "remove"):
         return
     if task not in _queued():
-        _core._task_queue.push(task)
+        _push(task)
 
 
 async def _raise(exc):
@@ -184,10 +191,13 @@ def _live():
     """Whether a run that entered before `_install` may be underneath us.
 
     One that Ctrl-C ended leaves cur_task set, as one that is polling does.
-    Only a callback can interrupt a poll.
+    Only a callback can interrupt a poll. A run that hasn't resumed a task yet
+    has its main one in the queue.
     """
     current = _core.cur_task
-    return (current is not None and _executing(current)) or _in_callback()
+    if current is None:
+        return _core._task_queue.peek() is not None and _in_callback()
+    return _executing(current) or _in_callback()
 
 
 def _discard_interrupted():

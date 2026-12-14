@@ -158,8 +158,8 @@ scheduler entry and clears its active flag in `finally`. MicroPython's
 `background()` also asks whether that task's coroutine is on the call stack,
 and whether a scheduled callback made the call, since a callback can interrupt
 a loop that is polling. If neither is true, the tasks left by the interrupted
-program are cancelled. From a callback they are left alone, and wait until
-ordinary code runs the loop again.
+program are cancelled. From a callback they are left alone, and they and the
+new task wait until ordinary code runs the loop again.
 
 Ctrl-C ends the program that `asyncio.run()` was running. Stock MicroPython
 leaves that program's sleeping tasks in the queue, where the timer would wake

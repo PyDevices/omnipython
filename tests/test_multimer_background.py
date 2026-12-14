@@ -33,7 +33,7 @@ class BackgroundTasks(unittest.TestCase):
         # Newer MicroPython reports an unhandled task exception on stdout.
         out = run.stdout + run.stderr
         self.assertEqual(out.count("ValueError: unique background failure"), 1, out)
-        self.assertEqual(run.stdout.count("PASS "), 13, run.stdout)
+        self.assertEqual(run.stdout.count("PASS "), 15, run.stdout)
 
     def test_cpython_running_loop(self):
         code = """
