@@ -1925,7 +1925,8 @@ class DisplayDriver:
         if share and not self._needs_swap:
             try:
                 fbs = display_drv.framebuffers()
-            except Exception:
+            except Exception as exc:
+                boarddev.log("appdev.lvgl", "Reading the shared framebuffers failed.", exc, quiet=True)
                 fbs = None
 
         if fbs is not None:
@@ -1953,7 +1954,8 @@ class DisplayDriver:
                 try:
                     self.lv_display.set_flush_wait_cb(self._flush_wait_cb)
                     self._async_present = True
-                except Exception:
+                except Exception as exc:
+                    boarddev.log("appdev.lvgl", "Setting the flush wait callback failed.", exc, quiet=True)
                     self._async_present = False
         else:
             self._draw_buf1 = lv.draw_buf_create(
@@ -2003,7 +2005,8 @@ class DisplayDriver:
         """Set LVGL's refresh timer to the display's frame period."""
         try:
             timer = self.lv_display.get_refr_timer()
-        except Exception:
+        except Exception as exc:
+            boarddev.log("appdev.lvgl", "Getting the display refresh timer failed.", exc, quiet=True)
             return
         if timer is not None:
             try:

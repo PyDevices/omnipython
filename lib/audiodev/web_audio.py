@@ -347,7 +347,8 @@ def _try_resume_context(ctx, timeout_ms=80):
         return str(getattr(ctx, "state", ""))
     try:
         pending = ctx.resume()
-    except Exception:
+    except Exception as exc:
+        boarddev.log("audiodev.web_audio", "Resuming browser audio failed.", exc, quiet=True)
         return str(ctx.state)
     if not (hasattr(pending, "then") and create_proxy is not None):
         return str(ctx.state)
@@ -361,7 +362,8 @@ def _try_resume_context(ctx, timeout_ms=80):
 
     try:
         pending.then(create_proxy(_ok), create_proxy(_err))
-    except Exception:
+    except Exception as exc:
+        boarddev.log("audiodev.web_audio", "Watching browser audio resume failed.", exc, quiet=True)
         return str(ctx.state)
     start = time.time()
     while not done["finished"] and (time.time() - start) * 1000.0 < timeout_ms:
@@ -402,8 +404,8 @@ def _arm_resume_on_gesture(ctx):
         for c in waiting:
             try:
                 c.resume()
-            except Exception:
-                pass
+            except Exception as exc:
+                boarddev.log("audiodev.web_audio", "Resuming browser audio after a gesture failed.", exc, quiet=True)
 
     proxy = create_proxy(_on)
     opts = None

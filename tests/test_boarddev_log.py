@@ -123,6 +123,87 @@ assert seen == [
 """
 
 
+HANDLED_FAILURES = {
+    "appdev": (
+        "appdev.app", "The before_quit callback failed.", "error",
+        """
+from appdev import App
+
+app = App(displays=[])
+app.before_quit = fail
+app.request_quit()
+assert app.quit_requested
+""",
+    ),
+    "audiodev": (
+        "audiodev.web_audio", "Resuming browser audio failed.", "error",
+        """
+from audiodev import web_audio
+
+class SuspendedContext:
+    state = "suspended"
+    resume = fail
+
+assert web_audio._try_resume_context(SuspendedContext()) == "suspended"
+""",
+    ),
+    "bledev": (
+        "bledev.hid", "Reading BLE HID capabilities failed.", "error",
+        """
+from bledev import hid
+
+class BrokenAdapter:
+    capabilities = fail
+
+peripheral = hid.Peripheral(BrokenAdapter(), name="Test keyboard")
+assert not peripheral._write_notifies
+""",
+    ),
+    "displaydev": (
+        "displaydev.sdldisplay", "Reading the SDL screen size failed.", "error",
+        """
+class SDL:
+    pass
+
+sdl = SDL()
+sdl.SDL_PIXELFORMAT_ABGR8888 = sdl.SDL_PIXELFORMAT_RGBA8888 = 0
+sdl.SDL_WINDOW_SHOWN = 0
+sdl.SDL_RENDERER_ACCELERATED = sdl.SDL_RENDERER_PRESENTVSYNC = 0
+sdl.SDL_WINDOWPOS_CENTERED = 0
+sdl.SDL_Event = object
+sdl.SDL_GetDisplayUsableBounds = sdl.SDL_GetDesktopDisplayMode = fail
+sys.modules["_sdl2"] = sdl
+
+from displaydev import sdldisplay
+
+assert sdldisplay._desktop_usable() == (0, 0, 0, 0)
+""",
+    ),
+    "midiports": (
+        "midiports.rtpmidi", "Reading the RTP-MIDI session name failed.", "error",
+        """
+sys.path.insert(0, "../packages/midiports")
+
+from midiports import rtpmidi
+
+boarddev.name = fail
+assert rtpmidi._default_name()
+""",
+    ),
+}
+
+FAILURE_SETUP = """
+import boarddev
+
+seen = []
+boarddev.set_log(lambda *entry: seen.append(entry))
+error = RuntimeError("private failure details")
+
+def fail(*args):
+    raise error
+"""
+
+
 class TestLog(unittest.TestCase):
     def run_script(self, interpreter, code):
         script = "import sys\nsys.path.insert(0, %r)\n" % str(LIB) + code
@@ -175,3 +256,15 @@ class TestLog(unittest.TestCase):
 
     def test_library_failures_micropython(self):
         self.run_script(need_micropython(self), LIBRARY_SCRIPT)
+
+    def check_handled_failures(self, interpreter):
+        for package, (source, message, exc, script) in HANDLED_FAILURES.items():
+            with self.subTest(package=package):
+                expected = "\nassert seen == [(%r, %r, %s)], seen\n" % (source, message, exc or "None")
+                self.run_script(interpreter, FAILURE_SETUP + script + expected)
+
+    def test_handled_failures_cpython(self):
+        self.check_handled_failures(sys.executable)
+
+    def test_handled_failures_micropython(self):
+        self.check_handled_failures(need_micropython(self))

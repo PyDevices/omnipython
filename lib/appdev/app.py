@@ -608,8 +608,8 @@ class App:
         if self._before_quit is not None:
             try:
                 self._before_quit()
-            except Exception:
-                pass
+            except Exception as exc:
+                boarddev.log("appdev.app", "The before_quit callback failed.", exc, trace=True)
         for callback in tuple(self._on_quit):
             try:
                 callback()

@@ -312,7 +312,8 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
                 info = pg.display.Info()
                 desktop_w, desktop_h = info.current_w, info.current_h
                 ux, uy = 0, 0
-            except Exception:
+            except Exception as exc:
+                boarddev.log("displaydev.pygamedisplay", "Reading the Pygame screen size failed.", exc, quiet=True)
                 desktop_w, desktop_h = 0, 0
         self._work_area = (ux, uy, desktop_w, desktop_h)
         if self._auto_scale and desktop_w > 0 and desktop_h > 0:
