@@ -20,9 +20,9 @@ from medialink import codec
 from test_medialink import FakeMic, FakeSpeaker, Format, Serve, pair, tone
 
 try:
-    import audiofeatures
+    import audioanalysis
 
-    HAVE_FEATURES = hasattr(audiofeatures.Frontend(), "speaking")
+    HAVE_FEATURES = hasattr(audioanalysis.Frontend(), "speaking")
 except ImportError:
     HAVE_FEATURES = False
 
@@ -135,14 +135,14 @@ class Level(unittest.TestCase):
     def test_digital_silence_is_not_the_rooms_quiet(self):
         self.assertFalse(any(self.a_microphone_starting_up("level")))
 
-    @unittest.skipUnless(HAVE_FEATURES, "needs audiofeatures with voice activity")
+    @unittest.skipUnless(HAVE_FEATURES, "needs audioanalysis with voice activity")
     def test_digital_silence_is_not_the_rooms_quiet_to_audiofeatures(self):
-        self.assertFalse(any(self.a_microphone_starting_up("audiofeatures")))
+        self.assertFalse(any(self.a_microphone_starting_up("audioanalysis")))
 
     def in_a_very_quiet_room(self, sound, speech_only=True):
         """A microphone that hears the room at a mean absolute sample of 4,
         then *sound* on top of the same hiss."""
-        voice = medialink.VoiceActivity(detector="audiofeatures", hold_ms=50, speech_only=speech_only)
+        voice = medialink.VoiceActivity(detector="audioanalysis", hold_ms=50, speech_only=speech_only)
         for f in frames(hiss(16000 * 3, level=8)):
             voice.feed(f)
         room = hiss(len(sound) // 2, level=8, seed=5)
@@ -153,23 +153,23 @@ class Level(unittest.TestCase):
         )
         return [voice.feed(f) for f in frames(mixed)]
 
-    @unittest.skipUnless(HAVE_FEATURES, "needs audiofeatures with voice activity")
+    @unittest.skipUnless(HAVE_FEATURES, "needs audioanalysis with voice activity")
     def test_a_hum_in_the_hiss_is_not_speech_to_audiofeatures(self):
         # A 200 Hz hum about as loud as the hiss: the detector alone calls
         # half of it speech, though the level hardly moves.
         self.assertFalse(any(self.in_a_very_quiet_room(tone(16000 * 2, freq=200, level=5))))
 
-    @unittest.skipUnless(HAVE_FEATURES, "needs audiofeatures with voice activity")
+    @unittest.skipUnless(HAVE_FEATURES, "needs audioanalysis with voice activity")
     def test_a_faint_sound_well_over_a_quiet_room_is_speech_to_audiofeatures(self):
         # A mean absolute sample of about 25: -62 dBFS, a voice across a room
         # to a quiet microphone.
         self.assertTrue(any(self.in_a_very_quiet_room(tone(16000, freq=400, level=40), speech_only=False)))
 
-    @unittest.skipUnless(HAVE_FEATURES, "needs audiofeatures with voice activity")
+    @unittest.skipUnless(HAVE_FEATURES, "needs audioanalysis with voice activity")
     def test_a_long_sound_stays_speech_to_audiofeatures(self):
         # Four seconds of one note: the last frames still count, each heard
         # after the hold of the one before has run out.
-        voice = medialink.VoiceActivity(detector="audiofeatures", hold_ms=50, speech_only=False)
+        voice = medialink.VoiceActivity(detector="audioanalysis", hold_ms=50, speech_only=False)
         for f in frames(hiss(16000 * 3, level=8)):
             voice.feed(f)
         note = frames(tone(16000 * 4, freq=400, level=2000))
@@ -181,15 +181,15 @@ class Level(unittest.TestCase):
             heard.append(voice.feed(f))
         self.assertTrue(all(heard))
 
-    @unittest.skipUnless(HAVE_FEATURES, "needs audiofeatures with voice activity")
+    @unittest.skipUnless(HAVE_FEATURES, "needs audioanalysis with voice activity")
     def test_audiofeatures_is_the_default_where_there_is_one(self):
         voice = medialink.VoiceActivity(hold_ms=0)
-        self.assertEqual(voice.detector, "audiofeatures")
+        self.assertEqual(voice.detector, "audioanalysis")
         heard = [voice.feed(f) for f in frames(hiss(16000))]
         self.assertFalse(any(heard))
 
 
-@unittest.skipUnless(HAVE_FEATURES, "needs audiofeatures with voice activity")
+@unittest.skipUnless(HAVE_FEATURES, "needs audioanalysis with voice activity")
 class SpeechOnly(unittest.TestCase):
     """A turn starts on a voice, not on the room's beeps and thuds."""
 

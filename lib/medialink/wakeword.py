@@ -13,7 +13,7 @@ speech. When it stops, the next turn needs the word again.
 
 `MicroWakeWord` is the detector: one of ESPHome's microWakeWord
 models, run by the firmware's ``tflite`` module on features from
-audiodsp's ``audiofeatures``. A board whose firmware has both runs it,
+`audioanalysis.Frontend`. A board whose firmware has both runs it,
 and so does CPython with audiodsp and omnipython-desktop's ``tflite``, which
 needs ``pip install ai-edge-litert``; CircuitPython doesn't. It follows ESPHome's
 micro_wake_word: the mean of the last few probabilities must pass the
@@ -32,7 +32,7 @@ class MicroWakeWord:
     ``manifest`` is the path of the model's ``.json``; its ``.tflite`` sits
     beside it. ``warm_up`` is the number of 10 ms slices below the cutoff it
     needs at the start and after each detection. ``model`` and ``frontend``
-    stand in for the tflite model and the audiofeatures frontend.
+    stand in for the tflite model and the `audioanalysis.Frontend` instance.
     """
 
     def __init__(self, manifest, *, warm_up=100, model=None, frontend=None):
@@ -48,10 +48,10 @@ class MicroWakeWord:
             folder = manifest[: max(manifest.rfind("/"), manifest.rfind("\\")) + 1]
             model = tflite.Model(folder + info["model"])
         if frontend is None:
-            import audiofeatures
+            import audioanalysis
 
-            frontend = audiofeatures.Frontend()
-            self._size = audiofeatures.FEATURE_SIZE
+            frontend = audioanalysis.Frontend()
+            self._size = audioanalysis.FEATURE_SIZE
         else:
             self._size = frontend.FEATURE_SIZE
         self.model = model

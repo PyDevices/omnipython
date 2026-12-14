@@ -45,14 +45,14 @@ reads as "use the portable one".
 
 
 def best_remix():
-    """Return ``audiomath.remix_s16``, or ``None`` when audiodsp is absent.
+    """Return ``audioutility.remix_s16``, or ``None`` when audiodsp is absent.
 
-    ``audiomath`` is the MicroPython usermod name; ``_audiodsp`` is the
+    ``audioutility`` is the MicroPython usermod name; ``_audiodsp`` is the
     CPython extension. Both expose the same shared C
     (``src/shared/audiodsp_remix.c``).
     """
     try:
-        from audiomath import remix_s16
+        from audioutility import remix_s16
 
         return remix_s16
     except ImportError:

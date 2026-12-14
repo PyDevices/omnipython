@@ -9,7 +9,7 @@ whether there is sound worth sending. `Intercom <medialink.Intercom>` uses one
 to take the floor when someone starts to speak and give it back when they
 stop, so nobody holds a button.
 
-Where audiodsp's ``audiofeatures`` is built in (MicroPython firmware that
+Where audiodsp's ``audioanalysis`` is built in (MicroPython firmware that
 carries audiodsp, the unix port, and CPython with omnipython-audiodsp), it
 decides: the speech detector beside its wake word features, which ignores
 a fan or road noise that stays on. Elsewhere, CircuitPython among them, a
@@ -65,7 +65,7 @@ class VoiceActivity:
 
     ``rate`` and ``channels`` are the microphone's. ``hold_ms`` is how long
     a turn lasts after the last speech. ``detector`` picks
-    ``"audiofeatures"`` or ``"level"``; by default the first there is.
+    ``"audioanalysis"`` or ``"level"``; by default the first there is.
     ``speech_only`` starts a turn only on a sound shaped like a voice, not a
     beep, a thud or a click; set it False to start one on any sound the
     detector hears, for a monitor that should send every sound.
@@ -77,20 +77,20 @@ class VoiceActivity:
         self.channels = channels
         self.hold_ms = hold_ms
         self._frontend = None
-        if detector in (None, "audiofeatures"):
+        if detector in (None, "audioanalysis"):
             try:
-                import audiofeatures
+                import audioanalysis
 
-                frontend = audiofeatures.Frontend(slices=20)
+                frontend = audioanalysis.Frontend(slices=20)
                 frontend.speaking  # an audiodsp from before voice activity has none
                 self._frontend = frontend
-                self._features = array.array("b", bytes(audiofeatures.FEATURE_SIZE * 20))
+                self._features = array.array("b", bytes(audioanalysis.FEATURE_SIZE * 20))
                 self._flags = bytearray(20)
                 self._shape = _Shape()
             except (ImportError, AttributeError):
                 if detector is not None:
                     raise
-        self.detector = "audiofeatures" if self._frontend is not None else "level"
+        self.detector = "audioanalysis" if self._frontend is not None else "level"
         #: How long a sound has been going when ``feed()`` first says it is
         #: speech, at most: the window the shape is judged over.
         self.onset_ms = _WINDOW * _SLICE_MS if speech_only and self._frontend is not None else 0
@@ -169,7 +169,7 @@ class VoiceActivity:
         level = self.level
         floor = self._floor
         self._warm += 1
-        # The first few frames only learn the floor, as audiofeatures does.
+        # The first few frames only learn the floor, as `audioanalysis.Frontend` does.
         if self._warm < 9:
             return False
         # 10 dB over the floor, and over a level near the quietest a
