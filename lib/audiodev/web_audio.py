@@ -341,6 +341,13 @@ def router():
     return _router[0]
 
 
+def _log_rejected(message, error):
+    """Log a promise's rejection, which can be a JS object, as an exception."""
+    if not isinstance(error, Exception):
+        error = RuntimeError(str(error))
+    boarddev.log("audiodev.web_audio", message, error, quiet=True)
+
+
 def _try_resume_context(ctx, timeout_ms=80):
     """Best-effort AudioContext.resume(); never block forever (autoplay policy)."""
     if ctx is None or str(ctx.state) != "suspended":
@@ -357,8 +364,9 @@ def _try_resume_context(ctx, timeout_ms=80):
     def _ok(_result=None):
         done["finished"] = True
 
-    def _err(_error=None):
+    def _err(error=None):
         done["finished"] = True
+        _log_rejected("Resuming browser audio failed.", error)
 
     try:
         pending.then(create_proxy(_ok), create_proxy(_err))
@@ -396,6 +404,9 @@ def _arm_resume_on_gesture(ctx):
         boarddev.log("audiodev.web_audio", "Loading the browser document failed.", exc, quiet=True)
         return
 
+    def _err(error=None):
+        _log_rejected("Resuming browser audio after a gesture failed.", error)
+
     def _on(_ev=None):
         global _GESTURE_ARMED
         _GESTURE_ARMED = False
@@ -403,7 +414,9 @@ def _arm_resume_on_gesture(ctx):
         del _GESTURE_WAITING[:]
         for c in waiting:
             try:
-                c.resume()
+                pending = c.resume()
+                if hasattr(pending, "then"):
+                    pending.then(None, create_proxy(_err))
             except Exception as exc:
                 boarddev.log("audiodev.web_audio", "Resuming browser audio after a gesture failed.", exc, quiet=True)
 

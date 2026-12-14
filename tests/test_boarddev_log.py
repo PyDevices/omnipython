@@ -192,6 +192,62 @@ assert rtpmidi._default_name()
     ),
 }
 
+# A browser reports a resume() that fails by rejecting its promise.
+REJECTED_SCRIPT = """
+import sys
+
+import boarddev
+
+seen = []
+boarddev.set_log(lambda *entry: seen.append(entry))
+
+class Promise:
+    def __init__(self, error):
+        self.error = error
+
+    def then(self, ok, err):
+        err(self.error)
+
+class Context:
+    state = "suspended"
+
+    def __init__(self, error):
+        self.error = error
+
+    def resume(self):
+        return Promise(self.error)
+
+listeners = {}
+
+class Document:
+    def addEventListener(self, name, callback, *opts):
+        listeners[name] = callback
+
+class JS:
+    document = Document()
+
+from audiodev import web_audio
+
+web_audio.create_proxy = lambda callback: callback
+sys.modules["js"] = JS()
+error = RuntimeError("closed")
+
+def check(message):
+    # A JS error object isn't an exception, so the hook gets one that holds its text.
+    assert [entry[:2] for entry in seen] == [("audiodev.web_audio", message)] * 2, seen
+    assert seen[0][2] is error
+    assert isinstance(seen[1][2], RuntimeError) and str(seen[1][2]) == "InvalidStateError"
+    del seen[:]
+
+for reason in (error, "InvalidStateError"):
+    assert web_audio._try_resume_context(Context(reason)) == "suspended"
+check("Resuming browser audio failed.")
+for reason in (error, "InvalidStateError"):
+    web_audio._arm_resume_on_gesture(Context(reason))
+listeners["pointerdown"]()
+check("Resuming browser audio after a gesture failed.")
+"""
+
 FAILURE_SETUP = """
 import boarddev
 
@@ -262,6 +318,12 @@ class TestLog(unittest.TestCase):
             with self.subTest(package=package):
                 expected = "\nassert seen == [(%r, %r, %s)], seen\n" % (source, message, exc or "None")
                 self.run_script(interpreter, FAILURE_SETUP + script + expected)
+
+    def test_rejected_resume_cpython(self):
+        self.run_script(sys.executable, REJECTED_SCRIPT)
+
+    def test_rejected_resume_micropython(self):
+        self.run_script(need_micropython(self), REJECTED_SCRIPT)
 
     def test_handled_failures_cpython(self):
         self.check_handled_failures(sys.executable)

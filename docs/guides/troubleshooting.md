@@ -33,7 +33,10 @@ Call `boarddev.set_log(None)` to restore console output. A message logged
 while your hook runs, or one it fails on, is printed instead. A Bluetooth
 passkey always goes to the console and never to the hook, because someone has
 to read it there. Some libraries, the Wi-Fi ones among them, still print for
-themselves, and some handled failures aren't reported yet.
+themselves. The libraries stay silent about a failure they expect, such as a
+feature this firmware or host doesn't have, about cleanup that fails while
+something closes, and about most failures in code that runs for every frame,
+packet or poll.
 
 ## Import errors
 
