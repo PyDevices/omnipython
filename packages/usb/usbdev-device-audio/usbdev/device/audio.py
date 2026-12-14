@@ -395,8 +395,8 @@ class HeadsetInterface(SpeakerInterface):
     write 16-bit frames into). ``mic_ring_bytes`` sizes that ring; the default
     holds about 20 ms at 48 kHz stereo.
 
-    The microphone streams one packet's worth every frame (192 bytes at
-    48 kHz full speed), so write at the sample rate: a ring that runs dry sends
+    The microphone streams a millisecond's worth at a time at either speed
+    (192 bytes at 48 kHz), so write at the sample rate: a ring that runs dry sends
     short packets, and the computer hears a gap. ``mic_volume`` (1/256 dB) and
     ``mic_mute`` are what the computer's input level set."""
 
