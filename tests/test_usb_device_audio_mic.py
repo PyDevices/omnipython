@@ -139,7 +139,7 @@ class MicrophoneTests(unittest.TestCase):
         FakeUSBDevice.fastest = HIGH
         mic = self.audio.MicrophoneInterface()
         blob = self.build(mic)
-        self.assertEqual(_endpoints(blob)[0][2], 28)
+        self.assertEqual(_endpoints(blob)[0][2:], (196, 4), "a millisecond at high speed too")
         FakeUSBDevice.link, FakeUSBDevice.mounted = FULL, True
         mic.on_open()
         self.request(mic, 0, 0x0B, 1, 1, to_host=False)  # the computer is full speed
@@ -154,7 +154,7 @@ class MicrophoneTests(unittest.TestCase):
         FakeUSBDevice.fastest = HIGH
         hs = self.audio.HeadsetInterface()
         blob = self.build(hs)
-        self.assertEqual([e[2] for e in _endpoints(blob)], [28, 4, 28])
+        self.assertEqual([e[2] for e in _endpoints(blob)], [28, 4, 196])
         FakeUSBDevice.link, FakeUSBDevice.mounted = FULL, True
         hs.on_open()
         hs.service()

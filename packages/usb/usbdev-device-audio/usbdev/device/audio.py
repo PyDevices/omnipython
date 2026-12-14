@@ -54,7 +54,8 @@
 # computer turns out to be full speed, the speaker rewrites its endpoints
 # (196-byte packets every millisecond, in place of a high-speed link's 28 bytes
 # every 125 us) and re-enumerates once, the first time service() runs or the
-# computer starts playing. Pass high_speed=True or False when you know the
+# computer starts playing. The microphone sends 192 bytes every millisecond at
+# either speed. Pass high_speed=True or False when you know the
 # link, and none of that happens; packet= sets the packet size yourself.
 import struct
 import time
@@ -423,9 +424,12 @@ class HeadsetInterface(SpeakerInterface):
 
     @property
     def mic_packet(self):
-        """The bytes the microphone sends each frame: one frame's worth of
-        samples (the endpoint's packet size leaves one sample frame of slack)."""
-        return self.packet - (self.frame_bytes if self._want_packet is None else 0)
+        """The bytes the microphone sends at a time: a millisecond's worth of
+        samples at either speed, or the ``packet`` you chose (the endpoint's
+        packet size leaves one sample frame of slack)."""
+        if self._want_packet is not None:
+            return self._want_packet
+        return self.rate // 1000 * self.frame_bytes
 
     # -- descriptors
 
@@ -436,7 +440,14 @@ class HeadsetInterface(SpeakerInterface):
         return 2 if self._speaker else 1
 
     def _mic_endpoints(self):
-        ep = struct.pack("<BBBBHB", 7, 0x05, self.ep_in, 0x05, self.packet, 1)  # iso IN, async
+        size, interval = self.mic_packet, 1
+        if self._want_packet is None:
+            size += self.frame_bytes
+            # Every millisecond at high speed too. The USB interrupt fills each
+            # packet after the last one leaves, and at 125 us apart it misses
+            # some of them: the computer records silence in those.
+            interval = 4 if self.high_speed else 1
+        ep = struct.pack("<BBBBHB", 7, 0x05, self.ep_in, 0x05, size, interval)  # iso IN, async
         return ep + bytes((8, 0x25, 0x01, 0x00, 0x00, 0x01, 0x01, 0x00))  # CS iso endpoint
 
     def _chain(self, desc, input_id, feature_id, output_id, terminal_in, terminal_out):
