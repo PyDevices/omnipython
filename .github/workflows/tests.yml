@@ -28,6 +28,7 @@ on:
       - 'packages/endpointkit/**'
       - 'packages/icons/**'
       - 'packages/midiports/**'
+      - 'packages/usb/**'
       # The interpreters' pins and recipe, which tests/test_release_interpreters.py runs.
       - 'scripts/release_interpreters.sh'
       - 'scripts/release_interpreters/**'
@@ -58,6 +59,7 @@ on:
       - 'packages/endpointkit/**'
       - 'packages/icons/**'
       - 'packages/midiports/**'
+      - 'packages/usb/**'
       # The interpreters' pins and recipe, which tests/test_release_interpreters.py runs.
       - 'scripts/release_interpreters.sh'
       - 'scripts/release_interpreters/**'
@@ -266,6 +268,17 @@ jobs:
           OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
         timeout-minutes: 5
         run: python -m unittest discover -s tests -p 'test_usb_host_net.py' -k EcmOnMicroPythonTests -v
+
+      # The webcam and sound card roles run as background tasks, which a timer
+      # steps on MicroPython and the event loop steps on CPython.
+      - name: usbdev.device.endpoints on MicroPython
+        working-directory: omnipython
+        env:
+          OMNIPYTHON_MICROPYTHON: >-
+            ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
+          OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
+        timeout-minutes: 5
+        run: python -m unittest discover -s tests -p 'test_usb_device_endpoints.py' -k OnMicroPython -v
 
       - name: multimer background tasks on MicroPython
         working-directory: omnipython

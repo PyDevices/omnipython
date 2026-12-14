@@ -15,8 +15,9 @@ ROOT = os.path.dirname(HERE)
 CHECKS = os.path.join(HERE, "usb_device_endpoints_checks.py")
 
 
-def check_endpoints(case, interpreter, name, *args):
-    result = subprocess.run([interpreter, CHECKS, *args], cwd=ROOT, capture_output=True, text=True, timeout=120)
+def check_endpoints(case, interpreter, name, *args, options=()):
+    command = [interpreter, *options, CHECKS, *args]
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
     case.assertEqual(result.returncode, 0, result.stdout + result.stderr)
     case.assertIn("all checks passed on " + name, result.stdout)
 
@@ -30,11 +31,14 @@ class UsbDeviceEndpoints(unittest.TestCase):
 
 
 class UsbDeviceEndpointsOnMicroPython(unittest.TestCase):
+    # The sound card check keeps seconds of audio, more than the default heap holds.
+    OPTIONS = ("-X", "heapsize=32M")
+
     def test_all(self):
-        check_endpoints(self, _mprun.need_micropython(self), "micropython")
+        check_endpoints(self, _mprun.need_micropython(self), "micropython", options=self.OPTIONS)
 
     def test_background(self):
-        check_endpoints(self, _mprun.need_micropython(self), "micropython", "background")
+        check_endpoints(self, _mprun.need_micropython(self), "micropython", "background", options=self.OPTIONS)
 
 
 if __name__ == "__main__":
