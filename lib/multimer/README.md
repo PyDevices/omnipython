@@ -54,6 +54,7 @@ touches nothing until the first timer is armed.
 ## Links
 
 - [Documentation — multimer](https://github.com/PyDevices/omnipython/blob/main/docs/guides/timers.md)
+- [Run things in the background](../../docs/guides/background-tasks.md)
 - [Source](https://github.com/PyDevices/omnipython/tree/main/lib/multimer)
 - [Issues](https://github.com/PyDevices/omnipython/issues)
 - Related: `omnipython-pygraphics`, `omnipython-desktop`

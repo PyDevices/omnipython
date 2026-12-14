@@ -14,6 +14,8 @@ package(
     files=(
         "__init__.py",
         "_asyncio_loader.py",
+        "_background_host.py",
+        "_background_mp.py",
         "_dispatch.py",
         "_hostloop.py",
         "_mpasyncio.py",

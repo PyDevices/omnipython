@@ -41,6 +41,14 @@
       "github:PyDevices/omnipython/lib/multimer/_asyncio_loader.py"
     ],
     [
+      "multimer/_background_host.py",
+      "github:PyDevices/omnipython/lib/multimer/_background_host.py"
+    ],
+    [
+      "multimer/_background_mp.py",
+      "github:PyDevices/omnipython/lib/multimer/_background_mp.py"
+    ],
+    [
       "multimer/_dispatch.py",
       "github:PyDevices/omnipython/lib/multimer/_dispatch.py"
     ],

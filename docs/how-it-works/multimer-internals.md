@@ -146,3 +146,48 @@ otherwise) and never in a notebook.
 A script that crashed does not enter the loop (the crash guard). On
 CircuitPython boards the loop drains the serial ring each pass, so Ctrl-C
 still means stop.
+
+## Background tasks
+
+On MicroPython, one multimer timer gives the shared asyncio queue a turn
+every 10 ms. A short sentinel task keeps the scheduler's I/O poll
+nonblocking. A foreground `asyncio.run()` runs the same queue, so the timer
+skips delivery for the full lifetime of that call. The guard wraps the
+scheduler entry and clears its active flag in `finally`. MicroPython's
+`cur_task` can still point to a task after Ctrl-C, so the first
+`background()` also asks whether that task's coroutine is on the call stack,
+and whether a scheduled callback made the call, since a callback can interrupt
+a loop that is polling. If neither is true, the tasks left by the interrupted
+program are cancelled. From a callback they are left alone, and they and the
+new task wait until ordinary code runs the loop again.
+
+Ctrl-C ends the program that `asyncio.run()` was running. Stock MicroPython
+leaves that program's sleeping tasks in the queue, where the timer would wake
+them again, so multimer cancels them: the one passed to `run()` and those it
+started. The tasks of `background()` and their children carry on.
+A Ctrl-C that lands while a background task is inside `asleep_ms()` is handed
+to the loop, which raises it in the program instead. A task that Ctrl-C caught
+between the queue and its own code goes back in the queue.
+
+The timer disarms itself once the queue and the poller are both empty, so a
+task started by a background task keeps running after its parent returns. At a
+CPython prompt it stays armed until `stop_background()`.
+
+If the first call comes from inside a loop, or from a callback that may have
+interrupted one, that loop entered before the guard was in place. The timer
+then leaves the queue alone while `cur_task` holds a task. An empty `cur_task`
+means that no loop is running, that one hasn't resumed a task yet, or that all
+of one's tasks wait for something outside the queue, such as an
+`asyncio.Event`. The last looks at the queue every 3 ms.
+
+A sleeping loop looks again when the first task that was asleep is due. Tasks
+the callback has just woken or created are due already, and the loop doesn't
+know about them, so they don't count. Once that time comes, the timer queues an
+empty task, and takes over when nobody has run it for five periods. With only
+streams to wait for, or when the one task asleep was cancelled, there is no
+such time. The timer then waits until ordinary code runs the loop, even if the
+program that opened the stream has ended.
+
+On CPython, the input hook gives the prompt's loop single turns
+while waiting for a key. An existing host asyncio loop schedules its own
+tasks. See [Run things in the background](../guides/background-tasks.md).

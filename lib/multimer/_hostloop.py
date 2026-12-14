@@ -396,10 +396,12 @@ def _shutdown():
     # default action back, and that action ends the process.
     _stop()
     try:
-        from . import _dispatch
+        from . import _dispatch, stop_all
 
-        _dispatch.stop_all()
-        _dispatch.stop_source()
+        try:
+            stop_all()
+        finally:
+            _dispatch.stop_source()
     except BaseException:
         pass
 

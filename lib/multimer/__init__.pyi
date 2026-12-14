@@ -4,12 +4,14 @@
 """multimer: one Timer, one clock, one dispatcher, on every OmniPython host."""
 
 from _typeshed import SupportsWrite
-from collections.abc import Callable
+from asyncio import Task
+from collections.abc import Callable, Coroutine
 from types import ModuleType
-from typing import Any, Literal
+from typing import Any, Literal, TypeVar
 
-__all__ = ['loop_running', 'Timer', 'alive', 'defer_while', 'hold', 'info', 'keepalive', 'pump', 'run_until', 'schedule', 'sleep_ms', 'stop_all', 'timers', 'uninterrupted', 'monotonic', 'run_deadline_hook', 'set_deadline_hook', 'ticks_add', 'ticks_diff', 'ticks_less', 'ticks_ms', 'ticks_us', 'every', 'after', 'asleep_ms', 'strategy', 'repl', 'report']
+__all__ = ['loop_running', 'Timer', 'alive', 'defer_while', 'hold', 'info', 'keepalive', 'pump', 'run_until', 'schedule', 'sleep_ms', 'stop_all', 'timers', 'uninterrupted', 'monotonic', 'run_deadline_hook', 'set_deadline_hook', 'ticks_add', 'ticks_diff', 'ticks_less', 'ticks_ms', 'ticks_us', 'every', 'after', 'asleep_ms', 'background', 'stop_background', 'strategy', 'repl', 'report']
 
+_T = TypeVar("_T")
 
 # Set on first access: the asyncio module in use (None if there is none) and
 # the name of the wake source in use (None before a timer was armed).
@@ -113,7 +115,7 @@ def sleep_ms(ms: float) -> None:
     """Sleep for `ms`, delivering timers that come due on the way."""
 
 def stop_all() -> None:
-    """Stop every armed timer."""
+    """Stop every armed timer and cancel background tasks."""
 
 def timers() -> tuple[Timer, ...]: ...
 
@@ -152,6 +154,13 @@ def after(ms: float, callback: Callable[[Timer], Any], *, name: str | None = Non
 
 async def asleep_ms(ms: float) -> None:
     """Coroutine sleep for async code; delivers due timers on hosts without a wake source."""
+
+def background(coro: Coroutine[Any, Any, _T]) -> Task[_T]:
+    """Start a coroutine and return its asyncio Task."""
+
+def stop_background() -> None:
+    """Cancel background tasks and disarm their timer."""
+
 
 def strategy() -> Literal['ambient', 'exit_hook', 'none'] | None:
     """How the program stays alive past the script body, or `None` before a timer was armed."""
