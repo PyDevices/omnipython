@@ -4,6 +4,8 @@
 
 """Optional host backend selection. Backends never import this module."""
 
+import boarddev
+
 import sys
 
 from omnipython import backends
@@ -19,7 +21,10 @@ def host_kind():
     try:
         get_ipython()  # noqa: F821
         return "jupyter"
-    except Exception:
+    except NameError:
+        return "desktop"
+    except Exception as exc:
+        boarddev.log("audiodev.auto", "Detecting Jupyter failed.", exc, quiet=True)
         return "desktop"
 
 
@@ -30,7 +35,10 @@ def _uwin32_available():
         import uwin32  # noqa: F401
 
         return True
-    except Exception:
+    except ImportError:
+        return False
+    except Exception as exc:
+        boarddev.log("audiodev.auto", "The Windows audio backend could not load.", exc, quiet=True)
         return False
 
 
@@ -38,7 +46,10 @@ def _module_available(name):
     try:
         __import__(name)
         return True
-    except Exception:
+    except ImportError:
+        return False
+    except Exception as exc:
+        boarddev.log("audiodev.auto", "Loading the %s audio backend failed." % name, exc, quiet=True)
         return False
 
 
@@ -63,7 +74,10 @@ def _alsa_cards():
         from audiodev import alsa_audio
 
         return alsa_audio.has_cards()
-    except Exception:
+    except ImportError:
+        return False
+    except Exception as exc:
+        boarddev.log("audiodev.auto", "Checking for ALSA sound cards failed.", exc, quiet=True)
         return False
 
 

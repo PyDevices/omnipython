@@ -1,0 +1,7 @@
+{
+  "urls": [
+    ["boarddev.py", "github:PyDevices/omnipython/lib/boarddev.py"]
+  ],
+  "deps": [],
+  "version": "0.0.1"
+}

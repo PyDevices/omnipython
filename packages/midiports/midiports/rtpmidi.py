@@ -30,6 +30,8 @@ lightweight Recovery Journal (Chapter C controllers and Chapter N notes) so a
 single lost UDP packet heals on the next packet.
 """
 
+import boarddev
+
 import os
 import struct
 import sys
@@ -291,8 +293,8 @@ def _release_mdns(server):
             _shared_mdns = None
             try:
                 server.deinit()
-            except Exception:
-                pass
+            except Exception as exc:
+                boarddev.log("midiports.rtpmidi", "Releasing the MIDI session's mDNS server failed.", exc, quiet=True)
 
 
 def discover(timeout_ms=1000):
@@ -317,14 +319,15 @@ def discover(timeout_ms=1000):
                 continue
             found.append((str(s.instance_name), str(s.ipv4_address), int(s.port)))
         return tuple(found)
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError) as exc:
+        boarddev.log("midiports.rtpmidi", "Looking up MIDI sessions over mDNS failed.", exc, quiet=True)
         return ()
     finally:
         if own:
             try:
                 server.deinit()
-            except Exception:
-                pass
+            except Exception as exc:
+                boarddev.log("midiports.rtpmidi", "Releasing the discovery mDNS server failed.", exc, quiet=True)
 
 
 # -- AppleMIDI session protocol ----------------------------------------------

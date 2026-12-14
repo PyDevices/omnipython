@@ -83,6 +83,8 @@ _FIRST_BLOCK_SPINS = 200
 _FIRST_BLOCK_WAIT_US = 20000
 _FIRST_BLOCK_STEP_US = 100
 
+import boarddev
+
 import struct
 from audiodev import PCMInput, PCMOutput
 
@@ -1811,9 +1813,8 @@ class Pump:
         try:
             self._events.clear()
             mod.events(self._events)
-        except Exception:    # noqa: BLE001 - an app that never asked for a
-            # queue must not lose its audio because one could not be attached
-            pass
+        except Exception as exc:  # noqa: BLE001 - audio can continue without the queue
+            boarddev.log("audiodev.pump", "Attaching the audio pump event queue failed.", exc, quiet=True)
 
     # --- clients ---------------------------------------------------------
 

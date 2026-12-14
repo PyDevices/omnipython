@@ -16,6 +16,8 @@ The host backends are rows of the `omnipython.backends` registry, so a backend o
 own can join them. See "Write your own backend" in docs/guides/displays.md.
 """
 
+import boarddev
+
 import sys
 
 from omnipython import backends
@@ -37,13 +39,17 @@ def host_kind():
         import pyscript  # noqa: F401
 
         return "pyscript"
-    except Exception:
+    except ImportError:
         pass
+    except Exception as exc:
+        boarddev.log("displaydev.auto", "Loading PyScript failed.", exc, quiet=True)
     try:
         get_ipython()  # noqa: F821
         return "jupyter"
-    except Exception:
+    except NameError:
         pass
+    except Exception as exc:
+        boarddev.log("displaydev.auto", "Detecting Jupyter failed.", exc, quiet=True)
     # Pyodide without PyScript draws on the page's canvas the same way.
     return "pyscript" if sys.platform == "emscripten" else "desktop"
 
@@ -127,7 +133,7 @@ def _make_win(width, height, rotation, scale, title, canvas_id, quiet, maximized
         from displaydev.windisplay import WinDisplay
     except ImportError as exc:
         if not quiet:
-            print("WinDisplay can't run here (%s); trying pygame, then SDL" % exc)
+            boarddev.log("displaydev.auto", "WinDisplay can't run here (%s). Trying Pygame, then SDL." % exc)
         # pygame / SDL fallback: SDL2 WASAPI glitches with pygame small-chunk
         # playback; DirectSound does not. Must land before PGDisplay.pg.init().
         from boarddev import env_get, env_set

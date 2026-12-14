@@ -172,7 +172,7 @@ class Network:
                 f.advertise(name, port)
                 said.append(f)
             except OSError as e:
-                print("medialink: %s can't advertise: %s" % (type(f).__name__, e))
+                boarddev.log("medialink.discovery", "%s can't advertise." % type(f).__name__, e)
         if not said:
             raise OSError("no method here can advertise this peer")
 
@@ -336,13 +336,13 @@ class Hotspot:
         self._joined = False
         try:
             radio.stop_station()
-        except (AttributeError, OSError):
-            pass
+        except (AttributeError, OSError) as exc:
+            boarddev.log("medialink.discovery", "Stopping the temporary Wi-Fi connection failed.", exc, quiet=True)
         if self._was_on:
             try:
                 radio.start_station()
-            except (AttributeError, OSError):
-                pass
+            except (AttributeError, OSError) as exc:
+                boarddev.log("medialink.discovery", "Restarting Wi-Fi station mode failed.", exc, quiet=True)
         if self._static:
             address, netmask, gateway, dns = self._static
             radio.set_ipv4_address(ipv4=address, netmask=netmask, gateway=gateway, ipv4_dns=dns)
@@ -350,8 +350,8 @@ class Hotspot:
         if self._was_on:
             try:
                 _rejoin_house(self.timeout)
-            except (OSError, ImportError):
-                pass
+            except (OSError, ImportError) as exc:
+                boarddev.log("medialink.discovery", "Rejoining the previous Wi-Fi network failed.", exc, quiet=True)
         self._was_on = None
 
 

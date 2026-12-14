@@ -45,6 +45,8 @@ panel. Only the parts that changed are sent, as runs of equal pixels where
 that is smaller. The board needs Wi-Fi (or another network) up first.
 """
 
+import boarddev
+
 import json
 
 from omnipython import events
@@ -252,9 +254,9 @@ class RemoteServer:
         self._timer = every(period_ms, self.poll, name="remotedisplay")
         self.entry = webserver.announce() if advertise else None
         if self.name_url:
-            print("Display at %s and %s" % (self.url, self.name_url))
+            boarddev.log("displaydev.remotedisplay", "Display at %s and %s" % (self.url, self.name_url))
         else:
-            print("Display at %s" % self.url)
+            boarddev.log("displaydev.remotedisplay", "Display at %s" % self.url)
 
     # -- the frame --
 

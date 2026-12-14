@@ -4,7 +4,17 @@
 """Lazy end-device binding for board_peripherals -> board_config, host-or-board audio, portable env helpers."""
 
 from types import ModuleType
-from typing import Any, overload
+from typing import Any, Callable, overload
+
+def log(source: str, message: str, exc: BaseException | None = None, quiet: bool = False) -> None:
+    """Send a library message or a handled exception to the log hook."""
+    ...
+
+def set_log(
+    hook: Callable[[str, str, BaseException | None], None] | None,
+) -> Callable[[str, str, BaseException | None], None] | None:
+    """Set the library log hook and return the previous hook."""
+    ...
 
 def bind_lazy(ns: dict[str, Any], peripherals_mod: ModuleType) -> None:
     """Install module `__getattr__` / `__dir__` on `ns` for lazy roles."""

@@ -39,6 +39,8 @@ changes:
   host, so there is no separate async mode.
 """
 
+import boarddev
+
 import gc
 import sys
 
@@ -2006,8 +2008,8 @@ class DisplayDriver:
         if timer is not None:
             try:
                 timer.set_period(self.frame_period_ms)
-            except Exception:
-                pass
+            except Exception as exc:
+                boarddev.log("appdev.lvgl", "Setting the display refresh period failed.", exc, quiet=True)
 
     def _subscribe_frame_clock(self):
         fc = getattr(self.display_drv, "frame_clock", None)

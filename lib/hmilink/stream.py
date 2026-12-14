@@ -18,6 +18,8 @@ is used when it is there to size the read. ``write`` may take fewer bytes
 than offered; the rest is kept for the next ``flush()``.
 """
 
+import boarddev
+
 _RECV = 256
 
 
@@ -42,8 +44,9 @@ class Link:
         while self._out and not self.closed:
             try:
                 n = self.obj.write(self._out)
-            except OSError:
+            except OSError as exc:
                 self.close()
+                boarddev.log("hmilink.stream", "Writing to the stream failed.", exc, quiet=True)
                 return
             if not n:
                 return
@@ -67,8 +70,9 @@ class Link:
                     return None
             try:
                 data = self.obj.read(n)
-            except OSError:
+            except OSError as exc:
                 self.close()
+                boarddev.log("hmilink.stream", "Reading from the stream failed.", exc, quiet=True)
                 return None
             if not data:
                 return None

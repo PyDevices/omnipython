@@ -26,7 +26,8 @@ Only the board side lives here. A laptop's pairing is the OS's, through
 """
 
 import os
-import sys
+
+import boarddev
 
 try:
     from micropython import const
@@ -554,7 +555,7 @@ def poll():
         try:
             fn(arg)
         except Exception as e:
-            sys.print_exception(e)
+            boarddev.log("bledev.security", "Running deferred pairing work failed.", e)
 
 
 def _call_hide(_arg=None):
@@ -562,7 +563,7 @@ def _call_hide(_arg=None):
         try:
             _hide()
         except Exception as e:
-            sys.print_exception(e)
+            boarddev.log("bledev.security", "Clearing the Bluetooth passkey prompt failed.", e)
 
 
 def _passkey_action(args):
@@ -585,7 +586,7 @@ def _passkey_action(args):
             # pairing fails now rather than when the host times out.
             ble.gap_passkey(conn, action, int(given) if given is not None else random_passkey())
     except Exception as e:
-        sys.print_exception(e)
+        boarddev.log("bledev.security", "Answering the Bluetooth passkey request failed.", e)
 
 
 # ---------------------------------------------------------------- the display
@@ -595,7 +596,10 @@ def find_display():
     """``board_config.display_drv``, or ``None`` on a board without a display."""
     try:
         import board_config
-    except Exception:
+    except ImportError:
+        return None
+    except Exception as exc:
+        boarddev.log("bledev.security", "Loading the board display configuration failed.", exc, quiet=True)
         return None
     return getattr(board_config, "display_drv", None)
 
@@ -614,7 +618,7 @@ def display_passkey(display=None):
             try:
                 box[:] = [_draw(display, text[:3] + " " + text[3:])]
             except Exception as e:
-                sys.print_exception(e)
+                boarddev.log("bledev.security", "Drawing the Bluetooth passkey failed.", e)
 
     def hide():
         if display is not None and box:
@@ -624,7 +628,7 @@ def display_passkey(display=None):
                     display.fill_rect(x, y, w, h, 0)
                     _refresh(display)
             except Exception as e:
-                sys.print_exception(e)
+                boarddev.log("bledev.security", "Removing the Bluetooth passkey from the display failed.", e)
 
     return show, hide
 

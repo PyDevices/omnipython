@@ -41,6 +41,8 @@ didn't bring up. Choosing a Wi-Fi network again (`endpointkit.providers.eth` mov
 Ethernet) makes the station carry the board's traffic once more.
 """
 
+import boarddev
+
 import sys
 
 import endpointkit
@@ -125,7 +127,7 @@ class WifiNet(endpointkit.Provider):
         try:
             found = self.radio.survey()
         except Exception as exc:  # noqa: BLE001 - said; the list stays as it was
-            print("wifinet: the scan failed: %s" % (exc,))
+            boarddev.log("endpointkit.providers.wifi", "The Wi-Fi scan failed.", exc)
             found = dict(self._seen)
         self._surveyed = found
         self._surveying = False
@@ -213,11 +215,11 @@ class WifiNet(endpointkit.Provider):
         self._start(saved[i])
 
     def _start(self, n):
-        print("wifinet: joining", n["ssid"], "in the background")
+        boarddev.log("endpointkit.providers.wifi", "Joining %s in the background." % n["ssid"])
         try:
             self.radio.start(n["ssid"], n.get("password") or "")
         except OSError as exc:
-            print("wifinet: couldn't start joining %s: %s" % (n["ssid"], exc))
+            boarddev.log("endpointkit.providers.wifi", "Couldn't start joining %s." % n["ssid"], exc)
 
     def _password(self, ssid, known=None):
         """The password a known network was joined with; "" for an open one, None when unknown.

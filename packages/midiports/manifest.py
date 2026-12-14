@@ -18,4 +18,6 @@ metadata(
     license="MIT",
 )
 
+require("boarddev")
+
 package("midiports", files=("__init__.py", "uart.py", "usb_device.py", "usb_host.py", "ble.py", "rtpmidi.py", "rtpsessions.py", "endpoints.py", "onboard.py", "blenearby.py"))

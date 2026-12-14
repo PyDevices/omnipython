@@ -27,6 +27,47 @@ included -- can import from it without a cycle. Keep it that way.
 """
 
 
+_log_hook = None
+_logging = False
+
+
+def set_log(hook):
+    """Set the library log hook and return the previous hook.
+
+    Pass a callable taking (source, message, exc), or None to restore
+    the default output.
+    """
+    global _log_hook
+    previous = _log_hook
+    _log_hook = hook
+    return previous
+
+
+def log(source, message, exc=None, quiet=False):
+    """Send a library message or a handled exception to the log hook.
+
+    Without a hook, print it, with exc if there is one. Pass quiet=True for
+    a failure the library works around: that prints only when OMNIPYTHON_LOG
+    is set, but always reaches a hook. Ignore nested calls and failures in the
+    output or hook.
+    """
+    global _logging
+    if _logging:
+        return
+    _logging = True
+    try:
+        hook = _log_hook
+        if hook is not None:
+            hook(source, message, exc)
+        elif not quiet or env_get("OMNIPYTHON_LOG") is not None:
+            line = "%s: %s" % (source, message)
+            print(line if exc is None else "%s %r" % (line, exc))
+    except Exception:
+        pass
+    finally:
+        _logging = False
+
+
 def bind_lazy(ns, peripherals_mod):
     """Install module ``__getattr__`` / ``__dir__`` on *ns* for lazy roles.
 
@@ -453,7 +494,12 @@ def _name_read(store):
     try:
         with open(_name_file()) as f:
             return json.load(f).get("board_name") or None
-    except (OSError, ValueError, AttributeError):
+    except OSError as exc:
+        if not exc.args or exc.args[0] != 2:  # ENOENT: no saved name yet
+            log("boarddev", "Reading the saved board name failed.", exc, quiet=True)
+        return None
+    except (ValueError, AttributeError) as exc:
+        log("boarddev", "The saved board name could not be read.", exc, quiet=True)
         return None
 
 
@@ -485,8 +531,9 @@ def _name_write(store, new):
 
         try:
             os.remove(path)
-        except OSError:
-            pass
+        except OSError as exc:
+            if not exc.args or exc.args[0] != 2:  # ENOENT: no saved name to remove
+                log("boarddev", "Removing the saved board name failed.", exc, quiet=True)
         return
     with open(path, "w") as f:
         json.dump({"board_name": new}, f)

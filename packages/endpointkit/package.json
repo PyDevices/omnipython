@@ -16,6 +16,8 @@
     ["endpointkit/providers/webserial.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/webserial.py"],
     ["endpointkit/providers/wifi.py", "github:PyDevices/omnipython/packages/endpointkit/endpointkit/providers/wifi.py"]
   ],
-  "deps": [],
+  "deps": [
+    ["github:PyDevices/omnipython/packages/boarddev", "main"]
+  ],
   "version": "0.0.1"
 }

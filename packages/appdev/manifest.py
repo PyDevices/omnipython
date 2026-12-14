@@ -9,6 +9,7 @@ metadata(
     version="0.0.0",
 )
 
+require("boarddev")
 require("multimer")
 require("omnipython-core")
 

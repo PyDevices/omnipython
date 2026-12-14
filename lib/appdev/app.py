@@ -13,6 +13,8 @@ otherwise, with or without LVGL, and ``app.run()`` is only for a program
 that wants to block.
 """
 
+import boarddev
+
 import sys
 
 from omnipython import events
@@ -104,8 +106,8 @@ class App:
             # the first one's timers must not keep dispatching into it.
             try:
                 prev.stop_timers()
-            except Exception:
-                pass
+            except Exception as exc:
+                boarddev.log("appdev.app", "Stopping the previous application's timers failed.", exc, quiet=True)
         App._current = self
         self.devices = []
         self._device_listeners = []
@@ -284,13 +286,13 @@ class App:
         if callable(getattr(drv, "quit", None)):
             try:
                 drv.quit()
-            except Exception:
-                pass
+            except Exception as exc:
+                boarddev.log("appdev.app", "Closing the removed display failed.", exc, quiet=True)
         elif callable(getattr(drv, "deinit", None)):
             try:
                 drv.deinit()
-            except Exception:
-                pass
+            except Exception as exc:
+                boarddev.log("appdev.app", "Deinitializing the removed display failed.", exc, quiet=True)
         if was_primary or not self._displays:
             self.request_quit()
 
