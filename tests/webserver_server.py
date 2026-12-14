@@ -54,8 +54,72 @@ def quiet(req):
     req.reply("shh", type="text/plain")
 
 
+class _AbortedAccept:
+    def __init__(self, code):
+        self.code = code
+
+    def accept(self):
+        raise OSError(self.code)
+
+
+def check_accept(port):
+    import errno
+    import socket
+
+    # Drive the same poll callback in both interpreters without a timer.
+    on_connect = webserver._on_connect
+    webserver._on_connect = lambda *args: True
+    try:
+        srv = webserver.Server(port, "127.0.0.1")
+    finally:
+        webserver._on_connect = on_connect
+    listener = srv._listener
+    client = socket.socket()
+    try:
+        srv.add("/quiet", quiet)
+        for code in (128, 113, errno.ENOTCONN, errno.ECONNABORTED, errno.ECONNRESET, getattr(errno, "EPROTO", 71)):
+            srv._listener = _AbortedAccept(code)
+            srv.poll()
+            assert not srv._pending
+        srv._listener = listener
+        client.settimeout(2)
+        client.connect(socket.getaddrinfo("127.0.0.1", port)[0][-1])
+        client.sendall(b"GET /quiet/ HTTP/1.1\r\nHost: x\r\n\r\n")
+        client.setblocking(False)
+        body = b""
+        started = ticks_ms()
+        while ticks_diff(ticks_ms(), started) < 2000:
+            srv.poll()
+            try:
+                chunk = client.recv(1024)
+            except OSError as e:
+                if not webserver.again(e):
+                    raise
+                time.sleep(0.005)
+                continue
+            if not chunk:
+                break
+            body += chunk
+        assert body.endswith(b"\r\n\r\nshh"), body
+        listener.close()
+        try:
+            srv.poll()
+        except OSError as e:
+            assert e.args[0] in (errno.EBADF, getattr(errno, "WSAENOTSOCK", 10038)), e
+        else:
+            raise AssertionError("poll accepted a closed listener")
+    finally:
+        client.close()
+        srv._listener = listener
+        srv.close()
+    say("accept checks passed")
+
+
 def main():
     port = int(sys.argv[1])
+    if sys.argv[2] == "--check-accept":
+        check_accept(port)
+        return
     secs = int(sys.argv[2])
     webserver.start(port)
     webserver.route("/echo", echo, title="Echo <one>")

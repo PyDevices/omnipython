@@ -65,14 +65,14 @@ import boarddev
 
 import sys
 
-from omnipython import webserver
+from omnipython import sockets, webserver
 
 try:
     import socket as _socket
 except ImportError:
     _socket = None
 
-_again = webserver.again
+_again = sockets.again
 
 #: The DNS-SD service a device announces, over ``_tcp``.
 SERVICE_TYPE = "_hmilink"
@@ -465,12 +465,10 @@ class Listener(_Announced):
             raise
 
     def accept(self):
-        try:
-            client, _addr = self.sock.accept()
-        except OSError as e:
-            if _again(e):
-                return None
-            raise
+        accepted = sockets.accept(self.sock)
+        if accepted is None:
+            return None
+        client, _addr = accepted
         return Link(client, page=self.page)
 
     def close(self):
