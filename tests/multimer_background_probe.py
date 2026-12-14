@@ -44,14 +44,17 @@ async def interrupt():
 def interrupted_before():
     """A run that Ctrl-C ended before the first background task."""
     left = []
+    lock = asyncio.Lock()
 
     async def program():
-        while True:
-            left.append(True)
-            await asyncio.sleep_ms(5)
+        async with lock:
+            while True:
+                left.append(True)
+                await asyncio.sleep_ms(5)
 
     async def main():
         asyncio.create_task(program())
+        asyncio.create_task(program())  # waits for the lock
         await asyncio.sleep_ms(20)
         raise KeyboardInterrupt
 
@@ -64,12 +67,97 @@ def interrupted_before():
     count = len(left)
     wait(quiet, "background stalled after an earlier Ctrl-C")
     assert task.done() and len(left) == count, "an interrupted run came back"
-    # Put the stock entry points back, for the next check's first use.
+    forget()
+
+
+def forget():
+    """Put the stock entry points back, for the next check's first use."""
     del sys.modules["multimer._background_mp"]
     multimer._background = None
     core.run_until_complete = original_until
     core.create_task = asyncio.create_task = original_create
     asyncio.run = core.run = original_run
+
+
+def callback_first():
+    """The first background task starts in a callback, over a polling run."""
+    from micropython import schedule
+
+    io = core._io_queue
+    poll = io.wait_io_event
+    started = []
+
+    def start(_):
+        started.append(multimer.background(child()))
+
+    def polling(dt):
+        if steps:
+            io.wait_io_event = poll
+            schedule(start, None)
+            for _ in range(50):
+                pass
+        poll(dt)
+
+    steps = []
+
+    async def main():
+        for _ in range(10):
+            steps.append(True)
+            await asyncio.sleep_ms(5)
+        return "finished"
+
+    io.wait_io_event = polling
+    assert asyncio.run(main()) == "finished", "the live program was cancelled"
+    assert started, "the callback did not run"
+    asyncio.run(multimer.asleep_ms(0))
+    wait(quiet, "the callback's task stalled")
+    assert started[0].done()
+    forget()
+
+
+def handed_over():
+    """Ctrl-C lands in a background task while it delivers timers."""
+    marks = []
+    pump = multimer.pump
+
+    async def ticking():
+        while True:
+            marks.append(True)
+            await multimer.asleep_ms(5)
+
+    async def main():
+        while True:
+            await asyncio.sleep_ms(50)
+
+    def ctrl_c():
+        multimer.pump = pump
+        raise KeyboardInterrupt
+
+    task = multimer.background(ticking())
+    wait(lambda: marks, "the background task did not start")
+    multimer.pump = ctrl_c
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass
+    else:
+        assert False, "the interrupt was lost"
+    finally:
+        multimer.pump = pump
+    count = len(marks)
+    wait(lambda: len(marks) > count, "the background task died with the program")
+    # Ctrl-C between the loop taking a task off the queue and running it.
+    scheduler = sys.modules["multimer._background_mp"]
+    with multimer.hold():
+        while core._task_queue.peek() is not task:
+            core._task_queue.pop()
+        core.cur_task = core._task_queue.pop()
+        scheduler._recover()
+        assert task in scheduler._queued(), "the task was lost"
+        scheduler._recover()
+        assert len(scheduler._queued()) == 1, "the task was queued twice"
+    multimer.stop_background()
+    assert task.done()
 
 
 def interrupted_asleep():
@@ -376,7 +464,7 @@ def outliving_child():
     wait(quiet, "the last child left a timer armed")
 
 
-checks = (interrupted_before, late_attach, foreground, foreground_entry, interrupted_asleep, exits, tasks, step_interrupt, reset, outliving_child, socket_io)
+checks = (interrupted_before, callback_first, handed_over, late_attach, foreground, foreground_entry, interrupted_asleep, exits, tasks, step_interrupt, reset, outliving_child, socket_io)
 for check in checks:
     check()
     print("PASS", check.__name__)

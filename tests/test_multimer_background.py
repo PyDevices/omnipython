@@ -30,8 +30,10 @@ class BackgroundTasks(unittest.TestCase):
             env=environment(), capture_output=True, text=True, timeout=10,
         )
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        self.assertEqual(run.stderr.count("ValueError: unique background failure"), 1, run.stderr)
-        self.assertEqual(run.stdout.count("PASS "), 11, run.stdout)
+        # Newer MicroPython reports an unhandled task exception on stdout.
+        out = run.stdout + run.stderr
+        self.assertEqual(out.count("ValueError: unique background failure"), 1, out)
+        self.assertEqual(run.stdout.count("PASS "), 13, run.stdout)
 
     def test_cpython_running_loop(self):
         code = """
@@ -99,6 +101,27 @@ asyncio.run(main())
         def send(line):
             os.write(master, line.encode() + b"\r")
 
+        def press_ctrl_c():
+            """Interrupt the program and wait for the prompt.
+
+            Unix MicroPython raises Ctrl-C wherever the signal lands. In the
+            timer's own callback it is kept for the program's next idle point,
+            which a busy loop never reaches, so press it again, as you would.
+            """
+            nonlocal buffer
+            proc.send_signal(signal.SIGINT)
+            expect(b"KeyboardInterrupt")
+            deadline = time.monotonic() + 1
+            while b">>> " not in buffer and time.monotonic() < deadline:
+                if select.select([master], [], [], .1)[0]:
+                    buffer += os.read(master, 4096)
+            if b">>> " in buffer:
+                return expect(b">>> ")
+            proc.send_signal(signal.SIGINT)
+            expect(b">>> ")
+            send("multimer.sleep_ms(1)")  # raises the one that was kept
+            expect(b">>> ")
+
         try:
             expect(b">>> ")
             send("import multimer, time; marks = []")
@@ -117,9 +140,7 @@ asyncio.run(main())
                 expect(b">>> ")
                 send("asyncio.run(busy())")
                 expect(b"BUSY 17")
-                proc.send_signal(signal.SIGINT)
-                expect(b"KeyboardInterrupt")
-                expect(b">>> ")
+                press_ctrl_c()
                 send("before = len(marks)")
                 expect(b">>> ")
                 time.sleep(.15)
@@ -132,22 +153,20 @@ asyncio.run(main())
                 send("asyncio.run(program())")
                 expect(b"WAITING 17")
                 time.sleep(.1)
-                proc.send_signal(signal.SIGINT)
-                expect(b"KeyboardInterrupt")
-                expect(b">>> ")
+                press_ctrl_c()
                 send("before = len(steps)")
                 expect(b">>> ")
                 time.sleep(.15)
                 send("print('ENDED', len(steps) == before)")
                 expect(b"ENDED True")
                 expect(b">>> ")
-                send('exec("async def busy_step():\\n print(\'STEPPING\', 17)\\n while True: pass")')
+                send('go = []; exec("async def busy_step():\\n while not go: await asyncio.sleep_ms(5)\\n print(\'STEPPING\', 17)\\n while True: pass")')
                 expect(b">>> ")
-                send("interrupted = multimer.background(busy_step()); multimer.sleep_ms(2000)")
+                send("interrupted = multimer.background(busy_step())")
+                expect(b">>> ")
+                send("go.append(1); multimer.sleep_ms(2000)")
                 expect(b"STEPPING 17")
-                proc.send_signal(signal.SIGINT)
-                expect(b"KeyboardInterrupt")
-                expect(b">>> ")
+                press_ctrl_c()
                 time.sleep(.1)
                 send("print('STEP_ENDED', interrupted.done(), not task.done())")
                 expect(b"STEP_ENDED True True")
@@ -155,10 +174,13 @@ asyncio.run(main())
             # start_server() returns at once and leaves the server on the loop.
             send('import asyncio; exec("async def echo(r, w):\\n w.write(await r.read(9))\\n await w.drain()\\n w.close()")')
             expect(b">>> ")
+            # A timer signal can interrupt bind() and listen() under WSL.
+            send('exec("async def serve(port):\\n while True:\\n  try: return await asyncio.start_server(echo, \'127.0.0.1\', port)\\n  except OSError as e:\\n   if e.errno != 4: raise")')
+            expect(b">>> ")
             with socket.socket() as free:
                 free.bind(("127.0.0.1", 0))
                 port = free.getsockname()[1]
-            send(f"task.cancel(); server = multimer.background(asyncio.start_server(echo, '127.0.0.1', {port}))")
+            send(f"task.cancel(); server = multimer.background(serve({port}))")
             expect(b">>> ")
             time.sleep(.3)
             with socket.create_connection(("127.0.0.1", port), 3) as client:

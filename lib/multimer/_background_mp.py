@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Give MicroPython's shared asyncio queue short turns between REPL commands."""
 
+from micropython import schedule
+
 from . import _dispatch
 from ._asyncio_loader import load_asyncio
 
@@ -20,6 +22,43 @@ _timer = None
 _running = False
 _unobserved = False
 _installed = False
+
+
+def _queued():
+    """The tasks in the run queue, which has no other way to list them."""
+    queue = _core._task_queue
+    tasks = []
+    while queue.peek() is not None:
+        tasks.append(queue.pop())
+    for task in tasks:
+        queue.push(task, task.ph_key)
+    return tasks
+
+
+def _recover():
+    """Requeue a task that Ctrl-C caught between the queue and its coroutine."""
+    task = _core.cur_task
+    if task is None or task.done():
+        return
+    # A task waiting elsewhere, for a lock, a stream or another task, holds
+    # what it waits for in data.
+    if isinstance(task.data, _core.Task) or hasattr(task.data, "remove"):
+        return
+    if task not in _queued():
+        _core._task_queue.push(task)
+
+
+async def _raise(exc):
+    raise exc
+
+
+def hand_over(exc):
+    """Let the loop raise exc in place of the background task it landed in."""
+    current = _core.cur_task
+    if not _running or current is None or current is _main or current in _started:
+        return False
+    _core._task_queue.push(_core.Task(_raise(exc), _core.__dict__))
+    return True
 
 
 def _end_run(main_task):
@@ -50,15 +89,16 @@ def _foreground(main_task=None, create=False, step=False):
             if isinstance(result, StopIteration):
                 return result.value
             raise result
-        if step:
-            return _run(main_task)
-        _main = main_task
+        if not step:
+            _main = main_task
         try:
             return _run(main_task)
         except (_core.CancelledError, Exception):
             raise
         except BaseException:
-            _end_run(main_task)
+            _recover()
+            if not step:
+                _end_run(main_task)
             raise
     finally:
         if not step:
@@ -94,9 +134,9 @@ def _busy():
         return True
     if _unobserved:
         # First use can be inside a run that entered before we installed the
-        # guard. cur_task can also be None while that loop is polling.
+        # guard.
         idle = _dispatch._repl_idle_ms
-        if idle is None or idle() < 0:
+        if (idle is None or idle() < 0) and _live():
             return True
         _unobserved = False
     return False
@@ -125,21 +165,50 @@ def _executing(task):
     return False
 
 
+def _in_callback():
+    """Whether a scheduled callback called us: another can't run until it ends."""
+    ran = []
+    for _ in range(50):
+        try:
+            schedule(ran.append, True)
+            break
+        except RuntimeError:  # the queue is full, until the next loop runs it
+            pass
+    for _ in range(50):
+        if ran:
+            return False
+    return True
+
+
+def _live():
+    """Whether a run that entered before `_install` may be underneath us.
+
+    One that Ctrl-C ended leaves cur_task set, as one that is polling does.
+    Only a callback can interrupt a poll.
+    """
+    current = _core.cur_task
+    return (current is not None and _executing(current)) or _in_callback()
+
+
 def _discard_interrupted():
-    """Cancel what a run that Ctrl-C ended before `_install` left waiting."""
-    _core.cur_task = None
-    queue = _core._task_queue
-    waiting = []
-    while queue.peek() is not None:
-        waiting.append(queue.pop())
-    for task in waiting:
-        queue.push(task, task.ph_key)
-    io = _core._io_queue
-    if io:
-        for entry in io.map.values():
-            waiting.extend([task for task in entry[:2] if task is not None])
-    for task in waiting:
-        task.cancel()
+    """Cancel what a run that Ctrl-C ended before `_install` left behind."""
+    _recover()
+    seen = []
+    while True:
+        _core.cur_task = None
+        waiting = _queued()
+        io = _core._io_queue
+        if io:
+            for entry in io.map.values():
+                waiting.extend([task for task in entry[:2] if task is not None])
+        waiting = [task for task in waiting if task not in seen]
+        if not waiting:
+            return
+        for task in waiting:
+            task.cancel()
+        seen.extend(waiting)
+        # One may release a lock or finish, and wake a task found only then.
+        _run(_create(_turn()))
 
 
 def _install():
@@ -147,7 +216,7 @@ def _install():
     if _run is None or _new_loop is None:
         raise RuntimeError("background tasks need MicroPython's asyncio scheduler")
     current = _core.cur_task
-    _unobserved = _dispatch._in_deliver or (current is not None and _executing(current))
+    _unobserved = _live()
     if current is not None and not _unobserved:
         # A run that finishes clears cur_task. One that Ctrl-C ended doesn't.
         _discard_interrupted()

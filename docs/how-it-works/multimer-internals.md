@@ -155,12 +155,19 @@ nonblocking. A foreground `asyncio.run()` runs the same queue, so the timer
 skips delivery for the full lifetime of that call. The guard wraps the
 scheduler entry and clears its active flag in `finally`. MicroPython's
 `cur_task` can still point to a task after Ctrl-C, so the first
-`background()` also asks whether that task's coroutine is on the call stack.
+`background()` also asks whether that task's coroutine is on the call stack,
+and whether a scheduled callback made the call, since a callback can interrupt
+a loop that is polling. If neither is true, the tasks left by the interrupted
+program are cancelled. From a callback they are left alone, and wait until
+ordinary code runs the loop again.
 
 Ctrl-C ends the program that `asyncio.run()` was running. Stock MicroPython
 leaves that program's sleeping tasks in the queue, where the timer would wake
 them again, so multimer cancels them: the one passed to `run()` and those it
 started. The tasks of `background()` and their children carry on.
+A Ctrl-C that lands while a background task is inside `asleep_ms()` is handed
+to the loop, which raises it in the program instead. A task that Ctrl-C caught
+between the queue and its own code goes back in the queue.
 
 The timer disarms itself once the queue and the poller are both empty, so a
 task started by a background task keeps running after its parent returns. At a

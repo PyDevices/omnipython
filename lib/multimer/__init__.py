@@ -70,12 +70,18 @@ async def asleep_ms(ms):
     if aio is None:
         raise ImportError("asleep_ms needs asyncio")
     sleep = getattr(aio, "sleep_ms", None)
-    if sleep is not None:
-        await sleep(ms)
-    else:
-        await aio.sleep(ms / 1000)
-    pump()
-    run_deadline_hook()
+    try:
+        if sleep is not None:
+            await sleep(ms)
+        else:
+            await aio.sleep(ms / 1000)
+        pump()
+        run_deadline_hook()
+    except KeyboardInterrupt as exc:
+        # Ctrl-C is for the program, not the background task it landed in.
+        hand_over = getattr(_background, "hand_over", None)
+        if hand_over is None or not hand_over(exc):
+            raise
 
 
 def background(coro):

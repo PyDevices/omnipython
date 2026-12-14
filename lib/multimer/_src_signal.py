@@ -224,6 +224,9 @@ else:
     _sigset = bytearray(128)
     _oldset = bytearray(128)
 
+    # Naming both in the except clause would build this tuple in the handler.
+    _STOPS = (KeyboardInterrupt, SystemExit)
+
     def _handler(_signum):
         # Signal context, heap locked: schedule and return. The ffi callback
         # prints what this raises and carries on, and a Ctrl-C can be raised
@@ -232,7 +235,7 @@ else:
             w = _wake
             if w is not None:
                 w()
-        except (KeyboardInterrupt, SystemExit) as exc:
+        except _STOPS as exc:
             _dispatch._stash(exc)
 
     def start(wake):
@@ -243,6 +246,10 @@ else:
         sa, sa_buf = _struct(_sigaction_t)
         sa_old, sa_old_buf = _struct(_sigaction_t)
         sa.sa_handler = _cb.cfun()
+        # Unix MicroPython raises Ctrl-C straight from its own signal handler,
+        # out of whatever is running. Hold SIGINT (2) until ours returns, so it
+        # can't leave a wake marked as queued that never was.
+        sa.sa_mask[0] = 1 << (2 - 1)
         _keep.extend((sa_buf, sa_old_buf))
         if _sigaction_(_signo, sa, sa_old) != 0:
             raise OSError("sigaction failed")

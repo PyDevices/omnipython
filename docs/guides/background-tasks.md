@@ -57,9 +57,13 @@ during cleanup, cancel it and give the loop time to finish before resetting.
 
 On MicroPython, your own `asyncio.run()` carries the background tasks along on
 the shared loop. Ctrl-C ends that program and the tasks it started, and the
-background tasks carry on. Calling `asyncio.new_event_loop()` cancels the old background
-tasks before replacing the queue. If a task is still cleaning up, let it finish
-before retrying. Start your first background task at the prompt or before
+background tasks carry on. If it lands while a background task's own code is
+running, that task ends as well. Check `task.done()`, and start it again if you
+still want it.
+
+Calling `asyncio.new_event_loop()` cancels the old background tasks before
+replacing the queue. If a task is still cleaning up, let it finish before
+retrying. Start your first background task at the prompt or before
 entering `asyncio.run()`. If you first start it inside an already-running
 loop on firmware without a REPL idle probe, run
 `asyncio.run(multimer.asleep_ms(0))` after that loop exits to enable prompt
