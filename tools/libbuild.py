@@ -28,6 +28,9 @@ files MicroPython can't read and the other way round.
 ``build --tree-only`` stops after the tree, which needs no ``mpy-cross``:
 that is what a firmware build asks for.
 
+``stock-romfs`` builds a release image for stock MicroPython with ``mpremote``'s
+ROMFS writer. It compiles the libraries with the same mpy-cross as the index.
+
 ``compare`` checks a built index against another one, file hash by file
 hash, for every package in the built one.
 
@@ -42,6 +45,7 @@ import argparse
 import ast
 import hashlib
 import html
+import io
 import json
 import os
 import re
@@ -53,6 +57,7 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
+from contextlib import redirect_stdout
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -2494,19 +2499,23 @@ def _stock_folder(root: Path, source: str, split: dict[str, dict]) -> list[tuple
     return found
 
 
-def render_stock_package(root: Path) -> dict[Path, str]:
-    """{package.json path: contents} for omnipython-stock."""
-    split = read_split(root)
-    urls: list[list[str]] = []
+def _stock_files(root: Path, split: dict[str, dict]) -> list[tuple[str, str]]:
+    """The repository's stock modules and their installation paths."""
+    files = []
     for source, lands in STOCK_FILES:
         path = root / source
         if path.is_dir():
-            for file, name in _stock_folder(root, source, split):
-                urls.append([f"{lands}/{name}", f"github:{GITHUB_REPO}/{file}"])
+            files.extend((file, f"{lands}/{name}") for file, name in _stock_folder(root, source, split))
         elif path.is_file():
-            urls.append([lands, f"github:{GITHUB_REPO}/{source}"])
+            files.append((source, lands))
         else:
             raise BuildError(f"{STOCK_DIR}: {source} is gone; take it out of STOCK_FILES in tools/libbuild.py")
+    return files
+
+
+def render_stock_package(root: Path) -> dict[Path, str]:
+    """{package.json path: contents} for omnipython-stock."""
+    urls = [[lands, f"github:{GITHUB_REPO}/{source}"] for source, lands in _stock_files(root, read_split(root))]
     for repository, source, lands in STOCK_OTHER_FILES:
         urls.append([lands, f"github:{repository}/{source}"])
     for source in STOCK_MICROPYTHON:
@@ -2520,6 +2529,115 @@ def render_stock_package(root: Path) -> dict[Path, str]:
         "generated": "by tools/libbuild.py installers; edit STOCK_FILES there, not this",
     }
     return {root / STOCK_DIR / "package.json": json.dumps(body, indent=2, ensure_ascii=False) + "\n"}
+
+
+# The GitHub installer also serves boards with small writable filesystems.
+# ROMFS carries whole index packages so an install can safely skip them.
+_STOCK_ROMFS_PACKAGES = (
+    "appdev", "audiodev", "displaydev", "omip", "palettes", "pdwidgets",
+    "wifi_manager", *STOCK_DEPS,
+    "ch422g", "i2cbus", "ili9341", "machinei2c", "spibus",
+)
+_STOCK_ROMFS_LIMIT = 512 * 1024
+
+
+def _stock_romfs_packages(root: Path, cache: Path, overrides: dict[str, Path]):
+    """Yield each selected index package and its portable dependencies."""
+    pins = read_lock(root).pinned
+    drivers = read_drivers(root)
+    version = (root / "VERSION").read_text(encoding="utf-8").strip()
+    pending = list(_STOCK_ROMFS_PACKAGES)
+    seen = set()
+    for name in pending:
+        if name in seen:
+            continue
+        seen.add(name)
+        if name in pins:
+            pin = pins[name]
+            if pin.native:
+                # Native-only packages such as pngio can be installed separately
+                # on a matching architecture. They have no portable payload.
+                continue
+            checkout = overrides.get(name) or fetch(pin, cache)
+            source = checkout / "lib" / name
+            manifest = Manifest(DEFAULT_LIBRARY_NAME, checkout, None)
+            manifest.package(name, base_path=str(source.parent))
+            pending.extend(pin.deps)
+            yield name, pin.version, manifest.files
+        elif name in drivers:
+            driver = drivers[name]
+            manifest = Manifest(DEFAULT_LIBRARY_NAME, root, None)
+            for path in driver.modules:
+                manifest.module(Path(path).name, base_path=str(root / DRIVERS_DIR / Path(path).parent))
+            pending.extend(driver.requires)
+            yield name, driver.version, manifest.files
+        else:
+            manifest = Manifest(DEFAULT_LIBRARY_NAME, root / "packages", None)
+            manifest.include(package_source(root, name) / "manifest.py")
+            pending.extend((*manifest.deps, *manifest.left_out))
+            declared = manifest._metadata[0]["version"]
+            yield name, version if declared == CHECKOUT_VERSION else declared, manifest.files
+
+
+def cmd_stock_romfs(args) -> int:
+    """Build the stock MicroPython image with portable bytecode and omip records."""
+    try:
+        from mpremote.romfs import make_romfs
+    except ImportError as exc:
+        raise BuildError("stock-romfs needs mpremote with ROMFS support: pip install mpremote==1.29.0") from exc
+
+    root = ROOT
+    version = (root / "VERSION").read_text(encoding="utf-8").strip()
+    cross = MpyCross(args.mpy_cross)
+    out = Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    output = out / f"omnipython-stock-{version}-mpy{cross.mpy_version}.romfs"
+    overrides = _parse_sources(args.source)
+    unknown = sorted(set(overrides) - set(STOCK_DEPS))
+    if unknown:
+        raise BuildError(f"--source names packages stock-romfs doesn't use: {', '.join(unknown)}")
+    omip = _omip()
+    with tempfile.TemporaryDirectory(dir=out) as folder:
+        stage = Path(folder)
+        lib = stage / "lib"
+        records = lib / omip.RECORDS
+        records.mkdir(parents=True)
+        (lib / omip._STOCK_ROMFS_MARKER).touch()
+
+        def compile_module(source: Path, target: str, opt) -> str:
+            bytecode = Path(target).with_suffix(".mpy")
+            dest = lib / bytecode
+            if dest.exists():
+                raise BuildError(f"two stock modules land at {target}")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            # The firmware builds compile these libraries at the same level.
+            cross.compile(source, target, dest, 3 if opt is None else opt)
+            with dest.open("rb") as compiled:
+                header = compiled.read(4)
+            if header[:3] != bytes((ord("M"), int(cross.mpy_version), 0)):
+                raise BuildError(f"{target} did not compile to portable MicroPython bytecode")
+            return bytecode.as_posix()
+
+        # The namespace initializer lets the image's omnipython submodules
+        # import. Installing the index umbrella still resolves its dependencies.
+        compile_module(root / "lib" / UMBRELLA_FILE, UMBRELLA_FILE, None)
+        modules = 1
+        packages = 0
+        for name, install_version, files in _stock_romfs_packages(root, Path(args.cache), overrides):
+            paths = [compile_module(item.full_path, item.target_path, item.opt) for item in files]
+            lines = [install_version, *sorted(paths)]
+            (records / name).write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+            modules += len(paths)
+            packages += 1
+        with redirect_stdout(io.StringIO()):
+            image = make_romfs(str(stage), mpy_cross=False)
+        if len(image) > _STOCK_ROMFS_LIMIT:
+            raise BuildError(f"stock ROMFS needs {len(image):,} bytes, more than the {_STOCK_ROMFS_LIMIT:,}-byte partition")
+        draft = stage / output.name
+        draft.write_bytes(image)
+        draft.replace(output)
+    print(f"{output}: {len(image):,} bytes, {modules} modules, {packages} package records")
+    return 0
 
 
 def _docstring_summary(path: Path) -> str:
@@ -3015,6 +3133,13 @@ def main(argv=None) -> int:
     build.add_argument("--hash-prefix", type=int, default=8, help="file hash prefix length (default 8)")
     build.add_argument("--tree-only", action="store_true", help="write the library tree and stop: no index, so no mpy-cross (what a firmware build needs)")
     build.set_defaults(func=cmd_build)
+
+    stock_romfs = commands.add_parser("stock-romfs", help="build the library image for stock MicroPython ROMFS")
+    stock_romfs.add_argument("--out", default="build/dist", help="output folder (default build/dist)")
+    stock_romfs.add_argument("--mpy-cross", help="the mpy-cross to use (default: $MPY_CROSS, then PATH)")
+    stock_romfs.add_argument("--cache", default=str(ROOT / "build" / "lib-sources"), help="where pinned sources are cloned")
+    stock_romfs.add_argument("--source", action="append", default=[], metavar="NAME=PATH", help="use a local checkout for a pinned package")
+    stock_romfs.set_defaults(func=cmd_stock_romfs)
 
     check = commands.add_parser("check", help="check every board and driver package's shape, as CI does")
     check.add_argument("--root", default=str(ROOT), help="the repository to check (default: this one)")

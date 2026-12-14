@@ -136,6 +136,7 @@ CP_MPY_MAJORS = (10, 11)
 _ARCHS = ("", "x86", "x64", "armv6", "armv6m", "armv7m", "armv7em", "armv7emsp", "armv7emdp", "xtensa", "xtensawin", "rv32imc", "rv64imc")
 # Where a board that carries its modules in a ROMFS image has them on `sys.path`.
 _ROMFS = ("/rom", "/rom/lib")
+_STOCK_ROMFS_MARKER = ".omip-stock-romfs"
 _URL_PREFIXES = ("http://", "https://", "codeberg:", "github:", "gitlab:")
 _HOSTS = {
     "codeberg:": "codeberg.org/api/v1/repos/{}/{}/raw/{p}?ref={}",
@@ -599,9 +600,9 @@ def _firmware_paths(paths=None):
     return [p for p in (sys.path if paths is None else paths) if p == ".frozen" or p in _ROMFS]
 
 
-def _ahead_of_frozen(folder):
+def _ahead_of_frozen(folder, firmware=None):
     """Whether a module in folder would be imported ahead of a frozen or ROMFS one."""
-    firmware = _firmware_paths()
+    firmware = _firmware_paths() if firmware is None else firmware
     if not firmware:
         return True
     names = [folder]
@@ -751,6 +752,18 @@ def _skip_for_stock(plan, spec):
         return False
     print("Skipping %s: %s is installed in %s and stands in for it. force=True installs it anyway." % (spec, stock, plan.libs))
     return True
+
+
+def _romfs_copy(spec, version, target):
+    """The version and folder of a ROMFS package that would run ahead of target."""
+    if "/" in spec or _is_url(spec):
+        return None
+    for folder in _firmware_paths():
+        if folder in _ROMFS and not _ahead_of_frozen(target, [folder]):
+            record = _read_record(_record_path(folder, spec))
+            if record is not None and version in (None, "latest", record[0]):
+                return record[0], folder
+    return None
 
 
 def _look_up(plan, spec, version, indexes):
@@ -935,6 +948,10 @@ def _check_needs(plan):
                 + "%s %s in %s stands in for it. Install %s again for a newer one" % (stock, record[0] or "of no known version", plan.libs, stock)
             )
         have, where = plan.versions.get(spec, ("", None))
+        if where in _ROMFS:
+            if _newer_than(have, need):
+                continue
+            raise OSError(wanted + "%s has %s %s. Deploy a newer ROMFS image" % (where, spec, have))
         if _newer_than(have, need):
             if plan.finals and _is_pre(have):
                 kept = _read_record(_record_path(plan.libs, _record_name(spec)))
@@ -983,6 +1000,15 @@ def _walk(plan, spec, version, indexes, owner=None):
     owner is the root whose folder spec's files land in; with none, spec is a root.
     """
     if spec in plan.seen:
+        return None
+    romfs = _romfs_copy(spec, None, plan.libs) if plan.roots and not _forced(plan, spec) else None
+    if romfs is not None:
+        if spec in plan.pins and romfs[0] != version:
+            raise OSError("%s needs %s exactly at %s. %s has %s. Deploy a matching ROMFS image"
+                          % (plan.pins[spec][0], spec, version, romfs[1], romfs[0]))
+        print("Skipping %s: %s is in %s" % (spec, romfs[0], romfs[1]))
+        plan.versions[spec] = romfs
+        plan.seen.append(spec)
         return None
     pinned_copy = spec in plan.pins and _pinned_copy(plan, spec)
     if spec not in plan.pins and plan.roots and _skip_for_stock(plan, spec):
@@ -1571,35 +1597,41 @@ def versions():
 
 
 def _what_runs(paths=None):
-    """``{name: (version, frozen)}`` for each package `versions` lists.
+    """``{name: (version, source)}`` for each package `versions` lists.
 
-    frozen is True when the copy that runs is the firmware's, which an install
-    can't replace: a package the firmware froze in ahead of the library
-    folders, or one whose modules a frozen `_omip_left_out` names.
+    source is False for a writable copy, "firmware" for a package carried by
+    the firmware, or "stock ROMFS image" for one from a separate stock image.
     """
     found = {}
     firmware = False
     for folder in sys.path if paths is None else paths:
-        if folder == ".frozen" or folder in _ROMFS:
+        is_firmware = folder == ".frozen" or folder in _ROMFS
+        if is_firmware:
             if not firmware:
                 firmware = True
                 for name, version in _firmware_packages().items():
-                    found.setdefault(name, (version, True))
-            continue
+                    found.setdefault(name, (version, "firmware"))
+            if folder == ".frozen":
+                continue
+        folder = folder.rstrip("/") if folder else "."
+        source = "firmware" if is_firmware else False
+        if is_firmware and _exists(_in(folder, _STOCK_ROMFS_MARKER)):
+            source = "stock ROMFS image"
+        records = _in(folder, RECORDS)
         try:
-            names = os.listdir("%s/%s" % (folder.rstrip("/") if folder else ".", RECORDS))
+            names = os.listdir(records)
         except (OSError, TypeError):
             continue
         for name in names:
             if name not in found and not name.endswith(".part"):
-                record = _read_record("%s/%s/%s" % (folder.rstrip("/") if folder else ".", RECORDS, name))
+                record = _read_record(_in(records, name))
                 if record is not None:
-                    found[name] = (record[0], False)
+                    found[name] = (record[0], source)
     left_out = _left_out() if firmware else ()
     for name in left_out:
         for spelling in (name, name.replace("_", "-")):
             if spelling in found:
-                found[spelling] = (found[spelling][0], True)
+                found[spelling] = (found[spelling][0], "firmware")
     return found
 
 
@@ -1709,9 +1741,10 @@ def outdated(pre=False, prompt=True):
         for package, have, newest, frozen in omip.outdated():
             print(package, have, "->", newest)
 
-    Frozen packages need a firmware update. When the index lists a version
-    requirement the firmware can't meet, the frozen field gives the reason,
-    such as ``"needs endpointkit 0.9.1 or newer, and the firmware's is 0.8.2"``.
+    Packages carried by the firmware need a firmware update. Packages from a
+    stock ROMFS image need a newer image. If a release needs a different
+    version of a dependency carried by either, frozen gives the reason, such
+    as ``"needs endpointkit 0.9.1 or newer, and the stock ROMFS image's is 0.8.2"``.
     Packages with no known version are omitted.
 
     Args:
@@ -1732,32 +1765,32 @@ def outdated(pre=False, prompt=True):
     found = _available(sorted(runs), pre)
     result = []
     for name in sorted(runs):
-        have, frozen = runs[name]
+        have, source = runs[name]
         if name in found and _version_key_or_none(have) is not None:
             newest, _, _, needs, pins = found[name]
             if _version_key(newest) > _version_key(have):
-                result.append((name, have, newest, frozen or _held(needs, runs, pins)))
+                result.append((name, have, newest, bool(source) or _held(needs, runs, pins)))
     return result
 
 
 def _held(needs, runs, pins=()):
-    """Why the firmware can't run a release with these needs, or False when it can.
+    """Why a firmware or stock ROMFS dependency holds a release back, or False.
 
-    runs is `_what_runs`'s answer. Only a frozen copy holds a release back: an
-    installed one is updated with it, and `update` checks that copy itself.
+    runs is `_what_runs`'s answer. An installed copy can be updated along with
+    the release, and `update` checks that copy itself.
     """
     for spec, version in pins:
-        have, frozen = runs.get(spec, ("", False))
-        if frozen and have != version:
-            return "needs %s exactly at %s, and the firmware's is %s" % (spec, version, have or "of no known version")
+        have, source = runs.get(spec, ("", False))
+        if source and have != version:
+            return "needs %s exactly at %s, and the %s's is %s" % (spec, version, source, have or "of no known version")
     for need in needs:
         try:
             spec, oldest = need
         except (TypeError, ValueError):
             continue
-        have, frozen = runs.get(spec, ("", False))
-        if frozen and not _newer_than(have, oldest):
-            return "needs %s %s or newer, and the firmware's is %s" % (spec, oldest, have or "of no known version")
+        have, source = runs.get(spec, ("", False))
+        if source and not _newer_than(have, oldest):
+            return "needs %s %s or newer, and the %s's is %s" % (spec, oldest, source, have or "of no known version")
     return False
 
 
@@ -1814,8 +1847,8 @@ def update(*packages, pre=False, target=None, prompt=True):
         imported, so the program has to restart to run the new one.
 
     Raises:
-        OSError: A package is frozen into the firmware, omip has no record of
-            it in target, no index has a release of it, the drive lacks room,
+        OSError: A package runs from the firmware or a stock ROMFS image,
+            omip has no record of it in target, no index has a release of it, the drive lacks room,
             or a download failed. Nothing has changed then, except that a
             package that didn't fit is skipped while the others land, as
             `install` does. A set with exact dependencies never lands in part.
@@ -1827,7 +1860,13 @@ def update(*packages, pre=False, target=None, prompt=True):
     names = []
     for package in packages:
         name = _record_name(package)
-        if runs.get(name, ("", False))[1]:
+        source = runs.get(name, ("", False))[1]
+        if source == "stock ROMFS image":
+            raise OSError(
+                "%s runs from the stock ROMFS image ahead of %s. Deploy a newer ROMFS image to update it"
+                % (name, target)
+            )
+        if source:
             raise OSError(
                 "%s is frozen into this firmware, and its copy runs ahead of one in %s: a newer one comes with a firmware update"
                 % (name, target)
@@ -2060,6 +2099,12 @@ def _channel(mpy):
 def install(package, index=None, target=None, version=None, mpy=True, prompt=True, force=False, url_base=None):
     """Install a package and everything it needs.
 
+    A package recorded in ROMFS is skipped when that copy runs ahead of the
+    target and satisfies the requested version. The stock ROMFS image provides
+    the Python implementation of `pygraphics`, so the skip also bypasses native
+    build selection. With ``force=True``, omip installs a copy that you can import
+    from a target ahead of the ROMFS library folder on `sys.path`.
+
     A package the firmware has frozen in is skipped, with a message, because a
     frozen module runs ahead of a copy in `/lib`. What it needs is still checked
     and installed. When the target folder comes before `.frozen` on `sys.path`,
@@ -2109,6 +2154,10 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
     _console_off_screen()
     # "/" stays itself: mip would read an empty target as its default, /lib.
     target = (target or _default_target()).rstrip("/") or "/"
+    romfs = None if force else _romfs_copy(package, version, target)
+    if romfs is not None:
+        print("Skipping %s: %s is in %s" % (package, romfs[0], romfs[1]))
+        return True
     _check_writable(target)
     if not connect(prompt) and _CP and (not prompt or _never_ask):
         raise OSError("Not online: the Wi-Fi join failed and this install may not ask for another network")

@@ -33,6 +33,32 @@ jobs:
       release-ref: ${{ inputs.release-ref }}
     secrets: inherit
 
+  stock-romfs:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release-ref || github.event.release.tag_name }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Build the stock MicroPython ROMFS image
+        run: |
+          python -m pip install mpy-cross==1.29.0.post2 mpremote==1.29.0
+          python tools/libbuild.py stock-romfs
+
+      - name: Attach the ROMFS image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release-ref || github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" build/dist/omnipython-stock-*.romfs --clobber
+
   pypi:
     # The upload runs in this file because PyPI matches its Trusted Publisher
     # against the workflow that runs the upload job. Every version goes, pre-releases

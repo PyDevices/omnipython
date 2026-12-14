@@ -24,6 +24,8 @@ on:
       # left the TOML stale, and the fix could not trigger its own test.
       - 'omnipython-desktop.toml'
       - 'tests/**'
+      - 'packages/palettes/**'
+      - 'packages/pdwidgets/**'
       - 'packages/vtterm/**'
       - 'packages/endpointkit/**'
       - 'packages/icons/**'
@@ -55,6 +57,8 @@ on:
       # left the TOML stale, and the fix could not trigger its own test.
       - 'omnipython-desktop.toml'
       - 'tests/**'
+      - 'packages/palettes/**'
+      - 'packages/pdwidgets/**'
       - 'packages/vtterm/**'
       - 'packages/endpointkit/**'
       - 'packages/icons/**'
@@ -226,6 +230,18 @@ jobs:
           OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
         timeout-minutes: 5
         run: python -m unittest discover -s tests -p 'test_omip*.py' -k MicroPythonRun -v
+
+      - name: Stock ROMFS on MicroPython
+        working-directory: omnipython
+        env:
+          MPY_CROSS: ${{ github.workspace }}/micropython/mpy-cross/build/mpy-cross
+          OMNIPYTHON_MICROPYTHON: >-
+            ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
+          OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
+        timeout-minutes: 5
+        run: |
+          python -m pip install mpremote==1.29.0
+          python -m unittest discover -s tests -p 'test_stock_romfs.py' -v
 
       - name: endpointkit on MicroPython
         working-directory: omnipython
