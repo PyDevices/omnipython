@@ -90,8 +90,9 @@ class PackageFile(unittest.TestCase):
         for dest, url in _package_json()["urls"]:
             if url.startswith(OURS_PREFIX):
                 listed[dest] = url[len(OURS_PREFIX):]
+        self.assertEqual(listed.pop("boarddev.py"), "lib/boarddev.py")
         modules = {"midiports/" + p.name for p in (PACKAGE / "midiports").glob("*.py")}
-        self.assertEqual(set(listed), modules | {"boarddev.py"})
+        self.assertEqual(set(listed), modules)
         for dest, path in listed.items():
             self.assertTrue((ROOT / path).is_file(), path)
             self.assertEqual(path, "packages/midiports/" + dest)
