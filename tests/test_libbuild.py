@@ -1093,11 +1093,10 @@ class Bundle(unittest.TestCase):
         libbuild.compile_index(self.tree, out, [FakeMpyCross()], "lib", None, 8)
         for kind in ("6", "py"):
             body = json.loads((out / "package" / kind / "one" / "latest.json").read_text())
-            self.assertEqual(body["deps"], [["icons", "latest"]])
-            self.assertEqual(body["minimums"], {"icons": "0.9.1.dev6"})
+            self.assertEqual(body["deps"], [["icons", ">=0.9.1.dev6"]])
             sibling = json.loads((out / "package" / kind / "two" / "latest.json").read_text())
-            self.assertEqual(sibling["omip_deps"], [["one", "1.2.3"]])
-            self.assertNotIn("deps", sibling)
+            # In deps, the one key every omip already on a board follows.
+            self.assertEqual(sibling["deps"], [["one", "1.2.3"]])
         listed = {entry["name"]: entry.get("needs") for entry in json.loads((out / "index.json").read_text())["packages"]}
         # What needs one, directly or through an app, carries its floor too.
         for name in ("one", "two", "all", "app-clock", "apps"):
@@ -1183,14 +1182,6 @@ with open(root + "/apps/__init__.py") as stream:
     assert "RELEASE = '2.0.0'" in stream.read()
 print("LOCKSTEP OK")
 """
-        stock = """
-import mip
-mip.install("applibs", index={url!r}, target=root + "/stock", version="1.0.0", mpy=False)
-for member in ("ui", "app"):
-    with open(root + "/stock/applibs/" + member + "/__init__.py") as stream:
-        assert "1.0.0" in stream.read()
-print("STOCK MIP OK")
-"""
         interpreters = [("CPython", sys.executable)]
         if _mprun.micropython():
             interpreters.append(("MicroPython", _mprun.micropython()))
@@ -1199,15 +1190,12 @@ print("STOCK MIP OK")
                 home = self.scratch / name
                 home.mkdir()
                 env = dict(os.environ, PYTHONPATH=str(ROOT / "lib"), MICROPYPATH=str(ROOT / "lib") + ":.frozen")
-                script = runtime + stock if name == "MicroPython" else runtime
                 result = subprocess.run(
-                    [interpreter, "-c", script.format(url=url, root=str(home))], cwd=home, env=env,
+                    [interpreter, "-c", runtime.format(url=url, root=str(home))], cwd=home, env=env,
                     text=True, capture_output=True, timeout=45,
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("LOCKSTEP OK", result.stdout)
-                if name == "MicroPython":
-                    self.assertIn("STOCK MIP OK", result.stdout)
 
     def test_a_minimum_no_release_meets_stops_the_build(self):
         pinned = self.with_apps()

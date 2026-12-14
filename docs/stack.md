@@ -85,7 +85,7 @@ and Android.
 - [`applibs.ui.controls`](https://github.com/PyDevices/apps/tree/main/lib/applibs/ui/controls): Add knobs, sliders, meters, lamp buttons, pad grids and a dot-matrix display to an LVGL screen.\
   Get it: `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop, Web.
 - [`spectrum`](https://github.com/PyDevices/apps/tree/main/lib/spectrum): Show a spectrum analyzer in part of the screen, sharing the panel with LVGL.\
-  Get it: `omip.install("spectrum")`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop, Web.
+  Get it: `mip spectrum`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop, Web.
 - [`jpegio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/jpegio): Decode and encode JPEG, with CircuitPython's `JpegDecoder` API.\
   Get it: firmware build. Runs on: MP, CP, Web.
 - [`jpegio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/jpegio.py): Use the `jpegio` API on a desktop.\
@@ -126,9 +126,9 @@ and Android.
 - [`applibs`](https://github.com/PyDevices/apps/tree/main/lib): Install every shared app library at once.\
   Get it: `mip applibs`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop, Web.
 - [`applibs.ui`](https://github.com/PyDevices/apps/tree/main/lib/applibs/ui): Build an app's screen from the widgets the apps share: title bar pieces, the theme, settings rows, pickers, notices, busy indicators and meters.\
-  Get it: `omip.install("applibs.ui")`, `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop, Web.
+  Get it: `mip applibs.ui`, `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop, Web.
 - [`applibs.app`](https://github.com/PyDevices/apps/tree/main/lib/applibs/app): Run several apps in one program, switch between them, get each app's memory back when it closes, and hand a file to the app that opens it.\
-  Get it: `omip.install("applibs.app")`, `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop, Web.
+  Get it: `mip applibs.app`, `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop, Web.
 
 ## Make and shape sound
 
@@ -408,25 +408,25 @@ and Android.
 - [`Gallery`](https://gallery.omnipython.org/): Try a piano, a spectrum analyzer, games, dashboards, a TV remote and more, on any host.\
   Get it: open in a browser. Runs on: MP, CP, Desktop, Web, Android.
 - [`apps-init`](https://github.com/PyDevices/apps/blob/main/apps/__init__.py): Put the apps folder's `__init__.py` on a board; every app installs it, so you rarely ask for it yourself.\
-  Get it: `omip.install("apps-init")`. Runs on: MP, CP.
+  Get it: `mip apps-init`. Runs on: MP, CP.
 - [`omnipython-apps`](https://github.com/PyDevices/apps/blob/main/docs/get-started/install.md): Install every app at once, on a board or a desktop, from a release or the main branch.\
-  Get it: `omip.install("apps")`, `pip omnipython-apps`, `omip` for every app, from source. Runs on: MP, Desktop.
+  Get it: `mip apps`, `pip omnipython-apps`, `omip` for every app, from source. Runs on: MP, Desktop.
 - [`apps-small`](https://github.com/PyDevices/apps/blob/main/docs/guides/install-an-app.md): Install the apps for a board with less than 16 MB of flash: every app under 100 KB, and Chess and Spotify.\
-  Get it: `omip.install("apps-small")`, `omip` from GitHub. Runs on: MP.
+  Get it: `mip apps-small`, `omip` from GitHub. Runs on: MP.
 - [`OmniPython Apps launcher`](https://github.com/PyDevices/apps/blob/main/docs/get-started/install.md): Start Home, or one app, on a computer with one command, and add Home to the Windows Start menu.\
   Get it: `pip omnipython-apps`. Runs on: Desktop.
 - [`Synth Station`](https://github.com/PyDevices/apps/tree/main/apps/synthstation): Pick an instrument and play it from a MIDI keyboard, with a front panel for its knobs and patches.\
-  Get it: `omip.install("app-synthstation")`, from the app's folder, from source. Runs on: MP, Desktop, Web.
+  Get it: `omip`, from the app's folder, `mip app-synthstation`, from source. Runs on: MP, Desktop, Web.
 - [`FM Synth`](https://github.com/PyDevices/apps/tree/main/apps/fmsynth): Play a six-operator FM synthesizer from a MIDI keyboard, with every parameter of a voice on screen and banks in the classic bulk-dump format.\
-  Get it: `omip.install("app-fmsynth")`, from the app's folder, from source. Runs on: MP, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-fmsynth`, from source. Runs on: MP, Desktop.
 - [`Chess`](https://github.com/PyDevices/apps/tree/main/apps/chess): Play chess on a touch screen against an engine at five levels, or against a friend's board or computer on the same network.\
-  Get it: `omip.install("app-chess")`, from the app's folder, from source. Runs on: MP with a touch screen and svgio, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-chess`, from source. Runs on: MP with a touch screen and svgio, Desktop.
 - [`Huey's Perch`](https://github.com/PyDevices/apps/tree/main/apps/perch): Watch Huey the chameleon walk, catch bugs and change colour in vector art drawn at your screen's size.\
-  Get it: `omip.install("app-perch")`, from the app's folder, from source. Runs on: MP, Desktop, Web.
+  Get it: `omip`, from the app's folder, `mip app-perch`, from source. Runs on: MP, Desktop, Web.
 - [`Huey`](https://github.com/PyDevices/apps/tree/main/apps/huey): Hold Huey the chameleon and talk to him; he answers aloud and acts out his reply.\
-  Get it: `omip.install("app-huey")`, from the app's folder, from source. Runs on: MP with touch, Wi-Fi, a microphone and PSRAM.
+  Get it: `omip`, from the app's folder, `mip app-huey`, from source. Runs on: MP with touch, Wi-Fi, a microphone and PSRAM.
 - [`Bit World`](https://github.com/PyDevices/apps/tree/main/apps/bitworld): Watch a pixel robot's world, play its sky game and drive its deck.\
-  Get it: `omip.install("app-bitworld")`, from the app's folder, from source. Runs on: MP, Desktop, Web.
+  Get it: `omip`, from the app's folder, `mip app-bitworld`, from source. Runs on: MP, Desktop, Web.
 - [`Ostinato`](https://github.com/PyDevices/apps/blob/main/docs/guides/run-ostinato.md): Sequence patterns and edit songs in a groovebox.\
   Get it: from source. Runs on: Desktop, Web.
 - [`Internet radio`](https://github.com/PyDevices/apps/tree/main/programs/internet-radio): Play MP3 streams over Wi-Fi, with a press to change station.\
@@ -436,104 +436,104 @@ and Android.
 - [`Bluetooth speaker`](https://github.com/PyDevices/apps/tree/main/programs/bt-speaker): Make the board a speaker your phone or computer pairs with.\
   Get it: from source. Runs on: MP with Bluetooth Classic and audio out.
 - [`Bluetooth Receiver`](https://github.com/PyDevices/apps/tree/main/apps/btreceiver): Play what a phone sends over Bluetooth, with its cover, every track detail, its transport and a small spectrum on screen.\
-  Get it: `omip.install("app-btreceiver")`, from the app's folder, from source. Runs on: MP with Bluetooth Classic and audio out, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-btreceiver`, from source. Runs on: MP with Bluetooth Classic and audio out, Desktop.
 - [`Eye Camera`](https://github.com/PyDevices/apps/tree/main/apps/eyecam): Take photos and H.264 video with sound, keep an album and spot people and faces, as the ESP32-P4X-EYE's own camera app does.\
-  Get it: `omip.install("app-eyecam")`, from the app's folder, from source. Runs on: MP on ESP32-P4, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-eyecam`, from source. Runs on: MP on ESP32-P4, Desktop.
 - [`midiEngine`](https://github.com/PyDevices/apps/tree/main/apps/midiengine): Play General MIDI from a SoundFont and a USB or Bluetooth MIDI keyboard.\
-  Get it: `omip.install("app-midiengine")`, from the app's folder, from source. Runs on: ESP32-P4 touch board.
+  Get it: `omip`, from the app's folder, `mip app-midiengine`, from source. Runs on: ESP32-P4 touch board.
 - [`Backline`](https://github.com/PyDevices/apps/tree/main/programs/backline): Play drums from a footswitch: songs with intros, fills and outros on drum machines, SoundFont drums or your own samples.\
   Get it: from source. Runs on: MP with a screen and audio out, in Home; Desktop (CPython).
 - [`Backline in a web page`](https://github.com/PyDevices/apps/tree/main/programs/backline-web): Run Backline's drum machine in a browser tab, as the box itself or as the desk for a board, with Web Bluetooth and WebSerial.\
   Get it: from source. Runs on: Web.
 - [`Stompbox`](https://github.com/PyDevices/apps/tree/main/apps/stompbox): Play a guitar or WAV clip through an Airwindows effect, with its knobs on screen.\
-  Get it: `omip.install("app-stompbox")`, from the app's folder, from source. Runs on: ESP32-P4 touch board, with `audioairwindows`.
+  Get it: `omip`, from the app's folder, `mip app-stompbox`, from source. Runs on: ESP32-P4 touch board, with `audioairwindows`.
 - [`MP3 player`](https://github.com/PyDevices/apps/tree/main/apps/mp3): Play the songs on an SD card, with a spectrum.\
-  Get it: `omip.install("app-mp3")`, from the app's folder, from source. Runs on: ESP32-P4 touch board.
+  Get it: `omip`, from the app's folder, `mip app-mp3`, from source. Runs on: ESP32-P4 touch board.
 - [`Sound card`](https://github.com/PyDevices/apps/tree/main/apps/card): Make the board a USB speaker for a computer, with a spectrum of what plays.\
-  Get it: `omip.install("app-card")`, from the app's folder, from source. Runs on: ESP32-P4 touch board.
+  Get it: `omip`, from the app's folder, `mip app-card`, from source. Runs on: ESP32-P4 touch board.
 - [`Spotify`](https://github.com/PyDevices/apps/tree/main/apps/spotify): Make the board a Spotify Connect receiver, with the screen as its remote.\
-  Get it: `omip.install("app-spotify")`, from the app's folder, from source. Runs on: Boards, Desktop, Web.
+  Get it: `omip`, from the app's folder, `mip app-spotify`, from source. Runs on: Boards, Desktop, Web.
 - [`Walkie-talkie`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/medialink.md): Talk to another device while you hold a button.\
-  Get it: `omip.install("app-medialink_walkie_talkie")`, from the app's folder, from source. Runs on: Touch boards.
+  Get it: `omip`, from the app's folder, `mip app-medialink_walkie_talkie`, from source. Runs on: Touch boards.
 - [`Hands free`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/medialink.md): Talk to another device without a button.\
-  Get it: `omip.install("app-medialink_hands_free")`, from the app's folder, from source. Runs on: Touch boards.
+  Get it: `omip`, from the app's folder, `mip app-medialink_hands_free`, from source. Runs on: Touch boards.
 - [`Baby monitor`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/medialink.md): Listen to a room from another one.\
-  Get it: `omip.install("app-medialink_baby_monitor")`, from the app's folder, from source. Runs on: Touch boards.
+  Get it: `omip`, from the app's folder, `mip app-medialink_baby_monitor`, from source. Runs on: Touch boards.
 - [`Doorbell`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/medialink.md): Ring a house over the network, then talk to whoever answers.\
-  Get it: `omip.install("app-medialink_doorbell")`, from the app's folder, from source. Runs on: Touch boards.
+  Get it: `omip`, from the app's folder, `mip app-medialink_doorbell`, from source. Runs on: Touch boards.
 - [`Video doorbell`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/medialink.md): See who is at the door, and talk to them.\
-  Get it: `omip.install("app-medialink_video_doorbell")`, from the app's folder, from source. Runs on: ESP32-P4 with a camera.
+  Get it: `omip`, from the app's folder, `mip app-medialink_video_doorbell`, from source. Runs on: ESP32-P4 with a camera.
 - [`Videophone`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/medialink.md): See each other, and talk while you hold a button.\
-  Get it: `omip.install("app-medialink_videophone")`, from the app's folder, from source. Runs on: ESP32-P4 with a camera.
+  Get it: `omip`, from the app's folder, `mip app-medialink_videophone`, from source. Runs on: ESP32-P4 with a camera.
 - [`Surveillance camera`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/medialink.md): Watch and listen to a camera in another room.\
-  Get it: `omip.install("app-medialink_surveillance_camera")`, from the app's folder, from source. Runs on: ESP32-P4 with a camera.
+  Get it: `omip`, from the app's folder, `mip app-medialink_surveillance_camera`, from source. Runs on: ESP32-P4 with a camera.
 - [`Camera`](https://github.com/PyDevices/apps/tree/main/apps/camera): Preview the CSI camera and take pictures.\
-  Get it: `omip.install("app-camera")`, from the app's folder, from source. Runs on: ESP32-P4 with a camera.
+  Get it: `omip`, from the app's folder, `mip app-camera`, from source. Runs on: ESP32-P4 with a camera.
 - [`Security camera`](https://github.com/PyDevices/apps/tree/main/apps/security): Stream the CSI camera as MJPEG, with a preview on the panel.\
-  Get it: `omip.install("app-security")`, from the app's folder, from source. Runs on: ESP32-P4 with a camera.
+  Get it: `omip`, from the app's folder, `mip app-security`, from source. Runs on: ESP32-P4 with a camera.
 - [`Object detection`](https://github.com/PyDevices/apps/tree/main/apps/detect): Run the camera through YOLO11n and draw boxes on the preview.\
-  Get it: `omip.install("app-detect")`, from the app's folder, from source. Runs on: ESP32-P4 with a camera.
+  Get it: `omip`, from the app's folder, `mip app-detect`, from source. Runs on: ESP32-P4 with a camera.
 - [`Clock`](https://github.com/PyDevices/apps/blob/main/docs/guides/put-a-clock-on-your-desk.md): Show an analog clock that fills a round touch screen.\
-  Get it: `omip.install("app-clock")`, from the app's folder, from source. Runs on: MP on an LVGL touch board.
+  Get it: `omip`, from the app's folder, `mip app-clock`, from source. Runs on: MP on an LVGL touch board.
 - [`Alarms`](https://github.com/PyDevices/apps/blob/main/docs/guides/set-an-alarm.md): Set alarms that ring over any app, with Snooze and Stop.\
-  Get it: `omip.install("app-alarms")`, from the app's folder, from source. Runs on: MP on an LVGL touch board with audio out, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-alarms`, from source. Runs on: MP on an LVGL touch board with audio out, Desktop.
 - [`Snake`](https://github.com/PyDevices/apps/tree/main/apps/snake): Steer a snake to the food with keys, a gamepad or a swipe; on a second screen, the board is its gamepad.\
-  Get it: `omip.install("app-snake")`, from the app's folder, from source. Runs on: MP on an LVGL board, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-snake`, from source. Runs on: MP on an LVGL board, Desktop.
 - [`Weather`](https://github.com/PyDevices/apps/blob/main/docs/guides/put-a-clock-on-your-desk.md): See the conditions and five days ahead, with no account or key.\
-  Get it: `omip.install("app-weather")`, from the app's folder, from source. Runs on: MP on an LVGL touch board.
+  Get it: `omip`, from the app's folder, `mip app-weather`, from source. Runs on: MP on an LVGL touch board.
 - [`Roku remote`](https://github.com/PyDevices/apps/tree/main/apps/roku): Control a Roku TV from the touch screen, over your network.\
-  Get it: `omip.install("app-roku")`, from the app's folder, from source. Runs on: ESP32-P4 touch board.
+  Get it: `omip`, from the app's folder, `mip app-roku`, from source. Runs on: ESP32-P4 touch board.
 - [`Home Assistant`](https://github.com/PyDevices/apps/tree/main/apps/homeassistant): Turn a touch screen into a wall panel for Home Assistant: tap to toggle lights and switches, run scenes, and read sensors.\
-  Get it: `omip.install("app-homeassistant")`, from the app's folder, from source. Runs on: MP on an LVGL touch board.
+  Get it: `omip`, from the app's folder, `mip app-homeassistant`, from source. Runs on: MP on an LVGL touch board.
 - [`Roku camera`](https://github.com/PyDevices/apps/tree/main/apps/rokucam): Show the board's camera on a Roku, full screen, with the board's screen as its controls.\
-  Get it: `omip.install("app-rokucam")`, from the app's folder, from source. Runs on: ESP32-P4 with a camera, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-rokucam`, from source. Runs on: ESP32-P4 with a camera, Desktop.
 - [`Terminal`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/vtterm.md): Use the board's Python prompt on its own screen, typed on a USB or Bluetooth keyboard, or a serial port chosen in Connections.\
-  Get it: `omip.install("app-terminal")`, from the app's folder, from source. Runs on: MP, Desktop, Web.
+  Get it: `omip`, from the app's folder, `mip app-terminal`, from source. Runs on: MP, Desktop, Web.
 - [`Wake word`](https://github.com/PyDevices/apps/tree/main/apps/wake): Listen on a USB microphone for "Hey Jarvis" and flash on each detection.\
-  Get it: `omip.install("app-wake")`, from the app's folder, from source. Runs on: ESP32-P4 touch board, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-wake`, from source. Runs on: ESP32-P4 touch board, Desktop.
 - [`Gamepad`](https://github.com/PyDevices/apps/tree/main/apps/gamepad): Make the board a game controller for a computer, or see what a gamepad plugged into it sends.\
-  Get it: `omip.install("app-gamepad")`, from the app's folder, from source. Runs on: MP on a touch board with native USB or a USB host port; Desktop and Web, to test a gamepad.
+  Get it: `omip`, from the app's folder, `mip app-gamepad`, from source. Runs on: MP on a touch board with native USB or a USB host port; Desktop and Web, to test a gamepad.
 - [`MIDI Controller`](https://github.com/PyDevices/apps/tree/main/apps/midicontroller): Play a synth or a DAW from the touch screen: pads, knobs, faders, a mixer, an XY pad and keys, over USB, BLE MIDI, a computer's MIDI ports or a browser's Web MIDI.\
-  Get it: `omip.install("app-midicontroller")`, from the app's folder, from source. Runs on: MP on a touch board.
+  Get it: `omip`, from the app's folder, `mip app-midicontroller`, from source. Runs on: MP on a touch board.
 - [`Home`](https://github.com/PyDevices/apps/tree/main/apps/home): Launch the apps from pages, one page per category.\
-  Get it: `omip.install("app-home")`, from the app's folder, from source. Runs on: ESP32-P4 touch board.
+  Get it: `omip`, from the app's folder, `mip app-home`, from source. Runs on: ESP32-P4 touch board.
 - [`System`](https://github.com/PyDevices/apps/tree/main/apps/system): See the free heap, the last switches and what the apps left running.\
-  Get it: `omip.install("app-system")`, from the app's folder, from source. Runs on: ESP32-P4 touch board.
+  Get it: `omip`, from the app's folder, `mip app-system`, from source. Runs on: ESP32-P4 touch board.
 - [`Watch`](https://github.com/PyDevices/apps/tree/main/apps/watch): The home screen for a round or small screen: a watch face, then a wheel of the apps Home shows.\
-  Get it: `omip.install("app-watch")`, from the app's folder, from source. Runs on: MP on a round or small screen.
+  Get it: `omip`, from the app's folder, `mip app-watch`, from source. Runs on: MP on a round or small screen.
 - [`Info`](https://github.com/PyDevices/apps/tree/main/apps/info): See whether the board is well: frame rate, touch, memory, boot, network, audio and what the board is.\
-  Get it: `omip.install("app-info")`, from the app's folder, from source. Runs on: MP, CP, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-info`, from source. Runs on: MP, CP, Desktop.
 - [`About`](https://github.com/PyDevices/apps/tree/main/apps/about): See what the board is: its name and chip, the firmware and its build date, OmniPython and package versions, memory and storage free, the network and the open-source licences and credits.\
-  Get it: `omip.install("app-about")`, from the app's folder, from source. Runs on: MP, CP, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-about`, from source. Runs on: MP, CP, Desktop.
 - [`Settings`](https://github.com/PyDevices/apps/tree/main/apps/settings): Change the board's name, what its network, Bluetooth and USB sound card show, and Wi-Fi power saving.\
-  Get it: `omip.install("app-settings")`, from the app's folder, from source. Runs on: MP, CP.
+  Get it: `omip`, from the app's folder, `mip app-settings`, from source. Runs on: MP, CP.
 - [`Show apps`](https://github.com/PyDevices/apps/tree/main/apps/showapps): Choose which apps Home shows: every app under its tab, with a switch to show or hide it, and why one that can't run here was hidden.\
-  Get it: `omip.install("app-showapps")`, from the app's folder, from source. Runs on: MP, CP, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-showapps`, from source. Runs on: MP, CP, Desktop.
 - [`Update`](https://github.com/PyDevices/apps/tree/main/apps/update): See which installed libraries and apps have a newer release, and install them with one tap: finals only, or pre-releases too from a switch in Settings. What's frozen into the firmware is listed, as coming with a firmware update.\
-  Get it: `omip.install("app-update")`, from the app's folder, from source. Runs on: MP, CP.
+  Get it: `omip`, from the app's folder, `mip app-update`, from source. Runs on: MP, CP.
 - [`Files`](https://github.com/PyDevices/apps/tree/main/apps/files): Browse the board's flash, SD card and USB drive, and open, rename or delete a file.\
-  Get it: `omip.install("app-files")`, from the app's folder, from source. Runs on: Boards, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-files`, from source. Runs on: Boards, Desktop.
 - [`Photos`](https://github.com/PyDevices/apps/tree/main/apps/photos): Look through the pictures on a phone or camera plugged into the board, or the ones its camera apps saved.\
-  Get it: `omip.install("app-photos")`, from the app's folder, from source. Runs on: MP on a touch board with a USB host port, Desktop.
+  Get it: `omip`, from the app's folder, `mip app-photos`, from source. Runs on: MP on a touch board with a USB host port, Desktop.
 - [`Touch`](https://github.com/PyDevices/apps/tree/main/apps/touchcal): Check a touchscreen with five targets, and get the rotation and calibration that would fix it.\
-  Get it: `omip.install("app-touchcal")`, from the app's folder, from source. Runs on: MP, CP on a touchscreen.
+  Get it: `omip`, from the app's folder, `mip app-touchcal`, from source. Runs on: MP, CP on a touchscreen.
 - [`Battery`](https://github.com/PyDevices/apps/tree/main/apps/battery): See the battery's charge, voltage and state, and set the screen's brightness.\
-  Get it: `omip.install("app-battery")`, from the app's folder, from source. Runs on: MP on a board with a battery.
+  Get it: `omip`, from the app's folder, `mip app-battery`, from source. Runs on: MP on a board with a battery.
 - [`Steps`](https://github.com/PyDevices/apps/tree/main/apps/steps): Count today's steps and see what you're doing, from the accelerometer.\
-  Get it: `omip.install("app-steps")`, from the app's folder, from source. Runs on: MP on a board with a step counter.
+  Get it: `omip`, from the app's folder, `mip app-steps`, from source. Runs on: MP on a board with a step counter.
 - [`LoRa`](https://github.com/PyDevices/apps/tree/main/apps/lora): Check the LoRa radio: its identity, a test packet and a listen on the channel.\
-  Get it: `omip.install("app-lora")`, from the app's folder, from source. Runs on: MP on a board with a LoRa radio.
+  Get it: `omip`, from the app's folder, `mip app-lora`, from source. Runs on: MP on a board with a LoRa radio.
 
 ## Libraries the apps use
 
 - [`applibs.time`](https://github.com/PyDevices/apps/blob/main/docs/guides/put-a-clock-on-your-desk.md): Tell the time: clock faces, alarms, chimes, the local time and the forecast, and a clock and the weather on a screen on your desk.\
-  Get it: `omip.install("applibs.time")`, `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop.
+  Get it: `mip applibs.time`, `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop.
 - [`applibs.bt`](https://github.com/PyDevices/apps/tree/main/lib/applibs/bt): Use Bluetooth from an app: a speaker, sending and receiving files, a REPL over BLE, and Wi-Fi setup over Bluetooth (Improv).\
-  Get it: `omip.install("applibs.bt")`, `pip omnipython-applibs`, from source. Runs on: MP with Bluetooth.
+  Get it: `mip applibs.bt`, `pip omnipython-applibs`, from source. Runs on: MP with Bluetooth.
 - [`applibs.media`](https://github.com/PyDevices/apps/tree/main/lib/applibs/media): Play and send media from an app: the synth, Spotify, casting, the camera, a Roku remote and what's playing now.\
-  Get it: `omip.install("applibs.media")`, `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop; its camera on ESP32-P4.
+  Get it: `mip applibs.media`, `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop; its camera on ESP32-P4.
 - [`applibs.program`](https://github.com/PyDevices/apps/tree/main/lib/applibs/program): Give a program the board it runs on: its roles, a press from any key, touch or Boot button, and rows of text on any display.\
-  Get it: `omip.install("applibs.program")`, `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop.
+  Get it: `mip applibs.program`, `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop.
 - [`chatclient`](https://github.com/PyDevices/apps/tree/main/lib/chatclient): Ask any OpenAI-compatible server for a chat reply, whole, streamed, or as JSON held to a schema.\
   Get it: `mip chatclient`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop.
 - [`sayso`](https://github.com/PyDevices/apps/tree/main/lib/sayso): Call the Spotify Web API from a small object layer, with sign-in helpers.\

@@ -1081,9 +1081,7 @@ def _walk(plan, spec, version, indexes, owner=None):
             url = "%s/%s" % (base.rstrip("/"), url[2:] if url.startswith("./") else url)
         plan.files.append((path, _rewrite_url(url, _ref(plan, url, own, version)), known.get(path), owner, entry))
     first = True
-    for dep, minimum in body.get("minimums", {}).items():
-        plan.needs.append((entry[0], entry[4], dep, minimum))
-    for dep, dep_version in tuple(body.get("deps", ())) + tuple(body.get("omip_deps", ())):
+    for dep, dep_version in body.get("deps", ()):
         if dep_version and dep_version.startswith(">="):
             # The oldest version that will do, not one to fetch: the newest is
             # looked up, and _check_needs holds the copy that runs to it.
@@ -1859,6 +1857,7 @@ def update(*packages, pre=False, target=None, prompt=True):
                      if other not in names and other in installed
                      and not runs.get(other, ("", False))[1] and installed[other][0] != wanted
                      and any(moving.get(dep) == pin for dep, pin in pins))
+    left = _left_behind(plan, installed, found)
     before = {}
     loaded = {}
     for entry in plan.records + plan.empty:
@@ -1874,9 +1873,36 @@ def update(*packages, pre=False, target=None, prompt=True):
         if record is not None and record[0] != before[name]:
             changed.append((name, before[name], record[0], loaded[name]))
             print("%s: %s -> %s" % (name, before[name] or "new", record[0]))
+    for name in left:
+        print("%s stays at %s: no release of it goes with the libraries just updated, so it may not run" % (name, installed[name][0]))
     if not landed:
         raise OSError("Not everything fitted: what did is listed above, and the rest is as it was")
     return changed
+
+
+def _left_behind(plan, installed, found):
+    """The installed packages an update can't bring along with the pinned libraries it moves.
+
+    A release can drop or rename a package. One the index still lists says
+    which library version it pins. One it no longer lists is taken to belong
+    with the library when the two are installed at the same version.
+    """
+    moving = {}
+    for entry in plan.records + plan.empty:
+        have = installed.get(entry[0], ("",))[0]
+        if entry[0] in plan.pins and have and have != entry[4]:
+            moving[entry[0]] = (have, entry[4])
+    old = [have for have, _ in moving.values()]
+    left = []
+    for name in sorted(installed):
+        if name in plan.seen:
+            continue
+        if name in found:
+            if any(dep in moving and moving[dep][1] != pin for dep, pin in found[name][4]):
+                left.append(name)
+        elif installed[name][0] in old:
+            left.append(name)
+    return left
 
 
 # Getting online.
@@ -2114,8 +2140,10 @@ def _apply(plan):
     _check_needs(plan)
     for spec, (owner, version) in plan.pins.items():
         if spec in plan.frozen:
-            raise OSError("%s needs %s exactly at %s. This firmware has an unversioned copy frozen in. %s"
-                          % (owner, _record_name(spec), version, _how_to_replace()))
+            frozen = _firmware_packages().get(_record_name(spec))
+            if frozen != version:
+                raise OSError("%s needs %s exactly at %s. This firmware has %s frozen in. %s"
+                              % (owner, _record_name(spec), version, frozen or "an unversioned copy", _how_to_replace()))
         have, where = plan.versions.get(spec, ("", None))
         if have != version:
             raise OSError("%s needs %s exactly at %s, but %s provides %s"

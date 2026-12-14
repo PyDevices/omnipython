@@ -188,6 +188,35 @@ class Updates(_Releases, _ResetSet, Indexes):
             self.quiet(self.omip.update, "gizmo", pre=True, target=str(self.target), prompt=False)
         self.assertEqual(self.omip.versions()["gizmo"], "1.1")
 
+    def test_an_update_names_the_apps_no_release_of_which_goes_with_the_new_library(self):
+        def app(name, version):
+            self.release(name, version, {name.replace("-", "_") + ".py": "V = '%s'\n" % version})
+            folder = self.ours_dir / "package" / "py" / name
+            for path in (folder / (version + ".json"), folder / "latest.json"):
+                path.write_text(json.dumps(dict(json.loads(path.read_text()), deps=[["applibs.ui", version]])))
+
+        self.release("applibs.ui", "1.0", {"applibs/ui/__init__.py": "V = 1\n"})
+        self.release("bystander", "3.0", {"bystander.py": "V = 3\n"})
+        self.install("bystander")
+        for name in ("app-clock", "app-home", "app-gone"):
+            app(name, "1.0")
+            self.install(name)
+        self.release("applibs.ui", "2.0", {"applibs/ui/__init__.py": "V = 2\n"})
+        app("app-clock", "2.0")
+        listing = self.ours_dir / "index.json"
+        index = json.loads(listing.read_text())
+        index["packages"] = [row for row in index["packages"] if row["name"] not in ("app-gone", "bystander")]
+        for row in index["packages"]:
+            if row["name"].startswith("app-"):
+                row["pins"] = [["applibs.ui", row["version"]]]
+        listing.write_text(json.dumps(index))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.omip.update("app-clock", target=str(self.target), prompt=False)
+        self.assertEqual(self.omip.versions()["applibs.ui"], "2.0")
+        stays = [line.split(":")[0] for line in out.getvalue().splitlines() if " stays at " in line]
+        self.assertEqual(stays, ["app-gone stays at 1.0", "app-home stays at 1.0"])
+
     def test_conflicting_exact_pins_fail_before_any_files_land(self):
         write_package(self.ours_dir, "left", {"left.py": "LEFT = 1\n"}, deps=[["gizmo", "1.0"]])
         write_package(self.ours_dir, "right", {"right.py": "RIGHT = 1\n"}, deps=[["gizmo", "1.1"]])
