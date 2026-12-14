@@ -1,3 +1,12 @@
+## v0.9.1rc10 (2026-12-14)
+
+- Stock MicroPython: a ROMFS image of the library with each release (#1293)
+- audiodsp's five new modules, and audiovorbis for stock MicroPython (#1294)
+- docs: the medialink guide and stack page name Link and Camera (#1289)
+- usbdev.device.endpoints: CI runs its checks on MicroPython (#1292)
+- USB microphone: send a packet a millisecond at high speed (#1291)
+- USB webcam and sound card: run as background tasks, not threads (#1290)
+
 ## v0.9.1rc9 (2026-12-14)
 
 - docs: the stack page lists Clock with its faces and app wheel (#1287)
