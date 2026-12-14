@@ -62,6 +62,7 @@ So a OmniPython config keeps the console off the screen. A config that paints
 the screen shows its own group in place of the console, one that drives the
 panel itself releases the firmware's display first, and any displaydev driver
 takes the console off `board.DISPLAY` when it starts, if it's still there.
+`omip.install` and `omip.update` do the same, since they print a line for each file.
 What you print still reaches the serial console and the web workflow. A
 config of your own that makes a `framebufferio.FramebufferDisplay` sets that
 display's `root_group` too, to its own group or to `None`.

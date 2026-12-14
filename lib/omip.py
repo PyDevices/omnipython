@@ -79,6 +79,12 @@ asked for pre-releases, and `update` installs them, downloading every file
 before it puts any in place::
 
     omip.update(*[p[0] for p in omip.outdated() if not p[3]])
+
+On CircuitPython, `install` and `update` take the console off the board's
+built-in screen, where drawing each line they print can take longer than the
+download. The lines still reach the serial console. To put it back on the screen::
+
+    board.DISPLAY.root_group = displayio.CIRCUITPYTHON_TERMINAL
 """
 
 import builtins
@@ -1232,6 +1238,25 @@ def _default_target():
     return "lib"
 
 
+def _console_off_screen():
+    """Take CircuitPython's console off the board's built-in screen, as a displaydev driver does.
+
+    CircuitPython redraws that console on every `print`, so on a big panel the
+    lines an install prints take longer than the download. They still reach the
+    serial console. A screen that shows a group of its own is left alone.
+    """
+    if not _CP:
+        return
+    try:
+        import board
+        import displayio
+
+        if board.DISPLAY.root_group is displayio.CIRCUITPYTHON_TERMINAL:
+            board.DISPLAY.root_group = None
+    except Exception:  # noqa: BLE001 - no board.DISPLAY, or it was released
+        pass
+
+
 def _check_writable(target):
     """Say what to do about a read-only filesystem before anything is fetched."""
     probe = _in(target, ".omip")
@@ -1735,6 +1760,7 @@ def update(*packages, pre=False, target=None, prompt=True):
             package that didn't fit is skipped while the others land, as
             `install` does.
     """
+    _console_off_screen()
     target = (target or _default_target()).rstrip("/") or "/"
     _finish_swap(target)
     runs = _what_runs()
@@ -2053,6 +2079,7 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
     """
     if version is None and "@" in package and not _is_url(package):
         package, _, version = package.partition("@")
+    _console_off_screen()
     # "/" stays itself: mip would read an empty target as its default, /lib.
     target = (target or _default_target()).rstrip("/") or "/"
     _check_writable(target)
