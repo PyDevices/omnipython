@@ -67,11 +67,11 @@ let multimer wait a moment, as `multimer.sleep_ms(50)` does.
 
 Calling `asyncio.new_event_loop()` cancels the old background tasks before
 replacing the queue. If a task is still cleaning up, let it finish before
-retrying. Start your first background task at the prompt or before
-entering `asyncio.run()`. If you first start it inside an already-running
-loop on firmware without a REPL idle probe, run
-`asyncio.run(multimer.asleep_ms(0))` after that loop exits to enable prompt
-delivery.
+retrying.
+
+You can start your first background task at the prompt, inside `asyncio.run()`
+or from a callback. If a loop was already running, it runs your tasks, and the
+timer takes them over about 60 ms after that loop ends.
 
 On CPython, a running asyncio loop, including Pyodide's, owns the tasks you
 start inside it. At a plain CPython prompt, multimer's input hook services a

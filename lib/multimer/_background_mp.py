@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Give MicroPython's shared asyncio queue short turns between REPL commands."""
 
+from time import ticks_diff, ticks_ms
+
 from micropython import schedule
 
 from . import _dispatch
@@ -21,6 +23,12 @@ _prune_at = 16
 _timer = None
 _running = False
 _unobserved = False
+# When a run we can't see must look at the queue again, None for not before
+# its I/O, then a task it would take and the timer periods that has waited.
+_due = None
+_probe = None
+_waited = 0
+_waited_at = 0
 _installed = False
 
 
@@ -149,6 +157,31 @@ def _busy():
     return False
 
 
+def _alone():
+    """Whether several timer periods show that no run is underneath us.
+
+    cur_task is empty with no run at all, in one that hasn't resumed a task
+    yet, and in one whose tasks all wait for something outside the queue. The
+    last looks at the queue every 3 ms.
+    """
+    global _due, _probe, _waited, _waited_at
+    now = ticks_ms()
+    if _core.cur_task is not None:
+        _due = now
+        _probe = None
+    elif _due is None or ticks_diff(now, _due) < 0:
+        pass
+    elif _probe is None or _probe.done():
+        _probe = _create(_pass())
+        _waited = 0
+        _waited_at = now
+    elif ticks_diff(now, _waited_at) >= 5:  # else two late callbacks in a row
+        _waited += 1
+        _waited_at = now
+        return _waited >= 5
+    return False
+
+
 def _reset_loop():
     if _tasks:
         if _busy():
@@ -191,13 +224,10 @@ def _live():
     """Whether a run that entered before `_install` may be underneath us.
 
     One that Ctrl-C ended leaves cur_task set, as one that is polling does.
-    Only a callback can interrupt a poll. A run that hasn't resumed a task yet
-    has its main one in the queue.
+    Only a callback can interrupt a poll.
     """
     current = _core.cur_task
-    if current is None:
-        return _core._task_queue.peek() is not None and _in_callback()
-    return _executing(current) or _in_callback()
+    return (current is not None and _executing(current)) or _in_callback()
 
 
 def _discard_interrupted():
@@ -222,7 +252,7 @@ def _discard_interrupted():
 
 
 def _install():
-    global _installed, _unobserved
+    global _installed, _unobserved, _due
     if _run is None or _new_loop is None:
         raise RuntimeError("background tasks need MicroPython's asyncio scheduler")
     current = _core.cur_task
@@ -230,6 +260,11 @@ def _install():
     if current is not None and not _unobserved:
         # A run that finishes clears cur_task. One that Ctrl-C ended doesn't.
         _discard_interrupted()
+    head = _core._task_queue.peek()
+    if head is not None:
+        _due = head.ph_key
+    elif not _core._io_queue.map:
+        _due = ticks_ms()
     _core.run_until_complete = _foreground
     _core.run = _run_coro
     _core.Loop.run_until_complete = _run_awaitable
@@ -255,6 +290,10 @@ async def _interruptible(coro):
         raise
 
 
+async def _pass():
+    pass
+
+
 async def _turn():
     await _core.sleep_ms(0)
 
@@ -271,6 +310,9 @@ def _drained():
 
 
 def _step(timer):
+    global _unobserved
+    if _unobserved and not _running and _alone():
+        _unobserved = False
     if _busy():
         return
     had_tasks = bool(_tasks)

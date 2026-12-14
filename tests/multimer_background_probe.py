@@ -127,6 +127,99 @@ def callback_only():
     wait(quiet, "the callback's task left its timer armed")
     forget()
 
+    # The same, after a program that finished and left a task asleep.
+    async def nap():
+        await asyncio.sleep_ms(100)
+
+    async def program():
+        asyncio.create_task(nap())
+        await asyncio.sleep_ms(0)
+
+    asyncio.run(program())
+    schedule(lambda _: started.append(multimer.background(child())), None)
+    for _ in range(80):
+        time.sleep(0.01)
+    assert started[1].done(), "a finished program's sleeping task held the timer back"
+    wait(quiet, "the callback's task left its timer armed")
+    forget()
+
+
+def callback_in_event_wait():
+    """The first background task starts while a program waits for an Event."""
+    core = getattr(asyncio, "core", asyncio)
+    count = []
+
+    async def ticking():
+        while True:
+            count.append(1)
+            await asyncio.sleep_ms(5)
+
+    async def main():
+        event = asyncio.Event()
+        timer = multimer.after(50, lambda _: (multimer.background(ticking()), event.set()))
+        await event.wait()
+        me = asyncio.current_task()
+        for _ in range(5):
+            before = len(count)
+            time.sleep_ms(60)
+            assert len(count) == before, "the timer stepped a running loop"
+            assert core.cur_task is me, "the timer replaced the running task"
+            await asyncio.sleep_ms(10)
+        # Wait again with nothing in the queue that could wake us.
+        multimer.stop_background()
+        again = asyncio.Event()
+        done = []
+
+        async def quick():
+            done.append(True)
+
+        multimer.after(20, lambda _: multimer.background(quick()))
+        timer = multimer.after(250, lambda _: again.set())
+        await again.wait()
+        assert done and asyncio.current_task() is me
+        timer.deinit()
+        return "finished"
+
+    assert asyncio.run(main()) == "finished"
+    later = multimer.background(child())
+    wait(later.done, "a task started after the program didn't run")
+    wait(quiet, "the program left its timer armed")
+    forget()
+
+
+def callback_in_run_forever():
+    """The first background task starts while run_forever() sleeps."""
+    loop = asyncio.get_event_loop()
+    count = []
+    woke = []
+
+    async def sleeper():
+        await asyncio.sleep_ms(300)
+        woke.append(len(count))
+        time.sleep_ms(60)
+        woke.append(len(count))
+        await asyncio.sleep_ms(60)
+        loop.stop()
+
+    async def ticking():
+        while True:
+            count.append(1)
+            await asyncio.sleep_ms(5)
+
+    async def main():
+        asyncio.create_task(sleeper())
+        await asyncio.sleep_ms(0)
+
+    asyncio.run(main())
+    multimer.after(30, lambda _: multimer.background(ticking()))
+    loop.run_forever()
+    # The loop may run ticking() once before sleeper().
+    assert woke[0] == woke[1] < 2, "the timer stepped a running loop"
+    assert len(count) > 5
+    multimer.stop_background()
+    wait(quiet, "run_forever() left a timer armed")
+    forget()
+
 
 def cancelled_then_interrupted():
     """A program cancels a background task as Ctrl-C ends it."""
@@ -505,7 +598,7 @@ def outliving_child():
     wait(quiet, "the last child left a timer armed")
 
 
-checks = (interrupted_before, callback_only, callback_first, cancelled_then_interrupted, handed_over, late_attach, foreground, foreground_entry, interrupted_asleep, exits, tasks, step_interrupt, reset, outliving_child, socket_io)
+checks = (interrupted_before, callback_only, callback_in_event_wait, callback_in_run_forever, callback_first, cancelled_then_interrupted, handed_over, late_attach, foreground, foreground_entry, interrupted_asleep, exits, tasks, step_interrupt, reset, outliving_child, socket_io)
 for check in checks:
     check()
     print("PASS", check.__name__)

@@ -173,8 +173,15 @@ The timer disarms itself once the queue and the poller are both empty, so a
 task started by a background task keeps running after its parent returns. At a
 CPython prompt it stays armed until `stop_background()`.
 
-If the first call comes from a scheduler already on the stack, the timer
-waits for a guarded scheduler exit or for the firmware to confirm that the
-REPL is idle. A polling scheduler can also leave `cur_task` empty. On CPython, the input hook gives the prompt's loop single turns
+If the first call comes from inside a loop, or from a callback that may have
+interrupted one, that loop entered before the guard was in place. The timer
+then leaves the queue alone while `cur_task` holds a task. An empty `cur_task`
+means that no loop is running, that one hasn't resumed a task yet, or that all
+of one's tasks wait for something outside the queue, such as an
+`asyncio.Event`. The last looks at the queue every 3 ms. So once any task that
+was already asleep is due, the timer queues an empty task, and takes over when
+nobody has run it for five periods.
+
+On CPython, the input hook gives the prompt's loop single turns
 while waiting for a key. An existing host asyncio loop schedules its own
 tasks. See [Run things in the background](../guides/background-tasks.md).
