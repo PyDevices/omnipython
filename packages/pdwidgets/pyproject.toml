@@ -16,7 +16,8 @@ authors = [{ name = "Brad Barnett" }]
 dependencies = [
   # appdev and multimer both come from "omnipython": all of omnipython/lib ships
   # as one distribution on PyPI, while MIP keeps them as separate packages.
-  "omnipython",
+  # 0.9.1rc4 is the first release with omnipython.events and omnipython.keys.
+  "omnipython>=0.9.1rc4",
   "omnipython-pygraphics",
   "omnipython-palettes",
 ]

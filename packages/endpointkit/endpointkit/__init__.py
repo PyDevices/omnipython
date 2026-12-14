@@ -836,7 +836,7 @@ def _known(kind):
 
 
 def _report(what, who, exc):
-    boarddev.log("endpointkit", "%s %s failed." % (who, what), exc)
+    boarddev.log("endpointkit", "%s %s failed." % (who, what), exc, trace=True)
 
 
 def _load(path):

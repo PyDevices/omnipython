@@ -15,8 +15,6 @@ that wants to block.
 
 import boarddev
 
-import sys
-
 from omnipython import events
 from omnipython import keys
 import multimer
@@ -616,13 +614,7 @@ class App:
             try:
                 callback()
             except Exception as exc:
-                pe = getattr(sys, "print_exception", None)
-                if pe is not None:
-                    pe(exc)
-                else:
-                    import traceback
-
-                    traceback.print_exception(type(exc), exc, exc.__traceback__)
+                boarddev.log("appdev.app", "An on_quit callback failed.", exc, trace=True)
         if self.hid is not None:
             self.hid.release(self)
         self.stop_timers()

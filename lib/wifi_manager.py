@@ -685,7 +685,7 @@ def _store_read():
         with open(CACHE_FILE, "rb") as f:
             return f.read()
     except OSError as exc:
-        if not exc.args or exc.args[0] != 2:  # ENOENT: nothing saved yet
+        if not exc.args or exc.args[0] not in (2, 44):  # ENOENT: nothing saved yet
             boarddev.log("wifi_manager", "can't read %s" % CACHE_FILE, exc, quiet=True)
         return None
 

@@ -27,8 +27,10 @@ included -- can import from it without a cycle. Keep it that way.
 """
 
 
+_ENOENT = (2, 44)  # 44 in MicroPython's browser build
+
 _log_hook = None
-_logging = False
+_hook_threads = []  # the threads running the hook now
 
 
 def set_log(hook):
@@ -43,29 +45,57 @@ def set_log(hook):
     return previous
 
 
-def log(source, message, exc=None, quiet=False):
+def log(source, message, exc=None, quiet=False, trace=False):
     """Send a library message or a handled exception to the log hook.
 
-    Without a hook, print it, with exc if there is one. Pass quiet=True for
-    a failure the library works around: that prints only when OMNIPYTHON_LOG
-    is set, but always reaches a hook. Ignore nested calls and failures in the
-    output or hook.
+    Without a hook, print it, with exc if there is one, and exc's traceback
+    too if trace is true. Pass quiet=True for a failure the library works
+    around: that prints only when OMNIPYTHON_LOG is on, but always reaches a
+    hook. A message logged while the hook runs is printed, and so is one the
+    hook fails on.
     """
-    global _logging
-    if _logging:
+    hook = _log_hook
+    if hook is not None:
+        me = _thread_id()
+        if me not in _hook_threads:
+            _hook_threads.append(me)
+            try:
+                hook(source, message, exc)
+                return
+            except Exception as error:
+                _print_trace(error)
+                print("boarddev: The log hook failed on the next message. %r" % error)
+                quiet = False
+            finally:
+                _hook_threads.remove(me)
+    if quiet and not env_bool("OMNIPYTHON_LOG"):
         return
-    _logging = True
+    if exc is None:
+        print("%s: %s" % (source, message))
+        return
+    if trace:
+        _print_trace(exc)
+    print("%s: %s %r" % (source, message, exc))
+
+
+def _thread_id():
     try:
-        hook = _log_hook
-        if hook is not None:
-            hook(source, message, exc)
-        elif not quiet or env_get("OMNIPYTHON_LOG") is not None:
-            line = "%s: %s" % (source, message)
-            print(line if exc is None else "%s %r" % (line, exc))
-    except Exception:
-        pass
-    finally:
-        _logging = False
+        import _thread
+
+        return _thread.get_ident()
+    except (ImportError, AttributeError):  # an interpreter without threads
+        return 0
+
+
+def _print_trace(exc):
+    import sys
+
+    if hasattr(sys, "print_exception"):  # MicroPython and CircuitPython
+        sys.print_exception(exc)
+    else:
+        import traceback
+
+        traceback.print_exception(type(exc), exc, exc.__traceback__)
 
 
 def bind_lazy(ns, peripherals_mod):
@@ -495,7 +525,7 @@ def _name_read(store):
         with open(_name_file()) as f:
             return json.load(f).get("board_name") or None
     except OSError as exc:
-        if not exc.args or exc.args[0] != 2:  # ENOENT: no saved name yet
+        if not exc.args or exc.args[0] not in _ENOENT:  # no saved name yet
             log("boarddev", "Reading the saved board name failed.", exc, quiet=True)
         return None
     except (ValueError, AttributeError) as exc:
@@ -532,7 +562,7 @@ def _name_write(store, new):
         try:
             os.remove(path)
         except OSError as exc:
-            if not exc.args or exc.args[0] != 2:  # ENOENT: no saved name to remove
+            if not exc.args or exc.args[0] not in _ENOENT:  # no saved name to remove
                 log("boarddev", "Removing the saved board name failed.", exc, quiet=True)
         return
     with open(path, "w") as f:

@@ -33,6 +33,7 @@ records there.
 
 import sys
 
+import boarddev
 import endpointkit
 
 #: The local id of the endpoint that follows the browser's default device.
@@ -157,7 +158,7 @@ class PageAudio(endpointkit.Provider):
         if self.devices.changes() == self._changes:
             error = self.bridge.routeError(self.way) if self.bridge is not None else None
             if error:
-                print("audiodev.page_devices: %s" % (error,))
+                boarddev.log("audiodev.page_devices", str(error))
             return None
         before = self._seen
         found = self.scan()

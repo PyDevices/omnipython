@@ -1558,8 +1558,7 @@ class PumpPCMInput(PCMInput):
             if idle_ms >= self.timeout_ms:
                 raise OSError("the microphone delivered nothing for %d ms"
                               % self.timeout_ms)
-            await asyncio.sleep_ms(5) if hasattr(asyncio, "sleep_ms") \
-                else asyncio.sleep(0.005)
+            await _async_sleep_ms(5)
             idle_ms += 5
         return got
 

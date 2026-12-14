@@ -667,8 +667,8 @@ class AudioOut:
         # `pumped` goes False here, so this is the only place an app can
         # learn why: without it the player reads as never having had a pump.
         self._pump_refused = why
-        print("audiodev: the audio pump stopped -", why,
-              "- playing on the interpreter thread instead")
+        boarddev.log("audiodev.sample_out",
+                     "the audio pump stopped - %s - playing on the interpreter thread instead" % (why,))
         # Carry on from wherever the sample is. The pump consumed some of it
         # and there is no way to ask how much, so the join is not sample-exact;
         # it is a sentence and continued audio rather than a dead speaker.

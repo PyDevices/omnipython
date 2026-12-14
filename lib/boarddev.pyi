@@ -6,7 +6,7 @@
 from types import ModuleType
 from typing import Any, Callable, overload
 
-def log(source: str, message: str, exc: BaseException | None = None, quiet: bool = False) -> None:
+def log(source: str, message: str, exc: BaseException | None = None, quiet: bool = False, trace: bool = False) -> None:
     """Send a library message or a handled exception to the log hook."""
     ...
 

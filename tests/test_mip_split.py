@@ -87,6 +87,11 @@ class TestTopLevelPackages(unittest.TestCase):
             for name, files in re.findall(r'package\(\s*"([^"]+)"\s*,\s*files=\(([^)]*)\)', manifest):
                 shipped.update(f"{name}/{f}" for f in re.findall(r'"([^"]+)"', files))
             shipped.update(f"{package}/{module}.py" for module in section.get("host-only", ()))
+            # The index installs a required lib/ module as its own package.
+            shipped.update(
+                f"{name}.py" for name in re.findall(r'^\s*require\(\s*"([^"]+)"', manifest, re.MULTILINE)
+                if (ROOT / "lib" / f"{name}.py").is_file()
+            )
             listed = {path for path, url in json.loads(listing.read_text(encoding="utf-8"))["urls"] if url.startswith(own)}
             with self.subTest(package=package):
                 self.assertEqual(sorted(listed - shipped), [], "in package.json but in neither manifest.py nor host-only")
