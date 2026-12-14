@@ -12,6 +12,7 @@ the same trees: that proves omip's HTTP parsing and file handling, not a real TL
 connection or a real radio.
 """
 
+import ast
 import contextlib
 import hashlib
 import http.server
@@ -38,6 +39,26 @@ LIB = _TESTS.parent / "lib"
 MPY_CHANNEL = "6"
 # The CircuitPython .mpy channels the OmniPython index has, one per major.
 CP_CHANNELS = ("10.x", "11.x")
+
+
+class PackageJsonSpec(unittest.TestCase):
+    def test_each_key_omip_reads_is_in_the_spec(self):
+        source = ast.parse((LIB / "omip.py").read_text(encoding="utf-8"))
+        spec = (LIB.parent / "docs/reference/omip-package-json.md").read_text(encoding="utf-8")
+        keys = set()
+        # Package JSON is held in body. Include get(), subscripts and membership tests.
+        for node in ast.walk(source):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get":
+                obj, key = node.func.value, node.args[0]
+            elif isinstance(node, ast.Subscript):
+                obj, key = node.value, node.slice
+            elif isinstance(node, ast.Compare) and isinstance(node.ops[0], (ast.In, ast.NotIn)):
+                obj, key = node.comparators[0], node.left
+            else:
+                continue
+            if isinstance(obj, ast.Name) and obj.id == "body" and isinstance(key, ast.Constant):
+                keys.add(key.value)
+        self.assertEqual(sorted(key for key in keys if f"`{key}`" not in spec), [])
 
 
 def write_package(root, name, files, channels=("py", MPY_CHANNEL) + CP_CHANNELS, **keys):
@@ -1174,16 +1195,21 @@ mip.install({package!r}, index={index!r}, target={target!r})
 # A radio with a script: what it answers, and a log of what it was told.
 FAKE_NETWORK = """
 STA_IF = 0
+AP_IF = 1
 class WLAN:
     connected = {connected}
     joins = {joins}
-    def __init__(self, kind): pass
-    def active(self, on=None): return True
+    def __init__(self, kind): self.kind = kind
+    def active(self, on=None):
+        if self.kind == AP_IF and on:
+            raise AssertionError("started hotspot")
+        return True
+    def ifconfig(self): return ("10.0.0.2",)
     def disconnect(self): pass
     def isconnected(self): return WLAN.connected
     def connect(self, ssid, password):
-        print("JOIN", ssid, password)
-        if ssid in WLAN.joins:
+        print("JOIN", ssid)
+        if ssid in WLAN.joins and password == "fake-pass":
             WLAN.connected = True
 """
 
@@ -1240,6 +1266,11 @@ omip.UPSTREAM = {upstream!r}
 omip.search(*{words!r}, prompt=False)
 print("DONE")
 """
+
+
+def copy_wifi_manager(home):
+    for name in ("wifi_manager.py", "boarddev.py"):
+        shutil.copy(LIB / name, home / name)
 
 
 class MicroPythonRun(Indexes):
@@ -1715,7 +1746,9 @@ class MicroPythonRun(Indexes):
 
     # Wi-Fi, with a fake network module.
 
-    def connect_with(self, *, connected=False, joins=("home",), stdin="", files=None):
+    def connect_with(self, *, connected=False, joins=("home",), stdin="", files=None, manager=True):
+        if manager:
+            copy_wifi_manager(self.home)
         (self.home / "network.py").write_text(
             FAKE_NETWORK.format(connected=connected, joins=list(joins)), encoding="utf-8"
         )
@@ -1724,28 +1757,54 @@ class MicroPythonRun(Indexes):
         return self.run_mp(MP_CONNECT, stdin=stdin)
 
     def test_already_connected_does_nothing(self):
-        out = self.connect_with(connected=True, files={"secrets.py": 'WIFI_SSID = "home"\n'})
+        out = self.connect_with(connected=True, manager=False)
         self.assertIn("ONLINE True", out)
         self.assertNotIn("JOIN", out)
 
+    def test_offline_without_wifi_manager_says_how_to_get_online(self):
+        out = self.connect_with(manager=False)
+        self.assertIn("wifi_manager is missing", out)
+        self.assertIn("network.WLAN", out)
+        self.assertIn("wifi.radio", out)
+        self.assertIn("mcuctl", out)
+
+    def test_a_broken_wifi_manager_reports_its_import_error(self):
+        out = self.connect_with(manager=False, files={"wifi_manager.py": "import missing_wifi_dependency\n"})
+        self.assertIn("no module named 'missing_wifi_dependency'", out)
+        self.assertNotIn("wifi_manager is missing", out)
+
+    def test_omip_never_starts_setup_mode(self):
+        copy_wifi_manager(self.home)
+        (self.home / "network.py").write_text(FAKE_NETWORK.format(connected=False, joins=[]), encoding="utf-8")
+        out = self.run_mp(
+            "import wifi_manager\n"
+            "def forbidden(*args, **kwargs): raise AssertionError('entered setup mode')\n"
+            "wifi_manager._Setup = wifi_manager.start_hotspot = forbidden\n"
+            + MP_CONNECT,
+            stdin="\n",
+        )
+        self.assertIn("ONLINE False", out, out)
+        self.assertNotIn("entered setup mode", out)
+
     def test_a_secrets_module_is_used(self):
-        out = self.connect_with(files={"secrets.py": 'WIFI_SSID = "home"\nWIFI_PASSWORD = "pw"\n'})
-        self.assertIn("JOIN home pw", out)
+        out = self.connect_with(files={"secrets.py": 'WIFI_SSID = "home"\nWIFI_PASSWORD = "fake-pass"\n'})
+        self.assertIn("JOIN home", out)
         self.assertIn("ONLINE True", out)
 
     def test_with_nothing_saved_it_asks_and_saves_nothing_unless_told(self):
-        out = self.connect_with(stdin="home\npw\nn\n")
-        self.assertIn("JOIN home pw", out)
+        out = self.connect_with(stdin="home\nfake-pass\nn\n")
+        self.assertIn("JOIN home", out)
         self.assertIn("ONLINE True", out)
         self.assertFalse((self.home / "secrets.py").exists())
 
     def test_a_typed_password_is_saved_when_you_say_yes(self):
-        self.connect_with(stdin="home\npw\ny\n")
-        self.assertEqual((self.home / "secrets.py").read_text(), "WIFI_SSID = 'home'\nWIFI_PASSWORD = 'pw'\n")
+        self.connect_with(stdin="home\nfake-pass\ny\n")
+        self.assertEqual((self.home / "secrets.py").read_text(), "WIFI_SSID = 'home'\nWIFI_PASSWORD = 'fake-pass'\n")
 
     def test_after_a_call_that_may_not_ask_nothing_asks(self):
+        copy_wifi_manager(self.home)
         (self.home / "network.py").write_text(FAKE_NETWORK.format(connected=False, joins=["home"]), encoding="utf-8")
-        out = self.run_mp("import omip\nomip.connect(prompt=False, timeout=1)\nprint('ONLINE', omip.connect(timeout=1))\n", stdin="home\npw\nn\n")
+        out = self.run_mp("import omip\nomip.connect(prompt=False, timeout=1)\nprint('ONLINE', omip.connect(timeout=1))\n", stdin="home\nfake-pass\nn\n")
         self.assertNotIn("JOIN", out)
         self.assertIn("ONLINE False", out)
 
@@ -1755,17 +1814,19 @@ class MicroPythonRun(Indexes):
         self.assertIn("ONLINE False", out)
 
     def test_a_saved_network_out_of_range_falls_through_to_asking(self):
-        out = self.connect_with(joins=("cafe",), files={"secrets.py": 'WIFI_SSID = "home"\n'}, stdin="cafe\npw\nn\n")
+        out = self.connect_with(joins=("cafe",), files={"secrets.py": 'WIFI_SSID = "home"\n'}, stdin="cafe\nfake-pass\nn\n")
         self.assertIn("JOIN home", out)
-        self.assertIn("JOIN cafe pw", out)
+        self.assertIn("JOIN cafe", out)
         self.assertIn("ONLINE True", out)
 
 
 FAKE_WIFI = """
 class Radio:
     ipv4_address = {address}
-    def connect(self, ssid, password, timeout=None):
-        print("JOIN", ssid, password)
+    ap_info = None
+    def connect(self, ssid, password, channel=0, timeout=None):
+        print("JOIN", ssid)
+        assert password in ('fake-pass', 'fake-pass"x')
         Radio.ipv4_address = "10.0.0.2"
 radio = Radio()
 """
@@ -2056,42 +2117,47 @@ class CircuitPythonRun(Indexes):
         self.assertNotIn("RESULT", out)
 
     def test_it_joins_with_wifi_radio_when_offline(self):
-        (self.home / "secrets.py").write_text('secrets = {"ssid": "home", "password": "pw"}\n', encoding="utf-8")
+        copy_wifi_manager(self.home)
+        (self.home / "secrets.py").write_text('secrets = {"ssid": "home", "password": "fake-pass"}\n', encoding="utf-8")
         out = self.run_cp(
             'import omip\nprint("ONLINE", omip.connect())\n',
             address="None",
         )
-        self.assertIn("JOIN home pw", out)
+        self.assertIn("JOIN home", out)
         self.assertIn("ONLINE True", out)
 
     def ask_on_cp(self, serial, stdin):
+        copy_wifi_manager(self.home)
         (self.home / "supervisor.py").write_text(
             "class runtime:\n    serial_connected = %r\n" % serial, encoding="utf-8"
         )
         return self.run_cp('import omip\nprint("ONLINE", omip.connect())\n', address="None", stdin=stdin)
 
     def test_it_asks_on_the_serial_console_and_saves_to_settings_toml(self):
-        out = self.ask_on_cp(True, 'home\npw"x\ny\n')
-        self.assertIn('JOIN home pw"x', out)
+        out = self.ask_on_cp(True, 'home\nfake-pass"x\ny\n')
+        self.assertIn("JOIN home", out)
         self.assertEqual(
             (self.home / "settings.toml").read_text(),
-            'CIRCUITPY_WIFI_SSID = "home"\nCIRCUITPY_WIFI_PASSWORD = "pw\\"x"\n',
+            'CIRCUITPY_WIFI_SSID = "home"\nCIRCUITPY_WIFI_PASSWORD = "fake-pass\\"x"\n',
         )
 
     def test_with_no_serial_console_it_doesnt_ask(self):
-        out = self.ask_on_cp(False, "home\npw\ny\n")
+        out = self.ask_on_cp(False, "home\nfake-pass\ny\n")
+        self.assertNotIn("Wi-Fi network", out)
         self.assertNotIn("JOIN", out)
         self.assertIn("ONLINE False", out)
 
     def test_settings_toml_is_used(self):
+        copy_wifi_manager(self.home)
         # CircuitPython's os.getenv is what reads the file on a board; the unix
         # build reads the environment, which proves omip asks for the right names.
         out = self.run_cp(
             'import omip\nprint("ONLINE", omip.connect())\n',
             address="None",
-            env={"CIRCUITPY_WIFI_SSID": "home", "CIRCUITPY_WIFI_PASSWORD": "pw"},
+            env={"CIRCUITPY_WIFI_SSID": "home", "CIRCUITPY_WIFI_PASSWORD": "fake-pass"},
         )
-        self.assertIn("JOIN home pw", out)
+        self.assertIn("JOIN home", out)
+        self.assertIn("ONLINE True", out)
 
     def test_the_mip_alias_is_omip(self):
         (self.home / "mip.py").write_text(
