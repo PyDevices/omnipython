@@ -132,7 +132,7 @@ keep CircuitPython's names where there is a CircuitPython module of the same job
 | `dotclockframebuffer` | ESP32 (RGB LCD), i.MX RT 1062 |
 | `rgbmatrix` | ESP32-S3, i.MX RT 1062, SAMD51, RP2 |
 
-On a port that isn't listed, the constructor raises. Boards running
+On a port that isn't listed, the import fails. Boards running
 CircuitPython have these modules natively.
 
 The arguments aren't always CircuitPython's: each module's stub, such as

@@ -64,7 +64,7 @@ and Android.
   Get it: `mip displaydev`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`RemoteDisplay`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/show-a-display-in-a-browser.md): Show a board's screen in a browser and use it from there, or give a board with no screen one; VLC can watch it too.\
   Get it: `mip displaydev`, `pip omnipython`. Runs on: MP, CP, Desktop.
-- [`displayif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/displayif): Reach display hardware from C: the I80, QSPI, MIPI DSI and RGB panel buses that `displaydev` sits on.\
+- [`displayif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/displayif): Reach display hardware from C: the I80, MIPI DSI and RGB panel buses that `displaydev` sits on.\
   Get it: firmware build. Runs on: MP, by chip.
 - [`pygraphics`](https://github.com/PyDevices/pygraphics/blob/main/docs/index.md): Draw shapes, text and images into a framebuffer.\
   Get it: `mip pygraphics`, `pip omnipython-pygraphics`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
