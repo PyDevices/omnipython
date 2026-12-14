@@ -1868,6 +1868,35 @@ class CircuitPythonRun(Indexes):
         self.assertEqual(self.landed(), ["adafruit_ticks.py", "asyncio/__init__.py", "bledev/__init__.py"])
         self.assertEqual((self.target / "bledev" / "__init__.py").read_text(), "import aioble\n")
 
+    def screen_after(self, showing, call):
+        """What board.DISPLAY shows once call has run, having shown `showing` before it."""
+        before = (
+            "import sys\n"
+            "class Fake: pass\n"
+            "board = Fake()\n"
+            "displayio = Fake()\n"
+            "displayio.CIRCUITPYTHON_TERMINAL = 'terminal'\n"
+            "board.DISPLAY = Fake()\n"
+            "board.DISPLAY.root_group = %r\n"
+            "sys.modules['board'] = board\n"
+            "sys.modules['displayio'] = displayio\n" % showing
+        )
+        return self.run_cp(before + call + "\nprint('SHOWS', board.DISPLAY.root_group)\n")
+
+    def test_an_install_takes_the_console_off_the_boards_screen(self):
+        out = self.screen_after("terminal", self.script())
+        self.assertIn("RESULT True", out, out)
+        self.assertIn("SHOWS None", out, out)
+
+    def test_an_update_takes_the_console_off_the_boards_screen(self):
+        out = self.screen_after("terminal", "import omip\nomip.update(target=%r)" % str(self.target))
+        self.assertIn("SHOWS None", out, out)
+
+    def test_an_install_leaves_a_programs_own_screen_alone(self):
+        out = self.screen_after("my group", self.script())
+        self.assertIn("RESULT True", out, out)
+        self.assertIn("SHOWS my group", out, out)
+
     def write_channelled(self):
         """A package whose one file says which channel of ours it came from."""
         for channel in ("py", MPY_CHANNEL) + CP_CHANNELS:
