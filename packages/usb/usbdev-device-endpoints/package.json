@@ -4,7 +4,8 @@
   ],
   "deps": [
     ["usb-device", "latest"],
-    ["github:PyDevices/omnipython/packages/endpointkit", "main"]
+    ["github:PyDevices/omnipython/packages/endpointkit", "main"],
+    ["multimer", "latest"]
   ],
   "version": "0.1.0"
 }

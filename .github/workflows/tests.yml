@@ -267,6 +267,15 @@ jobs:
         timeout-minutes: 5
         run: python -m unittest discover -s tests -p 'test_usb_host_net.py' -k EcmOnMicroPythonTests -v
 
+      - name: multimer background tasks on MicroPython
+        working-directory: omnipython
+        env:
+          OMNIPYTHON_MICROPYTHON: >-
+            ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
+          OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
+        timeout-minutes: 5
+        run: python -m unittest discover -s tests -p 'test_multimer_background.py' -v
+
       # sys.exit() or Ctrl-C from a timer must end the program however the
       # tick reached the main thread. On unix MicroPython the signal source
       # delivers through micropython.schedule, which swallows both, and which

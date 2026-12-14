@@ -9,4 +9,5 @@ metadata(
 
 require("usb-device")
 require("endpointkit")
+require("multimer")
 package("usbdev")

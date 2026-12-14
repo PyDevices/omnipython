@@ -15,19 +15,26 @@ ROOT = os.path.dirname(HERE)
 CHECKS = os.path.join(HERE, "usb_device_endpoints_checks.py")
 
 
+def check_endpoints(case, interpreter, name, *args):
+    result = subprocess.run([interpreter, CHECKS, *args], cwd=ROOT, capture_output=True, text=True, timeout=120)
+    case.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    case.assertIn("all checks passed on " + name, result.stdout)
+
+
 class UsbDeviceEndpoints(unittest.TestCase):
     def test_all(self):
-        result = subprocess.run([sys.executable, CHECKS], cwd=ROOT, capture_output=True, text=True, timeout=120)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("all checks passed on cpython", result.stdout)
+        check_endpoints(self, sys.executable, "cpython")
+
+    def test_background(self):
+        check_endpoints(self, sys.executable, "cpython", "background")
 
 
 class UsbDeviceEndpointsOnMicroPython(unittest.TestCase):
     def test_all(self):
-        interpreter = _mprun.need_micropython(self)
-        result = subprocess.run([interpreter, CHECKS], cwd=ROOT, capture_output=True, text=True, timeout=120)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("all checks passed on micropython", result.stdout)
+        check_endpoints(self, _mprun.need_micropython(self), "micropython")
+
+    def test_background(self):
+        check_endpoints(self, _mprun.need_micropython(self), "micropython", "background")
 
 
 if __name__ == "__main__":

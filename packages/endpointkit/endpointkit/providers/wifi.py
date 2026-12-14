@@ -122,8 +122,10 @@ class WifiNet(endpointkit.Provider):
         return self._list()
 
     def _survey(self):
-        # On the scan's own thread. The radio lets go of the interpreter
-        # while it listens, so the screen and the other timers go on.
+        # On the scan's own thread, not a background task: MicroPython's
+        # scan() returns only when the whole scan is done, so a task would
+        # stop everything for seconds. It lets go of the interpreter while it
+        # listens, so beside a thread the screen and the other timers go on.
         try:
             found = self.radio.survey()
         except Exception as exc:  # noqa: BLE001 - said; the list stays as it was
