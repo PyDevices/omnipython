@@ -1,3 +1,15 @@
+## v0.0.27rc1 (2026-12-14)
+
+- Needs omnipython 0.9.1rc4 or later: `events` and `keys` now come from the `omnipython` package
+- The display sends each changed area in bands instead of row by row, so a redraw takes far fewer transfers
+- Hidden widgets cost nothing per tick, and what waits under them draws when they show again
+- A button under an open dialog no longer draws over it
+- Text too long for a `Label` or `TextBox` is clipped to the widget
+- A raised `Card` repaints only the part under a changed child, so its other children stay drawn
+- Long lists of widgets, each placed below the one before, no longer overflow a board's stack
+- `Gauge` takes a `text_color`, and a toast stays centered when its text changes
+- The shipped icons are one file per size, which takes less space on a board; `pdwidgets.icons.<name>_<size>dp` names work as before in an `Icon`, but aren't modules to import any more: `pdwidgets.icons.load()` reads one directly
+
 ## v0.0.26 (2026-11-17)
 
 - Final release on PyPI, on omnipython 0.8.0, palettes 0.1.0 and pygraphics 0.2.0
