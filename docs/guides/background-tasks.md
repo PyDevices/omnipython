@@ -65,10 +65,9 @@ If your first background task starts from a timer or Pin callback, it can wait
 for something an earlier program left behind. That happens when you interrupted
 the program, when it left a server or another stream open, or when a task it
 left is still asleep. From a callback, a program that is blocked in its loop
-looks the same, so the timer leaves the queue alone. Call `asyncio.run()`
-again, or let multimer wait a moment as `multimer.sleep_ms(50)` does, and the
-task starts. To avoid the wait, start the first one at the prompt or in your
-program.
+looks the same, so the timer leaves the queue alone. Run anything with
+`asyncio.run()`, even `asyncio.run(asyncio.sleep(0))`, and the task starts. To
+avoid the wait, start the first one at the prompt or in your program.
 
 Calling `asyncio.new_event_loop()` cancels the old background tasks before
 replacing the queue. If a task is still cleaning up, let it finish before

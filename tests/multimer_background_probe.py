@@ -317,8 +317,8 @@ def callback_after_io():
     for _ in range(20):
         time.sleep(0.01)
     assert not started[0].done(), "the timer took over a loop that may be reading"
-    multimer.sleep_ms(50)
-    assert started[0].done(), "multimer's wait didn't let the timer take over"
+    asyncio.run(asyncio.sleep(0))
+    wait(started[0].done, "asyncio.run() didn't let the timer take over")
     stream.ready = True
     wait(quiet, "the stream's task left its timer armed")
     forget()
