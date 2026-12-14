@@ -806,7 +806,7 @@ class BoardNameTest(unittest.TestCase):
 
     def setUp(self):
         # The board's name itself is test_board_name's; here, what wifi_manager does with it.
-        named = mock.patch.object(wm, "boarddev", types.SimpleNamespace(name=lambda: "kitchen"))
+        named = mock.patch.object(wm.boarddev, "name", return_value="kitchen")
         named.start()
         self.addCleanup(named.stop)
         self.hostnames = []
@@ -1157,3 +1157,122 @@ class HotspotTest(unittest.TestCase):
         self.assertFalse(self.ap.on)
         self.assertEqual(wm.hotspot_status()["on"], False)
         self.assertTrue(self.sta.linked)
+
+
+class LogTest(_Patched):
+    """Library messages and diagnostic failures go through ``boarddev.log``
+    without ever carrying a password."""
+
+    SECRET = "TopSecret-WiFi-Pass!99"
+
+    def setUp(self):
+        super().setUp()
+        self._prev_hook = wm.boarddev.set_log(None)
+
+    def tearDown(self):
+        wm.boarddev.set_log(self._prev_hook)
+        super().tearDown()
+
+    def _run_connect(self, radio, **kwargs):
+        with (
+            mock.patch.object(wm, "_radio", return_value=radio),
+            mock.patch.object(wm, "_apply_power_save"),
+            mock.patch.object(wm, "_set_hostname"),
+        ):
+            return wm.connect(setup=False, **kwargs)
+
+    def test_hook_receives_join_failure_with_wifi_manager_source(self):
+        entries = []
+        wm.boarddev.set_log(lambda source, message, exc: entries.append((source, message, exc)))
+        self.known = [{"ssid": "home", "password": self.SECRET}]
+        radio = FakeRadio(seen={"home": -62}, script={"home": ["wrong password", "wrong password"]})
+        with mock.patch("builtins.print") as out:
+            self.assertIsNone(self._run_connect(radio, timeout=5))
+        out.assert_not_called()
+        self.assertTrue(entries)
+        self.assertTrue(all(source == "wifi_manager" for source, _, _ in entries))
+        messages = [msg for _, msg, _ in entries]
+        self.assertIn("home - wrong password", messages)
+        self.assertIn("couldn't join a known network", messages)
+
+    def test_default_output_still_prints(self):
+        import contextlib
+        import io
+
+        self.known = [{"ssid": "home", "password": self.SECRET}]
+        radio = SlowRadio(seen={}, script={"home": ["wrong password", "wrong password"]})
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertIsNone(self._run_connect(radio, timeout=5))
+            self.assertIsNone(self._run_connect(radio, wait=False))
+        printed = buf.getvalue()
+        self.assertIn("wifi_manager: joining home", printed)
+        self.assertIn("wifi_manager: home - wrong password", printed)
+        self.assertIn("wifi_manager: couldn't join a known network", printed)
+        self.assertIn("wifi_manager: joining home in the background", printed)
+        self.assertNotIn(self.SECRET, printed)
+
+    def test_quiet_failure_reaches_hook_without_printing_by_default(self):
+        import contextlib
+        import io
+
+        radio = FakeRadio(seen={})
+        ap_err = OSError("ap stuck")
+
+        def broken_stop():
+            raise ap_err
+
+        radio.stop_ap = broken_stop
+        ui = FakeUI()
+        wm._make_ui = lambda display_drv: ui
+        s = wm._Setup(radio, None, 5, rescan=False)
+        for name in ("_open_sockets", "_close_sockets", "_serve_dns", "_serve_http"):
+            setattr(s, name, lambda *a: None)
+        self.on_sleep = lambda n: wm.cancel()
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertIsNone(s.run())
+        self.assertNotIn("stopping the setup access point failed", buf.getvalue())
+
+        entries = []
+        wm.boarddev.set_log(lambda source, message, exc: entries.append((source, message, exc)))
+        self.assertIsNone(s.run())
+        self.assertIn(("wifi_manager", "stopping the setup access point failed", ap_err), entries)
+
+    def test_no_message_or_exception_carries_the_password(self):
+        entries = []
+        wm.boarddev.set_log(lambda source, message, exc: entries.append((source, message, exc)))
+
+        # Refused proven network, retries, background join, and successful join.
+        net = {"ssid": "home", "password": self.SECRET}
+        self.known = self.stored = [net]
+        radio = SlowRadio(
+            seen={"home": -55},
+            script={"home": ["wrong password", "wrong password", None]},
+        )
+        self.assertEqual(self._run_connect(radio, timeout=5), "10.0.0.5")
+        self._run_connect(radio, wait=False)
+
+        # Corrupted saved-networks store containing a stored password (bad UTF-8 and bad JSON).
+        real_record = wm._record
+        for bad_raw in (
+            ('[{"ssid": "home", "password": "%s"' % self.SECRET).encode(),
+            ('[{"ssid": "home", "password": "%s"}]' % self.SECRET).encode() + b"\xff",
+        ):
+            with mock.patch.object(wm, "_store_read", return_value=bad_raw):
+                self.assertEqual(real_record(), [])
+
+        # SyntaxError in a credentials module whose offending line holds the password.
+        def bad_import(name):
+            raise SyntaxError("unterminated string", ("secrets.py", 2, 17, 'WIFI_PASSWORD = "%s\n' % self.SECRET))
+
+        with mock.patch("builtins.__import__", side_effect=bad_import), mock.patch.object(wm, "_CP", False):
+            self.assertEqual(wm._from_settings("broken_secrets"), [])
+
+        self.assertTrue(entries)
+        for source, message, exc in entries:
+            self.assertNotIn(self.SECRET, message, (source, message, exc))
+            if exc is not None:
+                self.assertNotIn(self.SECRET, repr(exc), (source, message, exc))
+                self.assertNotIn(self.SECRET, str(exc), (source, message, exc))

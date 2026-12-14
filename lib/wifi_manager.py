@@ -254,7 +254,7 @@ def connect(
     _set_hostname(radio, hostname or boarddev.name())
     ip = radio.ip()
     if ip:
-        print("wifi_manager: already connected,", ip)
+        boarddev.log("wifi_manager", "already connected, %s" % ip)
         return ip
     if not wait and not _CP:
         _start_join(radio, module)
@@ -263,7 +263,7 @@ def connect(
     if not ip and setup and wait:
         ip = _Setup(radio, display_drv, timeout, rescan=True).run()
     elif not ip:
-        print("wifi_manager: couldn't join a known network")
+        boarddev.log("wifi_manager", "couldn't join a known network")
     if ip and ntp:
         _sync_time()
     return ip
@@ -519,7 +519,9 @@ def _from_settings(module="secrets"):
     except ImportError:
         s = None
     except Exception as exc:
-        print("wifi_manager:", module, "failed to import:", exc)
+        if isinstance(exc, SyntaxError) and getattr(exc, "text", None):
+            exc = SyntaxError("%s (%s, line %s)" % (exc.msg, exc.filename, exc.lineno))
+        boarddev.log("wifi_manager", "%s failed to import" % module, exc)
         s = None
     if s is not None:
         table = getattr(s, "secrets", {})
@@ -584,14 +586,14 @@ def _record():
     try:
         raw = _store_read()
     except Exception as exc:
-        print("wifi_manager: can't read saved networks:", exc)
+        boarddev.log("wifi_manager", "can't read saved networks", exc)
         return []
     if not raw:
         return []
     try:
         entries = json.loads(raw.decode())
     except (ValueError, UnicodeError):
-        print("wifi_manager: saved networks are unreadable; starting fresh")
+        boarddev.log("wifi_manager", "saved networks are unreadable; starting fresh")
         return []
     return entries if isinstance(entries, list) else []
 
@@ -624,7 +626,7 @@ def _write_record(nets, settings):
         _store_write(data)
         return True
     except Exception as exc:
-        print("wifi_manager: can't save networks:", exc)
+        boarddev.log("wifi_manager", "can't save networks", exc)
         return False
 
 
@@ -682,7 +684,9 @@ def _store_read():
     try:
         with open(CACHE_FILE, "rb") as f:
             return f.read()
-    except OSError:
+    except OSError as exc:
+        if not exc.args or exc.args[0] != 2:  # ENOENT: nothing saved yet
+            boarddev.log("wifi_manager", "can't read %s" % CACHE_FILE, exc, quiet=True)
         return None
 
 
@@ -722,7 +726,7 @@ def _set_hostname(radio, name):
     try:
         radio.set_hostname(name)
     except Exception as exc:
-        print("wifi_manager: can't set hostname:", exc)
+        boarddev.log("wifi_manager", "can't set hostname", exc)
 
 
 def _apply_power_save():
@@ -737,7 +741,7 @@ def _apply_power_save():
         if wifi.radio.power_management != mode:
             wifi.radio.power_management = mode
     except Exception as exc:
-        print("wifi_manager: can't set power saving:", exc)
+        boarddev.log("wifi_manager", "can't set power saving", exc)
 
 
 def _has_battery():
@@ -751,7 +755,7 @@ def _has_battery():
     try:
         return board_peripherals.battery().voltage is not None
     except Exception as exc:
-        print("wifi_manager: can't read the battery:", exc)
+        boarddev.log("wifi_manager", "can't read the battery", exc)
         return False
 
 
@@ -759,10 +763,10 @@ def _start_join(radio, module):
     """Begin joining the first known network and return without waiting."""
     known = _known(module)
     if not known:
-        print("wifi_manager: no networks known yet")
+        boarddev.log("wifi_manager", "no networks known yet")
         return
     n = known[0]
-    print("wifi_manager: joining", n["ssid"], "in the background")
+    boarddev.log("wifi_manager", "joining %s in the background" % n["ssid"])
     radio.start(n["ssid"], n.get("password", ""))
 
 
@@ -772,10 +776,10 @@ def _sync_time():
         import ntptime
 
         ntptime.settime()
-        print("wifi_manager: ntp ok")
+        boarddev.log("wifi_manager", "ntp ok")
         return True
     except Exception as exc:
-        print("wifi_manager: ntp", type(exc).__name__, exc)
+        boarddev.log("wifi_manager", "ntp failed", exc)
         return False
 
 
@@ -799,7 +803,7 @@ def _join_known(radio, timeout, module="secrets", retry_s=None, deadline_s=None,
         retry_s = REFUSED_RETRY_S
     known = _known(module)
     if not known:
-        print("wifi_manager: no networks known yet")
+        boarddev.log("wifi_manager", "no networks known yet")
         return None
     seen = None
     if len(known) > 1:
@@ -809,7 +813,7 @@ def _join_known(radio, timeout, module="secrets", retry_s=None, deadline_s=None,
         try:
             seen = radio.scan()
         except Exception as exc:
-            print("wifi_manager: scan failed:", exc)
+            boarddev.log("wifi_manager", "scan failed", exc)
     if seen is None:
         order = known
     else:
@@ -830,16 +834,17 @@ def _join_known(radio, timeout, module="secrets", retry_s=None, deadline_s=None,
     t0 = _ticks_ms()
     wait = _RETRY_FIRST_S
     while _ticks_diff(_ticks_ms(), t0) + wait * 1000 <= retry_s * 1000 and wait * 1000 < _left_ms(end):
-        print("wifi_manager: %s turned this board away; trying again in %d s" % (", ".join(refused), wait))
+        boarddev.log("wifi_manager", "%s turned this board away; trying again in %d s" % (", ".join(refused), wait))
         _sleep_ms(wait * 1000)
         ip, refused = _join_round(radio, order, timeout, seen, proven, absent, end, failed)
         if ip or not refused:
             return ip or _gave_up(radio, order, end, carry_on, failed)
         wait = min(2 * wait, _RETRY_MAX_S)
     if _left_ms(end) > 0:
-        print(
-            "wifi_manager: %s still turned this board away after %d s. If its password changed, "
-            "join it again with the new one" % (", ".join(refused), retry_s)
+        boarddev.log(
+            "wifi_manager",
+            "%s still turned this board away after %d s. If its password changed, "
+            "join it again with the new one" % (", ".join(refused), retry_s),
         )
     return _gave_up(radio, order, end, carry_on, failed)
 
@@ -857,11 +862,11 @@ def _gave_up(radio, order, end, carry_on, failed=()):
     if end is None:
         return None
     if _left_ms(end) <= 0:
-        print("wifi_manager: out of time without a network")
+        boarddev.log("wifi_manager", "out of time without a network")
     start = getattr(radio, "start", None)
     if carry_on and start is not None and order:
         n = next((m for m in order if m["ssid"] not in failed), order[0])
-        print("wifi_manager: joining", n["ssid"], "in the background")
+        boarddev.log("wifi_manager", "joining %s in the background" % n["ssid"])
         start(n["ssid"], n.get("password", ""))
     return None
 
@@ -919,16 +924,16 @@ def _try_join(radio, ssid, password, timeout, seen=None):
 def _attempt(radio, ssid, password, timeout, seen=None, known_good=False):
     """One join.  Returns the address and None, or None and the reason."""
     rssi = seen.get(ssid) if seen else None
-    print("wifi_manager: joining", ssid, "(%d dBm)" % rssi if rssi is not None else "")
+    boarddev.log("wifi_manager", "joining %s (%d dBm)" % (ssid, rssi) if rssi is not None else "joining %s" % ssid)
     err = radio.join(ssid, password, timeout)
     if err is None:
         ip = radio.ip()
-        print("wifi_manager: connected to", ssid, "as", ip)
+        boarddev.log("wifi_manager", "connected to %s as %s" % (ssid, ip))
         return ip, None
     if known_good and err not in _NOT_FOUND:
-        print("wifi_manager:", ssid, "-", err, "(this password has joined it before)")
+        boarddev.log("wifi_manager", "%s - %s (this password has joined it before)" % (ssid, err))
     else:
-        print("wifi_manager:", ssid, "-", err)
+        boarddev.log("wifi_manager", "%s - %s" % (ssid, err))
     return None, err
 
 
@@ -1231,7 +1236,7 @@ class _Setup:
         try:
             self.seen = radio.scan()  # before the AP is up: a cleaner scan
         except Exception as exc:
-            print("wifi_manager: scan failed:", exc)
+            boarddev.log("wifi_manager", "scan failed", exc)
         ap_name = AP_NAME or boarddev.name()
         ap_pass = "".join(_PW_CHARS[b % len(_PW_CHARS)] for b in _random_bytes(8))
         ap_ip = radio.start_ap(ap_name, ap_pass)
@@ -1267,19 +1272,19 @@ class _Setup:
                         return ip
                     try:
                         self.seen = radio.scan() or self.seen
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        boarddev.log("wifi_manager", "scan failed", exc, quiet=True)
                     ui.status(self.message or "Waiting for setup", error=bool(self.message))
                     last_scan = _ticks_ms()
                 _sleep_ms(20)
-            print("wifi_manager: setup cancelled")
+            boarddev.log("wifi_manager", "setup cancelled")
             return None
         finally:
             self._close_sockets()
             try:
                 radio.stop_ap()
-            except Exception:
-                pass
+            except Exception as exc:
+                boarddev.log("wifi_manager", "stopping the setup access point failed", exc, quiet=True)
             ui.close()
 
     # -- sockets
@@ -1326,8 +1331,8 @@ class _Setup:
         if reply:
             try:
                 self.dns.sendto(reply, addr)
-            except OSError:
-                pass
+            except OSError as exc:
+                boarddev.log("wifi_manager", "captive DNS reply failed", exc, quiet=True)
 
     def _serve_http(self):
         try:
@@ -1340,7 +1345,7 @@ class _Setup:
             if req is not None:
                 _sendall(conn, self._respond(*req))
         except Exception as exc:
-            print("wifi_manager: page error:", exc)
+            boarddev.log("wifi_manager", "page error", exc)
         finally:
             conn.close()
 
@@ -1561,7 +1566,7 @@ def _board_display():
     except ImportError:
         return None
     except Exception as exc:
-        print("wifi_manager: board_config failed:", exc)
+        boarddev.log("wifi_manager", "board_config failed", exc)
         return None
     return getattr(board_config, "display_drv", None)
 
@@ -1573,14 +1578,14 @@ def _make_ui(display_drv):
     except ImportError:
         pass
     except Exception as exc:
-        print("wifi_manager: LVGL screen unavailable:", exc)
+        boarddev.log("wifi_manager", "LVGL screen unavailable", exc)
     if display_drv is not None:
         try:
             return _GfxUI(display_drv)
         except ImportError:
             pass
         except Exception as exc:
-            print("wifi_manager: screen unavailable:", exc)
+            boarddev.log("wifi_manager", "screen unavailable", exc)
     return _ReplUI()
 
 
@@ -1603,7 +1608,7 @@ class _ReplUI:
         print()
 
     def status(self, text, ok=False, error=False):
-        print("wifi_manager:", text)
+        boarddev.log("wifi_manager", text)
 
     def close(self):
         pass
@@ -1760,8 +1765,8 @@ class _GfxUI(_ReplUI):
         if show is not None:
             try:
                 show()
-            except Exception:
-                pass
+            except Exception as exc:
+                boarddev.log("wifi_manager", "display refresh failed", exc, quiet=True)
 
     def _text(self, x, y, w, text, color, scale):
         """One opaque line: composed in a strip, sent in one blit."""
@@ -1792,7 +1797,7 @@ class _GfxUI(_ReplUI):
             qr.make()
             return qr.matrix
         except Exception as exc:
-            print("wifi_manager: QR code failed:", exc)
+            boarddev.log("wifi_manager", "QR code failed", exc)
             return None
 
     def _draw_qr(self, matrix, x, y, side):
@@ -1911,7 +1916,7 @@ class _LvUI(_ReplUI):
                 qr.update(data, len(data))
                 qr.set_pos(qx, qy)
             except Exception as exc:
-                print("wifi_manager: lv.qrcode failed:", exc)
+                boarddev.log("wifi_manager", "lv.qrcode failed", exc)
         lv.screen_load(scr)
         self.scr = scr
         self._refresh()
@@ -1924,7 +1929,8 @@ class _LvUI(_ReplUI):
         try:
             self.status_lbl.set_style_text_color(self.lv.color_hex(color), 0)
             self.status_lbl.set_text(text)
-        except Exception:
+        except Exception as exc:
+            boarddev.log("wifi_manager", "LVGL status update failed", exc, quiet=True)
             self.status_lbl = None  # deleted by an app switch: the REPL still gets it
             return
         self._refresh()
@@ -1937,14 +1943,14 @@ class _LvUI(_ReplUI):
                 if self.lv.screen_active() == self.scr:
                     self.lv.screen_load(self.prev)
                 self.scr.delete()
-            except Exception:
-                pass
+            except Exception as exc:
+                boarddev.log("wifi_manager", "closing the LVGL setup screen failed", exc, quiet=True)
             self.scr = self.status_lbl = None
 
     def _refresh(self):
         # Paint now: a CircuitPython join blocks in C and no timer runs meanwhile.
         try:
             self.lv.refr_now(None)
-        except Exception:
-            pass
+        except Exception as exc:
+            boarddev.log("wifi_manager", "LVGL display refresh failed", exc, quiet=True)
         _sleep_ms(10)

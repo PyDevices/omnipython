@@ -163,5 +163,61 @@ class CircuitPythonTests(unittest.TestCase):
         self.assertNotIn("sleep_ms", str(ctx.exception))
 
 
+class SyncTimeLogTests(unittest.TestCase):
+    """``wifi.sync_time()`` uses ``boarddev.log`` when available, and still
+    works standalone when ``wifi.py`` is the only file on a board."""
+
+    def setUp(self):
+        _clock[0] = 0
+
+    def tearDown(self):
+        for name in ("wifi", "network", "wifi_manager", "ntptime"):
+            sys.modules.pop(name, None)
+
+    def test_sync_time_routes_through_boarddev_log_and_prints_by_default(self):
+        import boarddev
+        import contextlib
+        import io
+
+        wifi, _ = _load(FakeWLAN())
+        ntp = types.ModuleType("ntptime")
+        ntp.settime = lambda: None
+        sys.modules["ntptime"] = ntp
+
+        prev = boarddev.set_log(None)
+        try:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertTrue(wifi.sync_time())
+            self.assertEqual(buf.getvalue().strip(), "wifi: ntp ok")
+
+            err = OSError("timeout")
+
+            def fail():
+                raise err
+
+            ntp.settime = fail
+            entries = []
+            boarddev.set_log(lambda source, message, exc: entries.append((source, message, exc)))
+            self.assertFalse(wifi.sync_time())
+            self.assertEqual(entries, [("wifi", "ntp failed", err)])
+        finally:
+            boarddev.set_log(prev)
+
+    def test_wifi_imports_and_logs_without_boarddev(self):
+        import contextlib
+        import io
+
+        ntp = types.ModuleType("ntptime")
+        ntp.settime = lambda: None
+        sys.modules["ntptime"] = ntp
+        with mock.patch.dict(sys.modules, {"boarddev": None}):
+            wifi, _ = _load(FakeWLAN())
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertTrue(wifi.sync_time())
+            self.assertEqual(buf.getvalue().strip(), "wifi: ntp ok")
+
+
 if __name__ == "__main__":
     unittest.main()

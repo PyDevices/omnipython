@@ -64,8 +64,6 @@ with each kind of peripheral described honestly by its role.
 - One concurrency model: library code runs as asyncio tasks, stepped in the
   background by a multimer timer, so the REPL answers while they run. Library
   modules stop starting threads, `endpointkit.providers.wifi` first.
-- Route Wi-Fi, package installer and `multimer` messages and handled failures
-  through the library log hook.
 
 ## Wi-Fi
 
