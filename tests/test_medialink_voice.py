@@ -136,7 +136,7 @@ class Level(unittest.TestCase):
         self.assertFalse(any(self.a_microphone_starting_up("level")))
 
     @unittest.skipUnless(HAVE_FEATURES, "needs audioanalysis with voice activity")
-    def test_digital_silence_is_not_the_rooms_quiet_to_audiofeatures(self):
+    def test_digital_silence_is_not_the_rooms_quiet_to_audioanalysis(self):
         self.assertFalse(any(self.a_microphone_starting_up("audioanalysis")))
 
     def in_a_very_quiet_room(self, sound, speech_only=True):
@@ -154,19 +154,19 @@ class Level(unittest.TestCase):
         return [voice.feed(f) for f in frames(mixed)]
 
     @unittest.skipUnless(HAVE_FEATURES, "needs audioanalysis with voice activity")
-    def test_a_hum_in_the_hiss_is_not_speech_to_audiofeatures(self):
+    def test_a_hum_in_the_hiss_is_not_speech_to_audioanalysis(self):
         # A 200 Hz hum about as loud as the hiss: the detector alone calls
         # half of it speech, though the level hardly moves.
         self.assertFalse(any(self.in_a_very_quiet_room(tone(16000 * 2, freq=200, level=5))))
 
     @unittest.skipUnless(HAVE_FEATURES, "needs audioanalysis with voice activity")
-    def test_a_faint_sound_well_over_a_quiet_room_is_speech_to_audiofeatures(self):
+    def test_a_faint_sound_well_over_a_quiet_room_is_speech_to_audioanalysis(self):
         # A mean absolute sample of about 25: -62 dBFS, a voice across a room
         # to a quiet microphone.
         self.assertTrue(any(self.in_a_very_quiet_room(tone(16000, freq=400, level=40), speech_only=False)))
 
     @unittest.skipUnless(HAVE_FEATURES, "needs audioanalysis with voice activity")
-    def test_a_long_sound_stays_speech_to_audiofeatures(self):
+    def test_a_long_sound_stays_speech_to_audioanalysis(self):
         # Four seconds of one note: the last frames still count, each heard
         # after the hold of the one before has run out.
         voice = medialink.VoiceActivity(detector="audioanalysis", hold_ms=50, speech_only=False)
