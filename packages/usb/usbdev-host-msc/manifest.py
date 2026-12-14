@@ -4,7 +4,7 @@
 
 metadata(
     description="Mount a USB flash drive plugged into this board's host port, over usb.core.",
-    version="0.1.1",
+    version="0.0.0",
 )
 
 require("usb-core")

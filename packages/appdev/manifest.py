@@ -6,7 +6,7 @@
 
 metadata(
     description="Portable app loops, input and LVGL integration.",
-    version="0.9.1rc7",
+    version="0.0.0",
 )
 
 require("multimer")

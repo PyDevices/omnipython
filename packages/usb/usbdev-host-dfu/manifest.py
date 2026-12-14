@@ -4,7 +4,7 @@
 
 metadata(
     description="Read the flash of a microcontroller sitting in its USB DFU bootloader, from this board's host port.",
-    version="0.1.0",
+    version="0.0.0",
 )
 
 require("usb-core")

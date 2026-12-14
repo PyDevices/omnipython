@@ -6,7 +6,7 @@
 
 metadata(
     description="PCM audio, tone output and audio endpoints.",
-    version="0.9.1rc7",
+    version="0.0.0",
 )
 
 require("boarddev")

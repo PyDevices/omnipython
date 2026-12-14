@@ -6,7 +6,7 @@
 
 metadata(
     description="Write fragmented MP4 streams.",
-    version="0.9.1rc7",
+    version="0.0.0",
 )
 
 package("omnipython/mp4mux", base_path="../../lib")

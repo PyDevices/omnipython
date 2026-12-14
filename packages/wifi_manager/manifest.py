@@ -6,7 +6,7 @@
 
 metadata(
     description="Join Wi-Fi and configure saved networks.",
-    version="0.9.1rc7",
+    version="0.0.0",
 )
 
 require("boarddev")

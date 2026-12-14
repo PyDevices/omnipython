@@ -30,7 +30,6 @@ Implementation Notes
 
 from displaydev.busdisplay import BusDisplay
 
-__version__ = "0.0.0+auto.0"
 __repo__ = "https://github.com/adafruit/Adafruit_CircuitPython_HX8357.git"
 
 _INIT_SEQUENCE = (

@@ -51,8 +51,6 @@ from ._ticks import (
     ticks_us,
 )
 
-__version__ = "0.2.0"
-
 
 def every(ms, callback, *, name=None):
     """A PERIODIC `Timer` firing ``callback(timer)`` every *ms*."""

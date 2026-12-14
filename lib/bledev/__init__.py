@@ -34,8 +34,6 @@ import asyncio
 import struct
 import sys
 
-__version__ = "0.1.0"
-
 # GATT characteristic property bits. The values are the Bluetooth spec's, and
 # the same ones MicroPython's bluetooth module and aioble use.
 FLAG_READ = 0x0002

@@ -7,7 +7,7 @@
 # module. lvgl.py only imports where LVGL is built in.
 metadata(
     description="Material Symbols icons at any size, drawn from a font that stays in flash.",
-    version="0.0.1",
+    version="0.0.0",
     license="MIT AND Apache-2.0",
 )
 

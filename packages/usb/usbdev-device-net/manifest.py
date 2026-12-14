@@ -4,7 +4,7 @@
 
 metadata(
     description="USB Ethernet device (CDC-NCM): the computer gets a network link to the board.",
-    version="0.1.0",
+    version="0.0.0",
 )
 
 require("usb-device")

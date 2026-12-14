@@ -45,8 +45,6 @@ from .devices import (
     TouchGrid,
 )
 
-__version__ = "0.1.3"
-
 __all__ = [
     "DEFAULT_REFRESH_MS",
     "ENCODER",
@@ -66,5 +64,4 @@ __all__ = [
     "Mouse",
     "Touch",
     "TouchGrid",
-    "__version__",
 ]

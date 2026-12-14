@@ -6,7 +6,7 @@
 
 metadata(
     description="HTTP, WebSocket and SSDP services.",
-    version="0.9.1rc7",
+    version="0.0.0",
 )
 
 require("multimer")

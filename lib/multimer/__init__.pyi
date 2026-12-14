@@ -10,7 +10,6 @@ from typing import Any, Literal
 
 __all__ = ['loop_running', 'Timer', 'alive', 'defer_while', 'hold', 'info', 'keepalive', 'pump', 'run_until', 'schedule', 'sleep_ms', 'stop_all', 'timers', 'uninterrupted', 'monotonic', 'run_deadline_hook', 'set_deadline_hook', 'ticks_add', 'ticks_diff', 'ticks_less', 'ticks_ms', 'ticks_us', 'every', 'after', 'asleep_ms', 'strategy', 'repl', 'report']
 
-__version__: str
 
 # Set on first access: the asyncio module in use (None if there is none) and
 # the name of the wake source in use (None before a timer was armed).

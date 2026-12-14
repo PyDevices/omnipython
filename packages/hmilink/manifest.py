@@ -6,7 +6,7 @@
 
 metadata(
     description="Link a control panel to a device.",
-    version="0.9.1rc7",
+    version="0.0.0",
 )
 
 require("endpointkit")

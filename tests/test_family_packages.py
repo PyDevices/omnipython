@@ -43,7 +43,7 @@ class FamilyPackages(unittest.TestCase):
         cls.tree = libbuild.Tree(Path(scratch) / "library")
         cls.tree.path.mkdir()
         cls.lock = libbuild.read_lock(ROOT)
-        cls.version = (ROOT / "VERSION").read_text().strip()
+        cls.version = "9.8.7.dev6"
         cls.split = libbuild.read_split(ROOT)
         cls.library = libbuild.DEFAULT_LIBRARY_NAME
         local = libbuild.local_names(ROOT, cls.lock)
@@ -76,7 +76,7 @@ class FamilyPackages(unittest.TestCase):
             for name, section in self.split.items() if not section.get("top-level")
             for module in section.get("host-only", ())
         )
-        self.assertEqual(set(libbuild.family_names(ROOT, self.lock, self.split)), FAMILIES)
+        self.assertEqual(set(libbuild.family_names(ROOT, self.split)), FAMILIES)
         self.assertEqual(set(self.manifests["omnipython"].deps), FAMILIES - {"bledev"} | {"endpointkit"})
         # Firmware from before the split has this file frozen in, and omip refuses a
         # package that needs a newer omnipython only when it finds it there.
@@ -127,12 +127,12 @@ class FamilyPackages(unittest.TestCase):
                     for item in self.manifests[dep].files:
                         path = folder / item.target_path
                         path.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copyfile(item.full_path, path)
+                        path.write_bytes(libbuild.tagged_source(item.full_path, item.metadata["version"]))
                 for path in sorted(self.paths({name})):
                     module = path.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
                     with self.subTest(package=name, module=module):
                         run = subprocess.run(
-                            [interpreter, "-c", f"import {module}"],
+                            [interpreter, "-c", f"import {module}; assert {module}.__version__ == {self.version!r}, {module}.__version__"],
                             cwd=folder, env=dict(os.environ, MICROPYPATH=f"{folder}:.frozen"),
                             capture_output=True, text=True, timeout=5,
                         )

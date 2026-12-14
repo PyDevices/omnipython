@@ -116,11 +116,6 @@ class PackageFile(unittest.TestCase):
         for name in names:
             self.assertTrue((PACKAGE / "midiports" / name).is_file(), name)
 
-    def test_versions_agree(self):
-        self.assertEqual(_package_json()["version"], midiports.__version__)
-        self.assertIn('version="{}"'.format(midiports.__version__),
-                      (PACKAGE / "manifest.py").read_text(encoding="utf-8"))
-
 
 class Contract(unittest.TestCase):
     def assertPasses(self, result):

@@ -83,9 +83,8 @@ pypi-extras = { ble = ["bleak>=1.0"] }
 #     omip.install("usbdev-host-msc")
 # and a board config can require() it by name. The manifest.py is the single
 # source for what a package is, requires and ships: the publisher reads it, and
-# a firmware build freezes the same file. Only the version changes. The index
-# carries the release's version, not the 0.1.0 in the manifest, so every
-# OmniPython package in it is at the same number. A section takes no other keys.
+# a firmware build freezes the same files. The build replaces 0.0.0 with the
+# release version. Palettes and pdwidgets read their own VERSION files.
 #
 # A package that require()s another here (usbdev-host-msc needs usb-core) must have
 # that one listed too; the publisher refuses to sync otherwise, and
@@ -107,6 +106,12 @@ pypi-extras = { ble = ["bleak>=1.0"] }
 # package. Every module of the package is in its manifest.py or here:
 # tests/test_mip_split.py fails on one that is in neither. These two are the
 # only keys a top-level section may add.
+
+[palettes]
+top-level = true
+
+[pdwidgets]
+top-level = true
 
 [midiports]
 top-level = true

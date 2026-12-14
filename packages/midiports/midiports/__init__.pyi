@@ -7,7 +7,6 @@ from _typeshed import ReadableBuffer, WriteableBuffer
 from types import TracebackType
 from typing import Any, NamedTuple
 
-__version__: str
 
 LOOPBACK: str
 """The name of the Windows MIDI loopback port."""
