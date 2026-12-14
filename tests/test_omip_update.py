@@ -217,6 +217,27 @@ class Updates(_Releases, _ResetSet, Indexes):
         stays = [line.split(":")[0] for line in out.getvalue().splitlines() if " stays at " in line]
         self.assertEqual(stays, ["app-gone stays at 1.0", "app-home stays at 1.0"])
 
+    def test_a_frozen_copy_meets_a_pin_found_after_a_loose_dep_unless_files_would_land_beside_it(self):
+        self.firmware({"applibs.ui": "1.0"})
+        kit = self.home / ".frozen" / "uikit"
+        kit.mkdir()
+        (kit / "__init__.py").write_text("V = 1\n")
+        sys.path.insert(0, ".frozen")
+        self.release("applibs.ui", "1.0", {"uikit/__init__.py": "V = 1\n"})
+        self.release("applibs.ui", "2.0", {"uikit/__init__.py": "V = 2\n"})
+        write_package(self.ours_dir, "loose", {"loose.py": "L = 1\n"}, deps=[["applibs.ui", "latest"]])
+        write_package(self.ours_dir, "exact", {"exact.py": "E = 1\n"}, deps=[["applibs.ui", "1.0"]])
+        for name, deps in (("loose-first", ("loose", "exact")), ("exact-first", ("exact", "loose"))):
+            with self.subTest(name):
+                write_package(self.ours_dir, name, {}, deps=[[dep, "latest"] for dep in deps])
+                self.assertTrue(self.install(name))
+                self.assertFalse((self.target / "uikit").exists())
+        # 2.0 adds a module the firmware lacks, which would land beside the frozen 1.0.
+        self.release("applibs.ui", "2.0", {"uikit/__init__.py": "V = 2\n", "uikit_extra.py": "V = 2\n"})
+        with self.assertRaisesRegex(OSError, "exact needs applibs.ui exactly at 1.0, but .* provides 2.0"):
+            self.install("loose-first")
+        self.assertFalse((self.target / "uikit_extra.py").exists())
+
     def test_conflicting_exact_pins_fail_before_any_files_land(self):
         write_package(self.ours_dir, "left", {"left.py": "LEFT = 1\n"}, deps=[["gizmo", "1.0"]])
         write_package(self.ours_dir, "right", {"right.py": "RIGHT = 1\n"}, deps=[["gizmo", "1.1"]])

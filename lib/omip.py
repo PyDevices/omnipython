@@ -2144,6 +2144,9 @@ def _apply(plan):
             if frozen != version:
                 raise OSError("%s needs %s exactly at %s. This firmware has %s frozen in. %s"
                               % (owner, _record_name(spec), version, frozen or "an unversioned copy", _how_to_replace()))
+            if not any(entry[0] == spec for entry in plan.records):
+                # All of it is frozen, so what the index provides doesn't land.
+                continue
         have, where = plan.versions.get(spec, ("", None))
         if have != version:
             raise OSError("%s needs %s exactly at %s, but %s provides %s"
