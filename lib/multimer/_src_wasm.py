@@ -19,8 +19,11 @@ name = "wasm"
 delivery = "idle"
 wakes_blocking = False
 # The bridge prints what its timer callback raises and carries on: the
-# dispatcher keeps a KeyboardInterrupt or SystemExit for later.
+# dispatcher keeps a SystemExit for later.
 protected = True
+# The bridge raises a Ctrl-C that landed in a callback again in the program the
+# callback interrupted, so the dispatcher has no need to keep one for later.
+returns_interrupts = True
 
 _ID = 0x7E11  # one browser timer for the dispatcher
 _wake = None
