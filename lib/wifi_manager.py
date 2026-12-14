@@ -230,7 +230,8 @@ def connect(
         ntp (bool): Set the clock from NTP once a network is joined. Skipped
             when the board was already connected.
         module (str): The module holding ``WIFI_SSID`` and ``WIFI_PASSWORD``
-            (or ``ssid`` and ``password``).  Default ``secrets``.
+            (or ``ssid`` and ``password``, as variables or in a dictionary
+            named ``secrets``).  Default ``secrets``.
         retry_s (int): Seconds to keep trying when a network turns away a
             password that has joined it before.  Default
             ``REFUSED_RETRY_S``; 0 gives up after two rounds.

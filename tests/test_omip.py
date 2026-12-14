@@ -1303,6 +1303,18 @@ class MicroPythonRun(Indexes):
         self.assertIn("IMPORTED aioble", out)
         self.assertEqual(self.landed(), ["aioble/__init__.py", "aioble/core.py", "bledev/__init__.py"])
 
+    def test_a_board_online_without_wifi_installs_though_its_station_is_down(self):
+        # Ethernet or USB networking: there is a radio, it isn't joined, and wifi_manager isn't installed.
+        (self.home / "network.py").write_text(FAKE_NETWORK.format(connected=False, joins=[]), encoding="utf-8")
+        for prompt in (False, True):
+            with self.subTest(prompt=prompt):
+                shutil.rmtree(self.target, ignore_errors=True)
+                self.target.mkdir()
+                out = self.run_mp(self.script(MP_INSTALL).replace("prompt=False", "prompt=%r" % prompt))
+                self.assertIn("wifi_manager isn't here", out)
+                self.assertIn("RESULT True", out, out)
+                self.assertEqual(self.landed(), ["aioble/__init__.py", "aioble/core.py", "bledev/__init__.py"])
+
     def test_the_record_versions_and_uninstall_on_micropython(self):
         out = self.run_mp(
             self.script(MP_INSTALL)
@@ -1763,7 +1775,8 @@ class MicroPythonRun(Indexes):
 
     def test_offline_without_wifi_manager_says_how_to_get_online(self):
         out = self.connect_with(manager=False)
-        self.assertIn("wifi_manager is missing", out)
+        self.assertIn("wifi_manager isn't here", out)
+        self.assertIn("ONLINE False", out)
         self.assertIn("network.WLAN", out)
         self.assertIn("wifi.radio", out)
         self.assertIn("mcuctl", out)
@@ -1771,7 +1784,7 @@ class MicroPythonRun(Indexes):
     def test_a_broken_wifi_manager_reports_its_import_error(self):
         out = self.connect_with(manager=False, files={"wifi_manager.py": "import missing_wifi_dependency\n"})
         self.assertIn("no module named 'missing_wifi_dependency'", out)
-        self.assertNotIn("wifi_manager is missing", out)
+        self.assertNotIn("wifi_manager isn't here", out)
 
     def test_omip_never_starts_setup_mode(self):
         copy_wifi_manager(self.home)

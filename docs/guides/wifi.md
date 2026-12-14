@@ -23,6 +23,8 @@ omip.install("wifi_manager")
 `omip` comes with OmniPython firmware. On other MicroPython firmware, run
 `mip.install("github:PyDevices/omnipython/lib/omip.py")` once to put it on the board.
 On CircuitPython, copy [`lib/omip.py`](https://github.com/PyDevices/omnipython/blob/main/lib/omip.py) to the board's `/lib`.
+The board has to be online for this first install: join once with
+`network.WLAN` on MicroPython or `wifi.radio` on CircuitPython.
 
 ## Three kinds of app
 

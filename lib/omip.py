@@ -8,8 +8,9 @@
     omip.install("bledev")
     omip.search("display")
 
-That gets the board online if it isn't, looks for the package on the OmniPython
-index and then on micropython-lib, and brings what it needs from both. On
+That joins Wi-Fi first if the board is offline and has `wifi_manager`. Then it
+looks for the package on the OmniPython index and then on micropython-lib, and
+brings what it needs from both. On
 CircuitPython it looks on a copy of Adafruit's library bundle between the two,
 so `omip.install("adafruit_display_text")` works as `circup` would. It takes
 the arguments of `mip.install`, and works on MicroPython, CircuitPython, desktop
@@ -1848,11 +1849,12 @@ _never_ask = False
 
 
 def connect(prompt=True, timeout=30):
-    """Get the board online, if it isn't already.
+    """Join Wi-Fi with `wifi_manager`, if the board isn't on it already.
 
-    Already connected, it does nothing. Otherwise it uses a `secrets` module or
-    `settings.toml`, and failing those asks at the REPL. A typed password is only
-    saved if you say so.
+    Already connected, it does nothing. Otherwise `wifi_manager` uses a `secrets`
+    module or `settings.toml`, and failing those asks at the REPL. A typed password
+    is only saved if you say so. Without `wifi_manager` it prints how to get online
+    and returns `False`. A board on Ethernet or USB networking can install anyway.
 
     Args:
         prompt (bool): Whether it may ask. A program with no one at the REPL
@@ -1873,10 +1875,11 @@ def connect(prompt=True, timeout=30):
     except ImportError as exc:
         if str(exc) != "no module named 'wifi_manager'" and getattr(exc, "name", None) != "wifi_manager":
             raise
-        raise OSError(
-            "Not online and wifi_manager is missing. Join Wi-Fi with network.WLAN (MicroPython) "
+        print(
+            "Not on Wi-Fi, and wifi_manager isn't here to join it. Use network.WLAN (MicroPython) "
             "or wifi.radio (CircuitPython) first, or install from a computer with mcuctl."
         )
+        return False
     return wifi_manager.connect_repl(prompt=prompt and not _never_ask, timeout=timeout)
 
 
