@@ -225,7 +225,8 @@ headset takes two. The ESP32-S3 and the ESP32-P4 at full speed have IN
 endpoints 1 to 4 and the REPL takes two, so a headset fills what's left.
 
 The sound card sizes its packets from the link's speed: 196 bytes a
-millisecond at full speed, 28 bytes every 125 us at high speed. A board can't
+millisecond at full speed, and at high speed 28 bytes every 125 us for the
+speaker and 196 a millisecond for the microphone. A board can't
 know which until a computer has configured it, so it starts with the
 controller's fastest guess and, if the computer is full speed, rewrites its
 endpoints and re-enumerates once, the first time it plays. If you know the

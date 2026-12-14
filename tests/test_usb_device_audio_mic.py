@@ -139,11 +139,11 @@ class MicrophoneTests(unittest.TestCase):
         FakeUSBDevice.fastest = HIGH
         mic = self.audio.MicrophoneInterface()
         blob = self.build(mic)
-        self.assertEqual(_endpoints(blob)[0][2], 28)
+        self.assertEqual(_endpoints(blob)[0][2:], (196, 4), "a millisecond at high speed too")
         FakeUSBDevice.link, FakeUSBDevice.mounted = FULL, True
         mic.on_open()
         self.request(mic, 0, 0x0B, 1, 1, to_host=False)  # the computer is full speed
-        self.assertEqual(_endpoints(blob)[0][2], 196, "the endpoint the computer re-reads")
+        self.assertEqual(_endpoints(blob)[0][2:], (196, 1), "the endpoint the computer re-reads")
         self.assertEqual(len(self.mp.scheduled), 1)
         self.assertEqual(FakeUSBDevice.streams, [], "it streams after the re-enumeration")
         self.mp.scheduled[0][0](None)
@@ -154,11 +154,13 @@ class MicrophoneTests(unittest.TestCase):
         FakeUSBDevice.fastest = HIGH
         hs = self.audio.HeadsetInterface()
         blob = self.build(hs)
-        self.assertEqual([e[2] for e in _endpoints(blob)], [28, 4, 28])
+        self.assertEqual([e[2] for e in _endpoints(blob)], [28, 4, 196])
+        self.assertEqual(_endpoints(blob)[2][3], 4)
         FakeUSBDevice.link, FakeUSBDevice.mounted = FULL, True
         hs.on_open()
         hs.service()
         self.assertEqual([e[2] for e in _endpoints(blob)], [196, 3, 196])
+        self.assertEqual(_endpoints(blob)[2][3], 1)
 
     # -- volume and mute
 
