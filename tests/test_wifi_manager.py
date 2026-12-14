@@ -13,11 +13,14 @@ are what keep a board on its network.
 import importlib
 import json
 import sys
+import tempfile
 import types
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import _env  # noqa: F401
+import _mprun
 import wifi_manager as wm
 from fake_wlan import FakeWLAN
 from fake_wlan import clock as _fake_clock
@@ -1163,7 +1166,7 @@ class LogTest(_Patched):
     """Library messages and diagnostic failures go through ``boarddev.log``
     without ever carrying a password."""
 
-    SECRET = "TopSecret-WiFi-Pass!99"
+    SECRET = "TopSecretWiFiPass99"
 
     def setUp(self):
         super().setUp()
@@ -1240,6 +1243,25 @@ class LogTest(_Patched):
         self.assertIsNone(s.run())
         self.assertIn(("wifi_manager", "stopping the setup access point failed.", ap_err), entries)
 
+    def test_micropython_reports_a_broken_secrets_file_without_the_password(self):
+        interpreter = _mprun.need_micropython(self)
+        for line, kind in (
+            ("WIFI_PASSWORD = %s" % self.SECRET, "NameError"),
+            ("WIFI_PASSWORD = int('%s')" % self.SECRET, "ValueError"),
+            ("WIFI_PASSWORD = '%s" % self.SECRET, "SyntaxError"),
+        ):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:
+                Path(tmp, "broken.py").write_text("WIFI_SSID = 'home'\n%s\n" % line)
+                code = (
+                    "import sys; sys.path[:0] = [%r, %r]; import boarddev, wifi_manager; "
+                    "boarddev.set_log(lambda *entry: print(entry)); wifi_manager._from_settings('broken')"
+                    % (tmp, str(_mprun.LIB))
+                )
+                result = _mprun.run([interpreter, "-c", code], timeout=60)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("broken failed to import: %s at broken.py, line 2" % kind, result.stdout)
+                self.assertNotIn(self.SECRET, result.stdout + result.stderr)
+
     def test_no_message_or_exception_carries_the_password(self):
         entries = []
         wm.boarddev.set_log(lambda source, message, exc: entries.append((source, message, exc)))
@@ -1263,16 +1285,30 @@ class LogTest(_Patched):
             with mock.patch.object(wm, "_store_read", return_value=bad_raw):
                 self.assertEqual(real_record(), [])
 
-        # SyntaxError in a credentials module whose offending line holds the password.
-        real_import = __import__
+        # A credentials file that fails with the password in the exception, or
+        # in the source line the exception carries.
+        for number, (line, kind) in enumerate(
+            (
+                ("WIFI_PASSWORD = %s" % self.SECRET, "NameError"),
+                ("WIFI_PASSWORD = int('%s')" % self.SECRET, "ValueError"),
+                ("WIFI_PASSWORD = '%s" % self.SECRET, "SyntaxError"),
+            )
+        ):
+            name = "broken_secrets_%d" % number
+            with tempfile.TemporaryDirectory() as tmp, mock.patch.object(wm, "_CP", False):
+                Path(tmp, name + ".py").write_text("WIFI_SSID = 'home'\n%s\n" % line)
+                with mock.patch.object(sys, "path", [tmp] + sys.path):
+                    self.assertEqual(wm._from_settings(name), [])
+            self.assertEqual(entries[-1][1], "%s failed to import: %s at %s.py, line 2" % (name, kind, name))
+            self.assertIsNone(entries[-1][2])
 
-        def bad_import(name, *args):
-            if name != "broken_secrets":
-                return real_import(name, *args)
-            raise SyntaxError("unterminated string", ("secrets.py", 2, 17, 'WIFI_PASSWORD = "%s\n' % self.SECRET))
-
-        with mock.patch("builtins.__import__", side_effect=bad_import), mock.patch.object(wm, "_CP", False):
-            self.assertEqual(wm._from_settings("broken_secrets"), [])
+        # A setup form whose password isn't valid UTF-8.
+        setup = wm._Setup.__new__(wm._Setup)
+        setup.http = mock.Mock(accept=lambda: (mock.Mock(), None))
+        request = ("POST", "/join", "ssid=home&password=%s%%FF" % self.SECRET)
+        with mock.patch.object(wm, "_read_request", return_value=request):
+            setup._serve_http()
+        self.assertEqual(entries[-1], ("wifi_manager", "page error: the request isn't valid UTF-8", None))
 
         self.assertTrue(entries)
         for source, message, exc in entries:

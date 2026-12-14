@@ -519,9 +519,9 @@ def _from_settings(module="secrets"):
     except ImportError:
         s = None
     except Exception as exc:
-        if isinstance(exc, SyntaxError) and getattr(exc, "text", None):
-            exc = SyntaxError("%s (%s, line %s)" % (exc.msg, exc.filename, exc.lineno))
-        boarddev.log("wifi_manager", "%s failed to import." % module, exc)
+        # Not the exception itself: its message, or the source line it carries,
+        # can hold the password, as with one typed without its quotes.
+        boarddev.log("wifi_manager", "%s failed to import: %s" % (module, _kind_and_line(exc)))
         s = None
     if s is not None:
         table = getattr(s, "secrets", {})
@@ -536,6 +536,27 @@ def _from_settings(module="secrets"):
         if ssid:
             found.append({"ssid": ssid, "password": os.getenv("CIRCUITPY_WIFI_PASSWORD") or ""})
     return found
+
+
+def _kind_and_line(exc):
+    """An exception's type and the file and line it came from, not its message."""
+    import io
+
+    out = io.StringIO()
+    if hasattr(sys, "print_exception"):  # MicroPython and CircuitPython
+        sys.print_exception(exc, out)
+    else:
+        import traceback
+
+        traceback.print_exception(type(exc), exc, exc.__traceback__, file=out)
+    where = ""
+    for line in out.getvalue().split("\n"):
+        parts = line.strip().split('"')
+        if len(parts) == 3 and parts[0] == "File " and parts[2].startswith(", line "):
+            number = parts[2][7:].split(",")[0].strip()
+            if number.isdigit():
+                where = " at %s, line %s" % (parts[1].replace("\\", "/").split("/")[-1], number)
+    return type(exc).__name__ + where
 
 
 def _save_credentials(ssid, password):
@@ -1344,6 +1365,8 @@ class _Setup:
             req = _read_request(conn)
             if req is not None:
                 _sendall(conn, self._respond(*req))
+        except UnicodeError:  # it can carry the bytes, and so the password
+            boarddev.log("wifi_manager", "page error: the request isn't valid UTF-8")
         except Exception as exc:
             boarddev.log("wifi_manager", "page error.", exc)
         finally:
