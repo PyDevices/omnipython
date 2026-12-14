@@ -9,6 +9,6 @@ metadata(
     version="0.0.0",
 )
 
-# For Wi-Fi, omip uses network on MicroPython and the native wifi module on CircuitPython.
+# An online board can install packages with this file alone.
 
 module("omip.py", base_path="../../lib")
