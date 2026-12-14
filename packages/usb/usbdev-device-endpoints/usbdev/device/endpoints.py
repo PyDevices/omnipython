@@ -97,10 +97,10 @@ import boarddev
 
 import os
 import sys
-import time
 
 import endpointkit
 from endpointkit import device as devside
+from multimer import asleep_ms, background, hold, load_asyncio, sleep_ms, ticks_add, ticks_diff, ticks_ms
 import usb.device
 
 #: The HID devices each kind serves, by the names ``usb_hid.Device`` gives them.
@@ -577,15 +577,104 @@ class NetOut(DeviceProvider):
         self.itf = None
 
 
-class CameraOut(DeviceProvider):
+class _TaskOut(DeviceProvider):
+    """A USB role with a task that belongs to one activation."""
+
+    def __init__(self, kind, port):
+        DeviceProvider.__init__(self, kind, port)
+        self._token = None
+        self._task = None
+
+    def _spawn(self):
+        token = object()
+        with hold():
+            self._token = token
+            self._task = background(self._run(token))
+
+    async def _run(self, token):
+        try:
+            await self._loop(token)
+        except Exception as exc:  # noqa: BLE001 - report the stopped stream
+            boarddev.log("usbdev.device.endpoints", self._stopped_message, exc)
+        finally:
+            with hold():
+                if self._token is token:
+                    self._token = self._task = None
+
+    def _stop(self):
+        with hold():
+            task = self._task
+            # Invalidate before cancelling. A suspended task may unwind after
+            # the role has released its hardware or opened it again.
+            self._token = self._task = None
+            if task is None:
+                return
+            if sys.implementation.name == "micropython":
+                aio = load_asyncio()
+                try:
+                    current = aio.current_task()
+                except RuntimeError:
+                    current = None
+                if task is current:
+                    # A timer callback can interrupt this task. MicroPython
+                    # requires another task to cancel it.
+                    aio.create_task(_cancel(task))
+                    return
+            task.cancel()
+
+    def turn_off(self):
+        with hold():
+            self._stop()
+            try:
+                self.port.remove(self._function)
+            finally:
+                self._release()
+
+    def let_go(self):
+        with hold():
+            self._stop()
+            self._release()
+
+
+async def _cancel(task):
+    task.cancel()
+
+
+class _MicRead:
+    """Hold multimer delivery during each synchronous part of an async read."""
+
+    def __init__(self, card, token, read):
+        self.card = card
+        self.token = token
+        self.read = read
+
+    def __iter__(self):
+        value = None
+        try:
+            while True:
+                with hold():
+                    if self.card._token is not self.token:
+                        return 0
+                    try:
+                        pending = self.read.send(value)
+                    except StopIteration as done:
+                        return done.value
+                value = yield pending
+        finally:
+            self.read.close()
+
+    __await__ = __iter__
+
+
+class CameraOut(_TaskOut):
     """The board's camera as a webcam to the computer (UVC, MJPEG).
 
     Its endpoints are the computer, ``"0"``, and ``"off"``: the kind takes
     one choice at a time, so turning the webcam off is a choice too.
 
-    While it's on, a thread takes the camera's frames, scales each to the
-    size the computer chose on the chip's scaler, encodes it as a JPEG on
-    the chip's encoder and queues it for the port, which sends it from C.
+    While it's on, a background task scales the camera's frames to the
+    size the computer chose, encodes them as JPEG and queues them for the
+    port. The scaler, encoder and port send path run on the chip.
     The camera opens in its landscape mode nearest 4:3, and the frame is cut
     to 4:3 from its middle.
 
@@ -601,9 +690,11 @@ class CameraOut(DeviceProvider):
     SIZES = ((640, 480), (320, 240))
     FPS = 30
     QUALITY = 80
+    _function = "uvc"
+    _stopped_message = "The USB webcam stopped."
 
     def __init__(self, port, camera=None):
-        DeviceProvider.__init__(self, "camera.out", port)
+        _TaskOut.__init__(self, "camera.out", port)
         self.camera = camera
         self.cam = None
         self.itf = None
@@ -612,8 +703,6 @@ class CameraOut(DeviceProvider):
         #: Frames sent since the webcam went on.
         self.frames = 0
         self._bufs = {}
-        self._running = False
-        self._alive = False
 
     def interface(self):
         return self.itf
@@ -655,9 +744,11 @@ class CameraOut(DeviceProvider):
             self._release()
             raise
         self.frames = 0
-        self._running = True
-        self._alive = True
-        self._spawn()
+        try:
+            self._spawn()
+        except Exception:
+            self.turn_off()
+            raise
 
     def _open(self):
         """The camera, in its landscape mode nearest 4:3: a sensor opens in
@@ -674,38 +765,22 @@ class CameraOut(DeviceProvider):
         cam.deinit()
         return make(format=best[0])
 
-    def _spawn(self):
-        import _thread
-
-        # The pump is shallow; on CPython a stack this small would be far too small.
-        if sys.implementation.name != "cpython":
-            try:
-                _thread.stack_size(16 * 1024)
-            except Exception:  # noqa: BLE001 - a port without it keeps its default
-                pass
-        _thread.start_new_thread(self._run, ())
-
-    def _run(self):
+    async def _loop(self, token):
         period = 1000 // self.FPS
-        last = time.ticks_ms()
-        try:
-            while self._running:
-                itf = self.itf
-                if itf is None or not itf.streaming or not itf.wants_frame():
-                    time.sleep_ms(5)
-                    continue
-                # Waiting for a frame holds the interpreter, so sleep through
-                # most of the frame first: the camera's next one is then
-                # ready, or nearly.
-                wait = period - time.ticks_diff(time.ticks_ms(), last)
-                if wait > 0:
-                    time.sleep_ms(wait)
-                last = time.ticks_ms()
-                self.step()
-        except Exception as exc:  # noqa: BLE001 - said, and the webcam stops sending
-            boarddev.log("usbdev.device.endpoints", "The USB webcam stopped.", exc)
-        finally:
-            self._alive = False
+        last = ticks_add(ticks_ms(), -period)
+        while self._token is token:
+            wait = period - ticks_diff(ticks_ms(), last)
+            if wait <= 0:
+                wait = 5
+                # multimer callbacks can turn the webcam off between bytecodes.
+                with hold():
+                    if self._token is not token:
+                        return
+                    started = ticks_ms()
+                    if self.step():
+                        last = started
+                        wait = max(0, period - ticks_diff(ticks_ms(), last))
+            await asleep_ms(wait)
 
     def step(self):
         """Send the camera's next frame at the size the computer chose; False
@@ -718,7 +793,7 @@ class CameraOut(DeviceProvider):
         buf = self._bufs.get((w, h))
         if buf is None:
             buf = self._bufs[(w, h)] = _aligned(w * h * 2)
-        if self.cam.capture_scaled(buf, w, h, src_rect=self.crop, timeout=200) is None:
+        if self.cam.capture_scaled(buf, w, h, src_rect=self.crop, timeout=0) is None:
             return False
         jpeg = self.encoder.encode(buf, w, h)
         # A busy picture can come out over the size the computer was told a
@@ -727,24 +802,6 @@ class CameraOut(DeviceProvider):
             return False
         self.frames += 1
         return True
-
-    def _stop(self):
-        self._running = False
-        for _ in range(100):
-            if not self._alive:
-                break
-            time.sleep_ms(10)
-
-    def turn_off(self):
-        self._stop()
-        try:
-            self.port.remove("uvc")
-        finally:
-            self._release()
-
-    def let_go(self):
-        self._stop()
-        self._release()
 
     def _release(self):
         cam, self.cam, self.itf, self.encoder = self.cam, None, None, None
@@ -790,7 +847,7 @@ def _aligned(n):
     return memoryview(raw)[off : off + n]
 
 
-class SoundCardOut(DeviceProvider):
+class SoundCardOut(_TaskOut):
     """The board as a sound card to the computer (UAC2): a speaker it plays
     to, a microphone it records from, or a headset that is both at once.
 
@@ -803,9 +860,9 @@ class SoundCardOut(DeviceProvider):
     What the computer plays goes from the USB interrupt into a ring that the
     board's audio pump plays through ``audio_out``, mixed with whatever else
     the board is playing. What the computer records comes from ``pcm_in``: a
-    thread keeps `QUEUE_MS` of it waiting in the port's ring, so the computer
-    still has sound while the board's other work holds the interpreter (a
-    garbage collection, a screen redraw). A pause that nearly empties it
+    background task keeps `QUEUE_MS` of it waiting in the port's ring, so
+    the computer still has sound during garbage collection or a redraw.
+    A pause that nearly empties the ring
     deepens the queue for the rest of the recording, up to `QUEUE_MAX_MS`,
     and the queue is kept at its depth by sending one sample more or fewer
     now and then, never by dropping a piece of sound. `dropped`,
@@ -848,9 +905,11 @@ class SoundCardOut(DeviceProvider):
     SERVICE_MS = 5
     #: How much of the microphone's sound moves at a time, in milliseconds.
     CHUNK_MS = 4
+    _function = "uac"
+    _stopped_message = "The USB sound card stopped."
 
     def __init__(self, port, audio_out=None, pcm_in=None, speaker=True, microphone=True):
-        DeviceProvider.__init__(self, "soundcard.out", port)
+        _TaskOut.__init__(self, "soundcard.out", port)
         self.audio_out = audio_out
         self.pcm_in = pcm_in
         self.speaker = speaker
@@ -884,8 +943,6 @@ class SoundCardOut(DeviceProvider):
         #: Sample frames sent more (positive) or fewer (negative) to keep the queue's depth.
         self.slipped = 0
         self._recording = False
-        self._running = False
-        self._alive = False
 
     def interface(self):
         return self.itf
@@ -981,9 +1038,11 @@ class SoundCardOut(DeviceProvider):
         self._ms_bytes = ms_bytes
         self.dropped = self.skipped = self.underruns = self.slipped = 0
         self._recording = False
-        self._running = True
-        self._alive = True
-        self._spawn()
+        try:
+            self._spawn()
+        except Exception:
+            self.turn_off()
+            raise
 
     def _follow(self):
         """Set the board's volume and gain to what the computer chose."""
@@ -999,25 +1058,38 @@ class SoundCardOut(DeviceProvider):
             self.pcm.set_gain(mic)
         self._levels = (out, mic)
 
-    def _spawn(self):
-        import _thread
-
-        # The loop is shallow; on CPython a stack this small would be far too small.
-        if sys.implementation.name != "cpython":
-            try:
-                _thread.stack_size(16 * 1024)
-            except Exception:  # noqa: BLE001 - a port without it keeps its default
-                pass
-        _thread.start_new_thread(self._run, ())
-
-    def _run(self):
-        try:
-            while self._running:
-                self.step()
-        except Exception as exc:  # noqa: BLE001 - said, and the sound card stops moving sound
-            boarddev.log("usbdev.device.endpoints", "The USB sound card stopped.", exc)
-        finally:
-            self._alive = False
+    async def _loop(self, token):
+        with hold():
+            if self._token is not token:
+                return
+            pcm, chunk = self.pcm, self._chunk
+            aread = getattr(pcm, "areadinto", None)
+        while self._token is token:
+            with hold():
+                if self._token is not token:
+                    return
+                itf = self.itf
+                if self.ring is not None:
+                    itf.service()
+                if aread is not None:
+                    read = aread(chunk)
+                elif pcm is not None:
+                    n = pcm.readinto(chunk)
+            if pcm is None:
+                await asleep_ms(self.SERVICE_MS)
+                continue
+            if aread is not None:
+                n = await _MicRead(self, token, read)
+            with hold():
+                if self._token is not token:
+                    return
+                if n:
+                    self._queue_chunk(itf, n)
+            # A pump read waits only on an empty ring, so successive reads
+            # drain the backlog after a pause. A synchronous source still
+            # needs an opportunity to give the loop back.
+            if aread is None or not n:
+                await asleep_ms(0 if n else self.CHUNK_MS)
 
     def step(self):
         """Steer the computer's clock to the speaker's ring, then move the
@@ -1044,11 +1116,13 @@ class SoundCardOut(DeviceProvider):
         if self.ring is not None:
             itf.service()
         if self.pcm is None:
-            time.sleep_ms(self.SERVICE_MS)
+            sleep_ms(self.SERVICE_MS)
             return
-        n = self.pcm.readinto(self._chunk)
-        now = time.ticks_ms()
-        gap = time.ticks_diff(now, self._read_at)
+        self._queue_chunk(itf, self.pcm.readinto(self._chunk))
+
+    def _queue_chunk(self, itf, n):
+        now = ticks_ms()
+        gap = ticks_diff(now, self._read_at)
         self._read_at = now
         mic = itf.mic
         if not itf.recording:
@@ -1065,14 +1139,14 @@ class SoundCardOut(DeviceProvider):
             self._fill(mic, self._target)
             self._level = self._target
             self._sent = sent
-            self._took_at = time.ticks_add(now, -1000)
+            self._took_at = ticks_add(now, -1000)
             self._taking = False
             self._since_slip = 0
         if sent != self._sent:
             self._sent = sent
             self._took_at = now
         waiting = mic.any()
-        if time.ticks_diff(now, self._took_at) > 2 * self.CHUNK_MS:
+        if ticks_diff(now, self._took_at) > 2 * self.CHUNK_MS:
             # The computer has the stream open but isn't taking packets (as
             # a recording starts): the sound was never due in the recording.
             # Keep the queue at its depth in silence, so the recording starts
@@ -1131,24 +1205,6 @@ class SoundCardOut(DeviceProvider):
         silence = bytes(len(self._chunk))
         while mic.any() + len(silence) <= depth and mic.write(silence):
             pass
-
-    def _stop(self):
-        self._running = False
-        for _ in range(100):
-            if not self._alive:
-                break
-            time.sleep_ms(10)
-
-    def turn_off(self):
-        self._stop()
-        try:
-            self.port.remove("uac")
-        finally:
-            self._release()
-
-    def let_go(self):
-        self._stop()
-        self._release()
 
     def _release(self):
         out, pcm = self.out, self.pcm

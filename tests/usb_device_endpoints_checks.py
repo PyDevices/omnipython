@@ -12,6 +12,7 @@ runs as roles are chosen and let go. test_usb_device_endpoints.py runs this
 under both interpreters.
 """
 
+import asyncio
 import os
 import sys
 
@@ -20,6 +21,7 @@ sys.path.insert(0, _root + "/packages/endpointkit")
 sys.path.insert(0, _root + "/lib")
 
 import endpointkit  # noqa: E402
+import multimer  # noqa: E402
 
 FAILS = []
 
@@ -190,6 +192,7 @@ class Camera:
                 return (w, h, w * h * 2)
 
     def capture_scaled(self, dst, w, h, src_rect=None, timeout=1000):
+        assert timeout == 0 and self.open
         self.scaled.append((len(dst), w, h, src_rect))
         return (w, h) if self.frame else None
 
@@ -375,6 +378,12 @@ class FakeBoard:
 
 
 class FakeBoarddev:
+    logs = []
+
+    @staticmethod
+    def log(module, message, exc):
+        FakeBoarddev.logs.append((module, message, exc))
+
     @staticmethod
     def name():
         return "Test Board"
@@ -634,7 +643,7 @@ def t_webcam():
     made = endpoints["register"](reg)
     cam_out = [p for p in made if p.kind == "camera.out"][0]
     spawned = []
-    cam_out._spawn = lambda: spawned.append(1) or setattr(cam_out, "_alive", False)
+    cam_out._spawn = lambda: spawned.append(1)
     ways = [(ep.local_id, ep.label) for ep in reg.endpoints("camera.out")]
     check(ways == [("0", "Computer over USB"), ("off", "Off")], "the webcam is on for the computer, or off: %r" % ways)
     check(endpointkit.title("camera.out") == "Webcam to", "under Webcam to")
@@ -646,7 +655,7 @@ def t_webcam():
     check(itf.format == "mjpeg" and itf.sizes == ((640, 480), (320, 240)) and itf.fps == 30,
           "MJPEG at 640x480 or 320x240, 30 a second")
     check(itf.interface_str == "Test Board camera", "named for the board: %r" % itf.interface_str)
-    check(spawned == [1], "a thread feeds it")
+    check(spawned == [1], "a task feeds it")
     cam = cam_out.cam
     check([c.format for c in Camera.opened[-2:]] == ["tall", "binned"] and not Camera.opened[-2].open and cam.open,
           "a tall first mode gives way to the landscape one nearest 4:3")
@@ -836,7 +845,7 @@ def t_soundcard():
     made = endpoints["register"](reg)
     card = [p for p in made if p.kind == "soundcard.out"][0]
     spawned = []
-    card._spawn = lambda: spawned.append(1) or setattr(card, "_alive", False)
+    card._spawn = lambda: spawned.append(1)
     ways = [(ep.local_id, ep.label) for ep in reg.endpoints("soundcard.out")]
     check(ways == [("speaker", "Speaker"), ("mic", "Microphone"), ("headset", "Headset"), ("off", "Off")],
           "a speaker, a microphone, a headset or off: %r" % ways)
@@ -844,8 +853,10 @@ def t_soundcard():
           "under Sound card to, on the Settings side")
     check(reg.endpoints("soundcard.out")[0].caps.get("protocol") == "uac", "it says it's USB audio")
 
-    saved_time = endpoints["time"]
-    endpoints["time"] = Clock
+    clock_names = ("sleep_ms", "ticks_ms", "ticks_diff", "ticks_add")
+    saved_clock = {name: endpoints[name] for name in clock_names}
+    for name in clock_names:
+        endpoints[name] = getattr(Clock, name)
     try:
         # The speaker: the computer's sound goes to the pump's ring, played on the board's output.
         reg.select("keys.out", "usb-device-keys-out:0")
@@ -857,10 +868,10 @@ def t_soundcard():
         check(isinstance(spk.sink, PumpRing) and out.playing is spk.sink, "the output plays the ring the computer fills")
         check(out.fmt.rate == 48000 and out.fmt.channels == 2 and out.fmt.bits == 16, "48 kHz stereo, 16-bit")
         check(spk.interface_str == "Test Board sound card", "named for the board: %r" % spk.interface_str)
-        check(card.pcm is None and spawned == [1], "no microphone opened, and a thread keeps the clock")
+        check(card.pcm is None and spawned == [1], "no microphone opened, and a task keeps the clock")
         check(out.volumes == [85], "at the board's listening level: %r" % out.volumes)
         card.step()
-        check(spk.serviced == 1, "the thread steers the computer's clock")
+        check(spk.serviced == 1, "the task steers the computer's clock")
         spk.volume = -20 * 256
         spk.opened = True
         reg.poll()
@@ -973,7 +984,7 @@ def t_soundcard():
         check(reg.selection("soundcard.out") == ["usb-device-soundcard-out:off"], "the picker shows it off")
         reg.select("keys.out", [])
     finally:
-        endpoints["time"] = saved_time
+        endpoints.update(saved_clock)
     endpoints["unregister"](reg, made)
 
     # An output that won't open is said in the picker, and the port is left alone.
@@ -1044,9 +1055,170 @@ def t_program_takes_the_port():
     endpoints["unregister"](reg, made)
 
 
+class BufferedInput(Input):
+    """A clocked microphone whose next read waits only if its ring is empty."""
+
+    def __init__(self, fmt):
+        super().__init__(fmt)
+        self.ready = asyncio.Event()
+        self.chunks = 0
+        self.waiting = False
+
+    def readinto(self, buf):
+        raise AssertionError("the task used a blocking microphone read")
+
+    async def areadinto(self, buf):
+        self.waiting = True
+        while not self.chunks:
+            self.ready.clear()
+            await self.ready.wait()
+        self.waiting = False
+        assert self.is_open
+        self.chunks -= 1
+        return super().readinto(buf)
+
+
+async def until(check_ready):
+    for _ in range(100):
+        if check_ready():
+            return
+        await multimer.asleep_ms(1)
+    raise AssertionError("the task did not reach the expected state")
+
+
+async def t_background_restart():
+    webcam = endpoints["CameraOut"](endpoints["Port"](), camera=Camera)
+    webcam.turn_on()
+    webcam.itf.streaming = True
+    old_task = webcam._task
+    old_cam, old_itf = webcam.cam, webcam.itf
+    try:
+        await until(lambda: webcam.frames == 1)
+        webcam.turn_off()
+        check(not old_cam.open and not old_task.done(), "off releases the camera before the old task unwinds")
+        webcam.turn_on()
+        webcam.itf.streaming = True
+        new_task = webcam._task
+        await until(lambda: old_task.done() and (webcam.frames or webcam._task is not new_task))
+        check(webcam._task is new_task and not new_task.done() and len(old_itf.written) == 1
+              and webcam.frames == 1, "a retiring webcam task leaves the new activation alone")
+    finally:
+        webcam.turn_off()
+        await multimer.asleep_ms(0)
+
+
+async def t_background_stop():
+    card = endpoints["SoundCardOut"](endpoints["Port"](), pcm_in=BufferedInput)
+    card._start(card.MIC)
+    mic, task = card.pcm, card._task
+    try:
+        await until(lambda: mic.waiting)
+
+        async def stop():
+            started = multimer.ticks_ms()
+            card.turn_off()
+            return task.done(), multimer.ticks_diff(multimer.ticks_ms(), started)
+
+        done_in_stop, elapsed = await asyncio.create_task(stop())
+        check(not done_in_stop and not mic.is_open and card.itf is None and elapsed < 500,
+              "another task can turn off the card without waiting for its worker (%d ms)" % elapsed)
+        await until(task.done)
+    finally:
+        card.turn_off()
+        await multimer.asleep_ms(0)
+
+
+async def t_background_catch_up():
+    card = endpoints["SoundCardOut"](endpoints["Port"](), pcm_in=BufferedInput, audio_out=Output)
+    card._start(card.HEADSET)
+    mic, itf = card.pcm, card.itf
+    saved_ticks = endpoints["ticks_ms"]
+    endpoints["ticks_ms"] = Clock.ticks_ms
+    Clock.now = 0
+    try:
+        await until(lambda: mic.waiting)
+        itf.recording = True
+        mic.chunks = 1
+        mic.ready.set()
+        await until(lambda: card.skipped > 0 and mic.waiting)
+        chunk = len(card._chunk)
+        held = 12
+        Clock.now += held * card.CHUNK_MS
+        itf.take(held * card.CHUNK_MS)
+        mic.chunks = held
+        mic.ready.set()
+        # This task goes back on the queue just behind the woken reader.
+        await multimer.asleep_ms(0)
+        check(mic.read == (held + 1) * chunk and mic.waiting, "a late wake drains every complete chunk")
+        check(itf.mic.any() == card.QUEUE_MS * card._ms_bytes and card.underruns == 0 and card.dropped == 0,
+              "the queued sound makes up what the host took during the pause")
+    finally:
+        endpoints["ticks_ms"] = saved_ticks
+        card.turn_off()
+        await multimer.asleep_ms(0)
+
+
+async def t_background_timer_stop():
+    def turn_off(_):
+        card.turn_off()
+        stopped.append(True)
+
+    class TimerInput(Input):
+        async def areadinto(self, buf):
+            multimer.after(1, turn_off)
+            started = multimer.ticks_ms()
+            while multimer.ticks_diff(multimer.ticks_ms(), started) < 5:
+                pass
+            multimer.pump()
+            assert self.is_open, "a timer closed the microphone in the middle of a read"
+            return super().readinto(buf)
+
+    stopped = []
+    card = endpoints["SoundCardOut"](endpoints["Port"](), pcm_in=TimerInput)
+    before = len(FakeBoarddev.logs)
+    card._start(card.MIC)
+    task = card._task
+    try:
+        await until(task.done)
+        check(stopped == [True] and card.pcm is None and len(FakeBoarddev.logs) == before,
+              "timer stop waits for a synchronous read slice and retires the task")
+    finally:
+        card.turn_off()
+
+
+async def t_background_failure():
+    class FailingInput(Input):
+        async def areadinto(self, buf):
+            raise OSError("capture failed")
+
+    card = endpoints["SoundCardOut"](endpoints["Port"](), pcm_in=FailingInput)
+    card._start(card.MIC)
+    task = card._task
+    try:
+        await until(task.done)
+        module, message, exc = FakeBoarddev.logs[-1] if FakeBoarddev.logs else (None, None, None)
+        check((module, message, str(exc)) == ("usbdev.device.endpoints", "The USB sound card stopped.", "capture failed"),
+              "a failed loop reports its exception through boarddev")
+        check(card._task is None, "a failed loop clears its own task")
+    finally:
+        card.turn_off()
+
+
+async def background_checks():
+    await t_background_restart()
+    await t_background_stop()
+    await t_background_catch_up()
+    await t_background_timer_stop()
+    await t_background_failure()
+
+
 if __name__ == "__main__":
-    for name in sorted(k for k in globals() if k.startswith("t_")):
-        globals()[name]()
+    if sys.argv[1:] == ["background"]:
+        asyncio.run(background_checks())
+        multimer.stop_background()
+    else:
+        for name in sorted(k for k in globals() if k.startswith("t_") and not k.startswith("t_background_")):
+            globals()[name]()
     if FAILS:
         print("%d checks failed" % len(FAILS))
         sys.exit(1)

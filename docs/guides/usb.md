@@ -181,6 +181,12 @@ device, the way a call app on the computer expects them. One is on at a time,
 and the computer's volume and mute set the board's volume and its
 microphone's gain.
 
+The webcam and sound card use [background tasks](background-tasks.md) from
+`multimer`, installed with `usbdev-device-endpoints` from the OmniPython
+package index. The webcam checks for frames with the camera's shortest timeout.
+The sound card uses the microphone's async read when available. A microphone
+with a blocking read can hold up the prompt and other tasks until it returns.
+
 The card as a drive is refused while the board has the card mounted, and none
 of these choices comes back after a restart. A program that calls
 `usb.device.get().init()` itself takes the port over: the roles the picker
