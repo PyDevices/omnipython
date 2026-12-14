@@ -1,3 +1,14 @@
+## v0.9.1rc9 (2026-12-14)
+
+- docs: the stack page lists Clock with its faces and app wheel (#1287)
+- omip, libbuild: install a release's apps with that release's libraries (#1283)
+- Library log: handled failures in the display, audio, BLE and MIDI code (#1284)
+- lib-lock: applibs 0.2.1rc9 (#1285)
+- multimer: asyncio tasks run in the background while the prompt stays free (#1276)
+- wifi_manager: joins and failures reach the library log hook (#1281)
+- Docs: the stack page names the mip package that installs each library (#1282)
+- boarddev: one log hook for library messages and handled failures (#1278)
+
 ## v0.9.1rc8 (2026-12-14)
 
 
