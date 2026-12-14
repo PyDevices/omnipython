@@ -12,6 +12,7 @@ and lets Python read the RX half; these tests hold ``PumpPCMInput`` and
 
 from pathlib import Path
 import array
+import asyncio
 import sys
 import unittest
 
@@ -102,6 +103,24 @@ class ReadingTheRxHalf(DriverFixture):
         self.driver.rx_read = read
         buf = bytearray(len(delivered))
         self.assertEqual(len(delivered), mic.readinto(buf))
+        self.assertEqual(delivered, bytes(buf))
+
+    def test_areadinto_waits_for_the_next_block(self):
+        mic = self.make()
+        mic.open()
+        delivered = bytes(range(200)) * 2
+        later = [delivered[:150], delivered[150:]]
+        real_read = self.driver.rx_read
+
+        def read(buf):
+            n = real_read(buf)
+            if n == 0 and later:
+                self.driver.deliver(later.pop(0))
+            return n
+
+        self.driver.rx_read = read
+        buf = bytearray(len(delivered))
+        self.assertEqual(len(delivered), asyncio.run(mic.areadinto(buf)))
         self.assertEqual(delivered, bytes(buf))
 
     def test_readinto_fills_a_typed_array_in_order(self):
