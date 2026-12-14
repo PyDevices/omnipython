@@ -51,7 +51,7 @@ and Android.
   Get it: `mip`, from the board's folder. Runs on: MP, CP, Desktop.
 - [`omip`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/bring-up-a-board.md): Install a package on a board in one line, with what it needs from micropython-lib, or Adafruit's libraries on CircuitPython, after getting the board online if it isn't; list what has a newer release and update it, downloading everything before anything changes.\
   Get it: `mip omip`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web.
-- [`omnipython`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Install every library in the omnipython repository at once. Each one is also a package of its own, for a board with less room.\
+- [`omnipython`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Install the core libraries together: displays, apps, timers, audio, networking, board setup and links between devices. Each is also a package of its own, for a board with less room.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`omnipython-stock`](https://github.com/PyDevices/omnipython/tree/main/packages/omnipython-stock): Install the libraries that run on stock MicroPython or CircuitPython firmware in one line, at their newest.\
   Get it: `omip` from GitHub. Runs on: MP, CP.
