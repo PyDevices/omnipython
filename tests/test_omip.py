@@ -1315,6 +1315,22 @@ class MicroPythonRun(Indexes):
                 self.assertIn("RESULT True", out, out)
                 self.assertEqual(self.landed(), ["aioble/__init__.py", "aioble/core.py", "bledev/__init__.py"])
 
+    def test_an_older_wifi_manager_joins_what_it_knows_and_a_failure_stops_nothing(self):
+        # Older firmware freezes in a wifi_manager with no connect_repl().
+        (self.home / "network.py").write_text(FAKE_NETWORK.format(connected=False, joins=[]), encoding="utf-8")
+        for joined in ("None", "'10.0.0.2'"):
+            for prompt in (False, True):
+                with self.subTest(joined=joined, prompt=prompt):
+                    (self.home / "wifi_manager.py").write_text(
+                        "def connect(*, setup=True, timeout=20):\n    print('OLD', setup)\n    return %s\n" % joined, encoding="utf-8"
+                    )
+                    shutil.rmtree(self.target, ignore_errors=True)
+                    self.target.mkdir()
+                    out = self.run_mp(self.script(MP_INSTALL).replace("prompt=False", "prompt=%r" % prompt))
+                    self.assertIn("OLD False", out)
+                    self.assertIn("RESULT True", out, out)
+                    self.assertEqual(self.landed(), ["aioble/__init__.py", "aioble/core.py", "bledev/__init__.py"])
+
     def test_the_record_versions_and_uninstall_on_micropython(self):
         out = self.run_mp(
             self.script(MP_INSTALL)

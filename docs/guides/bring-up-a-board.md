@@ -65,10 +65,12 @@ Serial file transfer is slow. On a Wi-Fi board, let the board fetch everything
 itself with `omip`, which installs a package and what it needs, and
 `wifi_manager`, which gets the board online for it. If `import omip` and
 `import wifi_manager` both work on the freshly flashed board, your firmware
-already has them. Otherwise copy them on from the computer:
+already has them. Otherwise copy them on from the computer, with the `boarddev`
+that `wifi_manager` imports:
 
 ```bash
-mpremote connect <port> mip install --index https://lib.omnipython.org omip wifi_manager
+L=github:PyDevices/omnipython/lib
+mpremote connect <port> mip install $L/omip.py $L/wifi_manager.py $L/boarddev.py
 ```
 
 Then, on the board:

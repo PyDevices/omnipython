@@ -257,6 +257,10 @@ import mip
 mip.install("github:PyDevices/omnipython/lib/omip.py", target="/")
 ```
 
+Joining Wi-Fi is still left to the firmware's `wifi_manager`. An older one, with
+no `connect_repl()`, joins the networks it knows and never asks for a new one.
+Run `wifi_manager.connect()` to add a network, then install.
+
 From then on `import omip` finds the copy in the root. Asking a frozen `omip`
 to install itself skips it, since the copy it would put in `lib` would never
 run.

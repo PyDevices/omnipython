@@ -1880,7 +1880,11 @@ def connect(prompt=True, timeout=30):
             "or wifi.radio (CircuitPython) first, or install from a computer with mcuctl."
         )
         return False
-    return wifi_manager.connect_repl(prompt=prompt and not _never_ask, timeout=timeout)
+    ask = getattr(wifi_manager, "connect_repl", None)
+    if ask is None:
+        # An older one, frozen into the firmware, joins only networks it knows.
+        return bool(wifi_manager.connect(setup=False, timeout=timeout))
+    return ask(prompt=prompt and not _never_ask, timeout=timeout)
 
 
 def _each_package(found):
