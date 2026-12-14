@@ -50,18 +50,18 @@ and Android.
 - [`Board configs`](https://github.com/PyDevices/omnipython/blob/main/docs/boards/board-configs.md): Describe one board's display, touch, audio and pins, so a program runs on it unchanged. There is one per board.\
   Get it: `mip`, from the board's folder. Runs on: MP, CP, Desktop.
 - [`omip`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/bring-up-a-board.md): Install a package on a board in one line, with what it needs from micropython-lib, or Adafruit's libraries on CircuitPython, after getting the board online if it isn't; list what has a newer release and update it, downloading everything before anything changes.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web.
+  Get it: `mip omip`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web.
 - [`omnipython-stock`](https://github.com/PyDevices/omnipython/tree/main/packages/omnipython-stock): Install the libraries that run on stock MicroPython or CircuitPython firmware in one line, at their newest.\
   Get it: `omip` from GitHub. Runs on: MP, CP.
 - [`boarddev`](https://github.com/PyDevices/omnipython/blob/main/docs/boards/board-contract.md): Bring up a board's extra devices, such as its camera or sensors, only when you ask for them.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip boarddev`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 
 ## Draw on a screen
 
 - [`displaydev`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/displays.md): Drive any display with one API, from an SPI panel on a board to a window on a desktop.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip displaydev`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`RemoteDisplay`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/show-a-display-in-a-browser.md): Show a board's screen in a browser and use it from there, or give a board with no screen one; VLC can watch it too.\
-  Get it: `mip omnipython`, `pip omnipython`. Runs on: MP, CP, Desktop.
+  Get it: `mip displaydev`, `pip omnipython`. Runs on: MP, CP, Desktop.
 - [`displayif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/displayif): Reach display hardware from C: the I80, QSPI, MIPI DSI and RGB panel buses that `displaydev` sits on.\
   Get it: firmware build. Runs on: MP, by chip.
 - [`pygraphics`](https://github.com/PyDevices/pygraphics/blob/main/docs/index.md): Draw shapes, text and images into a framebuffer.\
@@ -79,7 +79,7 @@ and Android.
 - [`fs_driver`](https://github.com/PyDevices/omnipython-lvgl/blob/main/python/fs_driver.py): Let LVGL read files through Python.\
   Get it: `pip omnipython-lvgl`, firmware build. Runs on: MP, CP, Desktop, Web.
 - [`appdev.lvgl`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/lvgl.md): Connect LVGL to your board's display, input and event loop with one call.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web.
+  Get it: `mip appdev`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web.
 - [`applibs.ui.controls`](https://github.com/PyDevices/apps/tree/main/lib/applibs/ui/controls): Add knobs, sliders, meters, lamp buttons, pad grids and a dot-matrix display to an LVGL screen.\
   Get it: `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop, Web.
 - [`spectrum`](https://github.com/PyDevices/apps/tree/main/lib/spectrum): Show a spectrum analyzer in part of the screen, sharing the panel with LVGL.\
@@ -110,17 +110,17 @@ and Android.
 ## Write an app
 
 - [`appdev`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/the-app-loop.md): Get a main loop that gathers input, runs timers and refreshes the display.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip appdev`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`multimer`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/timers.md): Use one `machine.Timer`-shaped timer and one clock on every interpreter.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip multimer`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`omnipython.events`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Handle input as SDL2 and PyGame-style event types.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip omnipython-core`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`omnipython.keys`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Name keys with SDL-style key codes and modifier masks.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip omnipython-core`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`omnipython.orientation`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Turn a screen to 0, 90, 180 or 270 degrees from an accelerometer's tilt, steady against a shaky hand.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web.
+  Get it: `mip omnipython-core`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web.
 - [`omnipython.backends`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Add a display or audio backend of your own, so the automatic choosers can pick it.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip omnipython-core`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`applibs`](https://github.com/PyDevices/apps/tree/main/lib): Install every shared app library at once.\
   Get it: `mip applibs`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop, Web.
 - [`applibs.ui`](https://github.com/PyDevices/apps/tree/main/lib/applibs/ui): Build an app's screen from the widgets the apps share: title bar pieces, the theme, settings rows, pickers, notices, busy indicators and meters.\
@@ -131,7 +131,7 @@ and Android.
 ## Make and shape sound
 
 - [`audiodev`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/audio.md): Play PCM and tones through one contract on every host.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip audiodev`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audioif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/audioif): Reach audio hardware from C: the platform drivers under the audio pump, with CircuitPython's `audiobusio.I2SOut` on top.\
   Get it: firmware build. Runs on: MP.
 - [`audiocore`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/modules.md): Play WAV files and raw samples, as CircuitPython does.\
@@ -219,45 +219,45 @@ and Android.
 ## Connect devices
 
 - [`medialink`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/medialink.md): Send live sound and pictures between boards and computers, and choose a peer from a picker as `endpointkit` endpoints.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop.
+  Get it: `mip medialink`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop.
 - [`endpointkit`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/README.md): List what a device can connect to, by kind, and choose where audio, MIDI, network, camera and casting go.\
   Get it: `mip endpointkit`, `pip omnipython-desktop`. Runs on: MP, CP, Desktop.
 - [`endpointkit.providers.boardserial`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/boardserial.py): Choose a board's serial ports (the UARTs its board config names, a Bluetooth serial port, a Bluetooth LE Nordic UART) as `endpointkit` endpoints, and read and write the one chosen.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP.
+  Get it: `mip endpointkit`, `pip omnipython`, firmware build. Runs on: MP, CP.
 - [`endpointkit.providers.webserial`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/webserial.py): Choose a browser page's serial ports, through Web Serial, as `endpointkit` endpoints, and read and write the one chosen.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: Web.
+  Get it: `mip endpointkit`, `pip omnipython`, firmware build. Runs on: Web.
 - [`hostcamera`](https://github.com/PyDevices/omnipython/blob/main/utils/hostcamera.py): List a computer's cameras as `endpointkit` endpoints and take JPEG pictures from the one chosen, through ffmpeg.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
 - [`hostnet`](https://github.com/PyDevices/omnipython/blob/main/utils/hostnet.py): Show a computer's network link as an `endpointkit` endpoint, reported and never changed.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
 - [`endpointkit.providers.lora`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/lora.py): Send and hear LoRa packets with a board's radio, chosen from a picker as an `endpointkit` endpoint.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP on a board with a LoRa radio.
+  Get it: `mip endpointkit`, `pip omnipython`, firmware build. Runs on: MP on a board with a LoRa radio.
 - [`endpointkit.providers.espnow`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/espnow.py): Find boards nearby over ESP-NOW and talk to the ones chosen, as `endpointkit` peers.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP.
+  Get it: `mip endpointkit`, `pip omnipython`, firmware build. Runs on: MP.
 - [`endpointkit.providers.eth`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/eth.py): Move a board's traffic onto its Ethernet port from a picker, with Wi-Fi left up, as an `endpointkit` endpoint.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP.
+  Get it: `mip endpointkit`, `pip omnipython`, firmware build. Runs on: MP.
 - [`hmilink`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/hmilink.md): Use any screen as a device's front panel, over Wi-Fi, a UART, Bluetooth LE, OSC, a web page's WebSerial or Web Bluetooth port, or in-process.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web.
+  Get it: `mip hmilink`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop, Web.
 - [`lite-assistant`](https://github.com/PyDevices/lite-assistant/blob/main/README.md): Chat, speak, transcribe and see through a local, OpenAI-compatible server that a board can call.\
   Get it: from source. Runs on: Desktop.
 - [`wifi`](https://github.com/PyDevices/omnipython/blob/main/lib/wifi.py): Use CircuitPython's `wifi.radio` API on MicroPython.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP.
+  Get it: `mip wifi_manager`, `pip omnipython`, firmware build. Runs on: MP.
 - [`wifi_manager`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/wifi.md): Join a known Wi-Fi network, or ask for a new one on the screen.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP.
+  Get it: `mip wifi_manager`, `pip omnipython`, firmware build. Runs on: MP, CP.
 - [`endpointkit.providers.thread`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/thread.py): Form or join Thread networks from a picker, as `endpointkit` endpoints.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP on the ESP32-S31.
+  Get it: `mip endpointkit`, `pip omnipython`, firmware build. Runs on: MP on the ESP32-S31.
 - [`endpointkit.providers.wifi`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/wifi.py): Join a board's Wi-Fi networks from a picker, as `endpointkit` endpoints.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP.
+  Get it: `mip endpointkit`, `pip omnipython`, firmware build. Runs on: MP, CP.
 - [`endpointkit.providers.bt`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/bt.py): Get internet through a paired phone's Bluetooth tethering, chosen from a picker as an `endpointkit` endpoint.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP on the Pico W and Pico 2 W.
+  Get it: `mip endpointkit`, `pip omnipython`, firmware build. Runs on: MP on the Pico W and Pico 2 W.
 - [`endpointkit.providers.btdevice`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/btdevice.py): Make the board a Bluetooth keyboard, mouse or gamepad to a computer or phone, from a picker, as `endpointkit` endpoints.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP with btclassic.
+  Get it: `mip endpointkit`, `pip omnipython`, firmware build. Runs on: MP with btclassic.
 - [`omnipython.ssdp`](https://github.com/PyDevices/omnipython/blob/main/lib/omnipython/ssdp.py): List a board in computers' Network folder, where a double click opens its page, and find boards, TVs and routers on the network.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP (finding only), Desktop.
+  Get it: `mip omnipython-web`, `pip omnipython`, firmware build. Runs on: MP, CP (finding only), Desktop.
 - [`omnipython.webserver`](https://github.com/PyDevices/omnipython/blob/main/lib/omnipython/webserver.py): Serve every service on a board from one web server on port 80, each at a path of its own, with one entry in computers' Network folder.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, Desktop.
+  Get it: `mip omnipython-web`, `pip omnipython`, firmware build. Runs on: MP, Desktop.
 - [`omnipython.sockets`](https://github.com/PyDevices/omnipython/blob/main/lib/omnipython/sockets.py): Open and read sockets the same way on MicroPython, CircuitPython's `socketpool` and a desktop.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop.
+  Get it: `mip omnipython-core`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop.
 - [`mdns`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/mdns.md): Announce what a device offers on the network, and find what others offer, with CircuitPython's API.\
   Get it: firmware build. Runs on: MP.
 - [`openthread`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/openthread): Make a board a Thread network node on its own 802.15.4 radio: form or join a network and send UDP between nodes.\
@@ -269,7 +269,7 @@ and Android.
 - [`bledev_hid`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/bluetooth-le.md): Use `adafruit_hid` over Bluetooth LE, as a keyboard, mouse or media remote.\
   Get it: from source. Runs on: MP.
 - [`endpointkit.providers.bthid`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/bluetooth-input.md): Pair Bluetooth keyboards, mice and gamepads from a picker, as `endpointkit` endpoints, and read them like USB ones.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP.
+  Get it: `mip endpointkit`, `pip omnipython`, firmware build. Runs on: MP.
 
 ## Use USB
 
@@ -308,7 +308,7 @@ and Android.
 - [`usbdev-device-endpoints`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): List what the board can be to a computer over USB, a keyboard, mouse, gamepad, shared files, drive or network link, as `endpointkit` endpoints, and turn each on from a picker.\
   Get it: `mip usbdev-device-endpoints`. Runs on: MP.
 - [`usb_hid`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Use CircuitPython's `usb_hid` on MicroPython, so `adafruit_hid` can type, move the mouse and be a gamepad or a touch pointer.\
-  Get it: `mip omnipython`, firmware build. Runs on: MP.
+  Get it: `mip usb_hid`, firmware build. Runs on: MP.
 
 ## Use cameras, video and AI on a board
 
@@ -317,7 +317,7 @@ and Android.
 - [`h264enc`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/h264enc): Encode RGB565 frames as H.264 in hardware.\
   Get it: firmware build. Runs on: MP on ESP32-P4.
 - [`omnipython.mp4mux`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/mp4mux.md): Record H.264 video and PCM sound into an MP4 file that plays everywhere.\
-  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop.
+  Get it: `mip omnipython-mp4mux`, `pip omnipython`, firmware build. Runs on: MP, CP, Desktop.
 - [`castdisplay`](https://github.com/PyDevices/apps/blob/main/docs/guides/cast-to-a-tv.md): Cast what an app draws to a Roku TV, a DLNA TV or speaker, a Windows laptop or VLC, as a display the app uses unchanged.\
   Get it: `mip castdisplay`, `pip omnipython-applibs`. Runs on: MP on ESP32-P4, Desktop.
 - [`tsmux`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/tsmux): Wrap H.264 in MPEG-TS and cut it into HLS segments, so anything that plays HLS can watch a board.\
