@@ -72,7 +72,7 @@ try:
 except ImportError:
     _socket = None
 
-_again = sockets.again
+_again = webserver.again
 
 #: The DNS-SD service a device announces, over ``_tcp``.
 SERVICE_TYPE = "_hmilink"
@@ -465,7 +465,7 @@ class Listener(_Announced):
             raise
 
     def accept(self):
-        accepted = sockets.accept(self.sock)
+        accepted = sockets._accept(self.sock)
         if accepted is None:
             return None
         client, _addr = accepted

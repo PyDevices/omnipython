@@ -45,7 +45,7 @@ import hashlib
 
 from multimer import every, ticks_diff, ticks_ms
 from omnipython import sockets
-from omnipython.sockets import again as again
+from omnipython.sockets import _again as again
 
 #: The port the board's web server listens on unless `start` is given another.
 PORT = 80
@@ -608,7 +608,7 @@ class Server:
             # listen queue rather than getting a 404 for a service on its way.
             return
         while True:
-            accepted = sockets.accept(self._listener)
+            accepted = sockets._accept(self._listener)
             if accepted is None:
                 break
             sock, peer = accepted

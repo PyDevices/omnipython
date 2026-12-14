@@ -86,12 +86,12 @@ def recv(sock, n):
     return bytes(buf[:got])
 
 
-def again(e):
-    """True when a non-blocking socket reports that it would block."""
+def _again(e):
+    """True when *e*, an ``OSError`` from a non-blocking socket, only means nothing is waiting."""
     return bool(e.args) and e.args[0] in _AGAIN
 
 
-def accept(listener):
+def _accept(listener):
     """Accept from a non-blocking listener.
 
     Return the client socket and address, or None if none is ready or the
@@ -100,7 +100,7 @@ def accept(listener):
     try:
         return listener.accept()
     except OSError as e:
-        if again(e) or (e.args and e.args[0] in _ACCEPT_ABORTED):
+        if _again(e) or (e.args and e.args[0] in _ACCEPT_ABORTED):
             return None
         raise
 
