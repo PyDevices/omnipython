@@ -473,7 +473,7 @@ and Android.
   Get it: `omip`, from the app's folder, `mip app-security`, from source. Runs on: ESP32-P4 with a camera.
 - [`Object detection`](https://github.com/PyDevices/apps/tree/main/apps/detect): Run the camera through YOLO11n and draw boxes on the preview.\
   Get it: `omip`, from the app's folder, `mip app-detect`, from source. Runs on: ESP32-P4 with a camera.
-- [`Clock`](https://github.com/PyDevices/apps/blob/main/docs/guides/put-a-clock-on-your-desk.md): Show an analog clock that fills a round touch screen.\
+- [`Clock`](https://github.com/PyDevices/apps/blob/main/docs/guides/put-a-clock-on-your-desk.md): Show a clock with a choice of faces. On a round or small screen, tap the face to open the app wheel.\
   Get it: `omip`, from the app's folder, `mip app-clock`, from source. Runs on: MP on an LVGL touch board.
 - [`Alarms`](https://github.com/PyDevices/apps/blob/main/docs/guides/set-an-alarm.md): Set alarms that ring over any app, with Snooze and Stop.\
   Get it: `omip`, from the app's folder, `mip app-alarms`, from source. Runs on: MP on an LVGL touch board with audio out, Desktop.
@@ -499,8 +499,6 @@ and Android.
   Get it: `omip`, from the app's folder, `mip app-home`, from source. Runs on: ESP32-P4 touch board.
 - [`System`](https://github.com/PyDevices/apps/tree/main/apps/system): See the free heap, the last switches and what the apps left running.\
   Get it: `omip`, from the app's folder, `mip app-system`, from source. Runs on: ESP32-P4 touch board.
-- [`Watch`](https://github.com/PyDevices/apps/tree/main/apps/watch): The home screen for a round or small screen: a watch face, then a wheel of the apps Home shows.\
-  Get it: `omip`, from the app's folder, `mip app-watch`, from source. Runs on: MP on a round or small screen.
 - [`Info`](https://github.com/PyDevices/apps/tree/main/apps/info): See whether the board is well: frame rate, touch, memory, boot, network, audio and what the board is.\
   Get it: `omip`, from the app's folder, `mip app-info`, from source. Runs on: MP, CP, Desktop.
 - [`About`](https://github.com/PyDevices/apps/tree/main/apps/about): See what the board is: its name and chip, the firmware and its build date, OmniPython and package versions, memory and storage free, the network and the open-source licences and credits.\
@@ -570,6 +568,6 @@ and Android.
 - **T:** [`Terminal`](#run-a-finished-app), [`tflite`](#use-cameras-video-and-ai-on-a-board), [`tflite for CPython`](#use-cameras-video-and-ai-on-a-board), [`Touch`](#run-a-finished-app), [`Touch drivers`](#drive-a-chip), [`tsmux`](#use-cameras-video-and-ai-on-a-board), [`ttfio`](#draw-on-a-screen), [`ttfio for CPython`](#draw-on-a-screen)
 - **U:** [`ulab`](#use-cameras-video-and-ai-on-a-board), [`Update`](#run-a-finished-app), [`usb-core`](#use-usb), [`usb_hid`](#use-usb), [`usbdev-device-audio`](#use-usb), [`usbdev-device-endpoints`](#use-usb), [`usbdev-device-msc`](#use-usb), [`usbdev-device-mtp`](#use-usb), [`usbdev-device-net`](#use-usb), [`usbdev-device-video`](#use-usb), [`usbdev-host-audio`](#use-usb), [`usbdev-host-cdc`](#use-usb), [`usbdev-host-dfu`](#use-usb), [`usbdev-host-endpoints`](#use-usb), [`usbdev-host-hid`](#use-usb), [`usbdev-host-msc`](#use-usb), [`usbdev-host-mtp`](#use-usb), [`usbdev-host-net`](#use-usb), [`usbdev-host-video`](#use-usb), [`usbhost`](#use-usb), [`uwin32`](#run-somewhere-other-than-a-board)
 - **V:** [`Video doorbell`](#run-a-finished-app), [`Videophone`](#run-a-finished-app), [`vision`](#use-cameras-video-and-ai-on-a-board), [`vstaudio`](#make-and-shape-sound), [`vstui`](#make-and-shape-sound), [`vtterm`](#draw-on-a-screen)
-- **W:** [`Wake word`](#run-a-finished-app), [`Walkie-talkie`](#run-a-finished-app), [`wasm.py`](#run-somewhere-other-than-a-board), [`Watch`](#run-a-finished-app), [`Weather`](#run-a-finished-app), [`wifi`](#connect-devices), [`wifi_manager`](#connect-devices)
+- **W:** [`Wake word`](#run-a-finished-app), [`Walkie-talkie`](#run-a-finished-app), [`wasm.py`](#run-somewhere-other-than-a-board), [`Weather`](#run-a-finished-app), [`wifi`](#connect-devices), [`wifi_manager`](#connect-devices)
 
 <!-- PYDEVICES-STACK: END -->
