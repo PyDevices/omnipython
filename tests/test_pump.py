@@ -1402,6 +1402,21 @@ class TheBoardPlaysThroughAudiobusio(PumpFixture):
         self.board()
         self.assertEqual(pump_mod.owner()._driver.starved(), 7)
 
+    def test_health_uses_the_frame_size_the_output_counts(self):
+        transport = Recorder(fmt=AudioFormat(24000, 1, 16), wire=FakeWire())
+        out = sample_out.AudioOut(transport, chunk_ms=10)
+        self.addCleanup(out.close)
+        out.play(FakeSample(channel_count=1, sample_rate=24000))
+        owner = pump_mod.owner()
+        i2s = FakeI2SOut.built[0]
+        # Older firmware leaves health to count the sample's mono frames.
+        struct.pack_into("<Q", i2s.status, 8, 12000 * 2)
+        self.assertEqual(owner.health()["audio_us"], 500000)
+        # A stereo-locked output counts both copies of each mono frame.
+        i2s.pump_frame_bytes = 4
+        struct.pack_into("<Q", i2s.status, 8, 12000 * 4)
+        self.assertEqual(owner.health()["audio_us"], 500000)
+
     def test_health_says_when_the_wire_went_short(self):
         """A graph slower than real time never overflows the ring: the wire
         runs short instead, and ``dropped`` stays 0 while the listener hears

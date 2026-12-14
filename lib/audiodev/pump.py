@@ -1269,6 +1269,11 @@ class BusioDriver(_Driver):
         out = self.out
         return None if out is None else out.status
 
+    @property
+    def pump_frame_bytes(self):
+        out = self.out
+        return 0 if out is None else getattr(out, "pump_frame_bytes", 0)
+
     def close(self):
         out = self.out
         self.out = None
@@ -2123,7 +2128,8 @@ class Pump:
             is the pace: **a pump that never waits is a pump nothing is
             holding back**, which on a desktop meant it was dropping.
         ``blocks`` / ``bytes``
-            What it has pulled since it was spawned.
+            Blocks and bytes counted since the pump was spawned. Outputs
+            that convert samples count bytes in the converted format.
         ``clients``
             Players and streams sharing the pump. Two means a root Mixer.
         ``running``
@@ -2198,7 +2204,7 @@ class Pump:
         return report
 
     def _audio_us(self, pulled):
-        """Microseconds of audio in *pulled* bytes of the graph's format.
+        """Microseconds of audio in *pulled* bytes counted by the pump.
 
         From the bytes, not the pump's own clock, which it writes only when a
         run ends."""
@@ -2206,7 +2212,10 @@ class Pump:
             return 0
         sample = self._clients[0].sample
         rate = getattr(sample, "sample_rate", 0)
-        frame = getattr(sample, "channel_count", 0) * getattr(sample, "bits_per_sample", 16) // 8
+        frame = getattr(self._driver, "pump_frame_bytes", 0)
+        if not frame:
+            frame = (getattr(sample, "channel_count", 0)
+                     * getattr(sample, "bits_per_sample", 16) // 8)
         if not frame or not rate:
             return 0
         return pulled * 1000000 // (frame * rate)
