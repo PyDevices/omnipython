@@ -454,6 +454,11 @@ class _Stream:
         except OSError:
             pass
 
+    def _needs_mic_settle(self):
+        return (self._direction == _uac.IN and self.stream.endpoint == 0x83
+                and getattr(self.dev, "idVendor", None) == 0x1620
+                and getattr(self.dev, "idProduct", None) == 0x0B21)
+
     def _start(self, ring, rate):
         s = self.stream
         try:
@@ -471,6 +476,11 @@ class _Stream:
                           "usb.core.start(classes=(\"uac\",))" % e)
         self._set_rate()
         try:
+            if self._needs_mic_settle():
+                # On the first open after enumeration the 1620 can take
+                # eight USB frames after SET_INTERFACE to supply audio,
+                # even with the sample rate already selected.
+                time.sleep_ms(15)
             if self.downmix:
                 _usbhost.host_stream(self._id, s.endpoint, ring, s.max_packet & 0x7FF, rate=rate,
                                    frame=self._ring_frame, downmix=True)
@@ -687,7 +697,11 @@ class Microphone(_Stream):
     def start(self, ring=None):
         """Start recording. Pass an `audiodev.pump.Ring` for the bus to feed
         directly. It takes 16-bit samples at this stream's rate and channel
-        count. In that mode ``read()`` returns zero."""
+        count. In that mode ``read()`` returns zero.
+
+        On the 1620:0B21 adapter this waits for the first packet of audio.
+        If the microphone keeps returning empty packets, it closes the
+        stream and raises OSError."""
         if not self._open:
             if ring is None:
                 ring = Ring(max(self._ring_bytes, 2 * (self.stream.max_packet & 0x7FF)))
@@ -698,6 +712,18 @@ class Microphone(_Stream):
                                  "%d Hz" % self.stream_rate)
             self._unmute()
             self._start(ring, 0)
+            if self._needs_mic_settle():
+                try:
+                    # A successful USB completion can still be empty.
+                    # Wait for audio bytes, including digital silence.
+                    for _ in range(32):
+                        time.sleep_ms(2)
+                        if self.stats()[1]:
+                            return
+                    raise OSError("USB microphone 1620:0B21 returned no audio data")
+                except BaseException:
+                    self.stop()
+                    raise
 
     def _unmute(self):
         # Some microphones arrive muted, and record silence until asked;

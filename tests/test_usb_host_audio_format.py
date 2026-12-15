@@ -13,6 +13,7 @@ import pathlib
 import sys
 import types
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -95,6 +96,71 @@ class DefaultFormatTests(unittest.TestCase):
     def test_a_format_given_is_used_as_it_is(self):
         fmt = types.SimpleNamespace(rate=44100, channels=2, bits=16)
         self.assertEqual(audio._format(fmt, audio.Speaker, Dev(HUB)), {"rate": 44100, "channels": 2, "bits": 16})
+
+
+# USB Audio 1.0 adapter with a single 48 kHz stereo microphone on 0x83.
+ADAPTER = bytes.fromhex(
+    "0902eb0004010080320904000000010100000a2401000155000201020c240201"
+    "01010002030000000d2404060205050203000000000a24060201010102020009"
+    "24030301030002000c24020401020002030000000a2406050401030000000924"
+    "0306010100050009040100000102000009040101010102000007240101010100"
+    "0e24020102021002401f0080bb000905030d8001010000072501010101000904"
+    "02000001020000090402010101020000072401060101000b2402010202100180"
+    "bb000905830dd000010000072501010000000904030001030000000921010200"
+    "0122360007058203100001"
+)
+
+
+class MicrophoneStartTests(unittest.TestCase):
+    def setUp(self):
+        dev = Dev(ADAPTER)
+        dev.idVendor, dev.idProduct = 0x1620, 0x0B21
+        self.events = []
+        dev.set_interface_altsetting = lambda i, alt: self.events.append(("alt", i, alt))
+        dev._release = lambda i: self.events.append(("release", i))
+
+        def control(bm, req, value, index, data, timeout):
+            self.events.append(("control", bm, req, value, index, bytes(data)))
+            return len(data)
+
+        def stream(device, ep, ring, *args, **kw):
+            self.events.append(("stop" if ring is None else "start", ep))
+
+        dev.ctrl_transfer = control
+        self.dev = dev
+        self.stats = (8, 1536, 0, 0, 0, 0)
+        host = types.SimpleNamespace(host_stream=stream, host_stream_stats=lambda *a: self.stats)
+        timer = types.SimpleNamespace(sleep_ms=lambda ms: self.events.append(("wait", ms)))
+        patch = mock.patch.multiple(audio, _usbhost=host, time=timer)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_waits_after_setting_rate_before_the_first_transfer(self):
+        mic = audio.Microphone(self.dev)
+        mic.start()
+        self.assertEqual(self.events[:5], [
+            ("control", 0xa1, 0x81, 0x100, 0x500, bytes(1)),
+            ("alt", 2, 1),
+            ("control", 0x22, 1, 0x100, 0x83, bytes((128, 187, 0))),
+            ("wait", 15),
+            ("start", 0x83),
+        ])
+        mic.stop()
+
+    def test_empty_packets_fail_and_release_the_interface_without_retry(self):
+        self.stats = (0, 0, 0, 0, 0, 64)
+        mic = audio.Microphone(self.dev)
+        with self.assertRaisesRegex(OSError, "no audio data"):
+            mic.start()
+        self.assertEqual(self.events.count(("start", 0x83)), 1)
+        self.assertEqual(self.events[-3:], [("stop", 0x83), ("alt", 2, 0), ("release", 2)])
+
+    def test_other_devices_start_immediately(self):
+        self.dev.idVendor = 1
+        mic = audio.Microphone(self.dev)
+        mic.start()
+        self.assertFalse(any(e[0] == "wait" for e in self.events))
+        mic.stop()
 
 
 if __name__ == "__main__":
