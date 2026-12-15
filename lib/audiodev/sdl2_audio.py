@@ -263,10 +263,18 @@ def list_audio_devices(capture=False):
     # count is -1 and the error empty. It stays up, as it does once an output opens.
     if _init_audio() != 0:
         raise OSError(sdl.SDL_GetError())
-    count = sdl.SDL_GetNumAudioDevices(bool(capture))
+    # SDL takes an int here. Stock MicroPython's FFI can crash on a bool.
+    iscapture = 1 if capture else 0
+    count = sdl.SDL_GetNumAudioDevices(iscapture)
     if count < 0:
         raise OSError(sdl.SDL_GetError())
-    return tuple(sdl.SDL_GetAudioDeviceName(index, bool(capture)) for index in range(count))
+    names = []
+    for index in range(count):
+        name = sdl.SDL_GetAudioDeviceName(index, iscapture)
+        if name is None:
+            raise OSError(sdl.SDL_GetError())
+        names.append(name)
+    return tuple(names)
 
 
 class SDLPCMOutput(PCMOutput):
