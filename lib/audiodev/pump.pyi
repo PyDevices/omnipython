@@ -374,7 +374,7 @@ class Pump:
     def status(self) -> bytearray:
         """The status block the loop writes."""
     def health(self) -> dict[str, Any]:
-        """Pump counters, including dropped blocks and ``skipped_frames`` since pump start."""
+        """Pump counters, including dropped blocks and ``skipped_frames`` since pump start. Nothing here raises."""
     def died(self) -> str | None:
         """The reason the pump stopped by itself, as a sentence, or `None`."""
     def fault(self) -> str | None:
