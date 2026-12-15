@@ -29,9 +29,11 @@ bands keeps changing, as formants do from one sound of a word to the next,
 and whose energy sits low, where a voice's pitch is. A beep holds one shape,
 a thud fades without changing its shape, and a click is over too soon. Once
 a turn has started, every sound the detector hears carries it on, as before.
-Deciding takes up to ``onset_ms`` (200 ms), so an `Intercom
-<medialink.Intercom>` sends from that much further back. The level gate has
-no bands to judge, so ``speech_only`` changes nothing there.
+An `Intercom <medialink.Intercom>` keeps an extra ``onset_ms`` of sound
+while the detector decides. Speech gets one window (200 ms). A monitor
+keeps two because a sound can start quietly 380 ms before it trips the
+gate. The level gate has no bands to judge, so ``speech_only`` changes
+nothing there.
 
 The detector scores each slice against a floor of its own, and in a very
 quiet room that floor is so low that a rise of 2 dB in the hiss can score as
@@ -81,19 +83,20 @@ class VoiceActivity:
             try:
                 import audioanalysis
 
-                frontend = audioanalysis.Frontend(slices=20)
+                frontend = audioanalysis.Frontend(slices=_WINDOW)
                 frontend.speaking  # an audiodsp from before voice activity has none
                 self._frontend = frontend
-                self._features = array.array("b", bytes(audioanalysis.FEATURE_SIZE * 20))
-                self._flags = bytearray(20)
+                self._features = array.array("b", bytes(audioanalysis.FEATURE_SIZE * _WINDOW))
+                self._flags = bytearray(_WINDOW)
                 self._shape = _Shape()
             except (ImportError, AttributeError):
                 if detector is not None:
                     raise
         self.detector = "audioanalysis" if self._frontend is not None else "level"
-        #: How long a sound has been going when ``feed()`` first says it is
-        #: speech, at most: the window the shape is judged over.
-        self.onset_ms = _WINDOW * _SLICE_MS if speech_only and self._frontend is not None else 0
+        #: Extra sound to keep while the detector decides, in milliseconds.
+        self.onset_ms = 0
+        if self._frontend is not None:
+            self.onset_ms = _WINDOW * _SLICE_MS * (1 if speech_only else 2)
         self._floor = None
         self._warm = 0
         self._samples = 0

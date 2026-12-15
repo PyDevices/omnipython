@@ -398,6 +398,10 @@ class Intercom:
         # Never let what waits for the speaker grow past half a second.
         limit = self._byte_rate // 2
         if len(self._pending) > limit:
+            # A monitor's pre-roll can arrive all at once. Give the speaker
+            # a chance to take it before dropping the start of the sound.
+            self._drain()
+        if len(self._pending) > limit:
             self.stats["overflow"] += 1
             cut = len(self._pending) - limit
             self._pending = self._pending[cut - cut % 4:]

@@ -234,10 +234,11 @@ class SpeechOnly(unittest.TestCase):
         self.assertTrue(all(heard[60:65]))  # the first beep, after the hold
         self.assertFalse(heard[-1])  # the last gap is longer than the hold
 
-    def test_the_onset_is_the_window(self):
+    def test_the_onset_covers_one_window_for_speech_and_two_for_all_sounds(self):
         self.assertEqual(medialink.VoiceActivity().onset_ms, 200)
-        self.assertEqual(medialink.VoiceActivity(speech_only=False).onset_ms, 0)
+        self.assertEqual(medialink.VoiceActivity(speech_only=False).onset_ms, 400)
         self.assertEqual(medialink.VoiceActivity(detector="level").onset_ms, 0)
+        self.assertEqual(medialink.VoiceActivity(detector="level", speech_only=False).onset_ms, 0)
 
 
 class Events(unittest.TestCase):
@@ -261,6 +262,36 @@ class Events(unittest.TestCase):
 
 
 class HandsFree(unittest.TestCase):
+    @unittest.skipUnless(HAVE_FEATURES, "needs audioanalysis with voice activity")
+    def test_baby_monitor_sends_the_quiet_start_of_a_tone(self):
+        fmt = Format(16000, 1)
+        # Let the detector learn the room before the silence. The tone
+        # starts below the level gate and grows loud enough 380 ms later.
+        quiet = hiss(32000, level=8) + bytes(16000)
+        burst = tone(16 * 380, freq=400, level=18) + tone(3200, freq=400)
+        mic = FakeMic(fmt, quiet + burst)
+        heard = FakeSpeaker(fmt)
+        network, a, b = pair()
+        voice = medialink.VoiceActivity(speech_only=False)
+        sender = medialink.Intercom(a, mic, None, voice=voice, codec=codec.PCM16)
+        listener = medialink.Intercom(b, None, heard)
+        serve = Serve(b)
+        try:
+            a.connect("b")
+            while not sender.talking and mic.at < len(mic.pcm):
+                sender.service()
+        finally:
+            serve.stop()
+        self.assertTrue(sender.talking)
+        listener.service()
+        while mic.at < len(mic.pcm):
+            sender.service()
+            listener.service()
+        slice_bytes = 2 * fmt.rate * audioanalysis.STEP_MS // 1000
+        self.assertLessEqual(len(burst) - len(heard.got), slice_bytes)
+        self.assertTrue(heard.got.endswith(burst[slice_bytes:]))
+        self.assertEqual(listener.stats["overflow"], 0)
+
     def test_speech_takes_the_floor_and_silence_gives_it_back(self):
         fmt = Format(16000, 1)
         # Half a second of room, half a second of "speech", two of room.
