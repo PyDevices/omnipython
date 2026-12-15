@@ -30,10 +30,9 @@
 # be power-cycled from software, and a host restarted at a different speed
 # leaves it dead until the board loses power. start() refuses that change.
 #
-# On an ESP32-S2 or S3 the host and the USB device are one port
-# (shares_port()): while the host runs, the board isn't a USB device to a
-# computer and its USB serial port is gone. start() there refuses while the
-# board offers a computer something over USB (usbdev.device.endpoints).
+# start() refuses when a USB host has configured the device on the same
+# controller. On ESP32-S2 or S3 (shares_port()), it also refuses if a device
+# role is active through usbdev.device.endpoints.
 import errno
 import sys
 import time
@@ -101,8 +100,8 @@ SHARED_PORT_CHIPS = ("ESP32S2", "ESP32S3")
 
 def shares_port():
     """True on a board whose USB host and USB device are one port: an
-    ESP32-S2 or S3. While the host runs there, the board is no USB device to
-    a computer, and its USB serial port is gone with it."""
+    ESP32-S2 or S3. While the host runs there, the USB device and its
+    serial port are unavailable."""
     machine = getattr(sys.implementation, "_machine", "").replace("-", "").upper()
     for chip in SHARED_PORT_CHIPS:
         at = machine.find(chip)
@@ -116,7 +115,7 @@ def shares_port():
 
 
 def _device_roles():
-    """What this board offers a computer over its USB port now, as names, from
+    """What this board offers a USB host now, as names, from
     `usbdev.device.endpoints` when a program has imported it."""
     endpoints = sys.modules.get("usbdev.device.endpoints")
     if endpoints is None:
@@ -189,12 +188,11 @@ def start(full_speed=None, classes=None, force=False):
     forgets it, and the hub doesn't. ``force=True`` skips the check, for a
     board whose host jumper sends the port straight to a socket, past the hub.
 
-    On a board where the host and the USB device share the port
-    (`shares_port`), starting the host takes the port from the computer and
-    from the board's USB serial port. There ``start()`` raises ``USBError``
-    while the board offers the computer something over USB through
-    `usbdev.device.endpoints` ("Computer over USB" chosen in Connections),
-    before it touches the port."""
+    On a shared controller, `start` raises `USBError` with `errno.EBUSY`
+    if a USB host has configured the board as a device. On ESP32-S2 and S3
+    (`shares_port`), `start` also raises EBUSY while a USB device role is
+    active in `usbdev.device.endpoints`.
+    """
     global _started, _full_speed, _classes, _ran_full_speed
     if full_speed is None:
         if _started is not None:
@@ -207,12 +205,11 @@ def start(full_speed=None, classes=None, force=False):
     if _started is None and shares_port():
         roles = _device_roles()
         if roles:
-            # A host started now would take the port from the computer, and
-            # the device couldn't come back on it until the board resets.
+            # Leave the active device role on the shared port.
             raise USBError(
                 _EBUSY,
-                "this board's one USB port is a USB device to the computer now (%s): "
-                "let go of Computer over USB in Connections to use the USB host" % ", ".join(roles),
+                "this board is offering %s to a USB host on its shared port. "
+                "Turn off the USB device role in Connections to use the host port" % ", ".join(roles),
             )
     if _ran_full_speed is not None and full_speed != _ran_full_speed and not force and _fixed_speed():
         was, now = ("full", "high") if _ran_full_speed else ("high", "full")
@@ -224,11 +221,16 @@ def start(full_speed=None, classes=None, force=False):
             "(force=True skips this check if the hub isn't in the path)" % (was, now, _ran_full_speed),
         )
     if _started is not None:
-        _usbhost.host_stop()
+        stop()
     try:
         _usbhost.host_start(want + ("other",) if "other" not in want else want, full_speed=full_speed)
     except AttributeError:
         raise NoBackendError("this firmware has no USB host")
+    except OSError as e:
+        if (e.errno or (e.args and e.args[0])) == _EBUSY:
+            message = e.args[1] if len(e.args) > 1 else "a USB host is using this port"
+            raise USBError(_EBUSY, message)
+        raise
     _started = _ticks_ms()
     _full_speed = full_speed
     _classes = want
@@ -239,7 +241,7 @@ def start(full_speed=None, classes=None, force=False):
 
 def stop():
     """Stop the host port; the next find() or start() starts it again."""
-    global _started, _full_speed
+    global _started, _full_speed, _classes
     if _started is not None:
         _usbhost.host_stop()
     _started = _full_speed = _classes = None

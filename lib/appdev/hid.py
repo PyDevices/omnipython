@@ -18,8 +18,9 @@ plugged into the host port. A Bluetooth one is read while it's chosen,
 once ``endpointkit.providers.bthid`` is registered (applibs.app's Shell registers it, with the devices
 paired before).
 
-The host port is followed on a board whose USB host has a port of its own
-(`USB_HOST_APART`), or whose host something has already started. Finding a
+The host port is followed on boards in `USB_HOST_APART` or on a board
+whose host something has already started. If a USB host is using the same
+controller, startup waits and tries again on the next look. Finding a
 device is a look at the host's plug counters once a second, and nothing is
 read until a mouse or keyboard is in use. A computer's mouse and keyboard
 come through its window (``HOST``) instead, and nothing here runs there.
@@ -38,13 +39,14 @@ from .devices import Keyboard, Mouse
 #: How often to look for a mouse or keyboard plugged in, pulled out or chosen, in ms.
 LOOK_MS = 1000
 
-#: Chips whose USB host has a controller of its own, so starting it leaves
-#: the REPL's USB port alone, and whether that host is full speed only.
+#: Chips eligible for automatic USB host startup and whether to use full speed.
+#: A USB host using the same controller can defer automatic startup.
 #: On an ESP32-S2 or S3 the host and the REPL share the one port, so the
 #: host port is used there only once something else has started it.
 USB_HOST_APART = {"ESP32P4": False, "ESP32S31": False, "STM32H747": True}
 
 _HOSTS = ("linux", "win32", "darwin", "webassembly", "emscripten")
+_EBUSY = getattr(errno, "EBUSY", 16)
 _ENODEV = getattr(errno, "ENODEV", 19)
 _LED_CAPS = 0x02  # in a HID keyboard's LED output report
 # Event button numbers (1 left, 2 middle, 3 right) as HID report bits.
@@ -66,7 +68,7 @@ def _machine():
 def usb_host_start():
     """How to start this board's USB host port: ``{"full_speed": ...}``,
     ``{}`` when it's running already, or None to leave it alone (no host
-    in this firmware, a computer, or a host that shares the REPL's port)."""
+    in this firmware, a desktop or browser, or no automatic startup)."""
     if not on_board():
         return None
     try:
@@ -93,11 +95,16 @@ def register_usb(registry=None):
         registry (endpointkit.Registry): endpointkit's own when None.
 
     Returns:
-        bool: True when it's registered; False where there's no host port
-        to follow, or endpointkit or usbdev-host-endpoints isn't installed.
+        bool: True when it's registered. False where there's no host port
+        to follow, while a USB host is using the port, or when endpointkit
+        or usbdev-host-endpoints isn't installed.
     """
-    start = usb_host_start()
-    if start is None:
+    return bool(_register_usb(registry))
+
+
+def _register_usb(registry):
+    # register_usb's answer, or None while a USB host has the port.
+    if usb_host_start() is None:
         return False
     try:
         import endpointkit
@@ -108,10 +115,19 @@ def register_usb(registry=None):
     reg = registry if registry is not None else endpointkit.registry
     if usb_registered(reg):
         return True
-    if start:
+    # Join the host if something started it while the imports ran.
+    plan = usb_host_start()
+    if plan is None:
+        return False
+    if plan:
         import usb.core
 
-        usb.core.start(**start)
+        try:
+            usb.core.start(**plan)
+        except OSError as e:
+            if (getattr(e, "errno", None) or (e.args and e.args[0])) == _EBUSY:
+                return None
+            raise
     endpoints.register(reg, start=False)
     return True
 
@@ -192,8 +208,11 @@ class Follower:
         self._timer = multimer.every(look_ms, self._look, name="appdev.hid")
 
     def _start(self):
-        self._started = True
-        if register_usb(self.registry):
+        self._started = True  # first: a look can run in the middle of this one
+        registered = _register_usb(self.registry)
+        if registered is None:
+            self._started = False  # a USB host has the port, so the next look tries again
+        elif registered:
             import usb.core
             from usbdev.host import endpoints, hid
 

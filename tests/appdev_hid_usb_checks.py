@@ -106,6 +106,7 @@ class FakeUsbHost:
 
     def __init__(self):
         self.running = False
+        self.busy = False
         self.attaches = self.detaches = 0
         self.devices = {}   # id -> Gadget
         self.claimed = {}   # id -> interfaces claimed
@@ -130,6 +131,8 @@ class FakeUsbHost:
         return self.devices[dev_id]
 
     def host_start(self, classes, full_speed=False):
+        if self.busy:
+            raise OSError(16)
         self.running = True
 
     def host_stop(self):
@@ -298,8 +301,12 @@ def main():
     f = follow.Follower(app, registry=reg, look_ms=1000000)
 
     # -- nothing plugged in ----------------------------------------------------------
+    fake.busy = True
     look(f)
-    check(fake.running and follow.usb_registered(reg), "the first look starts the host port and registers it")
+    check(not fake.running and not follow.usb_registered(reg), "a busy port defers USB registration")
+    fake.busy = False
+    look(f)
+    check(fake.running and follow.usb_registered(reg), "the next look starts the host port and registers it")
     polls = fake.polls
     look(f)
     check(not app.devices and not f.open and fake.polls == polls,

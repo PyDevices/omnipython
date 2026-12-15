@@ -145,7 +145,11 @@ devices it adds.
 The host port is followed on an ESP32-P4, an ESP32-S31 and the Arduino GIGA,
 whose host has a port of its own, and on any board where something already
 started it. On an ESP32-S2 or S3 the host would take the REPL's port, so it's
-left alone. A computer's mouse and keyboard come through its window instead.
+left alone. If a USB host is using the same controller, as it can through
+the native USB connector of some ESP32-P4 boards, the app keeps that connection
+up and retries on its next look. See [starting the USB
+host](usb.md#the-board-as-a-usb-host). A computer's
+mouse and keyboard come through its window instead.
 
 ### Joystick
 

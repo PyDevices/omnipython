@@ -159,7 +159,7 @@ and a copy to it as fast as the board writes its flash, about 40 KB/s.
 To let a picker turn these on, register `usbdev.device.endpoints`, from the
 `usbdev-device-endpoints` package. The board's keyboard, mouse, gamepad and
 network adapter are listed under `keys.out`, `pointer.out`, `gamepad.out` and
-`net.out`, each as "Computer over USB". "Share over USB" (`storage.out`)
+`net.out`, each as "Connected USB host". "Share over USB" (`storage.out`)
 lists the two ways to share files: "Files, as a portable device" and, on a
 board with an SD card, "SD card, as a drive", then "Not shared" to stop.
 Choosing one starts the port with every role chosen, so a keyboard and the
@@ -200,7 +200,9 @@ On an ESP32-S2 or S3 the USB host is the same port, so the board is either a
 USB device or a USB host, never both. While a program runs the host there,
 choosing a role is refused and says why. While a role is on,
 `usb.core.start()` and `find()` raise `USBError` instead of taking the port.
-`usb.core.shares_port()` says whether a board works this way.
+`usb.core.shares_port()` identifies the ESP32-S2 and S3. Some ESP32-P4
+boards also use the same controller for both roles. See [starting the USB
+host](#the-board-as-a-usb-host).
 
 A microphone is the same stream the other way round. Write 16-bit stereo
 frames into `mic.mic`, a ring, at the sample rate, and the computer records
@@ -269,6 +271,30 @@ between reads, so nothing that arrives in between is lost. With `timeout=-1`
 the read doesn't wait at all, which brings an idle poll down to microseconds. `usb.core.running()` and
 `usb.core.stats()` say whether the host is up and what it has seen.
 Adafruit's `adafruit_usb_host_midi` runs on it unchanged.
+
+When a USB host has configured the board as a device on the same controller,
+`usb.core.start()` and a `find()` that needs to start the host raise
+`USBError` with `errno.EBUSY`. The connected host can be a computer, another
+board or any other USB host. On boards with a separate device controller,
+the two ports can work at the same time.
+
+If your program can wait for the port, catch EBUSY and try again later.
+
+```python
+import errno
+import usb.core
+
+try:
+    usb.core.start()
+except usb.core.USBError as exc:
+    if exc.errno != errno.EBUSY:
+        raise
+    print("A USB host is using this port. Try again after it disconnects.")
+```
+
+An `App` already retries when looking for mice and keyboards. On some boards
+the firmware still sees the device as configured after you unplug the cable.
+If the port stays busy, restart the board with the USB host disconnected.
 
 A board with no radio can get online through a phone. Turn on USB tethering
 on an Android phone, plug it into the board's high-speed host port, and:
