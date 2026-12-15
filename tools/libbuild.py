@@ -156,6 +156,8 @@ class Pinned:
     # the repository whose package.json says what its release carries
     # (``native_release``) and what it stands in for.
     native: str | None = None
+    # Publish the other native modules beside this folder from the same tag.
+    native_siblings: bool = False
     # Other packages on the index this one's JSON lists under deps, as pygraphics
     # lists pngio, which its native module saves and loads PNG files through.
     deps: tuple[str, ...] = ()
@@ -204,7 +206,7 @@ def read_lock(root: Path) -> Lock:
             raise BuildError(f"{LOCKFILE} repo.{name} has no description")
     pinned = {}
     for name, entry in data.get("pinned", {}).items():
-        extra = sorted(set(entry) - {"repository", "ref", "description", "pypi", "bundle", "circuitpython", "apps", "native", "deps"})
+        extra = sorted(set(entry) - {"repository", "ref", "description", "pypi", "bundle", "circuitpython", "apps", "native", "native_siblings", "deps"})
         if extra:
             raise BuildError(f"{LOCKFILE} pinned.{name} has unknown keys: {', '.join(extra)}")
         for key in ("repository", "ref", "description"):
@@ -218,6 +220,10 @@ def read_lock(root: Path) -> Lock:
         apps = entry.get("apps")
         if apps is not None and (not bundle or not isinstance(apps, str) or not apps.strip("/")):
             raise BuildError(f"{LOCKFILE} pinned.{name}.apps is a bundle's folder of apps, not {apps!r}")
+        native = _native_folder(name, entry.get("native"), bundle)
+        native_siblings = entry.get("native_siblings", False)
+        if not isinstance(native_siblings, bool) or (native_siblings and not native):
+            raise BuildError(f"{LOCKFILE} pinned.{name}.native_siblings is true or false and needs a native folder")
         pinned[name] = Pinned(
             name,
             entry["repository"],
@@ -227,7 +233,8 @@ def read_lock(root: Path) -> Lock:
             bundle=bundle,
             circuitpython=tuple(entry.get("circuitpython", ())),
             apps=apps.strip("/") if apps else None,
-            native=_native_folder(name, entry.get("native"), bundle),
+            native=native,
+            native_siblings=native_siblings,
             deps=_lock_deps(name, entry.get("deps", []), bundle),
         )
     return Lock(repo, pinned)
@@ -1221,6 +1228,8 @@ def assemble_pinned(pinned: Pinned, source_root: Path, tree: Tree, library: str,
 #: MicroPython's native architectures, by the number a .mpy header and
 #: ``sys.implementation._mpy`` carry (py/persistentcode.h).
 NATIVE_ARCHS = ("", "x86", "x64", "armv6", "armv6m", "armv7m", "armv7em", "armv7emsp", "armv7emdp", "xtensa", "xtensawin", "rv32imc", "rv64imc")
+# The FPU build has its own download and shares the RV32IMC loader tag.
+NATIVE_LOADS_AS = {"rv32imafc": "rv32imc"}
 NATIVE_RELEASE_KEYS = frozenset({"micropython", "mpy", "archs", "asset", "module", "with"})
 
 
@@ -1255,6 +1264,22 @@ def native_header(data: bytes) -> tuple[str, str]:
     return f"{data[1]}.{data[2] & 3}", name
 
 
+def _native_manifests(pinned: Pinned, source_root: Path) -> dict[str, tuple[Path, dict]]:
+    primary = source_root / (pinned.native or "") / "package.json"
+    manifests = {pinned.name: (primary, json.loads(primary.read_text(encoding="utf-8")) if primary.is_file() else {})}
+    if pinned.native_siblings:
+        for path in sorted(primary.parent.parent.glob("*/package.json")):
+            if path == primary:
+                continue
+            body = json.loads(path.read_text(encoding="utf-8"))
+            if "native_release" in body:
+                name = path.parent.name
+                if name in manifests:
+                    raise BuildError(f"{pinned.repository}@{pinned.ref}: {path.relative_to(source_root)} duplicates {name!r}")
+                manifests[name] = (path, body)
+    return manifests
+
+
 def assemble_native(pinned: Pinned, source_root: Path, tree: Tree, cache: Path, assets: Path | None = None) -> None:
     """Read a pinned repository's ``native_release``, and get each file it names.
 
@@ -1263,15 +1288,18 @@ def assemble_native(pinned: Pinned, source_root: Path, tree: Tree, cache: Path, 
     missing, or whose header says another ``.mpy`` version or architecture,
     fails the build.
     """
-    own_json = source_root / (pinned.native or "") / "package.json"
-    spec = json.loads(own_json.read_text(encoding="utf-8")).get("native_release") if own_json.is_file() else None
-    if pinned.native is not None and not spec:
-        raise BuildError(f"{pinned.repository} at {pinned.ref}: {pinned.native}/package.json has no native_release")
-    if not spec:
-        if assets is not None:
+    for name, (path, body) in _native_manifests(pinned, source_root).items():
+        spec = body.get("native_release")
+        where = f"{pinned.repository}@{pinned.ref} {path.relative_to(source_root)}"
+        if spec:
+            tree.native[name] = _native_release(pinned, name, spec, f"{where} native_release", cache, assets)
+        elif pinned.native is not None:
+            raise BuildError(f"{where} has no native_release")
+        elif assets is not None:
             raise BuildError(f"--native-assets names {pinned.name}, whose package.json has no native_release")
-        return
-    where = f"{pinned.repository}@{pinned.ref} package.json native_release"
+
+
+def _native_release(pinned: Pinned, name: str, spec: dict, where: str, cache: Path, assets: Path | None) -> NativeRelease:
     unknown = sorted(set(spec) - NATIVE_RELEASE_KEYS)
     missing = sorted({"mpy", "archs", "asset", "module"} - set(spec))
     if unknown or missing:
@@ -1282,62 +1310,79 @@ def assemble_native(pinned: Pinned, source_root: Path, tree: Tree, cache: Path, 
         raise BuildError(f"{where}: mpy is a version and sub-version, as \"6.3\", not {spec['mpy']!r}")
     if not spec["module"].endswith(".mpy"):
         raise BuildError(f"{where}: module {spec['module']!r} is the .mpy path it installs as")
+    archs = spec["archs"]
+    # Native module releases can also carry a separate FPU build. Older
+    # releases have only the architectures in their manifests.
+    extras = [arch for arch, loads_as in NATIVE_LOADS_AS.items() if pinned.native_siblings and loads_as in archs and arch not in archs]
     files = {}
-    for arch in spec["archs"]:
-        if arch not in NATIVE_ARCHS[1:]:
+    for arch in (*archs, *extras):
+        loads_as = NATIVE_LOADS_AS.get(arch, arch)
+        if loads_as not in NATIVE_ARCHS[1:]:
             raise BuildError(f"{where}: {arch!r} is not a MicroPython native architecture")
         asset = spec["asset"].replace("{arch}", arch)
         if assets is not None:
             path = assets / asset
             if not path.is_file():
-                raise BuildError(f"{pinned.name}: {asset} is not in {assets}")
+                if arch in extras:
+                    continue
+                raise BuildError(f"{name}: {asset} is not in {assets}")
         else:
-            path = cache / f"{pinned.name}-{pinned.ref}-native" / asset
+            path = cache / f"{name}-{pinned.ref}-native" / asset
             if not path.is_file():
                 url = f"https://github.com/{pinned.repository}/releases/download/{pinned.ref}/{asset}"
-                print(f"fetch {pinned.name}: {url}", flush=True)
+                print(f"fetch {name}: {url}", flush=True)
                 try:
                     with urllib.request.urlopen(url, timeout=60) as response:
                         data = response.read()
                 except OSError as exc:
-                    raise BuildError(f"{pinned.name}: can't get {asset} from the {pinned.ref} release: {exc}") from None
+                    if arch in extras and isinstance(exc, urllib.error.HTTPError) and exc.code == 404:
+                        continue
+                    raise BuildError(f"{name}: can't get {asset} from the {pinned.ref} release: {exc}") from None
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
         try:
             found = native_header(path.read_bytes())
         except BuildError as exc:
-            raise BuildError(f"{pinned.name}: {asset}: {exc}") from None
-        if found != (spec["mpy"], arch):
-            raise BuildError(f"{pinned.name}: {asset} is .mpy {found[0]} for {found[1]}, and package.json says {spec['mpy']} for {arch}")
+            raise BuildError(f"{name}: {asset}: {exc}") from None
+        if found != (spec["mpy"], loads_as):
+            raise BuildError(f"{name}: {asset} is .mpy {found[0]} for {found[1]}, and package.json says {spec['mpy']} for {loads_as}")
         files[arch] = path
-    tree.native[pinned.name] = NativeRelease(spec["mpy"], spec["module"], tuple(spec.get("with", ())), files)
+    return NativeRelease(spec["mpy"], spec["module"], tuple(spec.get("with", ())), files)
 
 
 def assemble_native_only(pinned: Pinned, source_root: Path, tree: Tree, library: str, local: frozenset[str]) -> None:
-    """A package that is only a native module: no Python in the tree, its builds from the release (assemble_native)."""
-    own_json = source_root / pinned.native / "package.json"
-    if not own_json.is_file():
-        raise BuildError(f"{pinned.repository} at {pinned.ref} has no {pinned.native}/package.json")
-    if pinned.name in tree.packages:
-        raise BuildError(f"two packages are named {pinned.name!r}: {tree.packages[pinned.name]} and {pinned.repository}")
-    tree.packages[pinned.name] = f"{pinned.repository}@{pinned.ref}"
-    stands_in = json.loads(own_json.read_text(encoding="utf-8")).get("stands_in_for")
-    if stands_in:
-        tree.stands_in_for[pinned.name] = stands_in
-    destination = tree.path / pinned.name
-    destination.mkdir()
-    (destination / "manifest.py").write_text(
-        render_manifest(
-            description=pinned.description,
-            version=pinned.version,
-            pypi=pinned.pypi,
-            requires=(),
-            payloads=(),
-            library=library,
-            local=local,
-        ),
-        encoding="utf-8",
-    )
+    """Stage the metadata for packages whose payload comes from native release files."""
+    manifests = _native_manifests(pinned, source_root)
+    group = frozenset(manifests)
+    for name, (path, body) in manifests.items():
+        where = f"{pinned.repository}@{pinned.ref} {path.relative_to(source_root)}"
+        if not path.is_file():
+            raise BuildError(f"{where} is missing")
+        if stands_in := body.get("stands_in_for"):
+            tree.stands_in_for[name] = stands_in
+        if pinned.native_siblings:
+            deps = body.get("deps", [])
+            if not isinstance(deps, list) or any(
+                not isinstance(pair, list) or len(pair) != 2 or not isinstance(pair[0], str)
+                or pair[0] == name or pair[0] not in group or pair[1] != "latest"
+                for pair in deps
+            ):
+                raise BuildError(f"{where}: deps must name other modules of the same release, with version latest")
+            tree.needs[name] = {"deps": [dep for dep, _ in deps], "upstream": [], "circuitpython": []}
+            tree.release_groups[name] = group
+        destination = _claim(tree, name, f"{pinned.repository}@{pinned.ref}")
+        (destination / "manifest.py").write_text(
+            render_manifest(
+                description=pinned.description if name == pinned.name else body.get("description") or name,
+                version=pinned.version,
+                pypi=pinned.pypi if name == pinned.name else None,
+                requires=(),
+                payloads=(),
+                library=library,
+                local=local,
+            ),
+            encoding="utf-8",
+        )
 
 
 def package_source(root: Path, name: str) -> Path:
