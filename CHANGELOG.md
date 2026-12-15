@@ -1,3 +1,11 @@
+## v0.9.1rc14 (2026-12-15)
+
+- audiodev: let fixed-rate instruments choose their I2S ring (#1327)
+- Install guide: omip takes CircuitPython's console off the screen for an install (#1322)
+- omip: check the version of a built-in module before installing (#1326)
+- lib-lock: apps at v0.2.1rc13 (#1325)
+- omip: install audiocomponent with effects and instruments (#1324)
+
 ## v0.9.1rc13 (2026-12-15)
 
 - audiodev.pump: rings, taps, park and offline rendering for programs (#1320)
