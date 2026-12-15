@@ -2,16 +2,16 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Name the endpoints of a board that is the device: a keyboard, a drive or a network adapter to a computer.
+"""Name a board's device-side endpoints, such as a keyboard, drive or network adapter.
 
-When the board plugs into a computer as a USB device, or pairs with one as a
-Bluetooth keyboard, the endpoint is the other end, the computer, and the kind
-says what flows, seen from the board:
+When the board connects to a USB host as a device or pairs over Bluetooth, the
+endpoint represents the other device. The kind describes what flows from the
+board's point of view.
 
 - What the board's programs read or play keeps the kind a device on the
-  board's own host port has. MIDI from the computer is ``midi.in``, the
+  board's own host port has. MIDI from the USB host is ``midi.in``, the
   board's sound sent to it is ``audio.out``, so an app that reads
-  ``midi.in`` hears the computer with no change.
+  ``midi.in`` hears the USB host with no change.
 - What the board offers itself as gets the kind with ``.out``, since the
   plain kind is what the board reads (``keys`` lists keyboards plugged into
   the board): ``keys.out`` is where the board's key presses go.
@@ -26,7 +26,7 @@ dashes, so it never meets a host-side name like ``usb-keys``::
     device.provider_name("usb", "midi.in")  # "usb-device-midi-in"
 
 Its endpoints carry ``{"role": "device"}`` in their caps, and are labelled
-for the other end: "Computer over USB".
+for the other end: "Connected USB host".
 """
 
 import endpointkit
@@ -46,8 +46,8 @@ KINDS = {
 #: The ``role`` cap every device-side endpoint carries.
 ROLE = "device"
 
-#: What a USB device-side endpoint is called: the computer the board is plugged into.
-USB_LABEL = "Computer over USB"
+#: The label for the USB host the board is plugged into.
+USB_LABEL = "Connected USB host"
 
 
 def add(kind):

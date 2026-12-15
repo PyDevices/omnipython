@@ -3,13 +3,12 @@
 # SPDX-License-Identifier: MIT
 """usb.core.start() on a board whose USB host and USB device are one port.
 
-On an ESP32-S2 or S3, a host started while the board is a USB device to a
-computer takes the port from the computer, and the device can't come back
-on it until the board resets. So start() there must refuse while
-usbdev.device.endpoints has a role on the port, before it touches the host.
-These run the real usb.core over a fake _usbhost that records its calls.
+Start refuses when firmware reports that a USB host is using the port, or
+when a device role is active through usbdev.device.endpoints on an ESP32-S2
+or S3. These run the real usb.core over a fake _usbhost that records its calls.
 """
 
+import errno
 import pathlib
 import sys
 import time
@@ -29,9 +28,12 @@ P4 = "Waveshare ESP32-P4-WIFI6-DEV-KIT, USB device on H2 with ESP32-P4"
 class FakeHost:
     def __init__(self):
         self.calls = []
+        self.busy = False
 
     def host_start(self, classes, full_speed=False):
         self.calls.append("start")
+        if self.busy:
+            raise OSError(errno.EBUSY, "a USB host is using this port")
 
     def host_stop(self):
         self.calls.append("stop")
@@ -93,23 +95,36 @@ class SharedPortTests(unittest.TestCase):
         endpoints.port = FakePort(names)
         sys.modules["usbdev.device.endpoints"] = endpoints
 
-    def test_computer_attachment_tracks_the_firmware_without_starting_the_host(self):
-        self.host.computer_attached = mock.Mock(side_effect=(True, False))
-        self.assertTrue(self.core.computer_attached())
-        self.assertFalse(self.core.computer_attached())
-        self.assertEqual(self.host.computer_attached.call_count, 2)
-        self.assertEqual(self.host.calls, [])
-
-    def test_older_firmware_defaults_to_no_computer_attachment(self):
-        self.assertFalse(self.core.computer_attached())
-        self.assertEqual(self.host.calls, [])
-
-    def test_an_explicit_start_still_works(self):
+    def test_a_firmware_refusal_preserves_errno_and_can_be_retried(self):
         self.board(P4)
-        self.host.computer_attached = mock.Mock(return_value=True)
-        self.assertTrue(self.core.start())
+        self.host.busy = True
+        with self.assertRaises(self.core.USBError) as cm:
+            self.core.start()
+        self.assertEqual(cm.exception.errno, errno.EBUSY)
+        self.assertIn("a USB host is using this port", str(cm.exception))
         self.assertEqual(self.host.calls, ["start"])
-        self.host.computer_attached.assert_not_called()
+        self.assertFalse(self.core.running())
+        self.host.busy = False
+        self.assertTrue(self.core.start())
+        self.assertEqual(self.host.calls, ["start", "start"])
+
+    def test_find_propagates_a_firmware_refusal(self):
+        self.host.busy = True
+        with self.assertRaises(self.core.USBError) as cm:
+            self.core.find()
+        self.assertEqual(cm.exception.errno, errno.EBUSY)
+        self.assertEqual(self.host.calls, ["start"])
+
+    def test_refused_restart_leaves_the_host_stopped(self):
+        self.core.start(classes=("hid",))
+        self.host.busy = True
+        with self.assertRaises(self.core.USBError):
+            self.core.start(classes=("uvc",))
+        self.assertEqual(self.host.calls, ["start", "stop", "start"])
+        self.assertFalse(self.core.running())
+        self.host.busy = False
+        self.assertTrue(self.core.start(classes=("hid",)))
+        self.assertEqual(self.host.calls, ["start", "stop", "start", "start"])
 
     def test_which_chips_share_the_port(self):
         for machine, shared in ((S3, True), (S3_DASHED, True), (S2, True), (S31, False), (P4, False), ("", False)):
@@ -121,9 +136,9 @@ class SharedPortTests(unittest.TestCase):
         self.roles("MIDI")
         with self.assertRaises(self.core.USBError) as cm:
             self.core.start()
-        self.assertEqual(cm.exception.errno, 16)
-        self.assertIn("USB device to the computer now (MIDI)", str(cm.exception))
-        self.assertIn("Computer over USB", str(cm.exception))
+        self.assertEqual(cm.exception.errno, errno.EBUSY)
+        self.assertIn("offering MIDI to a USB host", str(cm.exception))
+        self.assertIn("Turn off the USB device role", str(cm.exception))
         self.assertEqual(self.host.calls, [], "refused before it touched the host")
         self.assertFalse(self.core.running())
 

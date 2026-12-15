@@ -7,15 +7,15 @@
 On a board, `midiports.endpoints.register` lists each link the board can
 carry MIDI over, once under ``midi.in`` and once under ``midi.out``. The
 endpoint is the other end of the link, and the kind is what flows, seen from
-the board: what a computer plays into the board is ``midi.in``.
+the board: what the connected USB host plays into the board is ``midi.in``.
 
-"Computer over USB" (``usb-device-midi-in:0``, ``usb-device-midi-out:0``)
-    The board is a USB-MIDI device that a computer plays and hears
+"Connected USB host" (``usb-device-midi-in:0``, ``usb-device-midi-out:0``)
+    The board is a USB-MIDI device that a USB host plays and hears
     (`midiports.usb_device`). Listed where the firmware can be one:
     MicroPython with ``machine.USBDevice``, micropython-lib's
     ``usb-device-midi`` and ``usbdev-device-endpoints``, which shares the port
     with the board's other USB device roles; or CircuitPython with
-    ``usb_midi`` on. Choosing it re-enumerates the board on the computer,
+    ``usb_midi`` on. Choosing it re-enumerates the board on the USB host,
     keeping its serial port.
 "Paired device over Bluetooth" (``ble-device-midi-in:0``, ``ble-device-midi-out:0``)
     The board advertises BLE-MIDI under its name (`midiports.ble`), and a
@@ -51,7 +51,7 @@ import sys
 from . import IN, OUT, PortIn, PortInfo, PortOut
 
 #: What each link is called in a picker.
-USB_LABEL = "Computer over USB"
+USB_LABEL = "Connected USB host"
 BLE_LABEL = "Paired device over Bluetooth"
 UART_LABEL = "MIDI socket"
 RTP_LABEL = "Network (RTP-MIDI)"

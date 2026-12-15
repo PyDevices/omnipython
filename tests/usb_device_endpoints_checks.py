@@ -457,7 +457,7 @@ def t_register():
           "every role is listed: %r" % kinds)
     check([p.name for p in made][0] == "usb-device-keys-out", "providers carry the device-side name")
     ep = reg.endpoints("keys.out")[0]
-    check(ep.id == "usb-device-keys-out:0" and ep.label == "Computer over USB", "the endpoint is the computer: %r" % ep)
+    check(ep.id == "usb-device-keys-out:0" and ep.label == "Connected USB host", "the endpoint is the connected USB host: %r" % ep)
     check(ep.caps.get("role") == "device" and ep.state == endpointkit.AVAILABLE, "a device role, not on yet")
     check(len(FakeUsbd.starts) == before, "registering leaves the port alone")
     kept = [ep.id for p in made for ep in reg.endpoints(p.kind) if p.keeps(ep.local_id)]
@@ -645,7 +645,7 @@ def t_webcam():
     spawned = []
     cam_out._spawn = lambda: spawned.append(1)
     ways = [(ep.local_id, ep.label) for ep in reg.endpoints("camera.out")]
-    check(ways == [("0", "Computer over USB"), ("off", "Off")], "the webcam is on for the computer, or off: %r" % ways)
+    check(ways == [("0", "Connected USB host"), ("off", "Off")], "the webcam is on for the USB host, or off: %r" % ways)
     check(endpointkit.title("camera.out") == "Webcam to", "under Webcam to")
 
     reg.select("keys.out", "usb-device-keys-out:0")

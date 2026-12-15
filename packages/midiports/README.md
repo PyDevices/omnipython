@@ -243,7 +243,7 @@ are stamped, and what happens if you don't take them.
 endpoints under `midi.in` and `midi.out`, so a picker or a script chooses
 them once and every program reads them through `endpoints.merged_in()`. On a
 computer they're its own ports; in a browser, Web MIDI's. On a board they're
-the board's own links: "Computer over USB" (the board as a USB-MIDI device),
+the board's own links: "Connected USB host" (the board as a USB-MIDI device),
 "Paired device over Bluetooth" (the board advertising BLE-MIDI) and, where
 the board config has a `midi_uart` role, "MIDI socket". A USB keyboard on the
 board's host port is listed by `usbdev.host.endpoints` instead. The

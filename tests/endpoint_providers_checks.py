@@ -258,7 +258,7 @@ def t_board_midi():
         check(ids(r.endpoints("midi.in")) == want_in, "a board lists USB, Bluetooth and its MIDI socket as inputs: %r" % ids(r.endpoints("midi.in")))
         check(ids(r.endpoints("midi.out")) == want_out, "and as outputs: %r" % ids(r.endpoints("midi.out")))
         labels = [ep.label for ep in r.endpoints("midi.in")]
-        check(labels == ["Computer over USB", "Paired device over Bluetooth", "MIDI socket"], "each by the other end's name: %r" % labels)
+        check(labels == ["Connected USB host", "Paired device over Bluetooth", "MIDI socket"], "each by the other end's name: %r" % labels)
         roles = [ep.caps.get("role") for ep in r.endpoints("midi.out")]
         check(roles == ["device", "device", None], "USB and Bluetooth are the board's device side: %r" % roles)
         check(board.opened == {}, "listing opens nothing")
@@ -268,9 +268,9 @@ def t_board_midi():
         r.select("midi.in", ["usb-device-midi-in:0"])
         r.select("midi.out", ["usb-device-midi-out:0"])
         check(list(board.opened) == ["usb"], "choosing USB both ways opens it once: %r" % list(board.opened))
-        check(endpoints.merged_in().read() == b"\x90\x3c\x40", "what the computer plays reaches merged_in")
+        check(endpoints.merged_in().read() == b"\x90\x3c\x40", "what the USB host plays reaches merged_in")
         endpoints.fan_out().write(b"\x80\x3c\x00")
-        check(board.opened["usb"].midi_out.sent == [b"\x80\x3c\x00"], "fan_out reaches the computer")
+        check(board.opened["usb"].midi_out.sent == [b"\x80\x3c\x00"], "fan_out reaches the USB host")
         r.select("midi.in", [])
         check(board.closed == [], "letting the input go leaves the link up for the output")
         r.select("midi.out", [])

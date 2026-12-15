@@ -307,7 +307,7 @@ and Android.
   Get it: `mip usbdev-device-msc`. Runs on: MP.
 - [`usbdev-device-net`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Give the computer a network link to the board over its USB cable, with no driver to install.\
   Get it: `mip usbdev-device-net`. Runs on: MP.
-- [`usbdev-device-endpoints`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): List what the board can be to a computer over USB, a keyboard, mouse, gamepad, shared files, drive or network link, as `endpointkit` endpoints, and turn each on from a picker.\
+- [`usbdev-device-endpoints`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): List what the board can offer a USB host, a keyboard, mouse, gamepad, shared files, drive or network link, as `endpointkit` endpoints, and turn each on from a picker.\
   Get it: `mip usbdev-device-endpoints`. Runs on: MP.
 - [`usb_hid`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Use CircuitPython's `usb_hid` on MicroPython, so `adafruit_hid` can type, move the mouse and be a gamepad or a touch pointer.\
   Get it: `mip usb_hid`, firmware build. Runs on: MP.

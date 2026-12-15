@@ -508,48 +508,53 @@ class FirstLookDuringAnImportTest(unittest.TestCase):
         follower._look()
         self.assertTrue(follower._usb, "the first look found the host port")
 
-    def test_an_attached_computer_defers_the_host_until_a_later_look(self):
+    def test_a_busy_port_defers_registration_until_a_later_look(self):
         import usb.core
 
         usb.core.running = mock.Mock(return_value=False)
-        usb.core.computer_attached = mock.Mock(return_value=True)
-        usb.core.start = mock.Mock()
+        usb.core.start = mock.Mock(side_effect=OSError(errno.EBUSY, "a USB host is using this port"))
         follower = appdev_hid.Follower(self.app, registry=_Registry(), look_ms=100000)
         self.addCleanup(follower.close)
 
-        self.assertIsNone(appdev_hid.usb_host_start())
+        self.assertEqual(appdev_hid.usb_host_start(), {"full_speed": False})
         self.assertFalse(appdev_hid.register_usb(follower.registry))
         follower._look()
         follower._look()
-        usb.core.start.assert_not_called()
+        self.assertEqual(usb.core.start.call_count, 3)
         self.assertFalse(follower._usb)
 
-        usb.core.computer_attached.return_value = False
+        usb.core.start.side_effect = None
         follower._look()
         follower._look()
-        usb.core.start.assert_called_once_with(full_speed=False)
+        self.assertEqual(usb.core.start.call_count, 4)
+        usb.core.start.assert_called_with(full_speed=False)
         self.assertTrue(follower._usb)
 
-    def test_a_computer_that_connects_during_a_look_keeps_its_port(self):
+    def test_a_refused_first_look_retries_after_the_port_is_free(self):
         import usb.core
 
         usb.core.running = mock.Mock(return_value=False)
-        usb.core.computer_attached = mock.Mock(return_value=False)
-        usb.core.start = mock.Mock()
+        usb.core.start = mock.Mock(side_effect=(OSError(errno.EBUSY), None))
         follower = appdev_hid.Follower(self.app, registry=_Registry(), look_ms=100000)
         self.addCleanup(follower.close)
 
-        # Nobody at the first question, and connected by the second.
-        usb.core.computer_attached.side_effect = (False, True)
-        follower._look()
-        usb.core.start.assert_not_called()
-        self.assertFalse(follower._usb)
-
-        usb.core.computer_attached.side_effect = None
-        follower._look()
         follower._look()
         usb.core.start.assert_called_once_with(full_speed=False)
+        self.assertFalse(follower._usb)
+
+        follower._look()
+        follower._look()
+        self.assertEqual(usb.core.start.call_count, 2)
         self.assertTrue(follower._usb)
+
+    def test_registration_raises_other_start_errors(self):
+        import usb.core
+
+        usb.core.running = mock.Mock(return_value=False)
+        usb.core.start = mock.Mock(side_effect=OSError(errno.EIO, "start failed"))
+        with self.assertRaises(OSError) as cm:
+            appdev_hid.register_usb(_Registry())
+        self.assertEqual(cm.exception.errno, errno.EIO)
 
 
 class OnBoardTest(unittest.TestCase):
