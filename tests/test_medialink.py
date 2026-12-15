@@ -326,6 +326,47 @@ class Media(unittest.TestCase):
 
 
 class Recovery(unittest.TestCase):
+    def hello(self, token):
+        return packet.pack(packet.CONTROL, packet.HELLO, 0, 0, 1, 1, token)
+
+    def test_a_restarted_peer_can_number_sound_and_pictures_from_zero(self):
+        network, a, b = pair()
+        a.peer = "b"
+        a.transport.send(self.hello(11), "b")
+        a._seq[packet.AUDIO] = 2500
+        a._seq[packet.VIDEO] = 1500
+        a.send_audio(b"old sound")
+        a.send_video(b"old picture")
+        self.assertEqual([f.seq for f in b.frames()], [2500, 1500])
+
+        restarted = medialink.Link(Pipe(network, "a"), "b")
+        restarted.transport.send(self.hello(12), "b")
+        restarted.send_audio(b"sound")
+        restarted.send_video(b"picture")
+        self.assertEqual([f.payload for f in b.frames()], [b"sound", b"picture"])
+        self.assertEqual(b.stats["lost"], 0)
+        self.assertEqual(b.stats["late"], 0)
+
+    def test_a_picture_cannot_start_in_one_session_and_end_in_another(self):
+        network, a, b = pair()
+        a.transport.send(self.hello(11), "b")
+        a.transport.send(packet.pack(packet.VIDEO, 0, 0, 0, 2, 0, 0, b"old"), "b")
+        a.transport.send(self.hello(12), "b")
+        a.transport.send(packet.pack(packet.VIDEO, 0, 0, 1, 2, 0, 0, b" tail"), "b")
+        self.assertEqual(b.frames(), [])
+        a.transport.send(packet.pack(packet.VIDEO, 0, 0, 0, 2, 0, 0, b"new"), "b")
+        self.assertEqual([f.payload for f in b.frames()], [b"new tail"])
+
+    def test_a_repeated_hello_does_not_let_a_duplicate_through(self):
+        network, a, b = pair()
+        hello = self.hello(11)
+        sound = packet.pack(packet.AUDIO, 0, 0, 0, 1, 0, 0, b"sound")
+        for data in (hello, sound, hello, sound):
+            a.transport.send(data, "b")
+        self.assertEqual([f.payload for f in b.frames()], [b"sound"])
+        self.assertEqual(b.stats["late"], 1)
+        self.assertEqual(b.stats["lost"], 0)
+
     def test_a_peer_at_a_new_address_is_found_again(self):
         network, a, b = pair(keepalive_ms=20, dead_ms=100)
         serve = Serve(b)

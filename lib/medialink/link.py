@@ -118,8 +118,7 @@ class Link:
         # nothing: a garbage collection mid-stream is an audible gap.
         self._out = memoryview(bytearray(transport.mtu))
         self._seq = {_p.AUDIO: 0, _p.VIDEO: 0}
-        self._expect = {_p.AUDIO: None, _p.VIDEO: None}
-        self._parts = {_p.AUDIO: _Reassembly(), _p.VIDEO: _Reassembly()}
+        self._reset_incoming_media()
         self._ctl_seq = 0
         self._ctl_seen = None
         self._acked = None
@@ -132,7 +131,7 @@ class Link:
         self.best_rtt_ms = None
         self._offset = None
         self.stats = {
-            "sent": 0, "received": 0, "lost": 0, "incomplete": 0,
+            "sent": 0, "received": 0, "lost": 0, "late": 0, "incomplete": 0,
             "dropped": 0, "send_errors": 0, "retries": 0, "floor_timeouts": 0,
             "reconnects": 0, "denied": 0,
         }
@@ -357,6 +356,7 @@ class Link:
         if expect is not None:
             gap = (seq - expect) & 0xFFFF
             if gap >= 0x8000:
+                self.stats["late"] += 1
                 return  # late or duplicate
             self.stats["lost"] += gap
         self._expect[kind] = (seq + 1) & 0xFFFF
@@ -380,6 +380,13 @@ class Link:
             self.floor = IDLE
         self.peer_token = peer_token
         self._ctl_seen = None
+        self._reset_incoming_media()
+
+    def _reset_incoming_media(self):
+        # A restarted peer can reuse a sequence number, even one whose
+        # fragments are still arriving.
+        self._expect = {_p.AUDIO: None, _p.VIDEO: None}
+        self._parts = {_p.AUDIO: _Reassembly(), _p.VIDEO: _Reassembly()}
 
     def _reassemble(self, part, frag, frags, seq, piece):
         """The whole frame once its last fragment is in, else None."""
