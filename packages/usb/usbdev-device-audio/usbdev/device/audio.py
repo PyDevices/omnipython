@@ -383,8 +383,8 @@ class SpeakerInterface(Interface):
             self._usbd.feedback(self.ep_fb, self._fb_bytes())
 
     def stats(self):
-        """(stream packets, bytes, drops), ring (size, waiting, overflows,
-        underflows), and the feedback value."""
+        """(stream packets, bytes, drops, bus errors), ring (size, waiting,
+        overflows, underflows), and the feedback value."""
         ring = self.sink.stats() if self.sink is not None else self.ring.stats()
         return self._usbd.stream_stats(self.ep_out), ring, self._fb
 
@@ -593,8 +593,8 @@ class HeadsetInterface(SpeakerInterface):
         self.mic_alt = 0
 
     def mic_stats(self):
-        """(stream packets, bytes, drops) and the ring's (size, waiting,
-        overflows, underflows), for the microphone."""
+        """(stream packets, bytes, drops, bus errors) and the ring's (size,
+        waiting, overflows, underflows), for the microphone."""
         return self._usbd.stream_stats(self.ep_in), self.mic.stats()
 
     def stats(self):
