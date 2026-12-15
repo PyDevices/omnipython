@@ -1,3 +1,9 @@
+## v0.9.1rc11 (2026-12-15)
+
+- Interpreters: built with audiodsp's five modules (#1301)
+- lib-lock: applibs 0.2.1rc10 (#1300)
+- audiodev: health()'s audio_us counts real time for mono on a stereo port (#1299)
+
 ## v0.9.1rc10 (2026-12-14)
 
 - Stock MicroPython: a ROMFS image of the library with each release (#1293)
