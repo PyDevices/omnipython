@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""The audio pump, used without being asked."""
+"""Drive sample playback through the native audio pump."""
 
 from collections.abc import Callable
 from typing import Any, Literal, Protocol
@@ -20,6 +20,7 @@ from audiodev import (
 
 GET_BUFFER_DONE: int
 GET_BUFFER_MORE_DATA: int
+SOURCE_RAN_OUT: str
 STOPPED: str
 OUTPUT_CLOSED: str
 

@@ -14,8 +14,8 @@ still directly usable for raw `write()`/`readinto()`.
 | Module | Host | Role |
 |--------|------|------|
 | `audiodev` | all | `AudioFormat`, `PCMOutput` / `PCMInput` / `ToneOutput` bases, latency helpers |
-| `audiodev.sample_out` | MicroPython (`audiodsp` usermod) and CPython (`omnipython-audiodsp`) | `AudioOut` — pulls `audiocore.get_buffer` on a lookahead schedule, pushes into a transport |
-| `audiodev.pump` | any firmware carrying the `audiopump` module | Hands the graph to the C pump instead, off the interpreter thread. Used without being asked; absent, nothing here does anything |
+| `audiodev.sample_out` | MicroPython (`audiodsp` usermod) and CPython (`omnipython-audiodsp`) | `AudioOut` plays a sample through the pump or a queued PCM transport |
+| `audiodev.pump` | any firmware carrying the `audiopump` module | Manages the native pump and its output drivers |
 | `audiodev.sdl2_audio` | desktop MicroPython, CircuitPython, CPython, Jupyter | SDL2 queued PCM transport through `_sdl2` |
 | `audiodev.pygame_audio` | CPython desktop with pygame-ce installed | Queued PCM transport on pygame-ce's bundled SDL |
 | `audiodev.win_audio` | Windows | WASAPI shared-mode queued PCM transport through `uwin32` |
@@ -181,57 +181,31 @@ WAV / generator / loopback live in `audiodev.emulated_audio`, not here.
 
 ## `sample_out.py` — `AudioOut`
 
-The public playback contract: `AudioOut(transport)` wraps any
-`PCMOutput`-shaped transport (the modules below) and adds
-`play(sample, loop=False)`/`stop()`/`pause()`/`resume()`/`playing`, pulling
-PCM from `sample` (a `synthio.Synthesizer`, `audiomixer.Mixer`,
-`audiocore.RawSample`/`WaveFile`, or an effect) via
-`audiocore.get_buffer()`/`reset_buffer()` and pushing it into
-`transport.write()`.
+`AudioOut(transport)` wraps a `PCMOutput` and adds `play(sample, loop=False)`,
+`stop()`, `pause()`, `resume()` and `playing`. You can play a
+`synthio.Synthesizer`, an `audiomixer.Mixer`, an `audiocore.RawSample` or
+`WaveFile`, or an effect.
 
-Why this shape and not a native callback-driven `AudioOut`: every real
-backend's bottom layer here is push+queued (`SDL_QueueAudio`, WASAPI's
-`GetBuffer`/`ReleaseBuffer`, the wasm bridge, `machine.I2S.write`), and — per
-"How playback works" below — none of them may call back into Python from an
-audio thread. That restriction turns out to hold in C too: pulling a
-`synthio` block graph allocates on the GC heap, so a hardware ISR or a
-foreign audio thread can never safely drive it either. The only sound
-architecture is *pull the graph, push the bytes, both on the interpreter
-thread* — which is exactly what `AudioOut._pump()` does, on the same
-time-based look-ahead schedule `pydevices-examples/lib/utils/audio.py`'s
-`AudioEngine.tick()` already proved out (lookahead chunks, a catch-up cap,
-re-entrancy guard).
-
-Consequences worth knowing:
-
-- **`service()` is required**, same as every queued transport below — a
-  stopped tick means playback stops with data unpulled, not a bug.
-- **No resampling.** `transport.format` is fixed; a sample recorded at a
-  different rate plays at the wrong pitch, never raises. `bits_per_sample`/
-  `channel_count` mismatches *do* raise (`_check_format`), because those
-  corrupt every byte a software queue reads, unlike a rate mismatch.
+- Call `service()` regularly to feed queued outputs, read files and detect
+  [pump faults](#what-a-fault-looks-like).
+- The sample's bit depth and channel count must match the transport.
+  `AudioOut` does no resampling. A fixed-rate transport can play a sample at
+  the wrong pitch, and a pump driver can refuse a rate mismatch.
 - **CPython needs a separate package.** Install `omnipython-audiodsp` from
   PyPI before constructing `AudioOut`; raw PCM (`write()`/`readinto()`)
   remains usable without it.
 - `sample_out.sample_out(transport_module, format, **kwargs)` is the one-line
   helper most `board_peripherals.audio_out()` factories use:
-  `AudioOut(transport_module.audio_out(format, **kwargs))`.
+  `AudioOut(transport_module.pcm_out(format, **kwargs))`.
   `auto.sample_audio_out()` is the same thing over `auto.select_backend()`.
 
 ## `pump.py` — the audio pump
 
-**Your code does not change.** `AudioOut(transport)`, `play(sample)`,
-`stop()`, `pause()`, `resume()`, `playing` all keep their CircuitPython
-meaning. What changes is that on a firmware carrying the `audiopump` module,
-the graph is pulled by a C thread the interpreter is not on — a pinned
-FreeRTOS task on esp32, a `pthread` on a desktop — and your tick is no longer
-what keeps the sound alive. Nothing asks for it; no board config opts in.
-
-**On a build with no pump, nothing here does anything.** The old path runs
-untouched. Importability is not the test, either: MicroPython's unix port puts
-the working directory on `sys.path`, so `import audiopump` in a workspace
-checkout finds the *directory* as a namespace package and succeeds. This
-module checks for `spawn`.
+`AudioOut` checks for a usable `audiopump` at construction. On a build with
+`audiocore` but no pump, it pulls samples with `audiocore.get_buffer()` and
+calls `transport.write()` on the interpreter thread. A caller that needs
+direct pulls, such as a USB speaker converting rates, selects them at
+construction with `pump=False`. A pump fault never selects this path.
 
 The proof it changes nothing audible is a digest. The same graph through the
 same `AudioOut` into `emulated_audio`'s recording transport, old path against
@@ -288,12 +262,11 @@ fault rather than at `play()`. The pull protocol has no way to walk backwards.
 
 ### What a fault looks like
 
-The pump breaks out of its loop rather than raising — there is no interpreter
-thread to raise on — so a failure arrives as a status word. `Pump.died()`
-turns it into one sentence on stdout, and `AudioOut` falls back to the old
-pull-on-the-interpreter path for the rest of the process. A pump that will not
-start, will not take a graph, or dies under a player is the same sentence and
-the same fallback. Nothing an app did not ask for can raise at it.
+If the pump is blocked, refuses a graph or fails to start, `AudioOut.play()`
+raises `audiodev.AudioPumpError`. During playback, `Pump.died()` reads the
+status words and `AudioOut.service()` raises the same exception on a fault.
+The player stops and keeps the reason in `pump_refused`. After a transient
+`StartFailed`, the next explicit `play()` can try the pump again.
 
 ### Three drivers, because the ports differ
 
@@ -323,8 +296,8 @@ now sleeps at 1 %.
 `audiopump.backpressure()` is the question the driver asks, and it is True in
 two ways: a threaded port whose driver can wait and be woken, and service
 mode, where the loop hands the thread back on a full ring. On esp32 none of
-this applies — the pump writes into the DMA and `service()` does nothing at
-all.
+this applies. The pump writes into the DMA, and `service()` checks the pump
+and keeps file inputs supplied.
 
 One thing that follows and is easy to get wrong: **the prefetcher feeding the
 pump has to be deeper than the output ring.** A pump that is no longer parked
@@ -362,20 +335,11 @@ lead is the DMA ring, which is 0.85–3.5 ms on the Waveshare ESP32-P4.
 - **Two owners of one peripheral is the failure that sounds like silence.**
   Anything that opens `machine.I2S` for itself collides with the pump. That is
   what `pump.attach_stream()` and the root mixer are for.
-- **A scheduled tick cannot land in the middle of a rearrangement.** On this
-  port a service tick arrives through `micropython.schedule`, between the
-  interpreter's own bytecodes — so it can land *inside* `stop()`, find a
-  player that reads like a healthy old-path player, and open `machine.I2S` on
-  the port the pump has just let go of. That is the drum machine's kit change
-  falling off the audio clock with "Peripheral in use". Both halves of the
-  race were seen, which is what makes it a race: the tick winning leaves the
-  pump refused, and the pump winning leaves the tick's own `open()` throwing
-  `ESP_ERR_NOT_FOUND` out of the app's dispatch, once per tick, for ever. Two
-  guards hold it — a per-player `_pumping` flag across `play()` and `stop()`,
-  and a pump-level latch around the global rearrangement — and a service tick
-  was injected at **every one of the 427 lines of a `play()`**, and at every
-  line of `stop`, `close`, `pause` and `attach_stream`, to prove it. If you
-  add a method that rearranges the graph, it goes inside those guards.
+- **Keep service ticks out of a graph change.** A tick can arrive through
+  `micropython.schedule` between bytecodes. If it opens `machine.I2S` while
+  the pump is changing clients, the next `play()` can fail with "Peripheral
+  in use". The player's `_pumping` flag and the pump's shared latch keep
+  ticks out while `play()` and `stop()` change the graph.
 
 ### The esp32 path is `audiobusio.I2SOut`
 
@@ -426,20 +390,14 @@ pull-on-the-interpreter path's 234 µs**.
 Those numbers are the reason to believe the shape, not the code above them.
 `BusioDriver` is what a board runs now, and nothing has run it on a board.
 
-Three things it found, all fixed here. `set_volume()` and `mute()` were
-guarded on `is_open` — and on this path nothing ever opens the transport,
-because the pump owns the peripheral — so the knob stored a number and never
-reached the codec. `PCMOutput.hardware_live()` is the answer: `SinkDriver`
-tells the transport its codec is powered by someone else. Releasing a node
-under the pump gave the right sentence and then a traceback out of the next
-`service()`; the release path drops the sample now, on both the sink and the
-desktop ring. And a board whose config predated `wire=` fell back to
-`machine.I2S` *in silence*, which looks exactly like a working board; it says
-so once.
+The pump owns the peripheral, so the transport can still be closed while the
+codec is live. `PCMOutput.hardware_live()` lets volume and mute reach the
+codec in that state.
 
-A board publishes what the pump needs by handing `wire=` and `audio_power=` to
-`I2SPCMOutput`; the P4's `board_peripherals.py` does, in three lines. **A
-board that passes neither keeps the old path** — and now says so.
+A board publishes the I2S pins and optional codec power control by passing
+`wire=` and `audio_power=` to `I2SPCMOutput`. If the I2S pump needs a wire and
+the board omitted it, `play()` raises `audiodev.AudioPumpError` before opening
+the transport.
 
 ## `sdl2_audio.py`
 

@@ -16,6 +16,7 @@ __all__ = (
     "AudioFactory",
     "AudioCapability",
     "AudioLocked",
+    "AudioPumpError",
     "I2SWire",
     "DACWire",
     "PDMWire",
@@ -36,6 +37,10 @@ __all__ = (
 )
 
 LATENCIES: tuple[str | None, ...]
+
+class AudioPumpError(RuntimeError):
+    """Playback stopped because the audio pump failed or refused the graph."""
+
 
 class AudioLocked(RuntimeError):
     """The platform won't start audio until the user acts, as a browser doesn't until a click."""

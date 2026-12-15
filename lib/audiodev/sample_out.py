@@ -2,56 +2,28 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""CircuitPython-shaped sample playback, off the interpreter thread where it can.
+"""Play CircuitPython audio samples through a PCM transport.
 
-This is the *public* ``audio_out`` contract (see ``docs/guides/audio.md``): a board's
-``audio_out`` role returns an `AudioOut` wrapping a backend transport
-(sdl2/win/wasm/i2s/emulated), and app code plays anything satisfying
-CircuitPython's audiosample pull protocol -- a ``synthio.Synthesizer``, an
-``audiomixer.Mixer``, an ``audiocore.RawSample``/``WaveFile``, or any effect
-chained on top of one -- with the same ``play()``/``stop()``/``pause()``/
-``resume()``/``playing`` shape CircuitPython's own ``AudioOut``/``I2SOut``
-use, unchanged. Nothing below changes a line of that.
+`AudioOut` chooses how to pull the sample when you construct it. With a
+usable ``audiopump``, the pump pulls the graph. It can drive a device directly
+or fill a ring that `AudioOut.service` drains into the transport. A pump
+fault stops playback and raises `audiodev.AudioPumpError` with the reason.
 
-Where the pull happens is not part of that contract, and it has moved. When
-the firmware carries ``audiopump`` this class hands the graph to the pump --
-a C thread the interpreter is not on, a pinned FreeRTOS task on esp32 -- and
-does no pulling at all; the interpreter is left shovelling bytes on the
-desktop and doing nothing whatsoever on a board, where the pump writes each
-block straight into I2S. No app asks for it and no board configures it: the
-firmware either has the module or it has not. Where it has not -- stock
-MicroPython, CircuitPython, CPython -- every word of the paragraph below is
-still true and every byte is the same, because the old path is what runs.
-
-The old path, and what it costs: every real output backend at the bottom is a
-push+queued transport, and audio-thread callbacks into Python are unsafe
-(documented in sdl2_audio.py). This class then pulls PCM from a sample via
-``audiocore.get_buffer``/``reset_buffer`` on a lookahead schedule and pushes
-it into the wrapped transport's ``write()``, all on the interpreter thread.
-That used to be argued here as "the only sound architecture", on the grounds
-that pulling a synthio graph allocates on the GC heap and so cannot be done
-from a C callback. The premise was wrong: the pull is allocation-free under a
-cold ``micropython.heap_lock()`` across 313 targets, byte-exact off the
-interpreter thread, and safe under audiodsp's pump lock with no park. What
-made the old path necessary was never the DSP -- it was that nobody had
-written the thread.
+On builds with ``audiocore`` but no pump, `AudioOut` calls
+``audiocore.get_buffer(sample)`` and ``transport.write()`` on the interpreter
+thread. A transport that needs to process the samples itself, such as a USB
+speaker converting sample rates, can select this path with ``pump=False``.
+CircuitPython boards that use native ``audiobusio.I2SOut`` bypass this wrapper.
 
 Requires ``audiocore`` when `AudioOut` is constructed.  Importing
 ``audiodev`` and using a raw PCM transport remain independent of audiodsp.
 
-No resampling: ``transport.format`` is the fixed playback rate/bit-depth/
-channel-count (whatever the backend/device was opened with). A sample whose
-own ``sample_rate`` differs plays at the wrong pitch rather than raising --
-exactly like real DAC hardware and exactly like CircuitPython's own
-``AudioOut``/``I2SOut``, which never resample either. ``bits_per_sample`` and
-``channel_count`` *do* have to match: unlike a hardware clock mismatch, a
-software queue interprets the raw bytes it's given, so a format mismatch
-there would misread every sample rather than merely mis-pitch it.
+`AudioOut` checks that the sample's bit depth and channel count match the
+transport. It does no resampling. A rate mismatch can change the pitch on
+a fixed-rate transport or cause a pump driver to refuse the graph.
 """
 
-import boarddev
-
-from audiodev import AudioLocked
+from audiodev import AudioLocked, AudioPumpError
 
 try:
     from multimer import ticks_diff, ticks_ms
@@ -65,19 +37,7 @@ except ImportError:  # pragma: no cover - CPython fallback, no multimer
         return a - b
 
 
-#: One-shot latch for the "this board publishes no wire" note. A list rather
-#: than a global so the check costs no `global` statement on the play path.
-_WARNED = []
-
-#: The fault sentence the "the pump is still down" note was last said about.
-#: Once per fault rather than once per boot: a second, different fault later
-#: in the same boot is news, and the same one said on every play() is not.
-_SAID = []
-
-#: `audiodev.pump`, imported once, lazily. Lazily because importing it from
-#: module scope re-enters `audiodev/__init__` while THIS module is halfway
-#: through being imported by it; once because the latch below is read on
-#: every service tick.
+# Import once, lazily. The rearrangement latch is read on every service tick.
 _PUMP = []
 
 
@@ -202,12 +162,10 @@ class AudioOut:
         #: above 0 means the sink was not draining: a wrapper that does not
         #: forward `prebuffer_bytes` (omnipython#54), or a device that died.
         self.stalls = 0
-        # --- the audio pump, if this firmware has one --------------------
-        # ``pump=False`` is for a caller that has a reason (a test proving
-        # the two paths agree, a board whose peripheral someone else owns).
-        # Nothing else ever asks: the firmware either carries the module or
-        # it does not.
+        # Choose once. A pump failure must never change how this player pulls.
         self._want_pump = bool(pump)
+        mod = _pump_module() if self._want_pump else None
+        self._pump_mod = mod if mod is not None and mod.available() else None
         self._engine = None      # audiodev.pump.Pump while this is on it
         self._pump_refused = None  # why it is not, in one sentence
         self._prefetch = None    # a file-backed source's producer, if any
@@ -216,7 +174,6 @@ class AudioOut:
         self._sinking = False    # esp32: the pump owns I2S, we write nothing
         self._on_speaker = False  # Windows: the pump writes to WASAPI itself
         self._sink_driver = None  # the pump writes to the transport's C sink
-        self._engine_seen = False  # sticky: this player has used the pump
         self._block = 0          # bytes in one pull of the graph
         self._drain_len = 0
         self._drain_at = 0
@@ -255,13 +212,7 @@ class AudioOut:
 
     @property
     def pump_refused(self):
-        """Why the pump would not take this graph, or None.
-
-        A console line is not enough. An app that keeps time off the audio
-        clock when the pump takes it, and off a timer when it does not, is a
-        DIFFERENT app either way -- and on a board the only thing that says
-        which is one print nobody is watching. This is what a UI shows.
-        """
+        """The last reason the pump refused or stopped playback, cleared on success."""
         return self._pump_refused
 
     # --- volume / codec passthrough --------------------------------------
@@ -273,6 +224,11 @@ class AudioOut:
         return self.transport.volume
 
     def set_volume(self, percent):
+        """Set the transport's volume, in percent, and return it.
+
+        While the pump plays to a speaker that can't apply the level
+        itself, the pump restarts at the new level, and that restart can
+        raise ``AudioPumpError`` like ``play()``."""
         volume = self.transport.set_volume(percent)
         self._leave_speaker()
         return volume
@@ -282,6 +238,11 @@ class AudioOut:
         return self.transport.muted
 
     def mute(self, value=True):
+        """Mute or unmute the transport and return the new state.
+
+        While the pump plays to a speaker that can't apply the level
+        itself, the pump restarts at the new level, and that restart can
+        raise ``AudioPumpError`` like ``play()``."""
         muted = self.transport.mute(value)
         self._leave_speaker()
         return muted
@@ -293,15 +254,23 @@ class AudioOut:
     # --- playback ----------------------------------------------------------
 
     def play(self, sample, *, loop=False):
-        """Start playing ``sample``. Replaces whatever was already playing."""
-        # `_pumping` is held across the whole rearrangement, and that is the
-        # fix for the kit change. See stop() for what happens without it.
-        # The latch beside it is the same fix for every OTHER player's tick.
+        """Replace the current sample and start playback.
+
+        Args:
+            sample: A CircuitPython audio sample matching the transport format.
+            loop: Repeat the sample when it ends.
+
+        Raises:
+            audiodev.AudioPumpError: The pump refused the graph or failed.
+        """
+        # Keep service ticks out of this player and the shared pump until
+        # the new graph and the transport are ready.
         self._pumping = True
         self._waiting = None
         with _REARRANGING:
             try:
                 self._detach_pump()
+                self._sample = None
                 self._check_format(sample)
                 self._audiocore.reset_buffer(sample)
                 self._sample = sample
@@ -376,39 +345,14 @@ class AudioOut:
     # --- the pump --------------------------------------------------------
 
     def _attach_pump(self, sample):
-        """Hand *sample* to the pump, if there is one and it will take it.
-
-        Every way this can fail leaves ``self._engine`` None, which is the old
-        path exactly. A refusal is never an exception the caller sees: it did
-        not ask for the pump, so it cannot be made to handle the pump's
-        problems.
-        """
+        """Start the pump for this player, including on a loop restart."""
+        _pump_mod = self._pump_mod
+        if _pump_mod is None:
+            return
         self._release_prefetch()
-        if not self._want_pump:
-            return
-        try:
-            from audiodev import pump as _pump_mod
-        except ImportError:
-            return
-        if not _pump_mod.available():
-            return
         engine = _pump_mod.owner()
         if engine.blocked():
-            # The pump is still holding whatever broke. Falling back is
-            # right; falling back SILENTLY is what cost a board sitting an
-            # hour -- the speaker works, `pumped` is False, the DMA counter
-            # never moves and nothing anywhere says why (omnipython#45). Same
-            # shape as the no-`wire=` note below, said once per fault.
-            self._pump_refused = engine.fault()
-            if not _SAID or _SAID[-1] != self._pump_refused:
-                del _SAID[:]
-                _SAID.append(self._pump_refused)
-                boarddev.log(
-                    "audiodev.sample_out",
-                    "the audio pump is still down - %s - playing on the interpreter thread instead"
-                    % self._pump_refused,
-                )
-            return
+            self._pump_failed("is still down", engine.fault())
         try:
             tail = sample
             if not _pump_mod.pumpable(sample):
@@ -461,47 +405,21 @@ class AudioOut:
                 self._prefetch.service()
                 tail = self._prefetch.ring
             driver = self._driver_for(_pump_mod, tail)
-            if driver is None:
-                return
-            # A Prefetch ring never ends, so the file's loop lives in the
-            # Prefetch; a direct sample's loop is the pump's and has to be
-            # handed over or `play(sample, loop=True)` sounds once.
-            if not engine.play(self, tail, driver=driver,
-                               loop=bool(self._loop) and self._prefetch is None):
-                # Pump.play() catches its own exception so that a refusal can
-                # never reach an app that did not ask for the pump. Saying
-                # nothing at all is the other failure: two play() calls in a
-                # hundred went silently back to the old path and only a byte
-                # count noticed.
-                self._release_prefetch()
-                self._pump_refused = str(engine.fault())
-                boarddev.log(
-                    "audiodev.sample_out",
-                    "the audio pump would not take this graph - %s - playing on the interpreter thread instead"
-                    % self._pump_refused,
-                )
-                return
-        except Exception as exc:          # noqa: BLE001 - reported, not raised
-            self._release_prefetch()
-            # A transient loss must not become permanent. Nothing clears
-            # `_blocked` on this path -- `_play`'s own teardown is the repair
-            # for everything that goes through `Pump.play`, and this except is
-            # what catches the rest -- so recording a lost race as blocking
-            # meant the process never reached for the pump again, on any
-            # player, until it exited (omnipython#52).
-            transient = isinstance(exc, _pump_mod.StartFailed)
-            engine.note_fault(str(exc), blocking=not transient)
-            # The sentence goes on the player too. A refusal that is only a
-            # print looks, to an app, exactly like a firmware with no pump.
-            self._pump_refused = str(exc)
-            boarddev.log(
-                "audiodev.sample_out",
-                "the audio pump would not start - %s - playing on the interpreter thread instead%s"
-                % (self._pump_refused, "; the next play will try again" if transient else ""),
-            )
-            return
+            # A file loops in Prefetch. Only direct samples loop in the pump.
+            accepted = driver is not None and engine.play(
+                self, tail, driver=driver, loop=self._loop and self._prefetch is None)
+        except Exception as exc:
+            # A transient start failure leaves the pump available for the
+            # next explicit play(). This play still fails.
+            why = str(exc) or type(exc).__name__
+            engine.note_fault(why, blocking=not isinstance(exc, _pump_mod.StartFailed))
+            self._pump_failed("would not start", why)
+        if driver is None:
+            self._pump_failed("would not start",
+                              "board_peripherals publishes no `wire=` on its audio transport")
+        if not accepted:
+            self._pump_failed("would not take this graph", engine.fault())
         self._engine = engine
-        self._engine_seen = True
         self._pump_refused = None
         self._pumped = 0
         self._sinking = not driver.needs_service
@@ -509,13 +427,9 @@ class AudioOut:
             getattr(driver, "wire", None), _pump_mod.SpeakerWire)
         self._sink_driver = driver if isinstance(driver, _pump_mod.SinkDriver) else None
         if driver.needs_service:
-            # The block is the unit the OLD path hands the transport, because
-            # that is what get_buffer() returns, and the schedule's "pull until
-            # you have enough" overshoots to the end of one. Hand out anything
-            # else and a note pressed on this tick lands at a different frame
-            # -- measured as a divergence 23 ms in, with the totals identical.
-            # So: drain a tick's worth in one go (one park), then give it back
-            # a block at a time.
+            # Drain a tick in one go, then hand it out in get_buffer-sized
+            # blocks so the schedule lands notes on the same frames as it
+            # does on a build without a pump.
             block = _pump_mod.block_size(tail)
             want = max(self._chunk_bytes() * 2, block)
             if block:
@@ -531,7 +445,7 @@ class AudioOut:
         return max(1, int(fmt.rate * self.chunk_ms / 1000)) * fmt.frame_size
 
     def _driver_for(self, pump_mod, tail):
-        """The driver this transport wants, or None to stay on the old path."""
+        """Return the transport's pump driver, or None for a missing board wire."""
         if pump_mod.c_sink():
             # An output native code can write to, a USB speaker: the pump
             # writes the graph into it, at the transport's volume.
@@ -558,21 +472,6 @@ class AudioOut:
                 inner = getattr(inner, "_inner", None)
                 if inner is None:
                     break
-            # No wire published: this board has not been taught the pump.
-            # Play the old way rather than guessing at pins -- but say so
-            # once. A firmware carrying the pump beside a board_peripherals
-            # that predates `wire=` looks exactly like a working board: it
-            # plays, on machine.I2S, and nothing anywhere says why the pump
-            # is idle. That silence cost a board session an hour.
-            self._pump_refused = ("this board's board_peripherals publishes "
-                                  "no `wire=` on its audio transport")
-            if not _WARNED:
-                _WARNED.append(1)
-                boarddev.log(
-                    "audiodev.sample_out",
-                    "this firmware has the audio pump but this board's board_peripherals "
-                    "publishes no `wire=` on its audio transport - playing on machine.I2S instead",
-                )
             return None
         if pump_mod.speaker():
             driver = self._speaker_driver(pump_mod)
@@ -619,7 +518,7 @@ class AudioOut:
         return self.transport.volume >= 100 and not self.transport.muted
 
     def _leave_speaker(self):
-        """Carry on from the interpreter thread, where the volume applies.
+        """Move the pump to the ring so the transport can apply the volume.
 
         The speaker plays the graph's samples untouched, so a volume below
         full or a mute is a reason to stop writing to it directly. The sample
@@ -638,6 +537,9 @@ class AudioOut:
         try:
             with _REARRANGING:
                 self._detach_pump()
+                self._attach_pump(self._sample)
+                if self._paused:
+                    self._engine.pause(self)
         finally:
             self._pumping = False
 
@@ -657,21 +559,17 @@ class AudioOut:
         if prefetch is not None:
             prefetch.deinit()
 
-    def _pump_died(self, why):
-        """The pump stopped for a reason that is not the end of the sample."""
+    def _pump_failed(self, what, why):
+        """Stop before raising so a later service tick cannot play the sample."""
+        self._sample = None
+        self._paused = False
+        self._pump_refused = why
         engine = self._engine
         self._detach_pump()
         if engine is not None:
             engine.note_fault(why)
             engine.shutdown()
-        # `pumped` goes False here, so this is the only place an app can
-        # learn why: without it the player reads as never having had a pump.
-        self._pump_refused = why
-        boarddev.log("audiodev.sample_out",
-                     "the audio pump stopped - %s - playing on the interpreter thread instead" % (why,))
-        # Carry on from wherever the sample is. The pump consumed some of it
-        # and there is no way to ask how much, so the join is not sample-exact;
-        # it is a sentence and continued audio rather than a dead speaker.
+        raise AudioPumpError("the audio pump %s - %s" % (what, why))
 
     def _check_format(self, sample):
         fmt = self.transport.format
@@ -685,30 +583,8 @@ class AudioOut:
             )
 
     def stop(self):
-        # THE TICK MUST NOT SEE THE MIDDLE OF THIS. `service()` is on the
-        # app's shared timer, which arrives through `micropython.schedule` --
-        # between this method's own bytecodes. Between `_detach_pump()` and
-        # `_sample = None` the player reads exactly like a healthy old-path
-        # player: a sample, no engine, `_sinking` False. One tick landing
-        # there pulls a block and writes it, and `PCMOutput.write()` opens
-        # the transport, which on a board is `machine.I2S` on the port the
-        # pump has just let go of. The next `play()` then asks the IDF for a
-        # peripheral the interpreter is holding:
-        #
-        #     ESP_ERR_NOT_FOUND -> RuntimeError("Peripheral in use")
-        #
-        # and `_attach_pump` reports "the audio pump would not take this
-        # graph" and plays on the interpreter instead. That is the whole of
-        # the shipped drum machine falling off the audio clock on every KIT
-        # CHANGE (`CLK AUDIO` -> `CLK TIMER!`), and both halves of the race
-        # were seen on a P4: the tick winning it leaves machine.I2S open and
-        # the pump refused; the pump winning it leaves the tick's own open()
-        # raising ESP_ERR_NOT_FOUND out of the app's timer callback.
-        #
-        # `_pumping` already means "the pull path is busy, do not re-enter",
-        # and `_pump()` honours it on entry. Holding it across the two
-        # methods that REARRANGE the player -- this one and play() -- is the
-        # whole fix. It costs one attribute write on each.
+        # A scheduled tick can land between bytecodes. Keep it out until
+        # the pump has let go of the peripheral and the sample is gone.
         self._pumping = True
         self._waiting = None
         with _REARRANGING:
@@ -753,9 +629,11 @@ class AudioOut:
         return self._paused
 
     def service(self):
-        """Call from the app tick. Required for continuous playback -- no
-        different from the ``service()`` every other audiodev backend
-        already requires; see docs/guides/audio.md."""
+        """Service playback from the app tick.
+
+        Raises:
+            audiodev.AudioPumpError: The pump failed during playback.
+        """
         self._pump()
 
     def _pump(self):
@@ -785,6 +663,12 @@ class AudioOut:
                 # except notice that it stopped.
                 self._watch_sink()
                 return
+            if self._engine is not None:
+                # Check even when the transport is full or a partial drain
+                # remains. Neither should hide a fault until the next pull.
+                why = self._engine.died()
+                if why is not None and why != self._pump_mod.SOURCE_RAN_OUT:
+                    self._pump_failed("stopped", why)
             self._pump_locked()
         finally:
             # Park on EVERY way out, not just the bottom of the pull loop. The
@@ -798,30 +682,18 @@ class AudioOut:
             self._pumping = False
 
     def _watch_sink(self):
-        prefetch = self._prefetch
-        if prefetch is not None:
-            # THE FILE IS READ HERE, on the thread that is allowed to read it,
-            # and until this line existed it was read nowhere at all on this
-            # path. `_next_block` services the prefetcher, and `_next_block`
-            # is only reached from `_pump_locked`, which a sinking player
-            # never enters -- so a WaveFile on a board went into a ring that
-            # was primed once at play() and never topped up again. The ring
-            # never ends either, so `playing` stayed True for ever after the
-            # first few blocks of silence. Nothing had run it: the esp32 half
-            # has never played a file on a board.
-            # `Prefetch` owns the loop for a file -- it rewinds inside its own
-            # service() -- so `finished()` only ever comes True on a
-            # non-looping one, and it means the last real frame has been
-            # handed to the pump.
-            prefetch.service()
-            if prefetch.finished():
-                self._detach_pump()
-                self._sample = None
-                return
-        why = self._engine.died() if self._engine is not None else None
+        why = self._engine.died()
         if why is None:
+            # A file loops inside Prefetch. Only a non-looping file can
+            # finish, once the pump has consumed its last real frame.
+            prefetch = self._prefetch
+            if prefetch is not None:
+                prefetch.service()
+                if prefetch.finished():
+                    self._detach_pump()
+                    self._sample = None
             return
-        if "ran out" in why:
+        if why == self._pump_mod.SOURCE_RAN_OUT:
             if self._loop:
                 self._audiocore.reset_buffer(self._sample)
                 self._engine.shutdown()
@@ -830,43 +702,21 @@ class AudioOut:
             self._detach_pump()
             self._sample = None
             return
-        if why in (_pump_module().STOPPED, _pump_module().OUTPUT_CLOSED):
-            # Nothing broke, so there is nothing to carry on from. The pump
-            # was stopped on purpose, or its output was closed under it --
-            # on a Bluetooth source, because another output was chosen, and
-            # what is written to a stopped source is dropped. Carrying on
-            # from the interpreter thread there heard nothing and took most
-            # of the CPU: decoding and writing into the dropped stream left
-            # the rest of a classic ESP32 so little that the selection's own
-            # notifications took 30 s, and the app never got to move to the
-            # output that was chosen.
+        if why in (self._pump_mod.STOPPED, self._pump_mod.OUTPUT_CLOSED):
+            # An intentional stop or a change of Bluetooth output ends playback.
             engine = self._engine
             self._detach_pump()
             engine.shutdown()
             self._pump_refused = why
             self._sample = None
             return
-        sample = self._sample
-        released = "released" in why
-        self._pump_died(why)
-        if released:
-            # Do NOT carry on with this sample. The reason the pump stopped is
-            # that the graph was freed under it, so falling back to pulling it
-            # on the interpreter thread raises `Object has been deinitialized`
-            # out of the next service() -- a sentence AND a traceback, which
-            # is worse than either. Measured on the P4: releasing the Mixer
-            # under a playing pump printed the sentence and then threw from
-            # `_next_block`. The speaker goes quiet and `playing` goes False,
-            # which is what an app can actually act on.
-            self._sample = None
-            return
-        self._sample = sample
+        self._pump_failed("stopped", why)
 
     # Where the bytes come from, on either path. Everything above and below
     # this -- the schedule, the backpressure, the loop, the end of the sample
     # -- is one implementation, so the two paths cannot drift apart.
     def _next_block(self, sample):
-        if self._engine is None:
+        if self._pump_mod is None:
             return self._audiocore.get_buffer(sample)
         prefetch = self._prefetch
         if prefetch is not None:
@@ -894,12 +744,12 @@ class AudioOut:
                 if got <= 0:
                     return (_GET_BUFFER_DONE if prefetch.fed() else _STARVED), None
             return _GET_BUFFER_MORE_DATA, memoryview(self._drain)[at : at + got]
-        if prefetch is not None:
-            return (_GET_BUFFER_DONE if prefetch.fed() else _STARVED), None
         why = self._engine.died()
         if why is None:
+            if prefetch is not None and prefetch.fed():
+                return _GET_BUFFER_DONE, None
             return _STARVED, None      # running, just nothing ready yet
-        if "ran out" in why:
+        if why == self._pump_mod.SOURCE_RAN_OUT:
             # ONE MORE DRAIN BEFORE THE VERDICT. `produce()` above can come
             # back empty because it gave up waiting for a pump that had not
             # been given the CPU yet -- and by the time `died()` is asked
@@ -919,14 +769,7 @@ class AudioOut:
                 return (_GET_BUFFER_MORE_DATA,
                         memoryview(self._drain)[:got])
             return _GET_BUFFER_DONE, None
-        released = "released" in why
-        self._pump_died(why)
-        if released:
-            # Same reason as in `_watch_sink`: the graph is gone, so there is
-            # nothing to carry on with and pulling it would raise.
-            self._sample = None
-            return _GET_BUFFER_DONE, None
-        return _STARVED, None
+        self._pump_failed("stopped", why)
 
     def _pump_locked(self):
         sample = self._sample
@@ -1062,18 +905,7 @@ class AudioOut:
                 self._sample = None
                 break
             if result != _GET_BUFFER_MORE_DATA:
-                # `self._sample` is the test for "is this graph still ours",
-                # and on a looping player it is the whole of the difference
-                # between a lap and a release. `_pump_block` drops the sample
-                # when the pump died of a release and then has to answer
-                # DONE, because there is no other terminal result -- and DONE
-                # on a loop means rewind, so this rewound a Mixer that had
-                # just been deinited and raised ValueError out of service().
-                # The sentence printed first, which made it look like the
-                # release was handled. It was, on the esp32 sink path, where
-                # `_watch_sink` returns before ever reaching here.
-                if (self._loop and result == _GET_BUFFER_DONE
-                        and self._sample is not None):
+                if self._loop and result == _GET_BUFFER_DONE:
                     self._audiocore.reset_buffer(sample)
                     if self._engine is not None:
                         # The pump left its loop when the source ran out, and
@@ -1082,8 +914,6 @@ class AudioOut:
                         # the seam; the ring was empty before we got here.
                         self._engine.shutdown()
                         self._attach_pump(sample)
-                        if self._engine is None:
-                            self._buf_len_scale = None
                     continue
                 self._sample = None
                 self._detach_pump()

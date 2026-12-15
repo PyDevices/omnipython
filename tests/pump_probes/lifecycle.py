@@ -222,13 +222,7 @@ def looping(fault):
 
 
 def stale(fault):
-    """A soft reset kills the pump with the VM. audiodev must not go on using it.
-
-    The unix build has no soft reset, so the same thing is done to it by hand:
-    audiopump.shutdown() behind the player's back, which is exactly the state a
-    soft reset leaves -- a handle that is no longer running. The player must
-    say a sentence and keep playing, not raise and not fall silent.
-    """
+    """A shutdown behind a live player's back must surface on its next drain."""
     mod = pump_mod.module()
     if mod is None:
         return say("stale", True, "no pump in this build; nothing to kill")
@@ -243,59 +237,41 @@ def stale(fault):
     out.play(audiocore.RawSample(buf, sample_rate=RATE,
                                  channel_count=CHANNELS), loop=True)
     tick(out, 10)
-    before = out.transport._data_length
     was = out.pumped
     mod.shutdown()                    # the soft reset, by hand
+    return check_fault("stale", out, lambda: tick(out, 60), pump_mod.STOPPED) and was
+
+
+def check_fault(name, out, action, reason, carry_on=None):
+    """The failing call reports the reason once. Later ticks write nothing."""
     raised = None
-    first = second = 0
     try:
+        action()
+    except audiodev.AudioPumpError as exc:
+        raised = str(exc)
+    if carry_on is not None:
+        out._sample = carry_on
+    before = out.transport._data_length
+    stopped = not out.playing and not out.pumped
+    if stopped:
         tick(out, 60)
-        first = out.transport._data_length - before
-        mid = out.transport._data_length
-        tick(out, 60)
-        second = out.transport._data_length - mid
-    except Exception as exc:          # noqa: BLE001 - that is the failure
-        raised = repr(exc)
-    if fault == "silent":
-        first = second = 0
+    wrote = out.transport._data_length - before
     out.close()
     pump_mod.forget()
-    # Two batches, not one. A player that limps through the bytes it had
-    # already buffered and then wedges passes a single-batch check; only the
-    # second batch says it is still making audio. Coming back on a new pump
-    # and dropping to the old path are both recoveries; silence is not.
-    ok = raised is None and was and first > 0 and second > 0
-    return say("stale", ok,
-               "was on the pump %s; killed it; raised %s; %d then %d bytes "
-               "over the next 120 ticks" % (was, raised, first, second))
+    ok = raised is not None and reason in raised and stopped and wrote == 0
+    return say(name, ok, "raised %s, stopped %s, %d more bytes" % (raised, stopped, wrote))
 
 
 def refused(fault):
-    """A pump that will not start is a sentence and audio, not a dead speaker."""
+    """A blocked pump must reject play before the first write."""
     if not pump_mod.available():
-        return say("refused", True, "no pump in this build; nothing to refuse")
-    buf = tone(0.05)
-    path = TMP + "/audiodev_refused.wav"
-    out = player(path)
-    _now[0] = 0
-    pump_mod.owner().note_fault("planted: the pump would not start")
-    raised = None
-    try:
-        out.play(audiocore.RawSample(buf, sample_rate=RATE,
-                                     channel_count=CHANNELS), loop=True)
-        tick(out, 20)
-    except Exception as exc:          # noqa: BLE001 - that is the failure
-        raised = repr(exc)
-    on_pump = out.pumped
-    got = out.transport._data_length
-    if fault == "silent":
-        got = 0
-    out.close()
-    pump_mod.forget()
-    ok = raised is None and got > 0 and not on_pump
-    return say("refused", ok,
-               "raised %s; on the pump %s; %d bytes out of the old path"
-               % (raised, on_pump, got))
+        return say("refused", True, "no pump in this build")
+    out = player(TMP + "/audiodev_refused.wav")
+    sample = audiocore.RawSample(tone(0.05), sample_rate=RATE, channel_count=CHANNELS)
+    reason = "planted: the pump would not start"
+    pump_mod.owner().note_fault(reason)
+    ok = check_fault("refused", out, lambda: out.play(sample, loop=True), reason)
+    return ok and out.transport._data_length == 0
 
 
 def two_clients(fault):
@@ -376,19 +352,7 @@ def two_clients(fault):
 
 
 def released(fault):
-    """A node freed under the pump: one sentence, and no traceback after it.
-
-    Releasing the graph while the pump holds it publishes fault 2, "something
-    in the chain was released while it was playing". The fallback used to
-    carry on with that sample and pull it on the interpreter thread, which
-    raises `Object has been deinitialized` out of the very next service() --
-    the sentence AND a traceback, which is worse than either alone. The P4
-    found it the first time the esp32 sink path ran on a board.
-
-    fault="carryon" puts the old state back after each tick -- the player
-    still holding the graph the pump died of -- which is what the fix took
-    away, and this checker must go red on it.
-    """
+    """A released mixer must raise once and leave no graph for the next tick."""
     if not pump_mod.available():
         return say("released", True, "no pump in this build")
     import audiomixer
@@ -407,34 +371,9 @@ def released(fault):
     out.play(mixer, loop=True)
     was = out.pumped
     tick(out, 10)
-    mixer.deinit()                    # the release, under a playing pump
-    raised = None
-    try:
-        for _ in range(60):
-            tick(out, 1)
-            if fault == "carryon" and out._sample is None:
-                # The pre-fix state: the player still holds the graph the pump
-                # died of, so the next tick pulls a Mixer that has been freed.
-                # Planted between ticks rather than by patching a method,
-                # because both release branches clear `_sample` AFTER the
-                # sentence and a patch on `_pump_died` is simply overwritten.
-                out._sample = mixer
-    except Exception as exc:          # noqa: BLE001 - that IS the failure
-        raised = repr(exc)
-    playing = out.playing
-    if fault == "carryon":
-        out._sample = None            # so close() below does not raise too
-    try:
-        out.close()
-    except Exception:                 # noqa: BLE001 - a broken close is the
-        pass                          # same failure, already counted above
-    pump_mod.forget()
-    # The claim is narrow and it is the whole point: no traceback escapes, and
-    # the player has let the dead graph go rather than sitting on it.
-    ok = raised is None and was and not playing
-    return say("released", ok,
-               "was on the pump %s; released the Mixer under it; raised %s; "
-               "playing now %s" % (was, raised, playing))
+    mixer.deinit()
+    return check_fault("released", out, lambda: tick(out, 60), "released",
+                       mixer if fault == "carryon" else None) and was
 
 
 CHECKS = (cycles, pause_resume, ending, looping, stale, refused, two_clients,

@@ -108,10 +108,9 @@ AST, because the rule was broken once without anyone noticing.
 
 ## Playback: the audiosample contract
 
-On MicroPython, `play()` only starts the sample: something has to keep
-servicing the output, or you hear the first 512 frames and then silence. Call
-`out.attach(app)` once after you create the output, or call `out.service()`
-from your own loop (see [the audio pump](#the-audio-pump) for the details).
+Call `out.attach(app)` once after you create the output, or call
+`out.service()` from your own loop. This keeps queued outputs supplied,
+reads files and reports [audio pump](#the-audio-pump) faults.
 
 `audio_out` returns an **`audiodev.sample_out.AudioOut`**: `play(sample,
 loop=False)`, `stop()`, `pause()`, `resume()`, `playing`. `sample` is anything
@@ -141,20 +140,9 @@ one, apps construct `audiobusio.I2SOut(...)`/`audioio.AudioOut(...)` directly
 [board contract](../boards/board-contract.md)). Same protocol shape, zero
 adapter, because CircuitPython's own output devices already speak it.
 
-**On MicroPython**, `AudioOut` is a pure-Python pump wrapping a push-based
-transport (below): it pulls PCM from the sample via
-`audiocore.get_buffer()`/`reset_buffer()` on a lookahead schedule and pushes
-it into the transport's `write()`. This is the only sound architecture here,
-not a stopgap: every real backend's bottom layer is a push+queued transport
-(`SDL_QueueAudio`, WASAPI, the wasm bridge, `machine.I2S.write`), and an
-audio-thread callback into Python is unsafe even in C once it would need to
-pull a synth's block graph, which allocates on the GC heap (documented in
-[`sdl2_audio.py`](https://github.com/PyDevices/omnipython/blob/main/lib/audiodev/sdl2_audio.py)). So playback flows only while something calls
-`AudioOut.service()` — the app tick, an `asyncio` pump, or `attach(app)` —
-same requirement every queued transport already has. **No resampling**: a
-sample's own `sample_rate` is not renegotiated against the transport; a
-mismatch plays at the wrong pitch rather than raising, exactly like real DAC
-hardware and exactly like CircuitPython's own `AudioOut`/`I2SOut`.
+`AudioOut` checks that the sample's bit depth and channel count match the
+transport. It does no resampling. A rate mismatch can change the pitch on a
+fixed-rate transport or cause a pump driver to refuse the graph.
 
 Raw PCM streaming is a role of its own, not an escape hatch through this one:
 call `pcm_out()` and get a `PCMOutput` — `write`, `drain`, `awrite`, `adrain`,
@@ -164,18 +152,18 @@ audiodsp) for a path that never plays a sample.
 
 ## The audio pump
 
-**Nothing changes for you.** `audio_out(...)` still hands back an `AudioOut`,
-`play(sample)` still plays it, `pcm_out(...)` still hands back a `PCMOutput`
-you `write()` to. The code you already have runs unchanged.
+When you construct an `AudioOut`, it checks for a usable `audiopump` module.
+On ESP32 the pump pulls your graph on a FreeRTOS task and sends the audio
+to I2S. On a desktop it can fill a ring that `service()` drains into the
+transport. On builds with `audiocore` and no pump, the player pulls samples
+on the interpreter thread with `audiocore.get_buffer()`.
 
-What changes is where the pulling happens. On a firmware built with the
-`audiopump` module, `AudioOut` hands your graph to a C thread the interpreter
-is not on — a pinned FreeRTOS task on esp32, a `pthread` on a desktop — which
-pulls every block and writes it straight into I2S. Nothing asks for it and no
-board config opts in; where the module is absent, every byte is the one the
-old path produced.
-
-What it buys is that your app keeps running while the sound keeps its clock.
+**A pump fault stops playback.** If the pump is blocked, refuses your graph
+or fails to start, `play()` raises `audiodev.AudioPumpError`. If the pump
+fails while playing, the call to `service()` that detects it raises the same
+exception. The message includes the pump's reason. You can also read it
+from `out.pump_refused`. Both `out.playing` and `out.pumped` are then
+`False`. A later `play()` tries the pump again once it is unblocked.
 
 Three things to know before you rely on that on an ESP32:
 
@@ -199,9 +187,7 @@ Three things to know before you rely on that on an ESP32:
 
 A `WaveFile`, an `MP3Decoder` or a `VorbisDecoder` cannot be pulled from that thread at all,
 because its `get_buffer` reads the filesystem; `AudioOut.play()` puts a
-prefetcher in front of it and the pump pulls a ring instead. And a fault is a
-sentence on stdout and playback on the old path, never a traceback from
-nowhere.
+prefetcher in front of it and the pump pulls a ring instead.
 
 ### Asking how it is doing
 
@@ -232,9 +218,8 @@ it counts service ticks that arrived while something was rearranging who is
 sounding, and a refused tick costs nothing — the buffer under it is hundreds
 of milliseconds deep and the next tick does what this one did not. A number
 that climbs there says your timer is faster than your own rearrangements.
-`blocked` True is the state where every `play()` goes to the interpreter
-thread, and `fault` says why. Each entry's meaning is on `Pump.health()`'s
-docstring.
+While `blocked` is true, the pump refuses new playback. `fault` records the
+last reason, even after the pump is ready to play again.
 
 The mechanism, the driver per port, what a fault says and what is still
 unproven: [`lib/audiodev/README.md`](https://github.com/PyDevices/omnipython/blob/main/lib/audiodev/README.md#pumppy--the-audio-pump).
