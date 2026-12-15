@@ -94,8 +94,8 @@ def DriftResampler(
     """Play a `Ring` filled on another clock, keeping ``target`` frames queued."""
 def Tap(*, frames: int = 2048, channel_count: int = 2) -> _Tap:
     """Keep the latest signed 16-bit output frames for a meter or recorder."""
-def tap(probe: _Tap | None) -> _Tap | None:
-    """Attach a `Tap` to the output, or detach it with None."""
+def tap(probe: _Tap | None = ...) -> _Tap | None:
+    """Read the current `Tap`, attach one, or detach it with None."""
 def running() -> bool:
     """True while the engine is pulling a graph, whoever started it."""
 def park(timeout_us: int = 100000) -> bool:
@@ -238,6 +238,15 @@ class SinkDriver(_Driver):
         """Take the transport's volume and mute to the playing pump."""
     def status(self) -> bytearray | None: ...
     def close(self) -> None: ...
+
+class FixedI2SDriver(_Driver):
+    """Play a fixed-format graph with an explicit I2S DMA ring."""
+
+    def __init__(
+        self, wire: I2SWire, fmt: AudioFormat, *, dma_desc: int, dma_frame: int, timeout_ms: int = 200
+    ) -> None: ...
+    def starved(self) -> int | None:
+        """Bytes of silence counted by the I2S driver, if it counts them."""
 
 class BusioDriver(_Driver):
     """esp32: the graph goes to `audiobusio.I2SOut`, and it owns the bus."""

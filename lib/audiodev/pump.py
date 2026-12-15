@@ -18,8 +18,7 @@ a root ``audiomixer.Mixer`` built for them and the pump is retargeted onto
 it; one client is pulled with nothing in the way, which is why a single
 player's PCM is byte-identical to the old path's.
 
-Three drivers, because the ports differ in where the bytes land and in
-whether there is a thread to land them from:
+Choose a driver for the output and the thread that feeds it.
 
 ``RingDriver``
     The desktop (unix, and anything else whose driver has no ``i2s_start``).
@@ -41,8 +40,7 @@ whether there is a thread to land them from:
 ``BusioDriver``
     esp32. The graph goes to ``audiobusio.I2SOut`` -- CircuitPython's own
     class, with this same pump under it -- built from the board's
-    `I2SWire <audiodev.I2SWire>`. **There is one way this firmware plays a
-    sample**, and that is it: the output owns the channel, converts anything
+    `I2SWire <audiodev.I2SWire>`. The output owns the channel, converts anything
     that is not signed 16-bit on the pump's thread, retunes the bus to the
     sample's rate and sizes the DMA descriptor in time. ``audiodev`` writes no
     PCM, opens no peripheral, and is left holding the policy -- the codec, two
@@ -52,6 +50,10 @@ whether there is a thread to land them from:
     speaker itself (`speaker`). The output is then built on a `SpeakerWire`,
     and the pump writes every block straight into WASAPI on its own thread,
     with no Python between the graph and the device.
+
+``FixedI2SDriver``
+    For a fixed-rate instrument that needs an exact DMA ring and handles
+    codec power itself. Check ``available("FixedI2SDriver")`` first.
 
 `Pump.died` decodes the pump's status words. On a pump fault, `AudioOut`
 stops playback and raises `audiodev.AudioPumpError` with that reason.
@@ -337,6 +339,8 @@ def available(feature=None):
     """True for a usable pump, or for one named feature such as ``"Ring"``."""
     if feature is None:
         return module() is not None
+    if feature == "FixedI2SDriver":
+        return available() and hasattr(driver(), "i2s_start")
     if feature == "OfflineRenderer":
         return _feature("pull") is not None and _feature("STATUS_BYTES") is not None
     return _feature(feature) is not None
@@ -364,9 +368,13 @@ def Tap(*, frames=2048, channel_count=2):
     return _require("Tap")(frames=frames, channel_count=channel_count)
 
 
-def tap(probe):
-    """Attach a `Tap` to the output, or detach it with None."""
-    return _require("tap")(probe)
+_CURRENT_TAP = object()
+
+
+def tap(probe=_CURRENT_TAP):
+    """Read the current `Tap`, attach one, or detach it with None."""
+    set_tap = _require("tap")
+    return set_tap() if probe is _CURRENT_TAP else set_tap(probe)
 
 
 def running():
@@ -1185,6 +1193,58 @@ class ServiceDriver(RingDriver):
         """Nothing to rest. The pump only runs inside produce()."""
 
 
+class FixedI2SDriver(_Driver):
+    """Play a fixed-format graph with an explicit I2S DMA ring.
+
+    Pass this driver to `Pump.play` for signed 16-bit samples matching
+    ``fmt``. The caller powers the codec. The ring holds ``dma_desc``
+    descriptors of ``dma_frame`` frames each. ``timeout_ms`` limits how
+    long the pump waits on a write. For rate changes, conversion or a
+    shared microphone, use `BusioDriver` and its automatic sizing.
+    """
+
+    needs_service = False
+
+    def __init__(self, wire, fmt, *, dma_desc, dma_frame, timeout_ms=200):
+        self.wire = wire
+        self.fmt = fmt
+        if dma_desc <= 0 or dma_frame <= 0 or timeout_ms < 0:
+            raise ValueError("use a positive DMA ring size and a nonnegative timeout")
+        self.dma_desc = dma_desc
+        self.dma_frame = dma_frame
+        self.timeout_ms = timeout_ms
+
+    def _check(self, sample):
+        fmt = self.fmt
+        if (fmt.bits != 16 or sample.bits_per_sample != fmt.bits
+                or sample.sample_rate != fmt.rate or sample.channel_count != fmt.channels):
+            raise ValueError("the sample must match the 16-bit I2S format")
+
+    def retarget(self, sample, loop=False):
+        self._check(sample)
+        super().retarget(sample, loop)
+
+    def spawn(self, sample, status, loop=False):
+        self._check(sample)
+        w, fmt = self.wire, self.fmt
+        port = driver()
+        port.i2s_start(w.port, w.sck, w.ws, w.sd, fmt.rate, bits=16,
+                       channels=fmt.channels, mclk=-1 if w.mck is None else w.mck,
+                       mclk_fs=w.mck_fs, dma_desc=self.dma_desc, dma_frame=self.dma_frame)
+        try:
+            module().spawn(sample, _BLOCKS_FOREVER, status, sink=True,
+                           loop=loop, timeout_ms=self.timeout_ms)
+        except Exception:
+            # After a successful spawn, shutdown owns the channel instead.
+            port.i2s_stop()
+            raise
+
+    def starved(self):
+        """Bytes of silence counted by the I2S driver, if it counts them."""
+        count = getattr(driver(), "i2s_starved_bytes", None)
+        return count() if count is not None else None
+
+
 class BusioDriver(_Driver):
     """esp32: the graph goes to ``audiobusio.I2SOut``, and it owns the bus.
 
@@ -1192,8 +1252,7 @@ class BusioDriver(_Driver):
     ``audioio.AudioOut`` instead, the same object built on a DAC, and
     everything below holds for it too.
 
-    **There is one way this firmware plays a sample**, and this is where
-    `audiodev` joins it. ``I2SOut`` opens the channel, spawns the pump,
+    This is the default for sample playback. ``I2SOut`` opens the channel, spawns the pump,
     converts anything that is not already signed 16-bit on the pump's thread,
     reads a file through a ring of its own, retunes the bus to the sample's
     rate on every ``play()``, sizes the DMA descriptor **in time** and refuses
@@ -1954,6 +2013,12 @@ class Pump:
     def _play(self, owner, sample, driver, loop, raises=False):
         if self._blocked:
             return False
+        # A different output would silently ignore the requested DMA ring.
+        if (self._clients and driver is not self._driver
+                and (isinstance(driver, FixedI2SDriver)
+                     or isinstance(self._driver, FixedI2SDriver))):
+            self._fault = "the pump is playing to another output"
+            return False
         held = self.paused()
         client = self._find(owner)
         if client is None:
@@ -2204,6 +2269,9 @@ class Pump:
             not heard**: a graph that takes longer to render than the audio it
             makes falls behind the wire, not the ring, so ``dropped`` stays 0
             while this climbs. 0 on an output that can't tell.
+        ``starved_available``
+            True when the output measured silence, even when it measured
+            zero. Otherwise a caller can estimate gaps from the byte counts.
         ``slowest_us``
             The longest the pump took to pull one block. Longer than a block
             lasts means the graph is too heavy for this processor.
@@ -2252,6 +2320,7 @@ class Pump:
             "reentered": reentered(),
             "dropped": 0,
             "starved": 0,
+            "starved_available": False,
             "slowest_us": 0,
             "busy_us": 0,
             "audio_us": 0,
@@ -2279,7 +2348,10 @@ class Pump:
             getter = getattr(driver, "starved", None)
             if getter is not None:
                 try:
-                    report["starved"] = getter()
+                    silence = getter()
+                    if silence is not None:
+                        report["starved"] = silence
+                        report["starved_available"] = True
                 except Exception:    # noqa: BLE001
                     pass
             getter = getattr(driver, "waited", None)
