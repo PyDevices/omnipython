@@ -32,7 +32,7 @@ if str(_TESTS) not in sys.path:
     sys.path.insert(0, str(_TESTS))
 import _env  # noqa: E402, F401
 
-from audiodev import AudioFormat, AudioLocked, PCMOutput  # noqa: E402
+from audiodev import AudioFormat, AudioLocked, AudioPumpError, PCMOutput  # noqa: E402
 from audiodev import pump as pump_mod                  # noqa: E402
 from audiodev import sample_out                        # noqa: E402
 
@@ -576,6 +576,20 @@ class PumpFixture(unittest.TestCase):
             else:
                 sys.modules[name] = module
 
+    def assert_pump_failure(self, out, reason, action, *args):
+        with mock.patch.object(out.transport, "write") as write:
+            with self.assertRaisesRegex(AudioPumpError, reason):
+                action(*args)
+            self.assertFalse(out.playing)
+            self.assertFalse(out.pumped)
+            self.assertIn(reason, out.pump_refused)
+            self.assertIsNone(out._prefetch)
+            with mock.patch.object(self.audiocore, "get_buffer") as pull:
+                out.service()
+                out.service()
+                pull.assert_not_called()
+            write.assert_not_called()
+
     def player(self, transport=None, loop=False, sample=None, chunk_ms=10):
         """An `AudioOut` on the pump, already playing."""
         transport = Recorder() if transport is None else transport
@@ -831,113 +845,82 @@ class AWaitForThePumpGivesTheCoreUp(PumpFixture):
 
 
 class AStartThatReallyFailedIsNotSticky(PumpFixture):
-    """The other half of omnipython#52, and why the two need telling apart.
-
-    A pump that left no trace at all did not start, so the player falls back
-    -- and the loss is this afternoon's CPU, not this graph, so it must not
-    close the door on every later `play()` in the process.
-    """
+    """The pump left no trace of a start. A later play can try it again."""
 
     ENGINE = NeverStarts
 
-    def test_it_falls_back_says_so_and_tries_again_next_time(self):
-        transport = Recorder()
-        out = sample_out.AudioOut(transport, chunk_ms=10)
-        self.addCleanup(out.close)
-        said = io.StringIO()
-        with mock.patch("sys.stdout", said):
-            out.play(FakeSample())
-
-        self.assertFalse(out.pumped, "it thinks it is on the pump")
-        self.assertTrue(transport.data, "the audio stopped as well")
-        self.assertIn("would not start", said.getvalue())
-        self.assertFalse(pump_mod.owner().blocked(),
-                         "one lost race shut the pump for the process")
-        self.assertIsNotNone(out.pump_refused,
-                             "nothing a UI can show says why")
-
-    def test_the_next_play_reaches_for_the_pump_again(self):
-        out = self.player()
-        with mock.patch("sys.stdout", io.StringIO()):
-            out.play(FakeSample())
-            out.play(FakeSample())
-        spawns = [name for name, _ in self.engine.calls if name == "spawn"]
-        self.assertGreaterEqual(len(spawns), 3,
-                                "a later play() did not even try the pump")
-
-
-# --- when it goes wrong ----------------------------------------------------
-
-
-class AFaultIsASentence(PumpFixture):
-    """A fault in the pump is a sentence, not a traceback and not a dead
-    speaker: the player says what happened and carries on pulling the graph
-    on its own thread."""
-
-    def refuse(self):
-        pump_mod.owner()          # build it before breaking the engine
-        self.engine._spawn_error = "the pump would not start"
-
-    def test_the_player_falls_back_and_says_so(self):
-        self.refuse()
-        transport = Recorder()
-        out = sample_out.AudioOut(transport, chunk_ms=10)
-        self.addCleanup(out.close)
-
-        said = io.StringIO()
-        with mock.patch("sys.stdout", said):
-            out.play(FakeSample())
-
-        self.assertFalse(out.pumped, "it thinks it is on the pump")
-        self.assertIn("pump", said.getvalue().lower())
-        self.assertIn("interpreter thread", said.getvalue())
-        self.assertTrue(transport.data, "the audio stopped as well")
-
-    def test_the_fault_is_remembered_for_the_process(self):
-        self.refuse()
-        with mock.patch("sys.stdout", io.StringIO()):
-            self.player()
-        self.assertIsNotNone(pump_mod.owner().fault())
-        self.assertFalse(pump_mod.owner().play(object(), FakeSample()),
-                         "a faulted pump took another client")
-
-    def test_nothing_raises_out_of_play(self):
-        self.refuse()
+    def test_each_play_tries_the_pump_and_reports_the_failure(self):
         out = sample_out.AudioOut(Recorder(), chunk_ms=10)
         self.addCleanup(out.close)
-        with mock.patch("sys.stdout", io.StringIO()):
-            out.play(FakeSample())          # must not raise
+        for _ in range(2):
+            self.assert_pump_failure(out, "the pump would not start", out.play, FakeSample())
+            self.assertFalse(pump_mod.owner().blocked())
+        self.assertEqual(sum(name == "spawn" for name, _ in self.engine.calls), 2)
 
-    def test_the_pump_answers_a_refusal_with_False_not_a_traceback(self):
-        """`Pump.play` catches its own exception, so a refusal can never
-        reach an app that did not ask for the pump."""
-        self.refuse()
+
+class APumpFaultStopsPlayback(PumpFixture):
+
+    def setUp(self):
+        super().setUp()
+        self.out = sample_out.AudioOut(Recorder(), chunk_ms=10)
+        self.addCleanup(self.out.close)
+
+    def test_a_refused_graph_never_reaches_the_transport(self):
+        self.engine._spawn_error = "cannot open the output ring"
+        self.assert_pump_failure(self.out, self.engine._spawn_error, self.out.play, FakeSample())
+        self.assertEqual(pump_mod.owner().clients(), 0)
+        self.assertEqual(pump_mod.owner().fault(), self.engine._spawn_error)
+
+    def test_a_transient_start_failure_retries_only_on_the_next_play(self):
+        with mock.patch.object(pump_mod, "RingDriver", side_effect=pump_mod.StartFailed("busy")):
+            self.assert_pump_failure(self.out, "busy", self.out.play, FakeSample())
+        self.assertFalse(pump_mod.owner().blocked())
+        self.out.play(FakeSample())
+        self.assertTrue(self.out.pumped)
+        self.assertTrue(self.out.playing)
+        self.assertIsNone(self.out.pump_refused)
+        self.assertEqual(self.out.transport.data[:1024], b"\x01" * 1024)
+
+    def test_a_prefetch_that_cannot_be_built_stops_playback(self):
+        del self.engine.Ring
+        self.assert_pump_failure(self.out, "audiopump.Ring", self.out.play,
+                                 FakeSample(name="WaveFile"))
+
+    def test_a_fault_on_the_ring_stops_even_a_looping_sample(self):
+        with mock.patch.object(sample_out, "ticks_ms", return_value=0) as clock:
+            self.out.play(FakeSample(), loop=True)
+            self.assertTrue(self.out.transport.data)
+            self.engine.alive = False
+            pump_mod.owner().status()[5 * 8] = 5
+            clock.return_value = 40
+            self.assert_pump_failure(self.out, "a node in the graph faulted", self.out.service)
+        self.assertEqual(pump_mod.owner().clients(), 0)
+
+    def test_a_fault_before_the_next_block_is_due_is_reported_at_once(self):
+        with mock.patch.object(sample_out, "ticks_ms", return_value=0):
+            self.out.play(FakeSample())
+            with mock.patch.object(pump_mod.owner(), "died", return_value="ran out of memory"):
+                self.assert_pump_failure(self.out, "ran out of memory", self.out.service)
+
+    def test_a_file_does_not_hide_a_pump_fault_as_end_of_input(self):
+        with mock.patch.object(sample_out, "ticks_ms", return_value=0) as clock:
+            self.out.play(FakeSample(name="WaveFile"))
+            # Fail inside produce(), after the tick's initial status check.
+            def die_during_drain(into):
+                self.engine.alive = False
+                pump_mod.owner().status()[24 * 8] = 2
+                return 0
+
+            self.engine.drain = die_during_drain
+            clock.return_value = 40
+            self.assert_pump_failure(self.out, "released while it was playing", self.out.service)
+
+    def test_the_low_level_pump_returns_the_refusal_to_its_caller(self):
+        self.engine._spawn_error = "the pump would not start"
         owner = pump_mod.owner()
         self.assertFalse(owner.play(object(), FakeSample()))
-        self.assertEqual(owner.clients(), 0,
-                         "the client that could not sound was kept")
+        self.assertEqual(owner.clients(), 0)
         self.assertIn("would not start", owner.fault())
-
-    def test_a_prefetch_that_cannot_be_built_is_a_sentence(self):
-        """The other half of the fallback: the failure happens in
-        `audiodev`'s own code, before the engine is ever asked."""
-        engine = FakeEngine()
-        del engine.Ring
-        pump_mod._audiopump = engine
-        sample = FakeSample()
-        sample.__class__ = type("WaveFile", (FakeSample,), {})
-
-        transport = Recorder()
-        out = sample_out.AudioOut(transport, chunk_ms=10)
-        self.addCleanup(out.close)
-        said = io.StringIO()
-        with mock.patch("sys.stdout", said):
-            out.play(sample)                # must not raise
-
-        self.assertIn("audiopump.Ring", said.getvalue())
-        self.assertIn("interpreter thread", said.getvalue())
-        self.assertFalse(out.pumped)
-        self.assertTrue(transport.data, "the audio stopped with the pump")
 
     def test_died_turns_the_status_words_into_a_sentence(self):
         owner = pump_mod.owner()
@@ -1086,8 +1069,7 @@ class ATransportThatRefusesToOpenLeavesNothingBehind(PumpFixture):
 
 
 class TheSinkPathReportsItsFaultsToo(PumpFixture):
-    """esp32: the pump owns the I2S channel outright, so the fallback has a
-    different driver under it and the same contract on top."""
+    """An I2S pump failure must leave the peripheral closed."""
 
     def setUp(self):
         super().setUp()
@@ -1099,33 +1081,18 @@ class TheSinkPathReportsItsFaultsToo(PumpFixture):
         pump_mod._driver = Driver()
         pump_mod._driver_looked = True
 
-    def test_a_board_whose_transport_has_no_wire_says_so_once(self):
-        del sample_out._WARNED[:]
-        said = io.StringIO()
+    def test_a_board_whose_transport_has_no_wire_cannot_open_i2s(self):
         out = sample_out.AudioOut(Recorder(), chunk_ms=10)
         self.addCleanup(out.close)
-        with mock.patch("sys.stdout", said):
-            out.play(FakeSample())
-        self.assertFalse(out.pumped)
-        self.assertIn("board's board_peripherals publishes no `wire=`",
-                      said.getvalue())
-        self.assertIn("no `wire=`", out.pump_refused or "",
-                      "the reason was printed once and never kept")
-        self.assertTrue(out.playing or out.transport.data,
-                        "the old path did not take over")
+        self.assert_pump_failure(out, "no `wire=`", out.play, FakeSample())
+        self.assertEqual(out.transport.opened, 0)
 
-    def test_a_sink_driver_that_will_not_open_falls_back(self):
-        said = io.StringIO()
-        transport = Recorder(wire=object())
-        out = sample_out.AudioOut(transport, chunk_ms=10)
+    def test_a_sink_driver_that_will_not_open_stops_playback(self):
+        out = sample_out.AudioOut(Recorder(wire=object()), chunk_ms=10)
         self.addCleanup(out.close)
-        with mock.patch("sys.stdout", said):
-            out.play(FakeSample())
-        self.assertFalse(out.pumped)
-        self.assertIn("interpreter thread", said.getvalue())
-        self.assertIsNotNone(out.pump_refused,
-                             "the reason was printed and never kept")
-        self.assertTrue(transport.data, "the audio stopped with the pump")
+        with mock.patch.object(pump_mod.BusioDriver, "open", side_effect=RuntimeError("no I2S channel")):
+            self.assert_pump_failure(out, "no I2S channel", out.play, FakeSample())
+        self.assertEqual(out.transport.opened, 0)
 
 
 class TheBoardPlaysThroughAudiobusio(PumpFixture):
@@ -1334,15 +1301,7 @@ class TheBoardPlaysThroughAudiobusio(PumpFixture):
         self.assertEqual(
             pump_mod.owner().died(),
             "something in the chain was released while it was playing")
-        said = io.StringIO()
-        with mock.patch("sys.stdout", said):
-            out.service()
-        self.assertIn("released while it was playing", said.getvalue())
-        self.assertFalse(out.pumped)
-        self.assertEqual(
-            out.pump_refused,
-            "something in the chain was released while it was playing",
-            "the player fell back and nothing an app can read says why")
+        self.assert_pump_failure(out, "released while it was playing", out.service)
 
     def _died_with(self, error):
         out, transport = self.board()
@@ -1377,26 +1336,18 @@ class TheBoardPlaysThroughAudiobusio(PumpFixture):
         self.assertNotIn("interpreter thread", said)
         self.assertEqual(out.pump_refused, pump_mod.STOPPED)
 
-    def test_a_pump_that_failed_still_falls_back(self):
-        out, transport, said, before = self._died_with(5)
-        self.assertTrue(out.playing, "a real failure stopped the speaker")
-        self.assertIn("interpreter thread", said)
-        self.assertEqual(out.pump_refused, "a node in the graph faulted")
+    def test_a_fault_on_the_sink_stops_playback(self):
+        out, transport = self.board(loop=True)
+        self.engine.alive = False
+        FakeI2SOut.built[0].status[5 * 8] = 5
+        self.assert_pump_failure(out, "a node in the graph faulted", out.service)
+        self.assertEqual(transport.opened, 0)
 
     def test_a_driver_that_fails_before_the_pump_leaves_the_reason(self):
-        """A failure on the way to the pump, not inside it, is kept too."""
-        def broken(*args, **kwargs):
-            raise RuntimeError("the codec did not answer")
-
-        said = io.StringIO()
-        with mock.patch.object(pump_mod, "BusioDriver", broken), \
-                mock.patch("sys.stdout", said):
-            out, transport = self.board()
-        self.assertFalse(out.pumped)
-        self.assertIn("would not start", said.getvalue())
-        self.assertEqual(out.pump_refused, "the codec did not answer",
-                         "the reason was printed and never kept")
-        self.assertTrue(transport.data, "the audio stopped as well")
+        out = sample_out.AudioOut(Recorder(wire=FakeWire()), chunk_ms=10)
+        self.addCleanup(out.close)
+        with mock.patch.object(pump_mod, "BusioDriver", side_effect=RuntimeError("the codec did not answer")):
+            self.assert_pump_failure(out, "the codec did not answer", out.play, FakeSample())
 
     def test_starved_is_the_outputs_own_word(self):
         self.board()
@@ -1503,29 +1454,14 @@ class TheBoardPlaysThroughAudiobusio(PumpFixture):
         self.assertTrue(out2.pumped, "the speaker came back on machine.I2S")
         self.assertIsNone(out2.pump_refused)
 
-    def test_a_pump_still_holding_a_fault_refuses_and_says_so_once(self):
-        """The control, and the reason `blocked()` is not just `fault()`:
-        a fault that has NOT been torn down still turns players away -- but
-        out loud, and only once for that fault."""
-        del sample_out._SAID[:]
-        engine = pump_mod.owner()
-        engine.note_fault("a node was released while it was playing")
-
-        said = io.StringIO()
-        with mock.patch("sys.stdout", said):
-            out, transport = self.board()
-        self.assertFalse(out.pumped, "a blocked pump took a client")
-        self.assertIn("the audio pump is still down", said.getvalue())
-        self.assertEqual(out.pump_refused,
-                         "a node was released while it was playing")
-        self.assertTrue(transport.data, "the audio stopped as well")
-
-        again = io.StringIO()
-        with mock.patch("sys.stdout", again):
-            out2, _ = self.board()
-        self.assertFalse(out2.pumped)
-        self.assertNotIn("still down", again.getvalue(),
-                         "it said the same thing twice")
+    def test_a_blocked_pump_raises_on_every_play(self):
+        reason = "a node was released while it was playing"
+        pump_mod.owner().note_fault(reason)
+        out = sample_out.AudioOut(Recorder(wire=FakeWire()), chunk_ms=10)
+        self.addCleanup(out.close)
+        for _ in range(2):
+            self.assert_pump_failure(out, reason, out.play, FakeSample())
+        self.assertEqual(out.transport.opened, 0)
 
     # --- the refusal is an object, not a line of stdout (audioif#2) ------
 
@@ -1649,6 +1585,7 @@ class WindowsPlaysToTheSpeakerItself(PumpFixture):
         i2s = FakeI2SOut.built[0]
         out.mute(True)
         self.assertTrue(i2s.deinited, "the speaker went on playing")
+        self.assertTrue(out.pumped)
         self.assertTrue(out.playing)
         out.service()
         self.assertTrue(transport.data, "nothing carried the sample on")
@@ -2121,8 +2058,7 @@ class ATickInsideAnyOfThem(PumpFixture):
         """
         out = self.player()
         self.engine._spawn_error = "the pump would not start"
-        with mock.patch("sys.stdout", io.StringIO()):
-            out.play(FakeSample())
+        self.assert_pump_failure(out, self.engine._spawn_error, out.play, FakeSample())
         self.assertFalse(pump_mod.rearranging(),
                          "the latch was left holding after a failed play()")
         with self.assertRaises(ValueError):
@@ -2196,6 +2132,15 @@ class WithoutAPumpNothingChanges(unittest.TestCase):
             sys.modules.pop("audiocore", None)
         else:
             sys.modules["audiocore"] = self._audiocore
+
+    def test_the_player_chooses_direct_pulls_at_construction(self):
+        out = sample_out.AudioOut(Recorder(), chunk_ms=10)
+        self.addCleanup(out.close)
+        pump_mod._audiopump = FakeEngine()
+        out.play(FakeSample())
+        self.assertFalse(out.pumped)
+        self.assertTrue(out.transport.data)
+        self.assertIsNone(pump_mod._audiopump.spawned)
 
     def test_the_player_never_mentions_it(self):
         transport = Recorder()
@@ -2482,21 +2427,19 @@ class APumpThatWritesToTheOutputItself(PumpFixture):
         self.assertEqual(self.engine.gains, [0.5, 0.0, 0.5])
         self.assertTrue(out.pumped)
 
-    def test_a_graph_in_another_format_stays_on_the_interpreter(self):
-        transport = SinkRecorder()
-        with mock.patch("sys.stdout", new_callable=io.StringIO) as said:
-            out = self.player(transport=transport,
-                              sample=FakeSample(sample_rate=RATE // 2))
-        self.assertFalse(out.pumped)
-        self.assertIn("the output is", said.getvalue())
+    def test_a_sink_refuses_a_graph_in_another_format(self):
+        out = sample_out.AudioOut(SinkRecorder())
+        self.addCleanup(out.close)
+        self.assert_pump_failure(out, "the output is 48000 Hz", out.play,
+                                 FakeSample(sample_rate=RATE // 2))
 
     def test_a_second_output_is_not_mixed_into_the_first(self):
         first = self.player(transport=SinkRecorder())
-        with mock.patch("sys.stdout", new_callable=io.StringIO) as said:
-            second = self.player(transport=SinkRecorder())
+        second = sample_out.AudioOut(SinkRecorder())
+        self.addCleanup(second.close)
+        self.assert_pump_failure(second, "another output", second.play, FakeSample())
         self.assertTrue(first.pumped)
-        self.assertFalse(second.pumped)
-        self.assertIn("another output", said.getvalue())
+        self.assertTrue(first.playing)
         self.assertEqual(len(self.engine.targets()), 1)
 
     def test_an_engine_without_c_sink_keeps_the_old_path(self):

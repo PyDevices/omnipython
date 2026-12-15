@@ -376,6 +376,9 @@ class AudioOutTests(unittest.TestCase):
     def setUp(self):
         from audiodev import sample_out
 
+        # These fake samples exercise the interpreter's lookahead schedule.
+        # A native pump installed on the test host cannot pull them.
+        self.enterContext(mock.patch("audiodev.pump.available", return_value=False))
         self.sample_out = sample_out
         self.fake_audiocore = FakeAudiocore()
         self._orig_audiocore = sys.modules.get("audiocore")

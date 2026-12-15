@@ -40,6 +40,10 @@ except ImportError:  # pragma: no cover - CPython host
 LATENCIES = (None, "low", "buffered")
 
 
+class AudioPumpError(RuntimeError):
+    """Playback stopped because the audio pump failed or refused the graph."""
+
+
 class AudioLocked(RuntimeError):
     """The platform won't start audio until the user acts.
 
@@ -1584,6 +1588,7 @@ __all__ = (
     "AudioFactory",
     "AudioCapability",
     "AudioLocked",
+    "AudioPumpError",
     "I2SWire",
     "DACWire",
     "PDMWire",

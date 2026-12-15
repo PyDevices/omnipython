@@ -487,8 +487,9 @@ sound is converted as it passes: `pcm_out(AudioFormat(22050, 1, 16))` plays a
 microphone. Going down a rate, each sample is the average of the device's
 samples in its span; going up, it's drawn on a straight line between them.
 Neither filters the way a resampler built for music does, so where the
-device takes your format, ask for that. The audio pump writes to a speaker as it is, so a
-converted one plays from the interpreter thread instead.
+device takes your format, ask for that. The audio pump sends samples to the
+speaker unchanged. When conversion is needed, `audio_out()` constructs the
+player with `pump=False` so the interpreter thread can convert the samples.
 
 `audio_out()` keeps 80 ms of sound queued, so a note sounds soon after it's
 struck. Nothing is rendered while the interpreter collects garbage, though,

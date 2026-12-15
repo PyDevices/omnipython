@@ -112,8 +112,7 @@ class I2SPCMOutput(PCMOutput):
         # a stream being opened, because two owners of one I2S channel is the
         # failure that sounds like silence. `audiodev.pump` reads both off
         # this object rather than importing board_peripherals, which it must
-        # not: audiodev sits under the board, not beside it. A board that
-        # passes neither simply keeps the old path.
+        # not: audiodev sits under the board, not beside it.
         self.wire = wire
         self.audio_power = audio_power
 
@@ -257,7 +256,7 @@ def pcm_out(i2s, format, **kwargs):
 
     ``wire=`` (the board's `I2SWire <audiodev.I2SWire>`) and ``audio_power=``
     (its power role) are what let the audio pump take the peripheral over on
-    esp32. Leave them out and the board plays the old way.
+    esp32. Sample playback through the I2S pump requires ``wire=``.
     """
     return I2SPCMOutput(i2s, format, **kwargs)
 

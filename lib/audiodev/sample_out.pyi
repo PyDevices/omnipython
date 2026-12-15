@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""CircuitPython-shaped sample playback, off the interpreter thread where it can."""
+"""Play CircuitPython audio samples through a PCM transport."""
 
 import types
 from typing import Any, Literal, Protocol
@@ -68,7 +68,7 @@ class AudioOut:
         """True while this player's audio is being pulled by the pump."""
     @property
     def pump_refused(self) -> str | None:
-        """Why the pump would not take this graph, or `None`."""
+        """The last reason the pump refused or stopped playback, cleared on success."""
     @property
     def volume(self) -> int: ...
     def set_volume(self, percent: int | float) -> int: ...
@@ -78,7 +78,7 @@ class AudioOut:
     @property
     def codec(self) -> Any: ...
     def play(self, sample: _AudioSample, *, loop: bool = False) -> None:
-        """Start playing `sample`. Replaces whatever was already playing."""
+        """Replace the current sample. A pump failure raises `audiodev.AudioPumpError`."""
     def stop(self) -> None: ...
     def pause(self) -> None: ...
     def resume(self) -> None: ...
@@ -87,7 +87,7 @@ class AudioOut:
     @property
     def paused(self) -> bool: ...
     def service(self) -> None:
-        """Call from the app tick. Required for continuous playback."""
+        """Service playback. A pump failure raises `audiodev.AudioPumpError`."""
     def attach(self, app: Any, period_ms: int | None = None) -> Self:
         """Subscribe `service` to `app`'s shared timer; returns `self`."""
     def detach(self) -> None: ...

@@ -2,14 +2,11 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""The audio pump, used without being asked.
+"""Drive sample playback through the native audio pump.
 
-``audiopump`` is a C module that pulls a CircuitPython audiosample graph on a
-thread the interpreter is not on -- a pthread on unix, a pinned FreeRTOS task
-on esp32 -- and writes every block straight into I2S. When the firmware
-carries it, everything in `audiodev` that plays a sample graph goes
-through it; when it does not, nothing here does anything and the old path is
-untouched. No app asks for a backend.
+`AudioOut <audiodev.sample_out.AudioOut>` selects the pump at construction
+when `available` is true, unless the caller specifies ``pump=False``.
+Without a pump, the player pulls the graph on the interpreter thread.
 
 There is exactly **one** pump: one C task, one I2S channel. So there is one
 `Pump` here too, reached through `owner`, and it is what
@@ -54,10 +51,8 @@ whether there is a thread to land them from:
     and the pump writes every block straight into WASAPI on its own thread,
     with no Python between the graph and the device.
 
-A fault in the pump is a sentence, not a traceback and not a dead speaker:
-`Pump.died` turns the status block's error and fault words into one,
-and the caller that notices is `AudioOut`, which falls back to the old
-pull-on-the-interpreter path for the rest of the process.
+`Pump.died` decodes the pump's status words. On a pump fault, `AudioOut`
+stops playback and raises `audiodev.AudioPumpError` with that reason.
 """
 
 # audiopump's Python-facing names that this module needs. A module called
@@ -150,6 +145,7 @@ _FAULTS = {
 #: `_ERRORS` code 3. Not a failure: it is the loop saying the graph ended,
 #: which is what a short sample does the moment it has been pulled.
 _ERROR_SOURCE_RAN_OUT = 3
+SOURCE_RAN_OUT = _ERRORS[_ERROR_SOURCE_RAN_OUT]
 
 #: What `Pump.died` says when the pump stopped and nothing went wrong: its own
 #: stop was asked for (``audiopump.stop()``), or its block count ran out.
@@ -181,8 +177,7 @@ def _why_not_running(mod, status):
     one block, and the pump thread can pull it, reach the end of the source
     and leave the loop before the interpreter is scheduled again. Measured
     2026-09-22 under seven busy loops sharing one core: `blocks 1, bytes 9600,
-    error 3` -- the pump did the entire job, and the check called it a failure
-    and fell back to the interpreter thread.
+    error 3` -- the pump did the entire job, and the check called it a failure.
 
     So ask the status block rather than the clock. A fault or a real error is
     a failure; a loop that pulled something, or that ran out of source, did
@@ -912,8 +907,7 @@ class RingDriver(_Driver):
                     # scheduled again. Its bytes are in the ring and the only
                     # thing left to do is drain them, so this IS a successful
                     # start: tearing it down here threw away a pump that had
-                    # done the entire job and fell back to the interpreter
-                    # thread, 1 to 2 rounds in 100 under contention.
+                    # done the entire job, 1 to 2 rounds in 100 under contention.
                     #
                     # Accepting it was tried once before and cost a round's
                     # audio 2 or 3 times in ten runs. That loss was never
@@ -1834,17 +1828,13 @@ class Pump:
     def play(self, owner, sample, driver=None, loop=False, raises=False):
         """Put *owner*'s *sample* on the pump. Returns True when it sounds.
 
-        A refusal is ``False`` and a sentence on `fault`, because the
-        usual caller is a player that never asked for the pump and cannot be
-        made to handle its problems.
+        A refusal returns ``False`` and leaves the reason on `fault`.
+        `AudioOut` raises `audiodev.AudioPumpError` with that reason.
 
-        ``raises=True`` is for the caller that DID ask. The driver's own
-        exception comes out instead of being flattened into that sentence --
-        `audiobusio.I2SOut.retarget` raises a ``ValueError`` naming *which*
-        refusal it is, a rate change or a sample that is not signed 16-bit,
-        and until this keyword existed there was no way to catch it
-        (audioif#2). `refusal` is the same object for the callers that
-        take the ``False``.
+        Pass ``raises=True`` to catch the driver's own exception. For example,
+        `audiobusio.I2SOut.retarget` raises ``ValueError`` for a rate change or
+        a sample that is not signed 16-bit. Callers that take the ``False``
+        can inspect that exception with `refusal`.
         """
         _enter()
         try:
@@ -2140,8 +2130,8 @@ class Pump:
             note-to-sound latency on this driver.
         ``fault`` / ``blocked``
             The last refusal as a sentence, and whether it is still refusing.
-            ``blocked`` True is the state where every ``play()`` goes to the
-            interpreter thread.
+            While ``blocked`` is true, `AudioOut.play` raises
+            `audiodev.AudioPumpError` with that reason.
         """
         mod = module()
         driver = self._driver
