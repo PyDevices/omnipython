@@ -1,3 +1,9 @@
+## v0.9.1rc12 (2026-12-15)
+
+- lib-lock: applibs 0.2.1rc11 (#1304)
+- usb.core: start() raises EBUSY while a USB host has the shared port (#1295)
+- Stack page: audiovoices and audioanalysis run on CircuitPython, System is gone (#1303)
+
 ## v0.9.1rc11 (2026-12-15)
 
 - Interpreters: built with audiodsp's five modules (#1301)
