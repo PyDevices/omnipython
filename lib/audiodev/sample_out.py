@@ -19,8 +19,9 @@ Requires ``audiocore`` when `AudioOut` is constructed.  Importing
 ``audiodev`` and using a raw PCM transport remain independent of audiodsp.
 
 `AudioOut` checks that the sample's bit depth and channel count match the
-transport. It does no resampling. A rate mismatch can change the pitch on
-a fixed-rate transport or cause a pump driver to refuse the graph.
+transport after any conversion by `Prefetch <audiodev.pump.Prefetch>`.
+It does no resampling. A rate mismatch can change the pitch on a fixed-rate
+transport or cause a pump driver to refuse the graph.
 """
 
 from audiodev import AudioLocked, AudioPumpError
@@ -259,6 +260,7 @@ class AudioOut:
 
         Args:
             sample: A CircuitPython audio sample matching the transport format.
+                With the pump, file-backed samples use a signed 16-bit transport.
             loop: Repeat the sample when it ends.
 
         Raises:
@@ -398,8 +400,7 @@ class AudioOut:
                 ahead = self._chunk_bytes() * 4
                 if (not _pump_mod.on_board() and _pump_mod.threaded()
                         and _pump_mod.backpressure()):
-                    frame = (sample.channel_count
-                             * sample.bits_per_sample // 8) or 1
+                    frame = sample.channel_count * 2
                     ahead = max(ahead, _pump_mod.ring_bytes(
                         frame, self._chunk_bytes(), 256 * frame))
                 self._prefetch = _pump_mod.Prefetch(
@@ -577,6 +578,13 @@ class AudioOut:
         fmt = self.transport.format
         bits = sample.bits_per_sample
         channels = sample.channel_count
+        if self._pump_mod is not None and not self._pump_mod.pumpable(sample):
+            # The transport receives the ring's format after Prefetch converts.
+            if bits not in (8, 16):
+                raise ValueError("Prefetch needs 8-bit or 16-bit PCM")
+            if fmt.bits != 16 or not fmt.signed:
+                raise ValueError("prefetched PCM needs a signed 16-bit transport")
+            bits = 16
         if bits != fmt.bits or channels != fmt.channels:
             raise ValueError(
                 "sample format (bits_per_sample=%s channel_count=%s) does not "
@@ -913,7 +921,8 @@ class AudioOut:
                     break
                 self._pending_write = None
             elif result == _GET_BUFFER_MORE_DATA:
-                # A stream may have more data on the next tick.
+                # A reader that makes no progress must not keep playing forever.
+                self._sample = None
                 break
             if result != _GET_BUFFER_MORE_DATA:
                 if self._loop and result == _GET_BUFFER_DONE:
