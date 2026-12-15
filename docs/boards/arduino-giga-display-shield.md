@@ -82,7 +82,7 @@ gives you, and how to set the board up. The role names (`audio_out`, `pcm_in`,
   ```bash
   git clone --depth 1 https://github.com/PyDevices/omnipython.git
   mkdir romfs
-  unzip omnipython-mp-arduino_giga-display_shield-*.romfs-files.zip -d romfs
+  unzip omnipython-*-arduino_giga_display_shield.romfs-files.zip -d romfs
   cp -r omnipython/lib/* omnipython/drivers/touch/gt911.py \
       omnipython/drivers/display/giga_display_shield_init.py romfs/
   cp -r omnipython/packages/midiports/midiports romfs/
