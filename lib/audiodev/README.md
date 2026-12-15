@@ -201,18 +201,11 @@ WAV / generator / loopback live in `audiodev.emulated_audio`, not here.
 
 ## `pump.py` — the audio pump
 
-**Your code does not change.** `AudioOut(transport)`, `play(sample)`,
-`stop()`, `pause()`, `resume()`, `playing` all keep their CircuitPython
-meaning. What changes is that on a firmware carrying the `audiopump` module,
-the graph is pulled by a C thread the interpreter is not on — a pinned
-FreeRTOS task on esp32, a `pthread` on a desktop — and your tick is no longer
-what keeps the sound alive. Nothing asks for it; no board config opts in.
-
-On a build with `audiocore` but no pump, `AudioOut` pulls samples with
-`audiocore.get_buffer()` and calls `transport.write()` on the interpreter
-thread. A caller that needs direct pulls, such as a USB speaker converting
-rates, selects them at construction with `pump=False`. A pump fault never
-selects this path: it raises `AudioPumpError`.
+`AudioOut` checks for a usable `audiopump` at construction. On a build with
+`audiocore` but no pump, it pulls samples with `audiocore.get_buffer()` and
+calls `transport.write()` on the interpreter thread. A caller that needs
+direct pulls, such as a USB speaker converting rates, selects them at
+construction with `pump=False`. A pump fault never selects this path.
 `pump.available()` checks for the playback loop. Some builds still have
 individual features such as `pump.Ring`. Use `pump.available("Ring")`
 to check before creating one.

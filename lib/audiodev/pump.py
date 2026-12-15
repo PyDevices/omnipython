@@ -4,15 +4,11 @@
 
 """Drive sample playback through the native audio pump.
 
-``audiopump`` is a C module that pulls a CircuitPython audiosample graph on a
-thread the interpreter is not on -- a pthread on unix, a pinned FreeRTOS task
-on esp32 -- and writes every block straight into I2S. When the firmware
-carries it, `AudioOut <audiodev.sample_out.AudioOut>` selects it at
-construction unless the caller passes ``pump=False``, and everything in
-`audiodev` that plays a sample graph goes through it. A pump that refuses or
-faults raises `AudioPumpError`. Only a firmware without the pump pulls the
-graph on the interpreter thread. Use `available` before asking for an
-optional feature such as a recording tap.
+`AudioOut <audiodev.sample_out.AudioOut>` selects the pump at construction
+when `available` is true, unless the caller specifies ``pump=False``.
+Without a pump, the player pulls the graph on the interpreter thread.
+A pump that refuses or faults raises `AudioPumpError`. Use `available`
+before asking for an optional feature such as a recording tap.
 
 There is exactly **one** pump: one C task, one I2S channel. So there is one
 `Pump` here too, reached through `owner`, and it is what
