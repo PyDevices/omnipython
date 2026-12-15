@@ -1260,8 +1260,7 @@ class FixedI2SPlayback(PumpFixture):
 
 
 class TheBoardPlaysThroughAudiobusio(PumpFixture):
-    """esp32: there is ONE way this firmware plays a sample, and it is
-    ``audiobusio.I2SOut``.
+    """esp32: ordinary sample playback goes through ``audiobusio.I2SOut``.
 
     ``audiodev`` used to open the channel itself -- ``_audioif.i2s_start``
     with a ``dma_frame=128`` fixed at every rate -- and reimplement
