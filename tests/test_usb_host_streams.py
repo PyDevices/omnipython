@@ -704,6 +704,13 @@ class TestAudiodev(unittest.TestCase):
         self.assertEqual(out.speaker.stream.endpoint, 0x03)
         self.assertNotIn(0x03, host.streams)           # nothing streams until it opens
 
+    def test_pump_counts_the_speakers_padded_packets(self):
+        out = self.speaker()
+        out.open()
+        self.addCleanup(out.close)
+        self.assertEqual(out.stats(), (10, 1000, 1, 2, 3, 4))
+        self.assertEqual(out.c_sink_starved_packets(), 2)
+
     def test_write_opens_the_stream_and_close_parks_it(self):
         out = self.speaker()
         pcm = (1000).to_bytes(2, "little", signed=True) * 200

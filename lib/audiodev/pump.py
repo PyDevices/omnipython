@@ -1661,6 +1661,13 @@ class SinkDriver(_Driver):
         if self._status is not None:
             module().sink_gain(self._gain())
 
+    starved_unit = "packets"
+
+    def starved(self):
+        """Packets the sink padded with silence, if it counts them."""
+        count = getattr(self.transport, "c_sink_starved_packets", None)
+        return count() if count is not None else None
+
     def status(self):
         return self._status
 
@@ -2379,9 +2386,13 @@ class Pump:
             faster than its own rearrangement, which is worth knowing and is
             not worth an exception.
         ``starved``
-            Bytes of silence an I2S output played because the pump had not
-            written them in time. A slow graph can starve the speaker even
-            when ``dropped`` stays at 0. Zero on an output that can't tell.
+            Silence the output supplied when audio arrived late. A USB host
+            speaker counts padded packets from stream open, including startup.
+            An I2S output counts bytes. Either can rise while ``dropped`` stays
+            at zero. Compare readings over the interval of interest.
+        ``starved_unit``
+            ``"packets"`` for a USB host speaker, ``"bytes"`` for I2S, or
+            ``None`` when the counter is unavailable.
         ``starved_available``
             True when the output measured silence, even when it measured
             zero. Otherwise a caller can estimate gaps from the byte counts.
@@ -2435,6 +2446,7 @@ class Pump:
             "skipped_frames": self._skipped_frames if self._spawned else 0,
             "starved": 0,
             "starved_available": False,
+            "starved_unit": None,
             "slowest_us": 0,
             "busy_us": 0,
             "audio_us": 0,
@@ -2464,6 +2476,7 @@ class Pump:
                 try:
                     silence = getter()
                     if silence is not None:
+                        report["starved_unit"] = getattr(driver, "starved_unit", "bytes")
                         report["starved"] = silence
                         report["starved_available"] = True
                 except Exception:    # noqa: BLE001

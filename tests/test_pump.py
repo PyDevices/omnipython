@@ -1301,6 +1301,7 @@ class FixedI2SPlayback(PumpFixture):
             spawn.assert_called_once_with(self.sample, 0x7fffffff, self.owner.status(),
                                           sink=True, loop=False, timeout_ms=500)
         self.assertTrue(pump_mod.health()["starved_available"])
+        self.assertEqual(pump_mod.health()["starved_unit"], "bytes")
         self.port.i2s_starved_bytes.return_value = 1920
         self.assertEqual(pump_mod.health()["starved"], 1920)
         del self.port.i2s_starved_bytes
@@ -2691,6 +2692,27 @@ class APumpThatWritesToTheOutputItself(PumpFixture):
         out.service()
         self.assertEqual(bytes(transport.data), b"",
                          "the interpreter wrote audio the pump is writing")
+
+    def test_padded_packets_are_separate_from_dropped_blocks(self):
+        transport = SinkRecorder()
+        transport.c_sink_starved_packets = mock.Mock(side_effect=[0, 37, OSError("gone")])
+        self.player(transport=transport)
+        initial = pump_mod.health()
+        self.assertTrue(initial["starved_available"])
+        self.assertEqual((initial["starved"], initial["starved_unit"]), (0, "packets"))
+        late = pump_mod.health()
+        self.assertEqual((late["starved"], late["dropped"]), (37, 0))
+        gone = pump_mod.health()
+        self.assertFalse(gone["starved_available"])
+        self.assertIsNone(gone["starved_unit"])
+
+    def test_unrelated_sink_stats_do_not_report_starvation(self):
+        transport = SinkRecorder()
+        transport.stats = lambda: (1, 2, 3, 4)
+        self.player(transport=transport)
+        report = pump_mod.health()
+        self.assertFalse(report["starved_available"])
+        self.assertIsNone(report["starved_unit"])
 
     def test_the_transport_names_the_pumps_priority(self):
         transport = SinkRecorder()
