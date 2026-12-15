@@ -644,8 +644,27 @@ class TheEngineIsCheckedNotJustImported(unittest.TestCase):
             self.assertTrue(pump_mod.available("Ring"))
             self.assertIsInstance(pump_mod.Ring(), FakeRing)
             self.assertFalse(pump_mod.available("tap"))
+            self.assertFalse(pump_mod.available("OfflineRenderer"))
             with self.assertRaisesRegex(RuntimeError, "running"):
                 pump_mod.running()
+
+    def test_native_offline_rendering_does_not_enable_playback(self):
+        class Samples:
+            _OfflineRenderer = mock.Mock()
+
+        pump_mod._audiopump = None
+        pump_mod._looked = False
+        with mock.patch.dict(sys.modules, {"audiopump": Samples}):
+            self.assertTrue(pump_mod.available("OfflineRenderer"))
+            self.assertFalse(pump_mod.available())
+            self.assertFalse(pump_mod.running())
+            renderer = pump_mod.OfflineRenderer(4096)
+            Samples._OfflineRenderer.assert_called_once_with(4096)
+            native = Samples._OfflineRenderer.return_value
+            native.pull_into.return_value = 64
+            sample, out = FakeSample(), bytearray(64)
+            self.assertEqual(renderer.pull_into(sample, out), 64)
+            native.pull_into.assert_called_once_with(sample, out)
 
     def test_a_module_without_spawn_is_not_the_pump(self):
         class NotThePump:
