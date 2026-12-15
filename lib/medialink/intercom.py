@@ -323,7 +323,7 @@ class Intercom:
     def _send(self, pcm, flags):
         if not len(pcm) and not flags:
             return
-        if self._auto and getattr(self.voice, "_keep", False):
+        if self._auto and getattr(self.voice, "keep", False):
             flags |= _p.KEEP
         payload = self.codec.encode(pcm, self.channels) if len(pcm) else b""
         self.link.send_audio(payload, self.codec.id, flags)

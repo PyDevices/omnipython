@@ -26,6 +26,7 @@ class VoiceActivity:
     detector: Literal["audioanalysis", "level"]
     speech_only: bool
     onset_ms: int
+    keep: bool
     level: int
     def __init__(
         self,

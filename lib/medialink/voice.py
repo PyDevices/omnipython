@@ -100,7 +100,9 @@ class VoiceActivity:
             self.onset_ms = _MONITOR_ONSET_MS
         self._floor = None
         self._quiet_limit = None
-        self._keep = False
+        #: True when the last frame fed holds sound a monitor's listener should
+        #: play even while it catches up.
+        self.keep = False
         self._warm = 0
         self._samples = 0
         self._heard = None
@@ -114,7 +116,7 @@ class VoiceActivity:
 
     def feed(self, pcm):
         """Take a frame of signed 16-bit PCM. True while it is worth sending."""
-        self._keep = False
+        self.keep = False
         self.level = _level(pcm, self.channels)
         step = 2 * self.channels
         if bytes(pcm[step:]) == bytes(pcm[:-step]):
@@ -156,7 +158,7 @@ class VoiceActivity:
             # when the turn began, before a steady sound raises the floor.
             if voiced and not self.speaking:
                 self._quiet_limit = self._floor * _OVER_FLOOR
-            self._keep = voiced or (self._quiet_limit is not None and self.level > self._quiet_limit)
+            self.keep = voiced or (self._quiet_limit is not None and self.level > self._quiet_limit)
         if voiced:
             self._heard = ticks_ms()
         return self.speaking
@@ -196,7 +198,7 @@ class VoiceActivity:
             self._shape = _Shape()
         self._floor = None
         self._quiet_limit = None
-        self._keep = False
+        self.keep = False
         self._warm = 0
         self._samples = 0
         self._heard = None
