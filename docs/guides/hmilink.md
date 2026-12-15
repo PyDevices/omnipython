@@ -68,11 +68,20 @@ Transports are swappable and neither side knows which carries it:
 Over Bluetooth, the board advertises and a laptop, a phone's browser or
 another board connects. When a laptop or a browser holds the document and a
 board is its panel, the board advertises with `ble.advertise("desk")` and
-the laptop's device adds `ble.connect("desk")`. It needs `bledev`, which
-OmniPython firmware with Bluetooth carries; on a laptop, `pip install
-"omnipython[ble]"`. Each `poll()` runs the Bluetooth tasks, so a program
-with no event loop needs nothing more; one with a loop gives it time between
-polls. [`hmilink/ble.py`](https://github.com/PyDevices/omnipython/blob/main/lib/hmilink/ble.py)'s docstring has the rest.
+the laptop's device adds `ble.connect("desk")`. OmniPython firmware with
+Bluetooth includes `bledev`. On stock firmware, install it before importing
+`hmilink.ble`.
+
+```python
+import omip
+
+omip.install("bledev")
+```
+
+On desktop Python, run `pip install "omnipython[ble]"`. Each `poll()` runs the
+Bluetooth tasks, so a program with no event loop needs nothing more. If you
+use an event loop, give it time between polls.
+[`hmilink/ble.py`](https://github.com/PyDevices/omnipython/blob/main/lib/hmilink/ble.py)'s docstring has the rest.
 
 On a web page, [`hmilink/hmilink.js`](https://github.com/PyDevices/omnipython/blob/main/lib/hmilink/hmilink.js) opens a board through
 WebSerial or Web Bluetooth from a click. A page written in JavaScript speaks
