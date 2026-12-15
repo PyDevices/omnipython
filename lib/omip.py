@@ -469,6 +469,8 @@ class _Plan:
         self.versions = {}
         # The packages the firmware has frozen in, whole or in part, where that copy runs.
         self.frozen = []
+        # Versions of built-in modules whose Python stand-ins were skipped, by package.
+        self.builtins = {}
         # The packages an update was asked for, and whether what they need stays off pre-releases.
         self.chosen = ()
         self.finals = False
@@ -523,9 +525,10 @@ def _module_names(paths):
     return [n for n in names if not any(n.startswith(other + ".") for other in names)]
 
 
-def _in_firmware(name):
+def _in_firmware(name, versions=None):
     """Whether module name is "frozen" into this firmware, "built-in", or not there (None).
 
+    Records a built-in module's version in versions when supplied.
     Imports it from the firmware alone, then forgets it. A module in the firmware's
     ROMFS image counts as frozen, since it comes ahead of a copy in the library folder too.
     The module stops at its first import statement, so a board_config that builds a
@@ -555,7 +558,12 @@ def _in_firmware(name):
         for part in name.split(".")[1:]:
             module = getattr(module, part)
         # A built-in module has no file; only what was frozen from Python source does.
-        return "frozen" if hasattr(module, "__file__") else "built-in"
+        if hasattr(module, "__file__"):
+            return "frozen"
+        if versions is not None:
+            version = getattr(module, "__version__", "")
+            versions[name] = version if isinstance(version, str) else ""
+        return "built-in"
     except _Found:
         return "frozen"
     except ImportError as exc:
@@ -700,9 +708,14 @@ def _skip_stand_in(plan, spec, module):
     """
     if not module or _forced(plan, spec):
         return False
-    found = _in_firmware(module)
+    versions = {}
+    found = _in_firmware(module, versions)
     if found is None or (found == "frozen" and not _frozen_wins(plan, spec)):
         return False
+    if found == "built-in":
+        plan.builtins[spec] = versions[module]
+    else:
+        plan.frozen.append(spec)
     print("Skipping %s: it stands in for %s, which this firmware has %s." % (spec, module, found))
     return True
 
@@ -927,6 +940,11 @@ def _check_needs(plan):
         flash = "Flash a firmware with %s %s or newer" % (spec, need)
         stock = _STOCK.get(spec)
         record = _read_record(_record_path(plan.libs, stock)) if stock and not _forced(plan, spec) else None
+        if spec in plan.builtins:
+            have = plan.builtins[spec] or firmware.get(spec, "")
+            if _newer_than(have, need):
+                continue
+            raise OSError(wanted + "This firmware has built-in %s %s. %s" % (spec, have or "of no known version", flash))
         if spec in firmware:
             if _newer_than(firmware[spec], need):
                 continue
@@ -960,6 +978,8 @@ def _check_needs(plan):
             continue
         if plan.finals:
             wanted += "Run update with pre=True if a pre-release meets this requirement. "
+        if not where:
+            raise OSError(wanted + "Cannot determine which version of %s would run" % spec)
         raise OSError(wanted + "The newest %s on %s is %s" % (spec, where, have or "of no known version"))
 
 

@@ -404,6 +404,24 @@ class CPythonInstall(Indexes):
         kwargs.setdefault("prompt", False)
         return self.omip.install(*args, **kwargs)
 
+    def test_a_requirement_checks_the_builtin_instead_of_the_stand_in(self):
+        write_package(self.ours_dir, "pyg", {"pyg.py": ""}, stands_in_for="pygmod")
+        write_package(self.ours_dir, "meter", {"meter.py": ""}, deps=[["pyg", ">=0.1.7.dev0"]])
+        real_import = __import__
+
+        def load(name, *args):
+            return module if name == "pygmod" else real_import(name, *args)
+
+        with mock.patch("builtins.__import__", load):
+            for version in ("0.1", None):
+                module = type("Builtin", (), {"__version__": version})
+                with self.assertRaisesRegex(OSError, "firmware.*built-in.*Flash a firmware with pyg 0.1.7.dev0"):
+                    self.install("meter")
+                self.assertEqual(self.landed(), [])
+            module = type("Builtin", (), {"__version__": "0.3.1rc1"})
+            self.assertTrue(self.install("meter"))
+            self.assertEqual(self.landed(), ["meter.py"])
+
     def test_a_package_brings_what_it_needs_from_upstream(self):
         self.assertTrue(self.install("bledev"))
         self.assertEqual(self.landed(), ["aioble/__init__.py", "aioble/core.py", "bledev/__init__.py"])
