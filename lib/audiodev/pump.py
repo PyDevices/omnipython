@@ -739,9 +739,8 @@ class Prefetch:
     ``WaveFile``, ``MP3Decoder``, ``VorbisDecoder`` and anything else that
     reads through the VFS re-enter the interpreter inside ``get_buffer``, so
     the pump refuses them.
-    They become *producers*: this pulls with ``audiocore`` exactly as the old
-    path did, on the thread that is allowed to, and writes what it yields into
-    an ``audiopump.Ring`` the pump treats as an ordinary source node.
+    The interpreter thread reads their PCM into an ``audiopump.Ring`` the
+    pump treats as an ordinary source node.
 
     It lives here, next to the thing that owns the pump, because the alternative
     is every caller inventing it again. Call `service` from the same tick
@@ -753,9 +752,18 @@ class Prefetch:
         mod = module()
         if mod is None or not hasattr(mod, "Ring"):
             raise RuntimeError("this firmware has no audiopump.Ring")
-        import audiocore
-
-        self._audiocore = audiocore
+        try:
+            from audioutility import GET_BUFFER_DONE as done, GET_BUFFER_MORE_DATA as more
+            from audioutility import get_buffer, reset_buffer
+            self._byte_views = True
+        except ImportError:
+            from audiocore import get_buffer, reset_buffer
+            done, more = GET_BUFFER_DONE, GET_BUFFER_MORE_DATA
+            self._byte_views = False
+        self._get_buffer = get_buffer
+        self._reset_buffer = reset_buffer
+        self._done_status = done
+        self._more_status = more
         self.sample = sample
         self.loop = bool(loop)
         self.done = False
@@ -771,10 +779,12 @@ class Prefetch:
         # tops it up while the interpreter is inside produce(), so a ring
         # shallower than that window is emptied by the pump every tick and
         # the underrun rule quietly pastes a block of silence into the file.
-        frame = sample.channel_count * sample.bits_per_sample // 8
-        block = int(frames) * frame
+        #
+        # Ring always accepts whole 16-bit frames, even when the source
+        # supplies 8-bit PCM. Keep the original bytes in their original order.
+        self._frame = sample.channel_count * 2
+        block = int(frames) * self._frame
         self.block = block
-        self._tail = None
         if min_bytes:
             need = (int(min_bytes) + block - 1) // block
             capacity = max(int(capacity), 2 * need)
@@ -789,7 +799,7 @@ class Prefetch:
         # decoder short of CPU) never fills the ring, so the call never
         # returned and the app's own tick stopped with it.
         self._room = int(capacity) * block
-        audiocore.reset_buffer(sample)
+        reset_buffer(sample)
 
     def service(self, limit=None):
         """Top the ring up. Returns bytes written this call.
@@ -819,26 +829,37 @@ class Prefetch:
         if limit is None:
             limit = self._room
         wrote = 0
+        rewound_empty = False
         while True:
-            if self._held is None:
+            if self._held is None or len(self._held) - self._at < self._frame:
                 if self.done:
                     return wrote + self._flush_tail()
-                result, buf = self._audiocore.get_buffer(self.sample)
-                if buf:
-                    self._held = buf
-                    self._at = 0
-                if result != GET_BUFFER_MORE_DATA:
-                    if self.loop and result == GET_BUFFER_DONE:
-                        self._audiocore.reset_buffer(self.sample)
-                    else:
-                        self.done = True
+                result, buf = self._get_buffer(self.sample)
+                if self.loop and result == self._done_status:
+                    self._reset_buffer(self.sample)
+                    if not buf and not rewound_empty:
+                        rewound_empty = True
+                        continue
+                elif result != self._more_status:
+                    self.done = True
                 if not buf:
-                    if self.done or result == GET_BUFFER_MORE_DATA:
-                        # Done, or a stream with nothing ready yet: spinning
-                        # here would hold the caller until data arrived.
-                        return wrote
-                    continue       # a looping file just rewound
-            view = memoryview(self._held)[self._at :]
+                    if self.done:
+                        return wrote + self._flush_tail()
+                    return wrote       # a stream waiting for data or an empty loop
+                rewound_empty = False
+                # A short read can leave part of a ring frame. Join it
+                # to the next read before offering it to the ring again.
+                if self._held is not None:
+                    buf = memoryview(bytes(self._held[self._at:]) + bytes(buf))
+                elif not self._byte_views and getattr(buf, "itemsize", None) != 1:
+                    # A typed view counts samples. Convert once, since
+                    # every retry starts at a byte offset.
+                    buf = memoryview(bytes(buf))
+                self._held = buf
+                self._at = 0
+                if len(self._held) < self._frame:
+                    continue
+            view = self._held[self._at :]
             took = self.ring.write(view)
             self._at += took
             wrote += took
@@ -862,12 +883,22 @@ class Prefetch:
         and a 0.4 s one did not, which is exactly the shape of bug that ships.
         """
         level = self.ring.level()
-        short = level % self.block
-        if not level or not short:
+        if level == self._room:
             return 0
-        if self._tail is None or len(self._tail) < self.block - short:
-            self._tail = bytearray(self.block - short)
-        return self.ring.write(memoryview(self._tail)[: self.block - short])
+        short = level % self.block
+        remaining = len(self._held) - self._at if self._held is not None else 0
+        if not short and not remaining:
+            return 0
+        tail = bytearray(self.block - short)
+        if remaining:
+            tail[:remaining] = self._held[self._at:]
+        took = self.ring.write(tail)
+        self.wrote += min(took, remaining)
+        if took >= remaining:
+            self._held = None
+        else:
+            self._at += took
+        return took
 
     def fed(self):
         """True when every byte of the file is in the ring.

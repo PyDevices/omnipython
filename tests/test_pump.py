@@ -556,6 +556,7 @@ class PumpFixture(unittest.TestCase):
         self._install(self.engine)
         self._modules = {}
         for name, module in (("audiomixer", self.audiomixer),
+                             ("audioutility", object()),
                              ("audiocore", self.audiocore)):
             self._modules[name] = sys.modules.get(name)
             sys.modules[name] = module

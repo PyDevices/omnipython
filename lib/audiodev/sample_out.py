@@ -134,6 +134,7 @@ class AudioOut:
         self._paused = False
         self._sched_start_ms = None
         self._played_frames = 0
+        self._pending_write = None
         self._pumping = False
         self._tick_sub = None
         # bytes-per-len(buf) unit for the current sample's get_buffer()
@@ -278,6 +279,7 @@ class AudioOut:
                 self._paused = False
                 self._sched_start_ms = None
                 self._played_frames = 0
+                self._pending_write = None
                 self._buf_len_scale = None   # recalibrate per sample source
                 # Before open(), on purpose. Where the pump drives I2S itself,
                 # the transport must never open machine.I2S on the same port:
@@ -593,6 +595,7 @@ class AudioOut:
                 self._sample = None
                 self._paused = False
                 self._sched_start_ms = None
+                self._pending_write = None
             finally:
                 self._pumping = False
 
@@ -880,29 +883,37 @@ class AudioOut:
         pulled = 0
         scale = self._buf_len_scale
         while pulled < bytes_needed:
-            result, buf = self._next_block(sample)
+            if self._pending_write is None:
+                result, buf = self._next_block(sample)
+                at = 0
+            else:
+                result, buf, at = self._pending_write
             if result == _STARVED:
                 break
             if buf:
                 if scale is None:
-                    # len(buf) must be counted in BYTES. Current audiodsp
-                    # returns byte views, but older frozen firmware returned
-                    # typed ('h') memoryviews whose len() is the SAMPLE
-                    # count -- trusting it made this pump under-count 16-bit
-                    # audio 2x and overproduce PCM at twice realtime,
-                    # saturating every non-blocking transport. One bytes()
-                    # copy on the first pull per play() calibrates the unit.
-                    scale = len(bytes(buf)) // len(buf)
+                    # A typed view counts samples. The transport measures
+                    # both its input and its return value in bytes.
+                    scale = len(bytes(buf[:1]))
                     self._buf_len_scale = scale
-                nbytes = len(buf) * scale
-                self.transport.write(buf)
-                pulled += nbytes
-                self._played_frames += nbytes // frame_size
+                if self._pending_write is None and scale != 1:
+                    buf = bytes(buf)
+                count = self.transport.write(memoryview(buf)[at:] if at else buf)
+                if count is None:
+                    count = len(buf) - at
+                if count < 0 or count > len(buf) - at:
+                    raise OSError("invalid audio write count")
+                pulled += count
+                end = at + count
+                self._played_frames += end // frame_size - at // frame_size
+                if end < len(buf):
+                    # A short write can split a frame, even on the last
+                    # block. Finish it before pulling again or rewinding.
+                    self._pending_write = (result, buf, end)
+                    break
+                self._pending_write = None
             elif result == _GET_BUFFER_MORE_DATA:
-                # No bytes and no terminal result: defensive stop rather than
-                # spin forever -- mirrors PCMOutput.write()'s own "made no
-                # write progress" guard on the push side.
-                self._sample = None
+                # A stream may have more data on the next tick.
                 break
             if result != _GET_BUFFER_MORE_DATA:
                 if self._loop and result == _GET_BUFFER_DONE:
