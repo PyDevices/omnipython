@@ -18,8 +18,8 @@
 # a stream is chosen (the rate, channels and bits you ask for, or its best
 # offer), a 2.0 device's clock is asked its rates, and the samples move over
 # isochronous transfers in C, through a ring between your writes and the bus.
-# A microphone can also feed audiodsp's pump straight from the bus:
-# mic.start(ring) with an audiopump.Ring.
+# A microphone can also feed the audio pump straight from the bus.
+# Pass an audiodev.pump.Ring to mic.start(ring).
 #
 # Start the host with classes=("uac",): the controller's FIFO split is fixed
 # while it runs, and one set up for video has no room for a speaker's
@@ -685,16 +685,16 @@ class Microphone(_Stream):
     _direction = _uac.IN
 
     def start(self, ring=None):
-        """Start recording. ``ring``, an audiodsp ``audiopump.Ring`` (16-bit,
-        at this stream's rate and channels), takes the samples straight from
-        the bus for the pump to play; read() then has nothing."""
+        """Start recording. Pass an `audiodev.pump.Ring` for the bus to feed
+        directly. It takes 16-bit samples at this stream's rate and channel
+        count. In that mode ``read()`` returns zero."""
         if not self._open:
             if ring is None:
                 ring = Ring(max(self._ring_bytes, 2 * (self.stream.max_packet & 0x7FF)))
             elif self.bits != 16:
-                raise ValueError("an audiopump.Ring takes 16-bit audio; this stream is %d-bit" % self.bits)
+                raise ValueError("an audiodev.pump.Ring needs 16-bit audio (stream is %d-bit)" % self.bits)
             elif self._convert is not None:
-                raise ValueError("an audiopump.Ring takes the microphone's own rate and channels, "
+                raise ValueError("an audiodev.pump.Ring takes the microphone's own rate and channels, "
                                  "%d Hz" % self.stream_rate)
             self._unmute()
             self._start(ring, 0)

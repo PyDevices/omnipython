@@ -1,3 +1,16 @@
+## v0.9.1rc13 (2026-12-15)
+
+- audiodev.pump: rings, taps, park and offline rendering for programs (#1320)
+- Stack page: list audiocomponent (#1321)
+- audiodev: a pump fault raises AudioPumpError instead of playing on (#1319)
+- medialink: resume at once after a peer restarts; Baby monitor keeps the start of a sound (#1318)
+- Ecosystem map: apps says Home and Clock (#1317)
+- P4 Dev Kit board configs: open the camera through cameraio (#1316)
+- audiodev: listing SDL audio devices no longer crashes stock MicroPython (#1310)
+- usbdev audio: stats name stream_stats' fourth field, bus errors (#1311)
+- tests: each run of the HID USB checks stages its own tree (#1309)
+- omip tests: stock-board checks find a stock MicroPython (#1306)
+
 ## v0.9.1rc12 (2026-12-15)
 
 - lib-lock: applibs 0.2.1rc11 (#1304)

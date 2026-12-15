@@ -608,11 +608,25 @@ class TheEngineIsCheckedNotJustImported(unittest.TestCase):
     namespace package and succeeds. Importability is not the test."""
 
     def setUp(self):
-        self._saved = (pump_mod._audiopump, pump_mod._looked)
+        self._saved = (pump_mod._audiopump, pump_mod._looked, pump_mod._samples_only)
         self.addCleanup(self._put_back)
 
     def _put_back(self):
-        pump_mod._audiopump, pump_mod._looked = self._saved
+        pump_mod._audiopump, pump_mod._looked, pump_mod._samples_only = self._saved
+
+    def test_native_samples_work_without_a_playback_loop(self):
+        class Samples:
+            Ring = FakeRing
+
+        pump_mod._audiopump = None
+        pump_mod._looked = False
+        with mock.patch.dict(sys.modules, {"audiopump": Samples}):
+            self.assertFalse(pump_mod.available())
+            self.assertTrue(pump_mod.available("Ring"))
+            self.assertIsInstance(pump_mod.Ring(), FakeRing)
+            self.assertFalse(pump_mod.available("tap"))
+            with self.assertRaisesRegex(RuntimeError, "running"):
+                pump_mod.running()
 
     def test_a_module_without_spawn_is_not_the_pump(self):
         class NotThePump:
@@ -633,6 +647,93 @@ class TheEngineIsCheckedNotJustImported(unittest.TestCase):
             with mock.patch.dict(sys.modules, {"audiopump": stub}):
                 self.assertIsNone(pump_mod.module(),
                                   "a module missing %s passed" % missing)
+
+
+class GraphTools(PumpFixture):
+    def test_the_resampler_takes_the_native_ring(self):
+        self.engine.DriftResampler = mock.Mock()
+        ring = pump_mod.Ring(sample_rate=44100, channel_count=1, frames=128, capacity=6)
+        self.assertIsInstance(ring, FakeRing)
+        self.assertEqual(ring.kwargs, dict(sample_rate=44100, channel_count=1,
+                                           frames=128, capacity=6))
+        drift = pump_mod.DriftResampler(ring, sample_rate=48000, target=320,
+                                        max_ppm=700, bandwidth=0.02)
+        self.assertIs(drift, self.engine.DriftResampler.return_value)
+        self.engine.DriftResampler.assert_called_once_with(
+            ring, sample_rate=48000, target=320, max_ppm=700, bandwidth=0.02)
+
+    def test_tap_attach_and_detach(self):
+        self.assertFalse(pump_mod.available("Tap"))
+        with self.assertRaisesRegex(RuntimeError, "Tap"):
+            pump_mod.Tap()
+        self.engine.Tap = mock.Mock()
+        self.engine.tap = mock.Mock(side_effect=lambda probe: probe)
+        probe = pump_mod.Tap(frames=8192, channel_count=1)
+        self.engine.Tap.assert_called_once_with(frames=8192, channel_count=1)
+        self.assertIs(pump_mod.tap(probe), self.engine.Tap.return_value)
+        self.assertIsNone(pump_mod.tap(None))
+        self.assertEqual(self.engine.tap.call_args_list, [mock.call(probe), mock.call(None)])
+
+    def test_control_and_clock_include_a_graph_started_outside_the_owner(self):
+        self.assertFalse(pump_mod.running())
+        self.engine.alive = True
+        self.engine.frame = 123
+        self.assertTrue(pump_mod.running())
+        self.assertEqual(pump_mod.now(), 123)
+        self.assertTrue(pump_mod.park())
+        self.assertTrue(self.engine.parked)
+        pump_mod.unpark()
+        self.assertFalse(self.engine.parked)
+        self.engine.park = mock.Mock(return_value=False)
+        self.assertFalse(pump_mod.park(200))
+        self.engine.park.assert_called_once_with(200)
+        self.engine.lock_stats = lambda: (1, 2, 3, 4, 5, 6, 7)
+        self.assertEqual(pump_mod.lock_stats(), (1, 2, 3, 4, 5, 6, 7))
+
+    def test_offline_pulls_reuse_the_status_and_ring_and_leave_players_alone(self):
+        self.assertFalse(pump_mod.available("OfflineRenderer"))
+        self.engine.pull = mock.Mock()
+        self.assertTrue(pump_mod.available("OfflineRenderer"))
+        self.engine.drain = mock.Mock(return_value=64)
+        renderer = pump_mod.OfflineRenderer(4096)
+        sample = FakeSample(block=64)
+        out = bytearray(64)
+        self.assertEqual(renderer.pull_into(sample, out), 64)
+        args = self.engine.pull.call_args.args
+        self.assertEqual(args[:2], (sample, 1))
+        self.assertEqual(len(args[2]), STATUS_BYTES)
+        self.assertIsNone(args[3])
+        self.assertEqual(len(args[4]), 4096)
+        self.engine.drain.assert_called_once_with(out)
+        renderer.pull_into(sample, out)
+        for i in (2, 4):
+            self.assertIs(self.engine.pull.call_args.args[i], args[i])
+        self.engine.alive = True
+        with self.assertRaisesRegex(RuntimeError, "playback"):
+            renderer.pull_into(sample, out)
+        self.assertEqual(self.engine.pull.call_count, 2)
+        self.assertEqual(self.engine.drain.call_count, 2)
+
+    def test_offline_rendering_preserves_a_stopped_players_last_block(self):
+        self.engine.pull = mock.Mock()
+        renderer = pump_mod.OfflineRenderer(4096)
+        self.player()
+        self.engine.alive = False
+        self.assertFalse(pump_mod.running())
+        with self.assertRaisesRegex(RuntimeError, "playback"):
+            renderer.pull_into(FakeSample(), bytearray(1024))
+        self.engine.pull.assert_not_called()
+
+    def test_offline_rendering_distinguishes_a_dropped_block_from_end_of_input(self):
+        def pull(sample, blocks, status, sink, ring):
+            struct.pack_into("<Q", status, 10 * 8, int(len(ring) < sample.max_buffer_length))
+            struct.pack_into("<Q", status, 5 * 8, 3)  # End of input.
+
+        self.engine.pull = pull
+        renderer = pump_mod.OfflineRenderer(128)
+        with self.assertRaisesRegex(ValueError, "smaller than one block"):
+            renderer.pull_into(FakeSample(block=256), bytearray(256))
+        self.assertEqual(renderer.pull_into(FakeSample(block=128), bytearray(128)), 0)
 
 
 # --- one client, then two --------------------------------------------------
@@ -1373,9 +1474,19 @@ class TheBoardPlaysThroughAudiobusio(PumpFixture):
         runs short instead, and ``dropped`` stays 0 while the listener hears
         gaps. `health` has to carry the output's own count of that."""
         self.board()
-        report = pump_mod.owner().health()
+        status = FakeI2SOut.built[0].status
+        for index, value in ((0, 4), (1, 2048), (12, 630), (14, 3),
+                             (15, 2048), (20, 219), (21, 2055)):
+            struct.pack_into("<Q", status, 8 * index, value)
+        report = pump_mod.health()
+        self.assertEqual(report["blocks"], 4)
+        self.assertEqual(report["bytes"], 2048)
+        self.assertEqual(report["busy_us"], 630)
+        self.assertEqual(report["sink_timeouts"], 3)
+        self.assertEqual(report["sink_bytes"], 2048)
+        self.assertEqual(report["slowest_us"], 219)
+        self.assertEqual(report["dma_bytes"], 2055)
         self.assertEqual(report["starved"], 7)
-        self.assertIn("slowest_us", report)
         self.assertIn("cedes", report)
 
     def test_a_file_still_goes_through_audiodevs_own_prefetch(self):
@@ -2153,6 +2264,16 @@ class WithoutAPumpNothingChanges(unittest.TestCase):
         self.assertEqual(said.getvalue(), "",
                          "a build with no pump talked about one")
         self.assertTrue(transport.data, "nothing was played")
+
+    def test_explicit_pump_operations_name_the_missing_feature(self):
+        for name, args in (("Ring", ()), ("Tap", ()), ("tap", (None,)),
+                           ("DriftResampler", (FakeRing(),)), ("running", ()),
+                           ("park", ()), ("unpark", ()), ("lock_stats", ()),
+                           ("OfflineRenderer", (4096,))):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(RuntimeError, "audio pump.*" + (
+                        "pull" if name == "OfflineRenderer" else name)):
+                    getattr(pump_mod, name)(*args)
 
     def test_the_module_answers_every_question_with_a_no(self):
         self.assertFalse(pump_mod.available())
