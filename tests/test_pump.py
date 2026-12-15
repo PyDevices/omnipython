@@ -648,7 +648,7 @@ class TheEngineIsCheckedNotJustImported(unittest.TestCase):
 
     def test_native_offline_rendering_does_not_enable_playback(self):
         class Samples:
-            OfflineRenderer = mock.Mock()
+            _OfflineRenderer = mock.Mock()
 
         pump_mod._audiopump = None
         pump_mod._looked = False
@@ -657,8 +657,8 @@ class TheEngineIsCheckedNotJustImported(unittest.TestCase):
             self.assertFalse(pump_mod.available())
             self.assertFalse(pump_mod.running())
             renderer = pump_mod.OfflineRenderer(4096)
-            Samples.OfflineRenderer.assert_called_once_with(4096)
-            native = Samples.OfflineRenderer.return_value
+            Samples._OfflineRenderer.assert_called_once_with(4096)
+            native = Samples._OfflineRenderer.return_value
             native.pull_into.return_value = 64
             sample, out = FakeSample(), bytearray(64)
             self.assertEqual(renderer.pull_into(sample, out), 64)

@@ -338,7 +338,7 @@ def _require(name):
 def _native_renderer():
     # CircuitPython can pull a sample directly without a playback engine.
     if module() is None:
-        return getattr(_samples_only, "OfflineRenderer", None)
+        return getattr(_samples_only, "_OfflineRenderer", None)
     return None
 
 
