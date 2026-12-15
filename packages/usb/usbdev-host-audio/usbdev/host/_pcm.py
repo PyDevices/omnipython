@@ -97,6 +97,10 @@ class SpeakerOutput(PCMOutput):
         """The stream's ``(packets, bytes, dropped, starved, errors, empty)``."""
         return self.speaker.stats()
 
+    def c_sink_starved_packets(self):
+        """USB packets padded with silence since this stream opened."""
+        return self.stats()[3]
+
     def c_sink(self):
         """The stream as a C sink for another native module (see
         ``Speaker.c_sink``). Opens the stream. Volume set here doesn't

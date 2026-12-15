@@ -236,6 +236,9 @@ class SinkDriver(_Driver):
     def retarget(self, sample: Any, loop: bool = False) -> None: ...
     def level(self) -> None:
         """Take the transport's volume and mute to the playing pump."""
+    starved_unit: str
+    def starved(self) -> int | None:
+        """Packets the sink padded with silence, if it counts them."""
     def status(self) -> bytearray | None: ...
     def close(self) -> None: ...
 
