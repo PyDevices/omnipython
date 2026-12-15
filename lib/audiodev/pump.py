@@ -335,6 +335,13 @@ def _require(name):
     return feature
 
 
+def _native_renderer():
+    # CircuitPython can pull a sample directly without a playback engine.
+    if module() is None:
+        return getattr(_samples_only, "OfflineRenderer", None)
+    return None
+
+
 def available(feature=None):
     """True for a usable pump, or for one named feature such as ``"Ring"``."""
     if feature is None:
@@ -342,7 +349,9 @@ def available(feature=None):
     if feature == "FixedI2SDriver":
         return available() and hasattr(driver(), "i2s_start")
     if feature == "OfflineRenderer":
-        return _feature("pull") is not None and _feature("STATUS_BYTES") is not None
+        return _native_renderer() is not None or (
+            _feature("pull") is not None and _feature("STATUS_BYTES") is not None
+        )
     return _feature(feature) is not None
 
 
@@ -379,6 +388,8 @@ def tap(probe=_CURRENT_TAP):
 
 def running():
     """True while the engine is pulling a graph, whoever started it."""
+    if _native_renderer() is not None:
+        return False
     return _require("running")()
 
 
@@ -402,11 +413,16 @@ def lock_stats():
 class OfflineRenderer:
     """Render one block at a time while no player owns the pump.
 
-    Allocate the scratch buffers once. Allow ``ring_bytes`` for one whole
-    block of the largest graph you will pull. The minimum allocation is 64 bytes.
+    Set ``ring_bytes`` to fit one block of the largest graph you will pull.
+    The minimum is 64 bytes. CircuitPython copies directly into your buffer
+    and uses this size as a limit.
     """
 
     def __init__(self, ring_bytes):
+        native = _native_renderer()
+        self._native = native(ring_bytes) if native is not None else None
+        if self._native is not None:
+            return
         self._pull = _require("pull")
         self._drain = _require("drain")
         self._status = bytearray(_require("STATUS_BYTES"))
@@ -421,6 +437,8 @@ class OfflineRenderer:
         # ring. A player that just finished can still have audio to drain.
         if running() or (_owner is not None and _owner.clients()):
             raise RuntimeError("stop playback before rendering offline")
+        if self._native is not None:
+            return self._native.pull_into(sample, into)
         self._pull(sample, 1, self._status, None, self._ring)
         got = self._drain(into)
         if not got:
