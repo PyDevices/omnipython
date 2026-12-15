@@ -43,14 +43,24 @@ stop it: the listener's ``error`` holds what went wrong, and it advertises
 again `RETRY_MS` later. An adapter that can't advertise, or any other error,
 stops it with ``state`` saying why.
 
-Needs ``bledev``: OmniPython firmware with Bluetooth, ``omnipython[ble]`` on a
-computer, or ``bledev.fake`` in tests.
+Needs ``bledev``: OmniPython firmware with Bluetooth includes it. On stock
+firmware, run ``omip.install("bledev")``. On desktop Python, install
+``omnipython[ble]``. Tests can use `bledev.fake`.
 """
 
-import asyncio
 import sys
 
-import bledev
+try:
+    import bledev
+except ImportError as exc:
+    if getattr(exc, "name", None) != "bledev" and str(exc) != "no module named 'bledev'":
+        raise
+    raise ImportError(
+        'hmilink.ble needs bledev. Run omip.install("bledev") on firmware '
+        'or pip install "omnipython[ble]" on desktop Python.'
+    ) from None
+
+import asyncio
 from bledev import nus
 
 from . import stream, ticks_diff, ticks_ms

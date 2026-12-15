@@ -21,15 +21,15 @@ FAMILIES = {
     "omnipython-web", "usb_hid", "wifi_manager",
 }
 
-# These backends require native modules outside stock unix MicroPython, or
-# explicitly select a different interpreter.
+# These backends need native modules, an optional package, or a different
+# interpreter.
 UNIX_IMPORT_ERRORS = {
     "appdev.lvgl": "no module named 'lvgl'",
     "audiodev.bt_audio": "firmware built with the btclassic module",
     "bledev.cpble": "no module named '_bleio'",
     "bledev.mpble": "no module named 'bluetooth'",
     "displaydev.busdisplay": "can't import name Pin",
-    "hmilink.ble": "no module named 'bledev'",
+    "hmilink.ble": 'omip.install("bledev")',
     "multimer._src_asyncio": "asyncio source is CPython only",
     "multimer._src_machine": "can't import name Timer",
     "wifi": "no module named 'network'",
