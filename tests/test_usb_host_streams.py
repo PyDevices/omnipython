@@ -63,7 +63,7 @@ class Ring:
 
 
 class PumpRing:
-    """Stands in for an audiopump.Ring: not a _usbhost.Ring."""
+    """Stands in for the audiodev.pump.Ring passed to Microphone.start."""
 
 
 if "micropython" not in sys.modules:
@@ -404,7 +404,7 @@ class TestMicrophone(unittest.TestCase):
         self.assertNotIn("downmix", stream[3])
         mic.stop()
 
-    def test_feeds_an_audiopump_ring_directly(self):
+    def test_feeds_an_audiodev_ring_directly(self):
         host.reset(_CODEC)
         mic = Microphone(device(), rate=48000, bits=16)
         pump = PumpRing()
@@ -590,10 +590,10 @@ class TestRatesTheMicDoesntOffer(unittest.TestCase):
             Microphone(device(), rate=16000, channels=1)
         self.assertIn("24bit", str(raised.exception))
 
-    def test_an_audiopump_ring_needs_the_mic_s_own_rate(self):
+    def test_an_audiodev_ring_needs_the_mic_s_own_rate(self):
         host.reset(_USB_MIC)
         mic = Microphone(device(), rate=16000, channels=1, bits=16)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "audiodev.pump.Ring"):
             mic.start(PumpRing())
 
     def test_pcm_in_reports_the_rate_asked_for(self):

@@ -15,7 +15,7 @@ still directly usable for raw `write()`/`readinto()`.
 |--------|------|------|
 | `audiodev` | all | `AudioFormat`, `PCMOutput` / `PCMInput` / `ToneOutput` bases, latency helpers |
 | `audiodev.sample_out` | MicroPython (`audiodsp` usermod) and CPython (`omnipython-audiodsp`) | `AudioOut` plays a sample through the pump or a queued PCM transport |
-| `audiodev.pump` | any firmware carrying the `audiopump` module | Manages the native pump and its output drivers |
+| `audiodev.pump` | builds with audio pump support | Plays graphs for `AudioOut` and provides [streams, meters and offline rendering](../../docs/guides/audio.md#streaming-and-metering) |
 | `audiodev.sdl2_audio` | desktop MicroPython, CircuitPython, CPython, Jupyter | SDL2 queued PCM transport through `_sdl2` |
 | `audiodev.pygame_audio` | CPython desktop with pygame-ce installed | Queued PCM transport on pygame-ce's bundled SDL |
 | `audiodev.win_audio` | Windows | WASAPI shared-mode queued PCM transport through `uwin32` |
@@ -201,11 +201,21 @@ WAV / generator / loopback live in `audiodev.emulated_audio`, not here.
 
 ## `pump.py` — the audio pump
 
-`AudioOut` checks for a usable `audiopump` at construction. On a build with
-`audiocore` but no pump, it pulls samples with `audiocore.get_buffer()` and
-calls `transport.write()` on the interpreter thread. A caller that needs
-direct pulls, such as a USB speaker converting rates, selects them at
-construction with `pump=False`. A pump fault never selects this path.
+**Your code does not change.** `AudioOut(transport)`, `play(sample)`,
+`stop()`, `pause()`, `resume()`, `playing` all keep their CircuitPython
+meaning. What changes is that on a firmware carrying the `audiopump` module,
+the graph is pulled by a C thread the interpreter is not on — a pinned
+FreeRTOS task on esp32, a `pthread` on a desktop — and your tick is no longer
+what keeps the sound alive. Nothing asks for it; no board config opts in.
+
+On a build with `audiocore` but no pump, `AudioOut` pulls samples with
+`audiocore.get_buffer()` and calls `transport.write()` on the interpreter
+thread. A caller that needs direct pulls, such as a USB speaker converting
+rates, selects them at construction with `pump=False`. A pump fault never
+selects this path: it raises `AudioPumpError`.
+`pump.available()` checks for the playback loop. Some builds still have
+individual features such as `pump.Ring`. Use `pump.available("Ring")`
+to check before creating one.
 
 The proof it changes nothing audible is a digest. The same graph through the
 same `AudioOut` into `emulated_audio`'s recording transport, old path against

@@ -4,9 +4,15 @@
 
 """Drive sample playback through the native audio pump.
 
-`AudioOut <audiodev.sample_out.AudioOut>` selects the pump at construction
-when `available` is true, unless the caller specifies ``pump=False``.
-Without a pump, the player pulls the graph on the interpreter thread.
+``audiopump`` is a C module that pulls a CircuitPython audiosample graph on a
+thread the interpreter is not on -- a pthread on unix, a pinned FreeRTOS task
+on esp32 -- and writes every block straight into I2S. When the firmware
+carries it, `AudioOut <audiodev.sample_out.AudioOut>` selects it at
+construction unless the caller passes ``pump=False``, and everything in
+`audiodev` that plays a sample graph goes through it. A pump that refuses or
+faults raises `AudioPumpError`. Only a firmware without the pump pulls the
+graph on the interpreter thread. Use `available` before asking for an
+optional feature such as a recording tap.
 
 There is exactly **one** pump: one C task, one I2S channel. So there is one
 `Pump` here too, reached through `owner`, and it is what
@@ -201,6 +207,7 @@ def _why_not_running(mod, status):
 FILE_BACKED = ("WaveFile", "MP3Decoder", "VorbisDecoder")
 
 _audiopump = None
+_samples_only = None
 _looked = False
 _driver = None
 _driver_looked = False
@@ -212,16 +219,20 @@ _dac_looked = False
 
 def module():
     """The ``audiopump`` C module, or None. Imported once, checked properly."""
-    global _audiopump, _looked
+    global _audiopump, _samples_only, _looked
     if _looked:
         return _audiopump
     _looked = True
+    _samples_only = None
     try:
         import audiopump as mod
     except ImportError:
         return None
     for name in _REQUIRED:
         if not hasattr(mod, name):
+            # CircuitPython pulls samples itself. Its Ring and resampler are
+            # usable even though there is no playback loop to hand a graph to.
+            _samples_only = mod
             return None
     _audiopump = mod
     return mod
@@ -312,9 +323,111 @@ def driver_name():
     return mod.driver()
 
 
-def available():
-    """True when this firmware carries a usable pump."""
-    return module() is not None
+def _feature(name):
+    mod = module()
+    if mod is None and name in ("Ring", "DriftResampler", "Tap"):
+        mod = _samples_only
+    return getattr(mod, name, None) if mod is not None else None
+
+
+def _require(name):
+    feature = _feature(name)
+    if feature is None:
+        raise RuntimeError("this build has no audio pump support for %s" % name)
+    return feature
+
+
+def available(feature=None):
+    """True for a usable pump, or for one named feature such as ``"Ring"``."""
+    if feature is None:
+        return module() is not None
+    if feature == "OfflineRenderer":
+        return _feature("pull") is not None and _feature("STATUS_BYTES") is not None
+    return _feature(feature) is not None
+
+
+def Ring(*, sample_rate=48000, channel_count=2, frames=256, capacity=4):
+    """Make a signed 16-bit audio sample that accepts PCM with ``write()``.
+
+    ``frames`` sets the block size and ``capacity`` counts blocks. The
+    native sample can also take a USB stream directly.
+    """
+    return _require("Ring")(sample_rate=sample_rate, channel_count=channel_count,
+                            frames=frames, capacity=capacity)
+
+
+def DriftResampler(ring, *, sample_rate=None, target=None, max_ppm=1000,
+                   bandwidth=None):
+    """Play a `Ring` filled on another clock, keeping ``target`` frames queued."""
+    return _require("DriftResampler")(ring, sample_rate=sample_rate, target=target,
+                                     max_ppm=max_ppm, bandwidth=bandwidth)
+
+
+def Tap(*, frames=2048, channel_count=2):
+    """Keep the latest signed 16-bit output frames for a meter or recorder."""
+    return _require("Tap")(frames=frames, channel_count=channel_count)
+
+
+def tap(probe):
+    """Attach a `Tap` to the output, or detach it with None."""
+    return _require("tap")(probe)
+
+
+def running():
+    """True while the engine is pulling a graph, whoever started it."""
+    return _require("running")()
+
+
+def park(timeout_us=100000):
+    """Hold the graph at a block boundary. False means the wait timed out."""
+    hold = _require("park")
+    _require("unpark")  # Never request a hold we can't release.
+    return hold(timeout_us)
+
+
+def unpark():
+    """Release a hold or withdraw a pending `park` request."""
+    _require("unpark")()
+
+
+def lock_stats():
+    """Return lock counts and wait times for the pump and control thread."""
+    return _require("lock_stats")()
+
+
+class OfflineRenderer:
+    """Render one block at a time while no player owns the pump.
+
+    Allocate the scratch buffers once. Allow ``ring_bytes`` for one whole
+    block of the largest graph you will pull. The minimum allocation is 64 bytes.
+    """
+
+    def __init__(self, ring_bytes):
+        self._pull = _require("pull")
+        self._drain = _require("drain")
+        self._status = bytearray(_require("STATUS_BYTES"))
+        self._ring = bytearray(max(64, ring_bytes))
+
+    def pull_into(self, sample, into):
+        """Render one block and return the bytes copied into ``into``.
+
+        Give it space for a full block. Any excess is lost on the next pull.
+        """
+        # A synchronous pull replaces the engine's only graph and output
+        # ring. A player that just finished can still have audio to drain.
+        if running() or (_owner is not None and _owner.clients()):
+            raise RuntimeError("stop playback before rendering offline")
+        self._pull(sample, 1, self._status, None, self._ring)
+        got = self._drain(into)
+        if not got:
+            # The loop reports errors in the status block. A short scratch
+            # ring drops the whole block, which would look like end of input.
+            if struct.unpack_from("<Q", self._status, 10 * 8)[0]:
+                raise ValueError("the offline ring is smaller than one block")
+            why = _why_not_running(module(), self._status)
+            if why:
+                raise RuntimeError(why)
+        return got
 
 
 def on_board():
@@ -1255,7 +1368,7 @@ class BusioDriver(_Driver):
         return out is not None and out.playing
 
     def starved(self):
-        """Blocks the DMA could not be given in time. ``I2SOut``'s own word."""
+        """Bytes of silence the I2S output clocked while waiting for audio."""
         out = self.out
         return 0 if out is None else out.starved()
 
@@ -2120,6 +2233,9 @@ class Pump:
         ``blocks`` / ``bytes``
             Blocks and bytes counted since the pump was spawned. Outputs
             that convert samples count bytes in the converted format.
+        ``sink_bytes`` / ``dma_bytes`` / ``sink_timeouts``
+            Bytes written to the output, bytes clocked out by I2S and
+            writes that timed out. Zero where the output has no such count.
         ``clients``
             Players and streams sharing the pump. Two means a root Mixer.
         ``running``
@@ -2148,6 +2264,9 @@ class Pump:
             "waited_us": 0,
             "blocks": 0,
             "bytes": 0,
+            "sink_bytes": 0,
+            "dma_bytes": 0,
+            "sink_timeouts": 0,
             "running": bool(mod is not None and self._spawned
                             and mod.running()),
             "ahead_ms": None,
@@ -2186,6 +2305,10 @@ class Pump:
                 report["bytes"] = w[1]
                 report["slowest_us"] = w[20]
                 report["busy_us"] = w[12]
+                report["sink_timeouts"] = w[14]
+                report["sink_bytes"] = w[15]
+                if len(w) > 21:
+                    report["dma_bytes"] = w[21]
                 report["audio_us"] = self._audio_us(w[1])
                 if len(w) > 34:
                     report["cedes"] = w[34]

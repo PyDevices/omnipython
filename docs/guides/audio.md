@@ -165,6 +165,13 @@ exception. The message includes the pump's reason. You can also read it
 from `out.pump_refused`. Both `out.playing` and `out.pumped` are then
 `False`. A later `play()` tries the pump again once it is unblocked.
 
+For a live instrument, use `boarddev.audio_out(format, latency="low")`,
+attach it to your app and call `out.play(instrument.output)`. On an ESP32
+with a pump and a board that publishes its I2S wire, the output powers the
+codec and sends the graph to I2S on a separate task. The driver sets the
+DMA buffer size for the sample rate. Use `out.set_volume(percent)` to
+change the level and `out.stop()` to release your graph.
+
 Three things to know before you rely on that on an ESP32:
 
 - **Nothing writes to flash while the pump plays.** A flash erase suspends the
@@ -189,6 +196,55 @@ A `WaveFile`, an `MP3Decoder` or a `VorbisDecoder` cannot be pulled from that th
 because its `get_buffer` reads the filesystem; `AudioOut.play()` puts a
 prefetcher in front of it and the pump pulls a ring instead.
 
+### Streaming and metering
+
+Use `from audiodev import pump` for the audio clock, live inputs and meters.
+`pump.available()` checks for a playback loop. Ask about a single feature
+with `pump.available("Ring")` or `pump.available("tap")`. CircuitPython
+can play a ring through its own outputs even where it has no pump loop.
+Requesting an unsupported constructor, tap, graph control or offline
+renderer raises `RuntimeError` naming the missing feature.
+
+`pump.Ring(*, sample_rate=48000, channel_count=2, frames=256, capacity=4)`
+is a playable sample. Feed it interleaved signed 16-bit PCM. Each block
+holds `frames` frames and the ring holds `capacity` blocks. `write(buf)`
+returns the bytes it took. `space()` and `level()` count free and queued
+bytes. A [USB microphone](usb.md) can write to the ring directly.
+
+When the input and output have separate clocks, play
+`pump.DriftResampler(ring, *, sample_rate=None, target=None, max_ppm=1000, bandwidth=None)`.
+Give it sole access to read the ring. By default it plays at the ring's
+rate and aims to keep it half full. Set `target` in frames and `bandwidth`
+in Hz. Read `fill`, `ppm` and `underruns` for the smoothed fill, the
+rate correction and the number of silent blocks.
+
+For a meter, make a `pump.Tap(*, frames=2048, channel_count=2)` matching
+the output channels and attach it with `pump.tap(probe)`. There is one
+tap on the mixed output. `probe.readinto(buf)` copies the newest whole
+frames and returns their size in bytes. The first item of `probe.stats()`
+counts bytes written since the tap was made. Detach with `pump.tap(None)`.
+
+### Timing and changing a graph
+
+`pump.running()` checks the engine even when another output started it.
+While `out.pumped` is true, use `pump.now` as a frame clock. It counts frames
+rendered since the pump started, wraps at 2³² and returns zero without a
+clock. Queued frames can still be waiting to reach the speaker.
+
+To change several nodes together, call `pump.park(timeout_us=100000)`.
+Only change the graph if it returns true. Call `pump.unpark()` in a
+`finally` block, even on timeout, to release any pending request.
+`pump.lock_stats()` returns the pump's lock count, total wait and longest
+wait, then the control thread's three figures and its longest hold.
+Times are in microseconds.
+
+To render a block without playing it, create
+`renderer = pump.OfflineRenderer(ring_bytes)` once. Size the scratch
+ring and destination to fit a whole block. With playback stopped,
+`renderer.pull_into(sample, buf)` returns the number of bytes copied
+into `buf`. It refuses to replace a running graph or a player's undrained
+audio. Use `pump.available("OfflineRenderer")` to check support.
+
 ### Asking how it is doing
 
 `audiodev.pump.health()` returns one dict, or `None` on a firmware with no
@@ -200,13 +256,18 @@ print(pump.health())
 # {'clients': 1, 'reentered': 0, 'dropped': 0, 'starved': 0,
 #  'slowest_us': 1210, 'busy_us': 1210, 'audio_us': 200000, 'cedes': 0,
 #  'waited': 0, 'waited_us': 0,
+#  'sink_bytes': 0, 'dma_bytes': 0, 'sink_timeouts': 0,
 #  'blocks': 1, 'bytes': 38400, 'running': True, 'ahead_ms': 400.0,
 #  'fault': None, 'blocked': False}
 ```
 
-`dropped` and `starved` are the two that mean **audio was not heard**.
-`starved` is the one that climbs when your graph is too heavy for the
-processor: the pump falls behind the speaker, which plays silence in the gaps.
+`dropped` counts blocks that didn't fit in the output ring. On I2S,
+`starved` counts bytes of silence the speaker played while waiting for audio.
+Count intervals where it grows to track underruns. `sink_bytes` counts
+bytes written, `dma_bytes` counts bytes clocked out and `sink_timeouts`
+counts writes that timed out. These read zero on outputs without those
+counters.
+
 `slowest_us` longer than one block says the same thing before you hear it.
 To see how close the graph runs to that, read `health()` twice: the growth of
 `busy_us` divided by the growth of `audio_us` is the share of real time it

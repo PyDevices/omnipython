@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Drive sample playback through the native audio pump."""
 
+from array import array
 from collections.abc import Callable
 from typing import Any, Literal, Protocol
 
@@ -49,8 +50,68 @@ def dac() -> Any:
     """The `audioio` C module, or `None`."""
 def driver_name() -> str:
     """Which platform driver the engine bound: esp32, pthread, win32, none."""
-def available() -> bool:
-    """True when this firmware carries a usable pump."""
+def available(feature: str | None = None) -> bool:
+    """True for a usable pump, or for one named feature such as ``"Ring"``."""
+
+class _Ring(_AudioSample, Protocol):
+    def write(self, buffer: bytes | bytearray | memoryview | array, /) -> int: ...
+    def space(self) -> int: ...
+    def level(self) -> int: ...
+    def stats(self) -> tuple[int, int, int, int, int, int, int, int, int, int]: ...
+    def clear(self) -> None: ...
+    def from_usb(self, endpoint: int, packet: int | None, /) -> None: ...
+    def deinit(self) -> None: ...
+
+class _DriftResampler(_AudioSample, Protocol):
+    target: int
+    @property
+    def ppm(self) -> float: ...
+    @property
+    def fill(self) -> float: ...
+    @property
+    def rate(self) -> float: ...
+    @property
+    def underruns(self) -> int: ...
+    def reset(self) -> None: ...
+    def deinit(self) -> None: ...
+
+class _Tap(Protocol):
+    def readinto(self, buffer: bytearray | memoryview | array, /) -> int: ...
+    def stats(self) -> tuple[int, int, int, int, int, int]: ...
+
+def Ring(
+    *, sample_rate: int = 48000, channel_count: int = 2, frames: int = 256, capacity: int = 4
+) -> _Ring:
+    """Make a signed 16-bit audio sample that accepts PCM with ``write()``."""
+def DriftResampler(
+    ring: _Ring,
+    *,
+    sample_rate: int | None = None,
+    target: int | None = None,
+    max_ppm: int = 1000,
+    bandwidth: float | None = None,
+) -> _DriftResampler:
+    """Play a `Ring` filled on another clock, keeping ``target`` frames queued."""
+def Tap(*, frames: int = 2048, channel_count: int = 2) -> _Tap:
+    """Keep the latest signed 16-bit output frames for a meter or recorder."""
+def tap(probe: _Tap | None) -> _Tap | None:
+    """Attach a `Tap` to the output, or detach it with None."""
+def running() -> bool:
+    """True while the engine is pulling a graph, whoever started it."""
+def park(timeout_us: int = 100000) -> bool:
+    """Hold the graph at a block boundary. False means the wait timed out."""
+def unpark() -> None:
+    """Release a hold or withdraw a pending `park` request."""
+def lock_stats() -> tuple[int, int, int, int, int, int, int]:
+    """Return lock counts and wait times for the pump and control thread."""
+
+class OfflineRenderer:
+    """Render one block at a time while no player owns the pump."""
+
+    def __init__(self, ring_bytes: int) -> None: ...
+    def pull_into(self, sample: _AudioSample, into: bytearray | memoryview | array) -> int:
+        """Render one block into a writable buffer. Return the bytes copied."""
+
 def on_board() -> bool:
     """True when the pump owns a peripheral, rather than a ring."""
 def speaker() -> bool:
@@ -207,7 +268,7 @@ class BusioDriver(_Driver):
     @property
     def pump_frame_bytes(self) -> int: ...
     def starved(self) -> int:
-        """Blocks the DMA could not be given in time."""
+        """Bytes of silence the I2S output clocked while waiting for audio."""
     def status(self) -> Any: ...
     def close(self) -> None: ...
 
