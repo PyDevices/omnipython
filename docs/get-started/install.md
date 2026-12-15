@@ -147,6 +147,23 @@ Adafruit's bundle comes from the OmniPython index; pass `index=omip.ADAFRUIT`
 for Adafruit's. The board can only write its own drive once `boot.py` has made
 it writable, and `omip` says how when it isn't.
 
+CircuitPython draws everything the REPL prints on the board's display, and
+that slows a large install. Turn the terminal off first, and put it back when
+the install is done:
+
+```python
+import board
+import displayio
+
+board.DISPLAY.root_group = None
+omip.install("apps")
+board.DISPLAY.root_group = displayio.CIRCUITPYTHON_TERMINAL
+```
+
+A 157-file install over serial to an ESP32-S3 board with an 800 x 480 display
+took about 14 minutes with the terminal showing and 7 without. `omip` doesn't
+do this for you.
+
 ## Install again to update
 
 Installing a package again copies only what changed. A file from the index
