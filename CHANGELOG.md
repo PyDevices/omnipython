@@ -1,3 +1,19 @@
+## v0.9.1rc15 (2026-12-15)
+
+- lib index: audiocomponent and native modules from audiodsp v0.6.21rc5 (#1345)
+- mip index: publish the audiodsp native modules by architecture (#1343)
+- Giga docs: unzip the ROMFS files under the versioned firmware name (#1344)
+- audiodev: use the native offline renderer on sample-only builds (#1329)
+- audiodev: the health() stub says again that nothing in it raises (#1342)
+- audiodev: pump health counts frames skipped to catch up (#1340)
+- hmilink: show how to install Bluetooth support (#1341)
+- docs: the stack page no longer lists audiopump (#1338)
+- audiodev: open SDL audio devices safely on stock MicroPython (#1337)
+- audiodev: Prefetch and sample_out count bytes and frames correctly (#1333)
+- USB audio: wait for microphone data on the 1620:0B21 adapter (#1335)
+- audiodev: use audioutility's output drivers when the firmware has them (#1334)
+- docs: the stack page lists mip for audiocomponent (#1332)
+
 ## v0.9.1rc14 (2026-12-15)
 
 - audiodev: let fixed-rate instruments choose their I2S ring (#1327)
