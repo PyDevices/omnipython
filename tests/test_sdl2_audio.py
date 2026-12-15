@@ -28,6 +28,36 @@ class SDLBackendTests(unittest.TestCase):
 
         sdl2_audio = _sdl2_audio
 
+    def test_list_audio_devices_uses_int_and_raises_on_missing_name(self):
+        def check_capture(iscapture):
+            if type(iscapture) is bool:
+                raise TypeError("iscapture must be an int")
+            self.assertIs(type(iscapture), int)
+
+        def count_devices(iscapture):
+            check_capture(iscapture)
+            return 2
+
+        def device_name(index, iscapture):
+            check_capture(iscapture)
+            return ("First device", None)[index]
+
+        for capture in (False, True):
+            with self.subTest(capture=capture):
+                sdl = mock.Mock()
+                sdl.SDL_GetNumAudioDevices.side_effect = count_devices
+                sdl.SDL_GetAudioDeviceName.side_effect = device_name
+                sdl.SDL_GetError.return_value = "device disappeared"
+                with mock.patch.object(sdl2_audio, "sdl", sdl), \
+                        mock.patch.object(sdl2_audio, "_init_audio", return_value=0):
+                    with self.assertRaisesRegex(OSError, "device disappeared"):
+                        sdl2_audio.list_audio_devices(capture=capture)
+                sdl.SDL_GetNumAudioDevices.assert_called_once_with(int(capture))
+                self.assertEqual(
+                    sdl.SDL_GetAudioDeviceName.call_args_list,
+                    [mock.call(0, int(capture)), mock.call(1, int(capture))],
+                )
+
     def test_sync_output_controls_and_drain(self):
         output = sdl2_audio.pcm_out(AudioFormat(8000, 1, 16), queue_ms=10)
         self.assertIsInstance(output, PCMOutput)
