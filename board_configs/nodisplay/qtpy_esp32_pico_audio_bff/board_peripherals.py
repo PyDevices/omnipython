@@ -51,6 +51,7 @@ from audiodev import (
 from audiodev.i2s_audio import I2SPCMOutput
 
 PERIPHERALS = frozenset({"audio_out", "pcm_out", "audio_power", "boot_button"})
+STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": 5, "power": 8})
 
 # Audio roles are factories: first attribute access must not construct, so a
 # caller can pass a format. See boarddev.bind_lazy.

@@ -4,7 +4,7 @@
 
 """Lazy roles for the Seeed Round Display on a XIAO ESP32C5.
 
-Nothing is constructed until it's asked for. None of these has run on a board
+Each role is constructed on first use. None of these has run on a board
 yet; the pins are from Seeed's pin tables:
 
     microSD           the display's slot, SPI on D8-D10, chip select D2 (GPIO25)
@@ -39,6 +39,8 @@ _BAT_ADC = 6  # battery divider tap
 _BAT_EN = 26  # high connects the divider
 _LED = 27
 _BOOT = 28
+
+STATUS_LIGHT = boarddev.status_light({"kind": "led", "pin": _LED})
 
 
 def load_peripherals(ns):

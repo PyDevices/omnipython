@@ -71,6 +71,8 @@ PERIPHERALS = frozenset({"pixels", "boot_button", "wlan", "ble"})
 _LED = 60
 _BOOT = 61
 
+STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": _LED})
+
 
 def load_peripherals(ns):
     boarddev.bind_lazy(ns, sys.modules[__name__])

@@ -72,6 +72,8 @@ _MIN_IBUF = 4096
 _LED = 23
 _C6_EN = 9
 
+STATUS_LIGHT = boarddev.status_light({"kind": "led", "pin": _LED})
+
 _BUTTONS = {"menu": 3, "up": 4, "down": 5, "knob": 2}
 WAKE_SOURCES = ("menu", "up", "down", "knob")
 

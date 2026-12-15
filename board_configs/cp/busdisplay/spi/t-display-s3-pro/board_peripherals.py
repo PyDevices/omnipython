@@ -18,6 +18,7 @@ import boarddev
 PERIPHERALS = frozenset(
     {"battery", "sdcard"}
 )
+STATUS_LIGHT = boarddev.status_light({"kind": "led", "pin": "GP38"})
 
 
 def load_peripherals(ns):

@@ -7,6 +7,7 @@ import boarddev
 import sys
 
 PERIPHERALS = frozenset({"accelerometer", "i2c"})
+STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": "PA23"})
 
 _i2c = None
 

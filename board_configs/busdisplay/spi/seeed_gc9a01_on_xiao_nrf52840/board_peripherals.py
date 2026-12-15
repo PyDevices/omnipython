@@ -25,6 +25,7 @@ import sys
 import boarddev
 
 PERIPHERALS = frozenset({"sdcard", "rtc", "battery"})
+STATUS_LIGHT = boarddev.status_light({"kind": "led", "pin": 26})
 
 _D0 = 2  # battery divider (AIN0)
 _D2 = 28  # microSD chip select

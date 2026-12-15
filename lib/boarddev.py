@@ -98,8 +98,86 @@ def _print_trace(exc):
         traceback.print_exception(type(exc), exc, exc.__traceback__)
 
 
+def status_light(light):
+    """Set the board's light once and return its wiring for ``STATUS_LIGHT``.
+
+    In ``board_peripherals``, pass a dict with ``kind`` ("neopixel" or "led")
+    and ``pin``. Add ``power`` for a pin to drive high first. On MicroPython,
+    use ``machine.Pin`` names or numbers. A plain LED uses 50% PWM duty.
+    On CircuitPython, use ``board`` pin names such as ``"NEOPIXEL"``. Plain
+    LEDs, and NeoPixels behind a power pin, stay untouched there.
+
+    Set ``OMNIPYTHON_STATUS_LIGHT=0`` before importing either board module
+    to leave the pins alone.
+    """
+    import sys
+
+    try:
+        # An app may change the colour between importing the two modules.
+        if light.get("_done"):
+            return light
+        light["_done"] = True
+        if not env_bool("OMNIPYTHON_STATUS_LIGHT", True):
+            return light
+        if sys.platform in _BROWSERS or sys.platform.startswith(_DESKTOPS):
+            return light
+        if sys.implementation.name == "micropython":
+            _mp_status_light(light)
+        elif sys.implementation.name == "circuitpython" and light["kind"] == "neopixel":
+            _cp_status_pixel(light)
+    except ImportError:
+        pass  # The firmware may omit the driver.
+    except Exception as exc:
+        log("boarddev", "Could not set the status light.", exc, quiet=True)
+    return light
+
+
+def _mp_status_light(light):
+    from machine import Pin
+
+    pin = light["pin"]
+    power = light.get("power")
+    if light["kind"] == "neopixel":
+        from neopixel import NeoPixel
+
+        if power is not None:
+            Pin(power, Pin.OUT, value=1)
+        pixel = NeoPixel(Pin(pin, Pin.OUT), 1)
+        pixel[0] = (6, 0, 10)
+        pixel.write()
+    elif light["kind"] == "led":
+        from machine import PWM
+
+        if power is not None:
+            Pin(power, Pin.OUT, value=1)
+        if hasattr(PWM, "duty_u16"):
+            PWM(Pin(pin), freq=1000, duty_u16=32768)
+        else:
+            PWM(Pin(pin), freq=1000, duty=512)
+
+
+def _cp_status_pixel(light):
+    import board
+    from digitalio import DigitalInOut
+    from neopixel_write import neopixel_write
+
+    # Releasing a power pin would switch the pixel off again, and keeping it
+    # would block user code, so a pixel behind a power pin stays dark here.
+    if light.get("power") is not None:
+        return
+    data = DigitalInOut(getattr(board, light["pin"]))
+    try:
+        data.switch_to_output(value=False)
+        neopixel_write(data, bytearray((0, 6, 10)))  # green, red, blue
+    finally:
+        data.deinit()
+
+
 def bind_lazy(ns, peripherals_mod):
     """Install module ``__getattr__`` / ``__dir__`` on *ns* for lazy roles.
+
+    If ``peripherals_mod.STATUS_LIGHT`` is present, `status_light` sets it
+    once, unless the board module already did so on import.
 
     Each name in ``peripherals_mod.PERIPHERALS`` maps to
     ``peripherals_mod.<name>``. Names in optional
@@ -110,6 +188,9 @@ def bind_lazy(ns, peripherals_mod):
     first access calls the zero-arg factory, caches the object into
     ``ns[name]``, and further access hits the module dict (no ``__getattr__``).
     """
+    light = getattr(peripherals_mod, "STATUS_LIGHT", None)
+    if light is not None:
+        status_light(light)
     roles = peripherals_mod.PERIPHERALS
     factory_roles = frozenset(getattr(peripherals_mod, "FACTORY_ROLES", ()))
 

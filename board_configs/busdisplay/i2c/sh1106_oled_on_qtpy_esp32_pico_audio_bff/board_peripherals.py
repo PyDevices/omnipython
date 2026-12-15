@@ -4,7 +4,7 @@
 
 """Lazy roles for a QT Py ESP32 Pico carrying an Adafruit Audio BFF, with an SH1106 OLED on its STEMMA QT port.
 
-Nothing is constructed until it's asked for. The OLED uses only the STEMMA
+Each role is constructed on first use. The OLED uses only the STEMMA
 QT connector's I2C (SDA GPIO22, SCL GPIO19), which none of these roles
 touch:
 
@@ -40,6 +40,7 @@ from audiodev import (
 from audiodev.i2s_audio import I2SPCMOutput
 
 PERIPHERALS = frozenset({"audio_out", "pcm_out", "audio_power", "boot_button"})
+STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": 5, "power": 8})
 
 # Audio roles are factories: first attribute access must not construct, so a
 # caller can pass a format. See boarddev.bind_lazy.

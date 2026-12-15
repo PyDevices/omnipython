@@ -83,6 +83,8 @@ _AMP = 21  # NS4150B enable, high = on
 _LED = 22  # the green LED, D4
 _KEYS = (36, 13, 19, 23, 18, 5)  # KEY1 to KEY6
 
+STATUS_LIGHT = boarddev.status_light({"kind": "led", "pin": _LED})
+
 # The codec's I2C: a port of its own, inside the A1S module.
 _CODEC_I2C_PORT = 1
 _CODEC_SCL = 32
