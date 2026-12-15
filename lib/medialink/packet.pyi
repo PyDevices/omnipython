@@ -14,6 +14,7 @@ ACK: int
 PING: int
 START: int
 END: int
+KEEP: int
 HELLO: int
 BYE: int
 TAKE: int

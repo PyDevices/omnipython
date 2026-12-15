@@ -187,15 +187,19 @@ turn starts only on a sound shaped like a voice: one whose shape across the
 bands keeps changing for 200 ms, with its energy low where a voice's pitch
 is. Once a turn has started, anything the detector hears carries it on.
 Deciding takes up to 200 ms (`voice.onset_ms`), and the intercom sends from
-that much further back, so the first word still isn't clipped. Pass
-`speech_only=False` to start a turn on any sound instead, as Baby monitor
-does. A sound can then start quietly up to 380 ms before it trips the gate,
-so `onset_ms` is 400 ms there and the intercom keeps that much. Elsewhere,
-CircuitPython among them, it uses a level gate: the room's quiet sets a
-floor, and sound 10 dB over it counts. `voice.detector` says which you got.
-The gate can't tell a voice from a door slamming. Both learn the room's quiet from
-the first sound they hear, and pass over digital silence (frames in which
-every sample is the same), which a microphone can send while it starts.
+that much further back, so the first word still isn't clipped.
+
+Without `audioanalysis`, the intercom uses a level gate. The room's quiet
+sets a floor, and sound 10 dB over it counts. The gate needs no extra
+history for speech and can't tell a voice from a door slamming.
+`voice.detector` says which detector you got. Both learn the room's quiet
+from the first sound they hear and pass over digital silence (frames in
+which every sample is the same), which a microphone can send while it starts.
+
+Pass `speech_only=False` to start a turn on any sound, as Baby monitor
+does. A sound can start quietly 380 ms before it's loud enough to trigger
+a turn. With either detector, the intercom keeps 400 ms of extra history
+(`voice.onset_ms`). At 16 kHz mono that takes another 12,800 bytes of PCM.
 
 When both sides speak at once, one gets the floor and the other's words
 are lost until the turn ends, as with two buttons. While the peer talks,
@@ -260,7 +264,15 @@ minute's sound from half a second late down to under 0.2 s, and with the
 board also sending pictures, from 0.4 s to about 0.22 s. Each catch-up is a
 short skip you may hear. `Intercom(..., target_ms=...)` sets the queue it
 aims for, `catch_up_ms=` how long it waits first, and `catch_up_ms=None`
-keeps every frame.
+turns off trimming.
+
+Baby monitor sends the history, pre-roll and triggering frame together
+(540 ms by default). The listener can hold that burst and another 100 ms
+while the speaker starts. A monitor marks the burst and the frames where
+it hears sound with `KEEP`, so the listener catches up in quiet gaps. A
+continuous sound can stay half a second behind until there's a pause.
+Both ends need to understand `KEEP` for this to work. Older listeners
+ignore the flag.
 
 On a CircuitPython board whose screen shows the console, every line you
 print scrolls and redraws that screen. On an 800x480 panel that stops your
@@ -276,7 +288,8 @@ doesn't import one does it itself, as
 `intercom.stats` says what came of it:
 `latency_ms` is from the far microphone to this speaker, `underruns`
 counts the times the speaker ran dry in the middle of a turn, and `trimmed`
-the frames skipped to catch up.
+the frames skipped to catch up. `overflow` counts how often the listener
+had to discard audio because the speaker couldn't take it in time.
 
 ## Pictures
 

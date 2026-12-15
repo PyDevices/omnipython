@@ -35,19 +35,22 @@ prebuffer, and since sound arrives as fast as it plays, that extra never
 drains on its own: each hiccup would make every word after it later. So
 when the speaker's queue hasn't dropped to ``target_ms`` (the prebuffer,
 by default) for ``catch_up_ms``, the intercom skips enough of the next
-frames to bring it back, and counts them in ``stats["trimmed"]``. Set
-``catch_up_ms`` to None to keep every frame instead.
+frames to bring it back, and counts them in ``stats["trimmed"]``. A monitor
+marks the start and the frames where it hears sound with ``KEEP``, so the
+listener skips quiet frames between sounds. Set ``catch_up_ms`` to None to
+turn off trimming. If the speaker still can't keep up, ``stats["overflow"]``
+counts the times the listener had to discard audio to make room.
 
 **Hands-free.** Give it ``voice``, a `VoiceActivity <medialink.VoiceActivity>`, and
 nobody needs to press anything. While the floor is free and the speaker has
 finished, the microphone listens; when the voice activity hears speech the
 intercom takes the floor and sends, starting ``preroll_ms`` back, and
-further by the voice activity's ``onset_ms`` (how long it can take to be
-sure of a sound: one 200 ms window for speech, two for any sound, which can
-start quietly), so the first word isn't clipped. When the speech stops
-it lets go. While the peer talks the microphone is closed, so the speaker never feeds back into
-it. ``press()`` and ``release()`` still work, for a button beside it. Set
-``intercom.voice`` to None to stop listening, and back to start again.
+further by the voice activity's ``onset_ms``. For speech that's 200 ms with
+``audioanalysis`` and zero with the level gate. A monitor keeps 400 ms
+with either detector so you hear even a quiet start. When the speech stops
+it lets go. While the peer talks the microphone is closed, so the speaker
+never feeds back into it. ``press()`` and ``release()`` still work, for a button
+beside it. Set ``intercom.voice`` to None to stop listening, and back to start again.
 If the microphone won't open (none here, or a browser asked and was told
 no), listening stops, the peer is still heard, and ``intercom.mic_error``
 says why.
@@ -67,15 +70,17 @@ from medialink import codec as _codec
 from medialink._compat import sleep_ms, ticks_add, ticks_diff, ticks_ms
 from medialink import packet as _p
 from medialink.link import IDLE, LISTENING, TALKING, PeerUnreachable
+from medialink.voice import _MONITOR_ONSET_MS
 
 # The most extra reads one late service() makes of the microphone: enough to
 # catch up after a slow pass, few enough to get back to the network.
 _CATCH_UP_READS = 8
+_PREROLL_MS = 120
 
 
 class Intercom:
     def __init__(
-        self, link, mic, speaker, *, frame_ms=20, codec=None, prebuffer=5, voice=None, preroll_ms=120,
+        self, link, mic, speaker, *, frame_ms=20, codec=None, prebuffer=5, voice=None, preroll_ms=_PREROLL_MS,
         target_ms=None, catch_up_ms=2000, settle_ms=60,
     ):
         self.link = link
@@ -107,6 +112,10 @@ class Intercom:
         self._padded = False
         self._ending = None
         self._byte_rate = fmt.rate * fmt.channels * 2
+        # A monitor sends its history and the triggering frame together.
+        # Another 100 ms can arrive while the speaker takes its first blocks.
+        limit_ms = _MONITOR_ONSET_MS + _PREROLL_MS + frame_ms + 100
+        self._pending_limit = self._byte_rate * limit_ms // 1000
         self.voice = voice
         self._preroll = []
         self._preroll_frames = preroll_ms // frame_ms
@@ -298,10 +307,11 @@ class Intercom:
         if not count:
             return False
         if self._filled >= self.frame_bytes:
+            done = self._auto and (self.voice is None or not self.voice.feed(view))
             self._send(view, _p.START if self._first else 0)
             self._first = False
             self._filled = 0
-            if self._auto and (self.voice is None or not self.voice.feed(view)):
+            if done:
                 # Quiet for long enough, or hands-free switched off: hand
                 # the floor back.
                 self._talking = False
@@ -313,6 +323,8 @@ class Intercom:
     def _send(self, pcm, flags):
         if not len(pcm) and not flags:
             return
+        if self._auto and getattr(self.voice, "_keep", False):
+            flags |= _p.KEEP
         payload = self.codec.encode(pcm, self.channels) if len(pcm) else b""
         self.link.send_audio(payload, self.codec.id, flags)
         self.stats["sent"] += 1
@@ -338,7 +350,7 @@ class Intercom:
                 self._skip = 0
                 self.stats["spurts"] += 1
             if pcm:
-                self._waiting.append((pcm, frame.age))
+                self._waiting.append((pcm, frame))
             if frame.flags & _p.END:
                 self._flush()
                 self._spurt = False
@@ -376,18 +388,23 @@ class Intercom:
                 self._ending = None
 
     def _flush(self):
-        for pcm, age in self._waiting:
+        for pcm, frame in self._waiting:
             queued = self._queued_ms()
             if self._spurt == "playing" and self.catch_up_ms is not None:
                 self._watch_queue(queued)
                 if self._skip:
-                    self._skip -= 1
-                    self.stats["trimmed"] += 1
-                    continue
-            if age is not None:
+                    if frame.flags & _p.KEEP:
+                        # The queue can drain while we wait for quiet.
+                        extra = max(0, queued - self.target_ms)
+                        self._skip = min(self._skip, extra // self.frame_ms)
+                    else:
+                        self._skip -= 1
+                        self.stats["trimmed"] += 1
+                        continue
+            if frame.age is not None:
                 # The frame's first sample was spoken a frame before it
                 # was stamped and sent.
-                latency = age + queued + self.frame_ms
+                latency = frame.age + queued + self.frame_ms
                 self.stats["latency_ms"] = latency
                 if self.stats["max_latency_ms"] is None or latency > self.stats["max_latency_ms"]:
                     self.stats["max_latency_ms"] = latency
@@ -396,8 +413,7 @@ class Intercom:
             self._pending += pcm
             self.stats["played"] += 1
         self._waiting = []
-        # Never let what waits for the speaker grow past half a second.
-        limit = self._byte_rate // 2
+        limit = self._pending_limit
         if len(self._pending) > limit:
             # A monitor's pre-roll can arrive all at once. Give the speaker
             # a chance to take it before dropping the start of the sound.
