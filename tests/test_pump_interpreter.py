@@ -52,6 +52,7 @@ CANDIDATES = ("micropython", "micropython.exe", "circuitpython")
 #: each probe's header.
 RUNS = (
     ("lifecycle", ["lifecycle.py"], ("silent", "leak", "short")),
+    ("prefetch", ["prefetch.py"], ()),
     # `chain` wants audioeffects, which this package does not depend on.
     ("identity", ["identity.py", "raw", "synth", "wav"],
      ("drop", "flip", "short")),

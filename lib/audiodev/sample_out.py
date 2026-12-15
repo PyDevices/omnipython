@@ -19,8 +19,9 @@ Requires ``audiocore`` when `AudioOut` is constructed.  Importing
 ``audiodev`` and using a raw PCM transport remain independent of audiodsp.
 
 `AudioOut` checks that the sample's bit depth and channel count match the
-transport. It does no resampling. A rate mismatch can change the pitch on
-a fixed-rate transport or cause a pump driver to refuse the graph.
+transport after any conversion by `Prefetch <audiodev.pump.Prefetch>`.
+It does no resampling. A rate mismatch can change the pitch on a fixed-rate
+transport or cause a pump driver to refuse the graph.
 """
 
 from audiodev import AudioLocked, AudioPumpError
@@ -134,6 +135,7 @@ class AudioOut:
         self._paused = False
         self._sched_start_ms = None
         self._played_frames = 0
+        self._pending_write = None
         self._pumping = False
         self._tick_sub = None
         # bytes-per-len(buf) unit for the current sample's get_buffer()
@@ -258,6 +260,7 @@ class AudioOut:
 
         Args:
             sample: A CircuitPython audio sample matching the transport format.
+                With the pump, file-backed samples use a signed 16-bit transport.
             loop: Repeat the sample when it ends.
 
         Raises:
@@ -278,6 +281,7 @@ class AudioOut:
                 self._paused = False
                 self._sched_start_ms = None
                 self._played_frames = 0
+                self._pending_write = None
                 self._buf_len_scale = None   # recalibrate per sample source
                 # Before open(), on purpose. Where the pump drives I2S itself,
                 # the transport must never open machine.I2S on the same port:
@@ -396,8 +400,7 @@ class AudioOut:
                 ahead = self._chunk_bytes() * 4
                 if (not _pump_mod.on_board() and _pump_mod.threaded()
                         and _pump_mod.backpressure()):
-                    frame = (sample.channel_count
-                             * sample.bits_per_sample // 8) or 1
+                    frame = sample.channel_count * 2
                     ahead = max(ahead, _pump_mod.ring_bytes(
                         frame, self._chunk_bytes(), 256 * frame))
                 self._prefetch = _pump_mod.Prefetch(
@@ -575,6 +578,13 @@ class AudioOut:
         fmt = self.transport.format
         bits = sample.bits_per_sample
         channels = sample.channel_count
+        if self._pump_mod is not None and not self._pump_mod.pumpable(sample):
+            # The transport receives the ring's format after Prefetch converts.
+            if bits not in (8, 16):
+                raise ValueError("Prefetch needs 8-bit or 16-bit PCM")
+            if fmt.bits != 16 or not fmt.signed:
+                raise ValueError("prefetched PCM needs a signed 16-bit transport")
+            bits = 16
         if bits != fmt.bits or channels != fmt.channels:
             raise ValueError(
                 "sample format (bits_per_sample=%s channel_count=%s) does not "
@@ -593,6 +603,7 @@ class AudioOut:
                 self._sample = None
                 self._paused = False
                 self._sched_start_ms = None
+                self._pending_write = None
             finally:
                 self._pumping = False
 
@@ -880,28 +891,37 @@ class AudioOut:
         pulled = 0
         scale = self._buf_len_scale
         while pulled < bytes_needed:
-            result, buf = self._next_block(sample)
+            if self._pending_write is None:
+                result, buf = self._next_block(sample)
+                at = 0
+            else:
+                result, buf, at = self._pending_write
             if result == _STARVED:
                 break
             if buf:
                 if scale is None:
-                    # len(buf) must be counted in BYTES. Current audiodsp
-                    # returns byte views, but older frozen firmware returned
-                    # typed ('h') memoryviews whose len() is the SAMPLE
-                    # count -- trusting it made this pump under-count 16-bit
-                    # audio 2x and overproduce PCM at twice realtime,
-                    # saturating every non-blocking transport. One bytes()
-                    # copy on the first pull per play() calibrates the unit.
-                    scale = len(bytes(buf)) // len(buf)
+                    # A typed view counts samples. The transport measures
+                    # both its input and its return value in bytes.
+                    scale = len(bytes(buf[:1]))
                     self._buf_len_scale = scale
-                nbytes = len(buf) * scale
-                self.transport.write(buf)
-                pulled += nbytes
-                self._played_frames += nbytes // frame_size
+                if self._pending_write is None and scale != 1:
+                    buf = bytes(buf)
+                count = self.transport.write(memoryview(buf)[at:] if at else buf)
+                if count is None:
+                    count = len(buf) - at
+                if count < 0 or count > len(buf) - at:
+                    raise OSError("invalid audio write count")
+                pulled += count
+                end = at + count
+                self._played_frames += end // frame_size - at // frame_size
+                if end < len(buf):
+                    # A short write can split a frame, even on the last
+                    # block. Finish it before pulling again or rewinding.
+                    self._pending_write = (result, buf, end)
+                    break
+                self._pending_write = None
             elif result == _GET_BUFFER_MORE_DATA:
-                # No bytes and no terminal result: defensive stop rather than
-                # spin forever -- mirrors PCMOutput.write()'s own "made no
-                # write progress" guard on the push side.
+                # A reader that makes no progress must not keep playing forever.
                 self._sample = None
                 break
             if result != _GET_BUFFER_MORE_DATA:

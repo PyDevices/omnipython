@@ -529,6 +529,7 @@ class AudioOutTests(unittest.TestCase):
         # stall recycles -- the desktop "intermittent/laggy piano"). The pump
         # now calibrates bytes-per-len-unit from the first chunk; a synth-like
         # endless source in each unit must pace at ~realtime either way.
+        raw = bytes(range(254))  # 127 whole frames, an odd number of samples
         for kind in ("typed", "bytes"):
 
             class EndlessSample:
@@ -539,16 +540,15 @@ class AudioOutTests(unittest.TestCase):
                     pass
 
                 def next_chunk(self_inner):
-                    raw = bytes(256)
                     if kind == "typed":
-                        return memoryview(raw).cast("h")  # len() == 128 samples
-                    return raw  # len() == 256 bytes
+                        return memoryview(raw).cast("h")
+                    return raw
 
             sample = EndlessSample()
             sample._pos = 0
             sample._chunks = [None, None]  # keep FakeAudiocore reporting MORE_DATA
             with self.subTest(kind=kind):
-                transport = FakePCMOutput(self.fmt)
+                transport = FakePCMOutput(self.fmt, partial=65)
                 out = self.sample_out.AudioOut(transport, chunk_ms=40, lookahead_chunks=2)
                 out.play(sample)
                 for _ in range(25):
@@ -557,6 +557,8 @@ class AudioOutTests(unittest.TestCase):
                 # 1000ms elapsed + 80ms lookahead at 8kHz mono 16-bit
                 expected = (1000 + 80) * 16
                 written = len(transport.data)
+                self.assertEqual(transport.data, raw * (written // len(raw)))
+                self.assertEqual(out._played_frames, written // self.fmt.frame_size)
                 self.assertLess(abs(written - expected), 600,
                                 "pump wrote %d bytes, expected ~%d" % (written, expected))
 

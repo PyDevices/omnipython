@@ -121,7 +121,8 @@ def digest(path=PATH, blocks=128):
         result, buf = audiocore.get_buffer(dec)
         if buf is None or len(buf) == 0:
             break
-        h.update(bytes(buf))
+        buf = bytes(buf)
+        h.update(buf)
         got += len(buf)
         n += 1
         if result == 0:                       # GET_BUFFER_DONE

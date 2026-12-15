@@ -52,6 +52,7 @@ class FakeSample:
     """An audiosample-shaped source: a fixed number of identical blocks."""
 
     bits_per_sample = 16
+    samples_signed = True
 
     def __init__(self, blocks=8, block=1024, channel_count=CHANNELS,
                  sample_rate=RATE, name=None):
@@ -556,6 +557,7 @@ class PumpFixture(unittest.TestCase):
         self._install(self.engine)
         self._modules = {}
         for name, module in (("audiomixer", self.audiomixer),
+                             ("audioutility", object()),
                              ("audiocore", self.audiocore)):
             self._modules[name] = sys.modules.get(name)
             sys.modules[name] = module
@@ -2420,6 +2422,27 @@ class AFileGoesThroughPrefetch(PumpFixture):
         self.assertIsNotNone(out._prefetch, "no Prefetch was built")
         self.assertIs(self.engine.spawned, out._prefetch.ring,
                       "the pump was handed the file, not the ring")
+
+    def test_prefetch_refuses_unknown_pcm_formats(self):
+        sample = self.wave()
+        sample.bits_per_sample = 32
+        with self.assertRaisesRegex(ValueError, "8-bit or 16-bit"):
+            pump_mod.Prefetch(sample)
+        sample.bits_per_sample = 16
+        sample.samples_signed = None
+        with self.assertRaisesRegex(ValueError, "signed"):
+            pump_mod.Prefetch(sample)
+
+    def test_the_transport_must_match_the_ring(self):
+        for bits in (8, 16):
+            sample = self.wave()
+            sample.bits_per_sample = bits
+            sample.samples_signed = False
+            out = sample_out.AudioOut(Recorder(AudioFormat(RATE, CHANNELS, bits, signed=False)))
+            self.addCleanup(out.close)
+            with self.assertRaisesRegex(ValueError, "signed 16-bit transport"):
+                out.play(sample)
+            self.assertFalse(out.playing)
 
     def test_every_byte_of_the_file_reaches_the_ring(self):
         prefetch = pump_mod.Prefetch(self.wave(blocks=8, block=1024),
