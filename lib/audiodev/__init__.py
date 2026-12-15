@@ -179,9 +179,9 @@ class DACWire:
 
     `I2SWire`'s counterpart for a board whose audio is a DAC, such as the
     Arduino GIGA R1's headphone jack. The pump's `BusioDriver
-    <audiodev.pump.BusioDriver>` opens ``audioio.AudioOut`` on these pins,
-    so a pin is anything that takes: a ``Pin`` or its name, such as
-    ``"PA4"``. ``right`` is None on a board with one DAC channel.
+    <audiodev.pump.BusioDriver>` opens the DAC's native ``AudioOut`` on these
+    pins. Pass a ``Pin`` or its name, such as ``"PA4"``. ``right`` is None on
+    a board with one DAC channel.
     """
 
     def __init__(self, left, right=None):

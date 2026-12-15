@@ -21,6 +21,7 @@ a real interpreter, and they are ``tests/pump_probes/`` run by
 """
 
 from pathlib import Path
+from types import ModuleType
 import io
 import struct
 import sys
@@ -385,7 +386,7 @@ class SharesTheCore(FakeEngine):
 
 
 class FakeI2SOut:
-    """``audiobusio.I2SOut``: the surface ``audiodev`` drives it through.
+    """The pump-backed I2S output on current and earlier firmware.
 
     The real one is C in the ``audiopump`` repo and it opens a real I2S
     channel on esp32. What matters here is the *contract* ``audiodev`` now
@@ -474,6 +475,10 @@ class FakeI2SOut:
         self.retargets.append((sample, loop))
         self.loop = bool(loop)
         self.engine.retarget(sample, loop=loop)
+
+
+class UtilityI2SOut(FakeI2SOut):
+    """A distinct type so an import of the legacy driver is visible."""
 
 
 class FakeBusio:
@@ -565,6 +570,18 @@ class PumpFixture(unittest.TestCase):
         pump_mod._driver = driver
         pump_mod._driver_looked = True
         pump_mod._owner = None
+
+    def _install_outputs(self):
+        self.utility = ModuleType("audioutility")
+        self.enterContext(mock.patch.dict(
+            sys.modules, audioutility=self.utility,
+            audiobusio=FakeBusio(), audioio=FakeAudioio()))
+        self.enterContext(mock.patch.multiple(
+            pump_mod, _busio=None, _busio_looked=False,
+            _dac=None, _dac_looked=False))
+        FakeI2SOut.built = []
+        FakeI2SOut.live = None
+        self.addCleanup(setattr, FakeI2SOut, "live", None)
 
     def _restore(self):
         pump_mod.forget()
@@ -1283,16 +1300,7 @@ class TheBoardPlaysThroughAudiobusio(PumpFixture):
 
         pump_mod._driver = Driver()
         pump_mod._driver_looked = True
-        FakeI2SOut.built = []
-        FakeI2SOut.live = None
-        self._saved_busio = (pump_mod._busio, pump_mod._busio_looked)
-        pump_mod._busio = FakeBusio()
-        pump_mod._busio_looked = True
-        self.addCleanup(self._put_busio_back)
-
-    def _put_busio_back(self):
-        pump_mod._busio, pump_mod._busio_looked = self._saved_busio
-        FakeI2SOut.live = None
+        self._install_outputs()
 
     def board(self, power=True, loop=False, sample=None, volume=40):
         transport = Recorder(wire=FakeWire(), power=power)
@@ -1451,14 +1459,37 @@ class TheBoardPlaysThroughAudiobusio(PumpFixture):
         self.assertTrue(i2s.paused,
                         "the paused player plays on once the other has gone")
 
-    def test_the_fault_sentence_comes_from_the_outputs_own_status_block(self):
-        """``I2SOut`` spawns with a status bytearray of its own.
+    def test_utility_output_owns_retarget_and_fault_reporting(self):
+        self.utility.I2SOut = UtilityI2SOut
+        self._check_retarget_and_fault(UtilityI2SOut)
 
-        Reading the one ``Pump`` allocated instead reports every death as
-        ``error 0, fault 0`` -- silence with a reassuring sentence on it.
-        """
-        out, _transport = self.board()
+    def test_legacy_output_owns_retarget_and_fault_reporting(self):
+        self.utility.I2SIn = object()
+        self._check_retarget_and_fault(FakeI2SOut)
+
+    def test_firmware_without_audioutility(self):
+        sys.modules["audioutility"] = None
+        self.assertIs(pump_mod.busio().I2SOut, FakeI2SOut)
+        self.assertIs(pump_mod.dac().AudioOut, FakeAudioOut)
+
+    def test_modules_without_outputs_are_unavailable(self):
+        sys.modules["audiobusio"] = ModuleType("audiobusio")
+        sys.modules["audioio"] = ModuleType("audioio")
+        self.assertIsNone(pump_mod.busio())
+        self.assertIsNone(pump_mod.dac())
+
+    def _check_retarget_and_fault(self, output_type):
+        sample = FakeSample()
+        out, _transport = self.board(sample=sample, loop=True)
         i2s = FakeI2SOut.built[0]
+        self.assertIs(type(i2s), output_type)
+        other, _transport = self.board()
+        mixer = self.engine.spawned
+        other.stop()
+        self.assertEqual(i2s.retargets, [(mixer, False), (sample, True)])
+        self.assertEqual(i2s.plays, 1)
+        self.assertEqual(FakeI2SOut.built, [i2s])
+        # Only the output's status block records why the pump stopped.
         self.engine.alive = False
         i2s.status[24 * 8] = 2
         self.assertEqual(
@@ -1709,16 +1740,7 @@ class WindowsPlaysToTheSpeakerItself(PumpFixture):
 
         pump_mod._driver = Driver()
         pump_mod._driver_looked = True
-        FakeI2SOut.built = []
-        FakeI2SOut.live = None
-        self._saved_busio = (pump_mod._busio, pump_mod._busio_looked)
-        pump_mod._busio = FakeBusio()
-        pump_mod._busio_looked = True
-        self.addCleanup(self._put_busio_back)
-
-    def _put_busio_back(self):
-        pump_mod._busio, pump_mod._busio_looked = self._saved_busio
-        FakeI2SOut.live = None
+        self._install_outputs()
 
     def test_the_driver_can_play_to_a_speaker_and_is_not_a_board(self):
         self.assertTrue(pump_mod.speaker())
@@ -1800,16 +1822,7 @@ class ADACBoardPlaysThroughAudioio(PumpFixture):
 
         pump_mod._driver = Driver()
         pump_mod._driver_looked = True
-        FakeI2SOut.built = []
-        FakeI2SOut.live = None
-        self._saved_dac = (pump_mod._dac, pump_mod._dac_looked)
-        pump_mod._dac = FakeAudioio()
-        pump_mod._dac_looked = True
-        self.addCleanup(self._put_dac_back)
-
-    def _put_dac_back(self):
-        pump_mod._dac, pump_mod._dac_looked = self._saved_dac
-        FakeI2SOut.live = None
+        self._install_outputs()
 
     def test_a_dac_driver_is_on_the_board(self):
         self.assertTrue(pump_mod.on_board())
@@ -1845,13 +1858,36 @@ class ADACBoardPlaysThroughAudioio(PumpFixture):
         pcm.try_write(bytes(FMT.frame_size) * 64)
         self.assertEqual(FakeI2SOut.built[0].buffer_ms, 250)
 
+    def test_utility_dac_gets_the_requested_buffer(self):
+        from audiodev import DACWire
+
+        self.utility.AudioOut = mock.Mock(wraps=FakeAudioOut)
+        pcm = pump_mod.PumpPCMOutput(
+            FMT, wire=DACWire("PA4", "PA5"), buffer_ms=250)
+        self.addCleanup(pcm.close)
+        pcm.try_write(bytes(FMT.frame_size) * 64)
+        self.utility.AudioOut.assert_called_once_with(
+            "PA4", right_channel="PA5", sample_rate=RATE, buffer_ms=250)
+
+    def test_utility_dac_errors_do_not_retry_with_a_different_buffer(self):
+        from audiodev import DACWire
+
+        self.utility.AudioOut = mock.Mock(side_effect=TypeError("invalid pin"))
+        pcm = pump_mod.PumpPCMOutput(
+            FMT, wire=DACWire("PA4", "PA5"), buffer_ms=250)
+        driver = pump_mod.BusioDriver(pcm.wire, FMT, transport=pcm)
+        self.addCleanup(driver.close)
+        with self.assertRaisesRegex(TypeError, "invalid pin"):
+            driver.open()
+        self.utility.AudioOut.assert_called_once()
+
     def test_a_firmware_without_buffer_ms_still_plays(self):
         from audiodev import DACWire
 
         class OldAudioio:
             AudioOut = OldFirmwareAudioOut
 
-        pump_mod._dac = OldAudioio()
+        sys.modules["audioio"] = OldAudioio()
         pcm = pump_mod.PumpPCMOutput(FMT, wire=DACWire("PA4", "PA5"), buffer_ms=250)
         self.addCleanup(pcm.close)
         frame = bytes(FMT.frame_size) * 64

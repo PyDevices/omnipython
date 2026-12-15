@@ -376,8 +376,48 @@ def released(fault):
                        mixer if fault == "carryon" else None) and was
 
 
+def native_i2s(fault):
+    """Record through the Unix I2S driver. The WAV transport uses a ring."""
+    if fault or pump_mod.driver_name() != "pthread":
+        return True
+    import time
+    try:
+        import audioutility
+    except ImportError:
+        audioutility = None
+    mod = pump_mod.busio()
+    if hasattr(audioutility, "I2SOut") and mod is not audioutility:
+        return say("I2SOut", False, "ignored audioutility.I2SOut")
+    if mod is None:
+        return say("I2SOut", True, "no I2S output in this build")
+
+    path = TMP + "/audiodev_i2s.pcm"
+    driver = pump_mod.BusioDriver(pump_mod.SpeakerWire(path), FMT)
+    data = tone(0.05)
+    sample = audiocore.RawSample(data, sample_rate=RATE,
+                                 channel_count=CHANNELS)
+    engine = pump_mod.owner()
+    try:
+        engine.play(driver, sample, driver=driver, raises=True)
+        deadline = time.ticks_add(time.ticks_ms(), 2000)
+        while driver.playing():
+            if time.ticks_diff(deadline, time.ticks_ms()) <= 0:
+                return say("I2SOut", False, "playback timed out")
+            time.sleep_ms(1)
+        health = engine.health()
+    finally:
+        engine.stop(driver)
+    with open(path, "rb") as source:
+        recorded = source.read()
+    ok = (not health["running"] and recorded == bytes(data)
+          and not health["starved"] and not health["sink_timeouts"])
+    return say("I2SOut", ok, "%s, %d bytes, starved %d, timeouts %d"
+               % (mod.__name__, len(recorded), health["starved"],
+                  health["sink_timeouts"]))
+
+
 CHECKS = (cycles, pause_resume, ending, looping, stale, refused, two_clients,
-          released)
+          released, native_i2s)
 
 
 def main():
