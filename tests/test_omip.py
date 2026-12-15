@@ -1303,7 +1303,8 @@ def copy_wifi_manager(home):
 
 class MicroPythonRun(Indexes):
     def run_mp(self, script, *, stdin=""):
-        interpreter = _mprun.need_micropython(self)
+        # These stand in for a board with nothing of ours in its firmware.
+        interpreter = _mprun.need_stock_micropython(self)
         env = dict(os.environ, MICROPYPATH="%s:.frozen" % self.home)
         env.pop("MICROPYINSPECT", None)
         result = subprocess.run(
