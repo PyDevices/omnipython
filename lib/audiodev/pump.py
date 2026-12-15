@@ -2020,6 +2020,7 @@ class Pump:
     def __init__(self):
         mod = module()
         self._status = bytearray(mod.STATUS_BYTES) if mod else bytearray(0)
+        self._skipped_frames = 0
         self._clients = []
         self._driver = None
         self._root = None
@@ -2284,6 +2285,7 @@ class Pump:
             self._spawned = False
         self._release_retired()
         self._retired = old_root
+        self._skipped_frames = 0
         for i in range(len(self._status)):
             self._status[i] = 0
         if self._driver is not None:
@@ -2345,10 +2347,12 @@ class Pump:
         The entries, and which of them is bad news:
 
         ``dropped``
-            Blocks the output ring had no room for. **This is the one that
-            means audio was not heard.** It is 0 by construction on a build
-            whose ring can hold one block of the graph; a number here says the
-            ring is shorter than the graph's own block.
+            Blocks the output ring had no room for.
+        ``skipped_frames``
+            Frames the player skipped on its schedule because a late service
+            tick needed more than the catch-up limit. Counts from pump start.
+            A full transport queue can delay a write without adding to this
+            count. A file keeps the samples but falls behind the clock.
         ``reentered``
             Ticks that arrived while something was rearranging who is
             sounding, and were turned away. **Not a hole.** The buffer under
@@ -2358,10 +2362,8 @@ class Pump:
             not worth an exception.
         ``starved``
             Bytes of silence an I2S output played because the pump had not
-            written them in time. **This is the other one that means audio was
-            not heard**: a graph that takes longer to render than the audio it
-            makes falls behind the wire, not the ring, so ``dropped`` stays 0
-            while this climbs. 0 on an output that can't tell.
+            written them in time. A slow graph can starve the speaker even
+            when ``dropped`` stays at 0. Zero on an output that can't tell.
         ``starved_available``
             True when the output measured silence, even when it measured
             zero. Otherwise a caller can estimate gaps from the byte counts.
@@ -2412,6 +2414,7 @@ class Pump:
             "clients": len(self._clients),
             "reentered": reentered(),
             "dropped": 0,
+            "skipped_frames": self._skipped_frames if self._spawned else 0,
             "starved": 0,
             "starved_available": False,
             "slowest_us": 0,

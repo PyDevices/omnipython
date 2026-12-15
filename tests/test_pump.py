@@ -775,6 +775,47 @@ class OneClientIsTheTail(PumpFixture):
                          "one client built a root mixer it does not need")
         self.assertEqual(pump_mod.owner().clients(), 1)
 
+    def test_a_slow_pull_counts_only_frames_beyond_the_catch_up_window(self):
+        with mock.patch.object(sample_out, "ticks_ms", return_value=0) as clock:
+            sample = FakeSample(blocks=40, block=480 * FMT.frame_size)
+            pull = sample.next_block
+
+            def slow_pull():
+                clock.return_value = 107
+                return pull()
+
+            sample.next_block = slow_pull
+            out = self.player(sample=sample)
+            out.service()
+            # The first pull primed 20 ms. Of the next 107 ms, the
+            # player can catch up 70 ms and skips the other 37.
+            written = len(out.transport.data) // FMT.frame_size
+            self.assertEqual(written, 90 * 48)
+            self.assertEqual(out._played_frames - written, 37 * 48)
+            health = pump_mod.health()
+            self.assertEqual(health["dropped"], 0)
+            self.assertEqual(health.get("skipped_frames", 0), 37 * 48)
+
+            sample.next_block = pull
+            clock.return_value += 70
+            out.service()
+            self.assertEqual(pump_mod.health()["skipped_frames"], 37 * 48)
+            clock.return_value += 71
+            out.service()
+            self.assertEqual(pump_mod.health()["skipped_frames"], 38 * 48)
+            out.play(FakeSample())
+            self.assertEqual(pump_mod.health()["skipped_frames"], 0)
+
+    def test_a_full_queue_defers_the_write_without_counting_a_late_tick(self):
+        with mock.patch.object(sample_out, "ticks_ms", return_value=0) as clock:
+            out = self.player()
+            written = len(out.transport.data)
+            clock.return_value = 107
+            with mock.patch.object(out.transport, "queued_size", return_value=20000):
+                out.service()
+            self.assertEqual(len(out.transport.data), written)
+            self.assertEqual(pump_mod.health()["skipped_frames"], 0)
+
 
 class ASecondClientGetsARootMixer(PumpFixture):
 

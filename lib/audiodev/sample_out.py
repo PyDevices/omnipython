@@ -804,9 +804,6 @@ class AudioOut:
         lookahead_ms = chunk_frames * self._lookahead_chunks * 1000.0 / rate
         target_frames = int((elapsed_ms + lookahead_ms) * rate / 1000.0)
         frames_needed = target_frames - self._played_frames
-        if frames_needed > max_frames:
-            frames_needed = max_frames
-            self._played_frames = target_frames - max_frames
         if frames_needed <= 0:
             self.transport.service()
             return
@@ -886,6 +883,14 @@ class AudioOut:
             self._stall_queued = -1
             self._stalled = 0
             self._pushing = False
+
+        # A full queue above already covers this tick. Only count the
+        # excess when we really have to cut a catch-up burst short.
+        if frames_needed > max_frames:
+            if self._engine is not None:
+                self._engine._skipped_frames += frames_needed - max_frames
+            frames_needed = max_frames
+            self._played_frames = target_frames - max_frames
 
         bytes_needed = frames_needed * frame_size
         pulled = 0
