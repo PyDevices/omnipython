@@ -188,7 +188,9 @@ bands keeps changing for 200 ms, with its energy low where a voice's pitch
 is. Once a turn has started, anything the detector hears carries it on.
 Deciding takes up to 200 ms (`voice.onset_ms`), and the intercom sends from
 that much further back, so the first word still isn't clipped. Pass
-`speech_only=False` to start a turn on any sound instead. Elsewhere,
+`speech_only=False` to start a turn on any sound instead, as Baby monitor
+does. A sound can then start quietly up to 380 ms before it trips the gate,
+so `onset_ms` is 400 ms there and the intercom keeps that much. Elsewhere,
 CircuitPython among them, it uses a level gate: the room's quiet sets a
 floor, and sound 10 dB over it counts. `voice.detector` says which you got.
 The gate can't tell a voice from a door slamming. Both learn the room's quiet from

@@ -42,8 +42,9 @@ frames to bring it back, and counts them in ``stats["trimmed"]``. Set
 nobody needs to press anything. While the floor is free and the speaker has
 finished, the microphone listens; when the voice activity hears speech the
 intercom takes the floor and sends, starting ``preroll_ms`` back, and
-further by the voice activity's ``onset_ms`` (how long it takes to be sure
-a sound is speech), so the first word isn't clipped. When the speech stops
+further by the voice activity's ``onset_ms`` (how long it can take to be
+sure of a sound: one 200 ms window for speech, two for any sound, which can
+start quietly), so the first word isn't clipped. When the speech stops
 it lets go. While the peer talks the microphone is closed, so the speaker never feeds back into
 it. ``press()`` and ``release()`` still work, for a button beside it. Set
 ``intercom.voice`` to None to stop listening, and back to start again.
