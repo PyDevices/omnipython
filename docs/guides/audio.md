@@ -172,7 +172,7 @@ codec and sends the graph to I2S on a separate task. The driver sets the
 DMA buffer size for the sample rate. Use `out.set_volume(percent)` to
 change the level and `out.stop()` to release your graph.
 
-Three things to know before you rely on that on an ESP32:
+Three things to know before you rely on the pump on an ESP32:
 
 - **Nothing writes to flash while the pump plays.** A flash erase suspends the
   pump's core until it finishes — no priority and no IRAM placement reaches
@@ -227,7 +227,7 @@ counts bytes written since the tap was made. Detach with `pump.tap(None)`.
 ### Timing and changing a graph
 
 `pump.running()` checks the engine even when another output started it.
-While `out.pumped` is true, use `pump.now` as a frame clock. It counts frames
+While `out.pumped` is true, use `pump.now()` as a frame clock. It counts frames
 rendered since the pump started, wraps at 2³² and returns zero without a
 clock. Queued frames can still be waiting to reach the speaker.
 
