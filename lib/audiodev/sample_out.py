@@ -224,6 +224,11 @@ class AudioOut:
         return self.transport.volume
 
     def set_volume(self, percent):
+        """Set the transport's volume, in percent, and return it.
+
+        While the pump plays to a speaker that can't apply the level
+        itself, the pump restarts at the new level, and that restart can
+        raise ``AudioPumpError`` like ``play()``."""
         volume = self.transport.set_volume(percent)
         self._leave_speaker()
         return volume
@@ -233,6 +238,11 @@ class AudioOut:
         return self.transport.muted
 
     def mute(self, value=True):
+        """Mute or unmute the transport and return the new state.
+
+        While the pump plays to a speaker that can't apply the level
+        itself, the pump restarts at the new level, and that restart can
+        raise ``AudioPumpError`` like ``play()``."""
         muted = self.transport.mute(value)
         self._leave_speaker()
         return muted

@@ -71,10 +71,18 @@ class AudioOut:
         """The last reason the pump refused or stopped playback, cleared on success."""
     @property
     def volume(self) -> int: ...
-    def set_volume(self, percent: int | float) -> int: ...
+    def set_volume(self, percent: int | float) -> int:
+        """Set the transport's volume, in percent, and return it.
+
+        Raises ``AudioPumpError`` if the pump has to restart at the new
+        level and can't."""
     @property
     def muted(self) -> bool: ...
-    def mute(self, value: bool = True) -> bool: ...
+    def mute(self, value: bool = True) -> bool:
+        """Mute or unmute the transport and return the new state.
+
+        Raises ``AudioPumpError`` if the pump has to restart at the new
+        level and can't."""
     @property
     def codec(self) -> Any: ...
     def play(self, sample: _AudioSample, *, loop: bool = False) -> None:
