@@ -137,29 +137,29 @@ and Android.
 - [`audioif`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/audioif): Reach audio hardware from C: the platform drivers under the audio pump, with CircuitPython's `audiobusio.I2SOut` on top.\
   Get it: firmware build. Runs on: MP.
 - [`audiocore`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/modules.md): Play WAV files and raw samples, as CircuitPython does.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip audiocore`, `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`synthio`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/sources-and-synthesis.md): Synthesize notes with envelopes, filters and LFOs, including `MidiTrack`, as CircuitPython does.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip synthio`, `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiomixer`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/modules.md): Mix several sources, as CircuitPython does.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip audiomixer`, `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiofilters`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/filters-and-effects.md): Filter, distort and phase a sound.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip audiofilters`, `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiodelays`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/filters-and-effects.md): Add echo, chorus, flanger, pitch shift and multi-tap delay.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip audiodelays`, `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiofreeverb`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/filters-and-effects.md): Add CircuitPython's Freeverb reverb.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip audiofreeverb`, `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiospeed`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/modules.md): Change a sound's playback speed, as CircuitPython does.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip audiospeed`, `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiomp3`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/modules.md): Decode MP3 files, as CircuitPython does.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip audiomp3`, `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiotone`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/filters-and-effects.md): Filter, shape and control dynamics: biquads, all-passes, a transistor ladder, a waveshaper, sample-and-hold, and compression, limiting and gating.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip audiotone`, `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiospace`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/filters-and-effects.md): Add a delay with a processed feedback loop, a reverberation tank, or an impulse response.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip audiospace`, `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiovoices`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/sources-and-synthesis.md): Make sound from recorded notes, band-limited oscillators, struck resonators and six-operator FM.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip audiovoices`, `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audioutility`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/analysis-and-utilities.md): Fan a stream out, scale stereo width, re-point a wire while it plays, multiply two streams, or drop one an octave.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
+  Get it: `mip audioutility`, `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audioanalysis`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/analysis-and-utilities.md): Measure band levels for a spectrum meter, and extract speech features for a wake word model.\
   Get it: `pip omnipython-audiodsp`, firmware build. Runs on: MP, CP, Desktop, Web, Android.
 - [`audiograph`](https://github.com/PyDevices/audiodsp/blob/main/docs/reference/sources-and-synthesis.md): Render a whole patch with one C call per block.\
