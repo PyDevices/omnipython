@@ -1401,13 +1401,64 @@ class NativeRelease(unittest.TestCase):
         self.assertEqual(libbuild.Pinned("pngcodec", "Org/builds", "pngcodec-v2.1.0", "PNG", None, native="modules/pngcodec").version, "2.1.0")
         self.assertEqual(libbuild.Pinned("gfx", "Org/gfx", "v0.2.2", "x", None).version, "0.2.2")
 
+    def native_audio_manifest(self, name, deps=()):
+        folder = self.source / "natmod" / name
+        folder.mkdir(parents=True)
+        spec = {"mpy": "6.3", "archs": ["x64", "xtensawin", "rv32imc"], "asset": f"{name}-{{arch}}.mpy", "module": f"{name}.mpy"}
+        body = {"description": name, "stands_in_for": name, "native_release": spec, "deps": [[dep, "latest"] for dep in deps]}
+        (folder / "package.json").write_text(json.dumps(body), encoding="utf-8")
+        for arch, number in (("x64", 2), ("xtensawin", 10), ("rv32imc", 11)):
+            (self.assets / f"{name}-{arch}.mpy").write_bytes(b"M\x06" + bytes([number << 2 | 3, 31]) + arch.encode())
+
+    def test_native_siblings_share_a_pin_and_keep_distinct_risc_v_builds(self):
+        modules = {"audiocore": (), "audiovorbis": ("audiocore",), "synthio": ("audiocore",), "audiovoices": ("audiocore", "synthio")}
+        for name, deps in modules.items():
+            self.native_audio_manifest(name, deps)
+            (self.assets / f"{name}-rv32imafc.mpy").write_bytes(b"M\x06\x2f\x1fFPU")
+        other = self.source / "natmod" / "other"
+        other.mkdir()
+        (other / "package.json").write_text('{"description": "Source only"}', encoding="utf-8")
+        self.pinned = libbuild.Pinned("audiovorbis", "Org/audio", "v2.0.0", "Vorbis", None, native="natmod/audiovorbis", native_siblings=True)
+
+        out = self.build_pinned()
+        published = out / "package" / "6"
+        self.assertCountEqual((folder.name for folder in published.iterdir()), modules)
+        for name, deps in modules.items():
+            with self.subTest(name=name):
+                body = json.loads((published / name / "latest.json").read_text())
+                self.assertEqual(body, json.loads((published / name / "2.0.0.json").read_text()))
+                self.assertEqual(body["stands_in_for"], name)
+                self.assertEqual(body.get("deps", []), [[dep, "2.0.0"] for dep in deps])
+                builds = body["native"]["6.3"]
+                self.assertCountEqual(builds, ("x64", "xtensawin", "rv32imc", "rv32imafc"))
+                for arch, hashes in builds.items():
+                    [(target, short)] = hashes
+                    self.assertEqual(target, f"{name}.mpy")
+                    self.assertEqual((out / "file" / short[:2] / short).read_bytes(), (self.assets / f"{name}-{arch}.mpy").read_bytes())
+
+    def test_native_siblings_accept_the_older_audiovorbis_release(self):
+        self.native_audio_manifest("audiovorbis")
+        self.pinned = libbuild.Pinned("audiovorbis", "Org/audio", "v1.0.0", "Vorbis", None, native="natmod/audiovorbis", native_siblings=True)
+
+        def urlopen(url, timeout):
+            asset = self.assets / url.rsplit("/", 1)[1]
+            if not asset.is_file():
+                raise libbuild.urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+            return io.BytesIO(asset.read_bytes())
+
+        with mock.patch.object(libbuild.urllib.request, "urlopen", side_effect=urlopen):
+            libbuild.assemble_native(self.pinned, self.source, self.tree, self.scratch / "cache")
+        self.assertEqual(set(self.tree.native), {"audiovorbis"})
+        self.assertCountEqual(self.tree.native["audiovorbis"].files, ("x64", "xtensawin", "rv32imc"))
+
     def test_the_lock_takes_a_native_folder_for_a_plain_package_only(self):
         lock = self.scratch / "lock"
         lock.mkdir()
         entry = {"repository": "Org/builds", "ref": "v2.0.0", "description": "PNG", "native": "modules/pngcodec"}
         (lock / libbuild.LOCKFILE).write_text(json.dumps({"pinned": {"pngcodec": entry}}), encoding="utf-8")
         self.assertEqual(libbuild.read_lock(lock).pinned["pngcodec"].native, "modules/pngcodec")
-        for bad in ({"native": "../elsewhere"}, {"native": "modules/pngcodec", "bundle": True}):
+        self.assertFalse(libbuild.read_lock(lock).pinned["pngcodec"].native_siblings)
+        for bad in ({"native": "../elsewhere"}, {"bundle": True}, {"native_siblings": "true"}, {"native": None, "native_siblings": True}):
             (lock / libbuild.LOCKFILE).write_text(json.dumps({"pinned": {"pngcodec": dict(entry, **bad)}}), encoding="utf-8")
             with self.assertRaisesRegex(libbuild.BuildError, "pinned.pngcodec"):
                 libbuild.read_lock(lock)

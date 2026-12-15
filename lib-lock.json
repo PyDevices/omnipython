@@ -46,7 +46,8 @@
       "repository": "PyDevices/audiodsp",
       "ref": "v0.6.21rc3",
       "description": "Ogg Vorbis decoding for MicroPython firmware that has audiocore, as a native module; import as audiovorbis",
-      "native": "natmod/audiovorbis"
+      "native": "natmod/audiovorbis",
+      "native_siblings": true
     },
     "applibs": {
       "repository": "PyDevices/apps",
