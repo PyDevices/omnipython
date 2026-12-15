@@ -23,18 +23,6 @@ try:
 except AttributeError:
     pass  # MicroPython writes no bytecode and has no such setting
 
-# usb.core and usb.host.* live in packages that each hold a usb/ folder, and
-# MicroPython has no namespace packages, so put them in one tree.
-_tree = _root + "/.appdev_hid_usb_tree"
-
-
-def _mkdir(path):
-    try:
-        os.mkdir(path)
-    except OSError:
-        pass
-
-
 def _copy(src, dst):
     with open(src, "rb") as f:
         data = f.read()
@@ -44,12 +32,6 @@ def _copy(src, dst):
 
 _PARTS = (("usb-core", "usb/core.py"), ("usb-core", "usb/util.py"), ("usbdev-host-endpoints", "usbdev/host/endpoints.py"),
           ("usbdev-host-hid", "usbdev/host/hid.py"))
-for _d in ("", "/usb", "/usbdev", "/usbdev/host"):
-    _mkdir(_tree + _d)
-for _pkg, _path in _PARTS:
-    _copy(_root + "/packages/usb/" + _pkg + "/" + _path, _tree + "/" + _path)
-for _p in (_root + "/utils", _tree, _root + "/packages/endpointkit", _root + "/lib"):
-    sys.path.insert(0, _p)
 
 FAILS = []
 
@@ -193,19 +175,6 @@ class FakeUsbHost:
 
 fake = FakeUsbHost()
 sys.modules["_usbhost"] = fake
-
-import endpointkit  # noqa: E402
-from omnipython import events  # noqa: E402
-from omnipython import keys  # noqa: E402
-import usb.core  # noqa: E402
-from usbdev.host import endpoints  # noqa: E402
-
-from appdev import KEYPAD, MOUSE  # noqa: E402
-from appdev import hid as follow  # noqa: E402
-
-# A board with a host port of its own.
-follow.on_board = lambda: True
-follow._machine = lambda: "ESP32P4"
 
 
 class Display:
@@ -448,7 +417,31 @@ def main():
     usb.core.stop()
 
 
+# MicroPython has no namespace packages, so merge the USB packages into
+# one tree for each run.
+_tree = _root + "/.appdev_hid_usb_tree-" + os.urandom(16).hex()
+os.mkdir(_tree)
 try:
+    for _d in ("/usb", "/usbdev", "/usbdev/host"):
+        os.mkdir(_tree + _d)
+    for _pkg, _path in _PARTS:
+        _copy(_root + "/packages/usb/" + _pkg + "/" + _path, _tree + "/" + _path)
+    for _p in (_root + "/utils", _tree, _root + "/packages/endpointkit", _root + "/lib"):
+        sys.path.insert(0, _p)
+
+    import endpointkit
+    from omnipython import events
+    from omnipython import keys
+    import usb.core
+    from usbdev.host import endpoints
+
+    from appdev import KEYPAD, MOUSE
+    from appdev import hid as follow
+
+    # A board with a host port of its own.
+    follow.on_board = lambda: True
+    follow._machine = lambda: "ESP32P4"
+
     main()
 finally:
     for _pkg, _path in _PARTS:
