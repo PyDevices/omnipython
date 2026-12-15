@@ -253,7 +253,8 @@ pump, so a status screen can ask unconditionally:
 ```python
 from audiodev import pump
 print(pump.health())
-# {'clients': 1, 'reentered': 0, 'dropped': 0, 'starved': 0,
+# {'clients': 1, 'reentered': 0, 'dropped': 0, 'skipped_frames': 0,
+#  'starved': 0, 'starved_available': False,
 #  'slowest_us': 1210, 'busy_us': 1210, 'audio_us': 200000, 'cedes': 0,
 #  'waited': 0, 'waited_us': 0,
 #  'sink_bytes': 0, 'dma_bytes': 0, 'sink_timeouts': 0,
@@ -261,8 +262,14 @@ print(pump.health())
 #  'fault': None, 'blocked': False}
 ```
 
-`dropped` counts blocks that didn't fit in the output ring. On I2S,
-`starved` counts bytes of silence the speaker played while waiting for audio.
+`dropped` counts blocks that didn't fit in the output ring.
+`skipped_frames` counts frames the player skipped on its schedule since
+the pump started. When a service tick runs late, the player limits how
+much audio it writes to catch up. Divide the increase in `skipped_frames`
+by the sample rate to see how many seconds it left unwritten. A file can
+fall behind this way even with zero dropped blocks.
+
+On I2S, `starved` counts bytes of silence the speaker played while waiting for audio.
 Count intervals where it grows to track underruns. `sink_bytes` counts
 bytes written, `dma_bytes` counts bytes clocked out and `sink_timeouts`
 counts writes that timed out. These read zero on outputs without those
