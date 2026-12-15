@@ -400,7 +400,7 @@ class SDLPCMOutput(PCMOutput):
             self.format.channels,
             self.samples,
         )
-        self.device = sdl.SDL_OpenAudioDevice(self.device_name, False, spec, None, 0)
+        self.device = sdl.SDL_OpenAudioDevice(self.device_name, 0, spec, None, 0)
         if not self.device:
             raise OSError(sdl.SDL_GetError())
         # Stay paused until primed; see PREBUFFER_MS.
@@ -918,7 +918,7 @@ class SDLPCMInput(PCMInput):
         )
         self.device = sdl.SDL_OpenAudioDevice(
             self.device_name,
-            True,
+            1,
             spec,
             None,
             0,
