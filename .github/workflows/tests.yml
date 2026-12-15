@@ -271,6 +271,13 @@ jobs:
         timeout-minutes: 5
         run: ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython tests/hmilink_checks.py
 
+      - name: Open SDL audio devices on MicroPython
+        working-directory: omnipython
+        env:
+          SDL_AUDIODRIVER: dummy
+          MICROPYPATH: ${{ github.workspace }}/omnipython/lib:${{ github.workspace }}/omnipython/utils
+        run: timeout 60 ../micropython/ports/unix/build-standard/micropython tests/sdl2_audio_checks.py
+
       - name: the desktop endpoint providers on MicroPython
         working-directory: omnipython
         env:

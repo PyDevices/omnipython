@@ -58,6 +58,18 @@ class SDLBackendTests(unittest.TestCase):
                     [mock.call(0, int(capture)), mock.call(1, int(capture))],
                 )
 
+    def test_open_uses_int_for_capture_flag(self):
+        for factory, expected in ((sdl2_audio.pcm_out, 0), (sdl2_audio.pcm_in, 1)):
+            with self.subTest(capture=expected):
+                stream = factory()
+                with mock.patch.object(sdl2_audio, "sdl") as sdl:
+                    sdl.SDL_InitSubSystem.return_value = 0
+                    stream.open()
+                    stream.close()
+                    iscapture = sdl.SDL_OpenAudioDevice.call_args.args[1]
+                    self.assertIs(type(iscapture), int)
+                    self.assertEqual(iscapture, expected)
+
     def test_sync_output_controls_and_drain(self):
         output = sdl2_audio.pcm_out(AudioFormat(8000, 1, 16), queue_ms=10)
         self.assertIsInstance(output, PCMOutput)
