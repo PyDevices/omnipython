@@ -370,8 +370,10 @@ That closes a defect by deletion. `audiodev` used to open the channel itself
 with `dma_frame=128` **fixed at every rate** — 16 ms of descriptor at 8 kHz
 against 2.7 ms at 48 kHz — which is the bug `audiobusio` measured on the P4 as
 67 starved blocks in two seconds at 8 kHz and none at 48. `I2SOut` sizes it as
-`rate / 200`, five milliseconds at every rate, and there is no such keyword in
-`audiodev` to get wrong any more.
+`rate / 200`, five milliseconds at every rate. The one place `audiodev` takes
+a DMA ring is `pump.FixedI2SDriver`, which you choose on purpose: a fixed-rate
+instrument that needs an exact ring and a write timeout, and plays only
+signed 16-bit samples at its own rate.
 
 Two of `I2SOut`'s keywords are ours rather than CircuitPython's and `audiodev`
 uses both: `port=` (a board can have the codec on one port and a microphone on

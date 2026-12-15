@@ -674,6 +674,11 @@ class GraphTools(PumpFixture):
         self.assertIsNone(pump_mod.tap(None))
         self.assertEqual(self.engine.tap.call_args_list, [mock.call(probe), mock.call(None)])
 
+    def test_reading_the_tap_leaves_it_attached(self):
+        self.engine.tap = mock.Mock()
+        self.assertIs(pump_mod.tap(), self.engine.tap.return_value)
+        self.engine.tap.assert_called_once_with()
+
     def test_control_and_clock_include_a_graph_started_outside_the_owner(self):
         self.assertFalse(pump_mod.running())
         self.engine.alive = True
@@ -1194,6 +1199,64 @@ class TheSinkPathReportsItsFaultsToo(PumpFixture):
         with mock.patch.object(pump_mod.BusioDriver, "open", side_effect=RuntimeError("no I2S channel")):
             self.assert_pump_failure(out, "no I2S channel", out.play, FakeSample())
         self.assertEqual(out.transport.opened, 0)
+
+
+class FixedI2SPlayback(PumpFixture):
+    def setUp(self):
+        super().setUp()
+        self.port = mock.Mock(spec=["i2s_start", "i2s_stop", "i2s_starved_bytes"])
+        pump_mod._driver = self.port
+        self.port.i2s_starved_bytes.return_value = 0
+        self.driver = pump_mod.FixedI2SDriver(
+            FakeWire(mck=None), FMT, dma_desc=4, dma_frame=128, timeout_ms=500)
+        self.owner = pump_mod.owner()
+        self.sample = FakeSample()
+
+    def test_explicit_ring_and_write_timeout(self):
+        self.assertTrue(pump_mod.available("FixedI2SDriver"))
+        with mock.patch.object(self.engine, "spawn") as spawn:
+            self.assertTrue(self.owner.play(self, self.sample, driver=self.driver))
+            self.port.i2s_start.assert_called_once_with(
+                0, 12, 13, 14, RATE, bits=16, channels=2, mclk=-1, mclk_fs=384,
+                dma_desc=4, dma_frame=128)
+            spawn.assert_called_once_with(self.sample, 0x7fffffff, self.owner.status(),
+                                          sink=True, loop=False, timeout_ms=500)
+        self.assertTrue(pump_mod.health()["starved_available"])
+        self.port.i2s_starved_bytes.return_value = 1920
+        self.assertEqual(pump_mod.health()["starved"], 1920)
+        del self.port.i2s_starved_bytes
+        self.assertFalse(pump_mod.health()["starved_available"])
+        self.owner.stop(self)
+        self.assertEqual(self.engine.calls[-1], ("shutdown", None))
+        self.port.i2s_stop.assert_not_called()
+
+    def test_failed_spawn_gives_back_the_channel(self):
+        with mock.patch.object(self.engine, "spawn", side_effect=RuntimeError("busy")):
+            with self.assertRaisesRegex(RuntimeError, "busy"):
+                self.owner.play(self, self.sample, driver=self.driver, raises=True)
+        self.port.i2s_stop.assert_called_once_with()
+        self.assertEqual(self.owner.clients(), 0)
+
+    def test_an_existing_output_cannot_swallow_the_ring_request(self):
+        self.assertTrue(self.owner.play(object(), self.sample))
+        self.assertFalse(self.owner.play(self, self.sample, driver=self.driver))
+        self.assertEqual(self.owner.clients(), 1)
+        self.port.i2s_start.assert_not_called()
+
+    def test_fixed_output_keeps_its_driver_until_stop(self):
+        with mock.patch.object(self.engine, "spawn"):
+            self.assertTrue(self.owner.play(self, self.sample, driver=self.driver))
+        self.assertFalse(self.owner.play(object(), self.sample, driver=pump_mod.RingDriver(4)))
+        self.assertEqual(self.owner.clients(), 1)
+        self.owner.stop(self)
+        self.assertEqual(self.owner.clients(), 0)
+
+    def test_wrong_rate_does_not_open_the_channel(self):
+        with self.assertRaises(ValueError):
+            self.owner.play(self, FakeSample(sample_rate=8000), driver=self.driver, raises=True)
+        self.port.i2s_start.assert_not_called()
+        pump_mod._driver = None
+        self.assertFalse(pump_mod.available("FixedI2SDriver"))
 
 
 class TheBoardPlaysThroughAudiobusio(PumpFixture):
