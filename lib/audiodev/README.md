@@ -277,7 +277,7 @@ The player stops and keeps the reason in `pump_refused`. After a transient
 |---|---|---|
 | `RingDriver` | unix, and any port whose driver has no `i2s_start` | The pump fills a RAM ring and `service()` drains it into the existing push transport. |
 | `ServiceDriver` | WebAssembly, which has no threads | `audiopump.service()` runs the same C loop on the interpreter thread into the same ring. The ring is look-ahead rather than slack: a tick of T ms needs a ring longer than T. |
-| `BusioDriver` | esp32, STM32H7 | The graph goes to **`audiobusio.I2SOut`** — CircuitPython's own class, with the pump under it — built from the board's `I2SWire`. It owns the channel, converts what is not signed 16-bit, retunes the bus to the sample's rate and sizes the DMA descriptor in time. `audiodev` writes no PCM and never opens `machine.I2S`. On a DAC board the board's `DACWire` builds `audioio.AudioOut` instead, the same object on a DAC, and a `pcm_out` there is `PumpPCMOutput`, a ring on the same pump. |
+| `BusioDriver` | ESP32, STM32H7 | The board's `I2SWire` selects `I2SOut`. It owns the channel, converts samples to signed 16-bit, retunes the bus to the sample's rate and sizes the DMA descriptor in time. On a DAC board, `DACWire` selects `AudioOut`, and `pcm_out` is a `PumpPCMOutput` ring on the same pump. |
 
 **The output ring makes the pump wait, so the desktop pump gives the
 interpreter its time back.** A full ring is back-pressure now, as a DMA write
@@ -344,16 +344,21 @@ lead is the DMA ring, which is 0.85–3.5 ms on the Waveshare ESP32-P4.
   in use". The player's `_pumping` flag and the pump's shared latch keep
   ticks out while `play()` and `stop()` change the graph.
 
-### The esp32 path is `audiobusio.I2SOut`
+### How the board chooses an output
 
-**There is one way this firmware plays a sample**, and on a board `audiodev`
-joins it rather than going round it. The whole path is four names:
+`BusioDriver` looks for `audioutility.I2SOut` on an I2S wire and
+`audioutility.AudioOut` on a DAC wire. If the firmware lacks the requested
+driver there, it uses `audiobusio.I2SOut` or `audioio.AudioOut`, respectively.
+On a shared I2S port, the output passes the microphone pin as `data_in`
+only when the firmware can read the receive channel through `_audioif.rx_open`.
+
+On ESP32 the graph follows this path.
 
 ```
-AudioOut → Pump → BusioDriver → audiobusio.I2SOut
+AudioOut → Pump → BusioDriver → I2SOut
 ```
 
-`BusioDriver` builds an `audiobusio.I2SOut(bit_clock, word_select, data,
+`BusioDriver` builds an `I2SOut(bit_clock, word_select, data,
 main_clock=..., port=..., main_clock_fs=...)` from the board's `I2SWire` and
 calls `play`, `retarget`, `stop`, `pause` and `resume` on it. No channel
 opened, no DMA size named, no `machine.I2S`. What stays in `audiodev` is the

@@ -11,6 +11,8 @@ and lets Python read the RX half; these tests hold ``PumpPCMInput`` and
 """
 
 from pathlib import Path
+from types import ModuleType
+from unittest import mock
 import array
 import asyncio
 import sys
@@ -247,16 +249,24 @@ class FakeI2SOut:
 class TheOutputOpensThePairWhenTheBoardPublishesAMicPin(DriverFixture):
     def setUp(self):
         super().setUp()
-        self._saved_busio = (pump_mod._busio, pump_mod._busio_looked)
-        pump_mod._busio = type("Busio", (), {"I2SOut": FakeI2SOut})()
-        pump_mod._busio_looked = True
+        self.utility = ModuleType("audioutility")
+        self.utility.I2SOut = FakeI2SOut
+        self.utility.I2SIn = object()
+        self.enterContext(mock.patch.dict(
+            sys.modules, audioutility=self.utility, audiobusio=None))
+        self.enterContext(mock.patch.multiple(
+            pump_mod, _busio=None, _busio_looked=False))
         FakeI2SOut.built = []
-        self.addCleanup(self._put_back)
-
-    def _put_back(self):
-        pump_mod._busio, pump_mod._busio_looked = self._saved_busio
 
     def test_data_in_reaches_the_constructor(self):
+        pump_mod.BusioDriver(WIRE, FMT).open()
+        self.assertEqual(11, FakeI2SOut.built[-1].kwargs.get("data_in"))
+
+    def test_legacy_output_also_joins_the_rx_channel(self):
+        del self.utility.I2SOut
+        legacy = ModuleType("audiobusio")
+        legacy.I2SOut = FakeI2SOut
+        sys.modules["audiobusio"] = legacy
         pump_mod.BusioDriver(WIRE, FMT).open()
         self.assertEqual(11, FakeI2SOut.built[-1].kwargs.get("data_in"))
 

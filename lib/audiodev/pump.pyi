@@ -45,9 +45,9 @@ def module() -> Any:
 def driver() -> Any:
     """The `_audioif` C module (the pump's platform driver), or `None`."""
 def busio() -> Any:
-    """The `audiobusio` C module, or `None`."""
+    """The `I2SOut` provider, `audioutility` or `audiobusio`, or `None`."""
 def dac() -> Any:
-    """The `audioio` C module, or `None`."""
+    """The DAC `AudioOut` provider, `audioutility` or `audioio`, or `None`."""
 def driver_name() -> str:
     """Which platform driver the engine bound: esp32, pthread, win32, none."""
 def available(feature: str | None = None) -> bool:
@@ -249,7 +249,7 @@ class FixedI2SDriver(_Driver):
         """Bytes of silence counted by the I2S driver, if it counts them."""
 
 class BusioDriver(_Driver):
-    """esp32: the graph goes to `audiobusio.I2SOut`, and it owns the bus."""
+    """Play through the native I2S or DAC output that owns the pump."""
 
     needs_service: bool
     wire: I2SWire | DACWire | SpeakerWire

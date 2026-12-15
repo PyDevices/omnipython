@@ -38,8 +38,7 @@ Choose a driver for the output and the thread that feeds it.
     longer than T.
 
 ``BusioDriver``
-    esp32. The graph goes to ``audiobusio.I2SOut`` -- CircuitPython's own
-    class, with this same pump under it -- built from the board's
+    On ESP32, the graph goes to the native ``I2SOut`` built from the board's
     `I2SWire <audiodev.I2SWire>`. The output owns the channel, converts anything
     that is not signed 16-bit on the pump's thread, retunes the bus to the
     sample's rate and sizes the DMA descriptor in time. ``audiodev`` writes no
@@ -259,53 +258,54 @@ def driver():
     return mod
 
 
+def _utility_output(name):
+    # Ports publish only the drivers they have. Older builds can have
+    # audioutility for DSP alone.
+    try:
+        import audioutility
+    except ImportError:
+        return None
+    return audioutility if hasattr(audioutility, name) else None
+
+
 def busio():
-    """The ``audiobusio`` C module -- ``I2SOut`` -- or None.
+    """Return the module providing ``I2SOut``, or None.
 
-    The *public* face of the audio hardware layer, and CircuitPython's own
-    spelling: ``audiobusio.I2SOut(bit_clock, word_select, data).play(sample)``
-    runs CircuitPython's own docstring example on this firmware unchanged.
-    Everything `audiodev` does on a board goes through it, so there is
-    one way the firmware plays a sample and ``audiodev`` is the policy layer
-    over it -- format negotiation, volume, the codec session, two clients,
-    files.
-
-    It is checked for ``I2SOut``, not merely imported, for the same reason
-    `module` is checked for ``spawn``.
+    Prefer ``audioutility``. Older firmware uses ``audiobusio``.
     """
     global _busio, _busio_looked
     if _busio_looked:
         return _busio
     _busio_looked = True
-    try:
-        import audiobusio as mod
-    except ImportError:
-        return None
-    if not hasattr(mod, "I2SOut"):
-        return None
-    _busio = mod
-    return mod
+    _busio = _utility_output("I2SOut")
+    if _busio is None:
+        try:
+            import audiobusio
+        except ImportError:
+            return None
+        if hasattr(audiobusio, "I2SOut"):
+            _busio = audiobusio
+    return _busio
 
 
 def dac():
-    """The ``audioio`` C module -- ``AudioOut`` -- or None.
+    """Return the module providing the DAC's ``AudioOut``, or None.
 
-    CircuitPython's name for a DAC output, on a board whose audio is a DAC
-    rather than I2S (an STM32H7's, on the Arduino GIGA R1). It has
-    ``I2SOut``'s methods, so `BusioDriver` drives either one the same way.
+    Prefer ``audioutility``. Older firmware uses ``audioio``.
     """
     global _dac, _dac_looked
     if _dac_looked:
         return _dac
     _dac_looked = True
-    try:
-        import audioio as mod
-    except ImportError:
-        return None
-    if not hasattr(mod, "AudioOut"):
-        return None
-    _dac = mod
-    return mod
+    _dac = _utility_output("AudioOut")
+    if _dac is None:
+        try:
+            import audioio
+        except ImportError:
+            return None
+        if hasattr(audioio, "AudioOut"):
+            _dac = audioio
+    return _dac
 
 
 def driver_name():
@@ -449,7 +449,7 @@ def on_board():
 def speaker():
     """True when the pump can play to the computer's speaker itself.
 
-    Windows: ``audiobusio.I2SOut(..., sink="wasapi")`` opens the default
+    Windows: ``I2SOut(..., sink="wasapi")`` opens the default
     speaker in WASAPI shared mode and the pump writes each block to it from
     its own thread. Asked of the driver, which has ``sink_stats`` only where
     a sink can be a speaker.
@@ -897,7 +897,7 @@ class _Driver:
     answers differently: `spawn` starts one, `retarget` swaps the
     tail *without a gap*, `halt` gives the pump back and `close`
     gives the peripheral back. The desktop drivers below drive the engine
-    directly; the board's drives `I2SOut <audiobusio.I2SOut>`, which owns the
+    directly; the board's drives ``I2SOut``, which owns the
     engine on its side of the line.
     """
 
@@ -1246,11 +1246,10 @@ class FixedI2SDriver(_Driver):
 
 
 class BusioDriver(_Driver):
-    """esp32: the graph goes to ``audiobusio.I2SOut``, and it owns the bus.
+    """Play through the native I2S or DAC output that owns the pump.
 
-    On a board whose wire is a `DACWire <audiodev.DACWire>` it goes to
-    ``audioio.AudioOut`` instead, the same object built on a DAC, and
-    everything below holds for it too.
+    An I2S wire uses the ``I2SOut`` from `busio`.
+    A `DACWire <audiodev.DACWire>` uses the ``AudioOut`` from `dac`.
 
     This is the default for sample playback. ``I2SOut`` opens the channel, spawns the pump,
     converts anything that is not already signed 16-bit on the pump's thread,
@@ -1323,7 +1322,8 @@ class BusioDriver(_Driver):
                 try:
                     self.out = mod.AudioOut(w.left, **kwargs)
                 except TypeError:
-                    if "buffer_ms" not in kwargs:
+                    if ("buffer_ms" not in kwargs
+                            or mod is _utility_output("AudioOut")):
                         raise
                     # A firmware from before buffer_ms=: its ring is fixed.
                     del kwargs["buffer_ms"]
@@ -1854,7 +1854,7 @@ class PumpPCMOutput(PCMOutput):
         self.wire = wire
         #: The audio the DAC's own ring should hold, in milliseconds, or None
         #: for the firmware's default. `BusioDriver` hands it to
-        #: ``audioio.AudioOut(buffer_ms=)``.
+        #: ``AudioOut(buffer_ms=)``.
         self.buffer_ms = buffer_ms
         self.audio_power = audio_power
         self._frames = frames
@@ -2000,7 +2000,7 @@ class Pump:
         `AudioOut` raises `audiodev.AudioPumpError` with that reason.
 
         Pass ``raises=True`` to catch the driver's own exception. For example,
-        `audiobusio.I2SOut.retarget` raises ``ValueError`` for a rate change or
+        ``I2SOut.retarget`` raises ``ValueError`` for a rate change or
         a sample that is not signed 16-bit. Callers that take the ``False``
         can inspect that exception with `refusal`.
         """
@@ -2229,7 +2229,7 @@ class Pump:
     def status(self):
         """The block the loop writes. The DRIVER's, where it owns one.
 
-        ``audiobusio.I2SOut`` spawns with a status bytearray of its own, so on
+        ``I2SOut`` spawns with a status bytearray of its own, so on
         a board the one this object allocated is never written to. Reading it
         anyway is the shape of bug that reports a healthy pump as
         ``error 0, fault 0`` for ever -- silence with a reassuring sentence.
@@ -2426,7 +2426,7 @@ class Pump:
     def refusal(self):
         """The exception behind `fault`, or None.
 
-        `audiobusio.I2SOut.retarget` raises a ``ValueError`` naming which
+        ``I2SOut.retarget`` raises a ``ValueError`` naming which
         refusal it is; flattening it to `str()` was the whole of what a
         caller could see (audioif#2). A caller that took the ``False`` can
         re-raise this or test its type.
