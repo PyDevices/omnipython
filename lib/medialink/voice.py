@@ -29,9 +29,11 @@ bands keeps changing, as formants do from one sound of a word to the next,
 and whose energy sits low, where a voice's pitch is. A beep holds one shape,
 a thud fades without changing its shape, and a click is over too soon. Once
 a turn has started, every sound the detector hears carries it on, as before.
-Deciding takes up to ``onset_ms`` (200 ms), so an `Intercom
-<medialink.Intercom>` sends from that much further back. The level gate has
-no bands to judge, so ``speech_only`` changes nothing there.
+An `Intercom <medialink.Intercom>` keeps an extra ``onset_ms`` of sound
+while the detector decides. For speech, ``audioanalysis`` needs one window
+(200 ms) and the level gate needs no extra time. With ``speech_only=False``,
+both keep 400 ms because a sound can start quietly 380 ms before it trips
+either gate.
 
 The detector scores each slice against a floor of its own, and in a very
 quiet room that floor is so low that a rise of 2 dB in the hiss can score as
@@ -81,20 +83,26 @@ class VoiceActivity:
             try:
                 import audioanalysis
 
-                frontend = audioanalysis.Frontend(slices=20)
+                frontend = audioanalysis.Frontend(slices=_WINDOW)
                 frontend.speaking  # an audiodsp from before voice activity has none
                 self._frontend = frontend
-                self._features = array.array("b", bytes(audioanalysis.FEATURE_SIZE * 20))
-                self._flags = bytearray(20)
+                self._features = array.array("b", bytes(audioanalysis.FEATURE_SIZE * _WINDOW))
+                self._flags = bytearray(_WINDOW)
                 self._shape = _Shape()
             except (ImportError, AttributeError):
                 if detector is not None:
                     raise
         self.detector = "audioanalysis" if self._frontend is not None else "level"
-        #: How long a sound has been going when ``feed()`` first says it is
-        #: speech, at most: the window the shape is judged over.
-        self.onset_ms = _WINDOW * _SLICE_MS if speech_only and self._frontend is not None else 0
+        #: Extra sound to keep while the detector decides, in milliseconds.
+        if speech_only:
+            self.onset_ms = _WINDOW * _SLICE_MS if self._frontend is not None else 0
+        else:
+            self.onset_ms = _MONITOR_ONSET_MS
         self._floor = None
+        self._quiet_limit = None
+        #: True when the last frame fed holds sound a monitor's listener should
+        #: play even while it catches up.
+        self.keep = False
         self._warm = 0
         self._samples = 0
         self._heard = None
@@ -108,6 +116,7 @@ class VoiceActivity:
 
     def feed(self, pcm):
         """Take a frame of signed 16-bit PCM. True while it is worth sending."""
+        self.keep = False
         self.level = _level(pcm, self.channels)
         step = 2 * self.channels
         if bytes(pcm[step:]) == bytes(pcm[:-step]):
@@ -144,6 +153,12 @@ class VoiceActivity:
         else:
             self._follow_floor()
             voiced = self._voiced_level()
+        if not self.speech_only:
+            # Catch up in the quiet during the hold. Use the room level
+            # when the turn began, before a steady sound raises the floor.
+            if voiced and not self.speaking:
+                self._quiet_limit = self._floor * _OVER_FLOOR
+            self.keep = voiced or (self._quiet_limit is not None and self.level > self._quiet_limit)
         if voiced:
             self._heard = ticks_ms()
         return self.speaking
@@ -182,6 +197,8 @@ class VoiceActivity:
             self._frontend.reset()
             self._shape = _Shape()
         self._floor = None
+        self._quiet_limit = None
+        self.keep = False
         self._warm = 0
         self._samples = 0
         self._heard = None
@@ -191,6 +208,7 @@ class VoiceActivity:
 _BANDS = 40
 _SLICE_MS = 10
 _WINDOW = 20  # slices a sound is judged over: 200 ms
+_MONITOR_ONSET_MS = 2 * _WINDOW * _SLICE_MS
 _FLAGGED = 12  # of them the detector must call speech
 _LOUD = 4  # of those, over the level floor as well
 _LAG = 3  # slices apart that a sound's shape is compared

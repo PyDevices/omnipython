@@ -11,7 +11,7 @@ offset  bytes  field
 2       1      version, 1
 3       1      kind: ``AUDIO``, ``VIDEO``, ``CONTROL``, ``ACK``, ``PING``
 4       1      sub: the codec of a media frame, the op of a control
-5       1      flags: ``START`` and ``END`` of a talk spurt
+5       1      flags: ``START``, ``END``, ``KEEP`` during catch-up
 6       1      fragment index
 7       1      fragment count
 8       2      sequence number
@@ -39,6 +39,7 @@ PING = 5
 # flags
 START = 1
 END = 2
+KEEP = 4  # Play this frame even when catching up.
 
 # control ops
 HELLO = 1

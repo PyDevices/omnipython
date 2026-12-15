@@ -16,8 +16,8 @@ from unittest import mock
 import _env  # noqa: F401  (puts lib/ on sys.path)
 
 import medialink
-from medialink import codec
-from test_medialink import FakeMic, FakeSpeaker, Format, Serve, pair, tone
+from medialink import codec, packet
+from test_medialink import BackedUpSpeaker, FakeMic, FakeSpeaker, Format, Serve, pair, tone
 
 try:
     import audioanalysis
@@ -99,6 +99,10 @@ def thud(level=4000, seed=2):
 
 
 class Level(unittest.TestCase):
+    def test_only_a_monitor_keeps_extra_sound_with_the_level_gate(self):
+        self.assertEqual(medialink.VoiceActivity(detector="level").onset_ms, 0)
+        self.assertEqual(medialink.VoiceActivity(detector="level", speech_only=False).onset_ms, 400)
+
     def test_a_tone_s_level_is_its_mean_absolute_sample(self):
         # 8000 * 2 / pi: every eighth sample of a 1 kHz tone read 0.
         for freq in (250, 440, 1000, 2000, 3000):
@@ -234,10 +238,9 @@ class SpeechOnly(unittest.TestCase):
         self.assertTrue(all(heard[60:65]))  # the first beep, after the hold
         self.assertFalse(heard[-1])  # the last gap is longer than the hold
 
-    def test_the_onset_is_the_window(self):
+    def test_the_onset_covers_one_window_for_speech_and_two_for_all_sounds(self):
         self.assertEqual(medialink.VoiceActivity().onset_ms, 200)
-        self.assertEqual(medialink.VoiceActivity(speech_only=False).onset_ms, 0)
-        self.assertEqual(medialink.VoiceActivity(detector="level").onset_ms, 0)
+        self.assertEqual(medialink.VoiceActivity(speech_only=False).onset_ms, 400)
 
 
 class Events(unittest.TestCase):
@@ -261,6 +264,118 @@ class Events(unittest.TestCase):
 
 
 class HandsFree(unittest.TestCase):
+    @unittest.skipUnless(HAVE_FEATURES, "needs audioanalysis with voice activity")
+    def test_baby_monitor_sends_the_quiet_start_of_a_tone(self):
+        self.check_quiet_start("audioanalysis", audioanalysis.STEP_MS)
+
+    def test_baby_monitor_sends_the_quiet_start_with_the_level_gate(self):
+        self.check_quiet_start("level", 0)
+
+    def check_quiet_start(self, detector, tolerance_ms):
+        fmt = Format(16000, 1)
+        # Let the detector learn the room before the silence. The tone
+        # starts below the level gate and grows loud enough 380 ms later.
+        quiet = hiss(32000, level=8) + bytes(16000)
+        burst = tone(16 * 380, freq=400, level=18) + tone(3200, freq=400)
+        mic = FakeMic(fmt, quiet + burst)
+        heard = FakeSpeaker(fmt)
+        network, a, b = pair()
+        voice = medialink.VoiceActivity(detector=detector, speech_only=False)
+        sender = medialink.Intercom(a, mic, None, voice=voice, codec=codec.PCM16)
+        listener = medialink.Intercom(b, None, heard)
+        serve = Serve(b)
+        try:
+            a.connect("b")
+            while not sender.talking and mic.at < len(mic.pcm):
+                sender.service()
+        finally:
+            serve.stop()
+        self.assertTrue(sender.talking)
+        listener.service()
+        while mic.at < len(mic.pcm):
+            sender.service()
+            listener.service()
+        slice_bytes = 2 * fmt.rate * tolerance_ms // 1000
+        self.assertLessEqual(len(burst) - len(heard.got), slice_bytes)
+        self.assertTrue(heard.got.endswith(burst[slice_bytes:]))
+        self.assertEqual(listener.stats["overflow"], 0)
+
+    def test_listener_keeps_the_monitor_burst_and_the_speech_after_it(self):
+        class Speaker(FakeSpeaker):
+            def try_write(self, data):
+                took = super().try_write(data[:self.room])
+                self.room -= took
+                return took
+
+        network, a, b = pair()
+        a.peer = "b"
+        b.floor = medialink.LISTENING
+        b._offset = 0
+        speaker = Speaker(Format(16000, 1))
+        listener = medialink.Intercom(b, None, speaker)
+        sound = hiss(27 * 320) + voice(1.4)
+        source = iter(frames(sound))
+        now = 0
+
+        def ticks_ms():
+            return now
+
+        with mock.patch.object(medialink.intercom, "ticks_ms", ticks_ms), mock.patch.object(
+            medialink.link, "ticks_ms", ticks_ms
+        ):
+            # The speaker took 3072 bytes of the first 27 frames on a P4.
+            # Another five frames arrived together, then two more.
+            flags = packet.START
+            for now, count, room in ((0, 27, 3072), (32, 5, 512), (48, 0, 512), (64, 2, 512)):
+                for _ in range(count):
+                    a.send_audio(next(source), flags=flags)
+                    flags = 0
+                speaker.room = room
+                listener.service()
+            # At one frame per 20 ms the backlog persists until catch-up
+            # skips some of the quiet after the speech.
+            for frame in list(source) + [bytes(FRAME)] * 160:
+                now += 20
+                a.send_audio(frame)
+                speaker.room = FRAME
+                listener.service()
+        self.assertEqual(listener.stats["overflow"], 0)
+        self.assertEqual(listener.stats["underruns"], 0)
+        self.assertEqual(speaker.got[:len(sound)], sound)
+        self.assertGreater(listener.stats["trimmed"], 0)
+        self.assertLessEqual(listener.stats["latency_ms"], listener.target_ms + 2 * listener.frame_ms)
+
+    def test_a_monitor_catches_up_in_the_quiet_after_a_long_sound(self):
+        fmt = Format(16000, 1)
+        sound = tone(16000 * 3)
+        mic = FakeMic(fmt, hiss(16000) + sound + bytes(32000))
+        speaker = BackedUpSpeaker(fmt, 540)
+        network, a, b = pair()
+        gate = medialink.VoiceActivity(detector="level", speech_only=False, hold_ms=3000)
+        sender = medialink.Intercom(a, mic, None, voice=gate, codec=codec.PCM16)
+        listener = medialink.Intercom(b, None, speaker)
+        serve = Serve(b)
+        try:
+            a.connect("b")
+            while not sender.talking and mic.at < len(mic.pcm):
+                sender.service()
+        finally:
+            serve.stop()
+        self.assertTrue(sender.talking)
+        listener.service()
+        now = medialink.ticks_ms()
+        with mock.patch.object(medialink.intercom, "ticks_ms", lambda: now), mock.patch.object(
+            medialink.voice, "ticks_ms", lambda: now
+        ):
+            while mic.at < len(mic.pcm):
+                now += 20
+                # The fake microphone has the whole recording ready. Read
+                # only the frame that would have arrived on this tick.
+                sender._capture_step()
+                listener.service()
+        self.assertGreater(listener.stats["trimmed"], 0)
+        self.assertNotEqual(speaker.got.find(sound), -1)
+
     def test_speech_takes_the_floor_and_silence_gives_it_back(self):
         fmt = Format(16000, 1)
         # Half a second of room, half a second of "speech", two of room.
