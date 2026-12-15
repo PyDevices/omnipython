@@ -1,18 +1,19 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Make the board a keyboard, a mouse, a shared folder, a network adapter, a webcam or a sound card to a computer, from a picker.
+"""Pick what the board offers to a USB host.
 
 Register once, and what this board can be over its USB port is listed as
-endpointkit endpoints. Each is the computer at the other end, "Computer over
-USB", under the kind of what the board offers (the files it shares are
-listed by how they're shared)::
+endpointkit endpoints. Each represents the other end, "Connected USB host",
+under the kind of what the board offers. Shared files are listed by how
+they're shared::
 
     import endpointkit
     from usbdev.device import endpoints
 
     endpoints.register()
-    endpointkit.select("keys.out", "usb-device-keys-out:0")   # the board types into the computer
+    # The board types into the host.
+    endpointkit.select("keys.out", "usb-device-keys-out:0")
     import usb_hid
     from adafruit_hid.keyboard import Keyboard
     Keyboard(usb_hid.devices).send(4)                           # "a"
@@ -37,35 +38,35 @@ microphone where it has a ``pcm_in``, and a headset where it has both.
 
 Every role chosen runs at once, beside the board's serial port, as one USB
 device: choosing or letting go of one starts the port again with the rest,
-so the computer sees the board leave and come back, and a terminal on the
-serial port reconnects. An endpoint is connected once the computer has set
-the function up. Letting go of the last role leaves the serial port alone.
+so the host sees the board leave and come back, and a terminal on the
+serial port reconnects. An endpoint is connected once the host sets up
+the function. Letting go of the last role leaves the serial port alone.
 
 The keyboard, mouse and gamepad share one HID interface, as on
 CircuitPython, so ``usb_hid.devices`` holds the ones chosen and adafruit_hid
 drives them.
 
 ``storage.out`` offers the board's files two ways, and one is chosen at a
-time. "Files, as a portable device" (MTP) shows the computer the board's
-flash and, while they're mounted, its SD card and USB drive, while the
-board's programs keep using them: the computer asks for files, never blocks.
-"SD card, as a drive" (MSC) hands the card itself to the computer, which
+time. "Files, as a portable device" (MTP) shows the host the board's
+flash and any mounted SD card or USB drive. The board's programs keep
+using them while the host asks for files.
+"SD card, as a drive" (MSC) hands the card itself to the host, which
 mounts it like a USB stick: choosing it is refused while the board has the
 card mounted, and the endpoint takes the resource ``"sd.0"``, as a board's
 own use of the card does, so a picker asks first.
 
-The webcam sends the camera's picture as MJPEG, 640x480 or 320x240 as the
-computer asks, at up to 30 frames a second. A full-speed USB port carries
-about 500 KB a second, so 320x240 keeps up and a lit 640x480 picture comes
-to about 8 frames a second. The webcam holds the board's camera while it's
-on, so an app that opens the camera is refused until the webcam is turned
-off, and the webcam is refused while an app has the camera.
+The webcam sends the camera's picture as MJPEG at the size the host
+chooses, 640x480 or 320x240, at up to 30 frames a second. A full-speed
+USB port carries about 500 KB a second, so 320x240 keeps up and a lit
+640x480 picture comes to about 8 frames a second. The webcam holds the
+board's camera while it's on. An app can open the camera once you turn
+off the webcam, and you can turn the webcam on once the app lets go.
 
 The sound card is one of three at a time: "Speaker", "Microphone", or
 "Headset", which is both as one device, so a call app on the computer finds
-the pair together. What the computer plays is mixed with whatever else the
-board plays, and the computer's volume and mute set the board's volume and
-its microphone's gain. 48 kHz stereo, 16-bit, both ways.
+the pair together. The board mixes what the host plays with whatever
+else the board plays. The host's volume and mute set the board's volume
+and its microphone's gain. 48 kHz stereo, 16-bit, both ways.
 
 One choice is kept across a restart: "SD card, as a drive", while it's the
 choice when the board goes down. A board plugged into a TV's USB port is
@@ -73,7 +74,7 @@ often powered by it, and restarts each time the TV turns on; the card comes
 back as the drive the TV was reading, unless the board has it mounted by
 then, when choosing it is refused as usual. The others aren't kept: a board
 that came back as a keyboard, a mouse or a network adapter by itself would
-surprise the computer it's plugged into.
+surprise the host it's plugged into.
 
 Another USB function can join the port with `Port.add` and leave with
 `Port.remove`, under a key of its own, so it runs beside these rather than
@@ -89,8 +90,8 @@ one again starts the port with the picker's roles once more.
 On an ESP32-S2 or S3 the board's USB host is the same port. While a program
 runs the host there (``usb.core``, for a keyboard or a MIDI device plugged
 into the board), choosing a role here is refused with the reason: a device
-started then wouldn't reach the computer until the board resets. The other
-way round, ``usb.core.start()`` refuses while a role here is on.
+started then wouldn't reach the connected USB host until the board resets.
+The other way round, ``usb.core.start()`` refuses while a role here is on.
 """
 
 import boarddev
@@ -140,7 +141,7 @@ def _host_has_port():
 
 
 def _product():
-    """The name the computer lists the board under: the board's own name."""
+    """The name the host lists the board under: the board's own name."""
     try:
         import boarddev
     except ImportError:
@@ -195,7 +196,7 @@ class Port:
         self.restart()
 
     def names(self):
-        """What the port offers the computer now, as a person calls each (`NAMES`)."""
+        """What the port offers the host now, as a person calls each (`NAMES`)."""
         return [NAMES.get(k, k) for k in self.order]
 
     def interfaces(self):
@@ -213,7 +214,7 @@ class Port:
 
     def displaced(self):
         """True when a program has started the USB device itself since this
-        port did, taking it over. The port's interfaces are told the computer
+        port did, taking it over. The port's interfaces are told the host
         has gone, the port forgets them, and `lost` counts up, so each role
         can let go."""
         if not self.functions or self._itfs is None:
@@ -247,10 +248,10 @@ port = Port()
 
 
 class DeviceProvider(endpointkit.Provider):
-    """One thing the board can be over USB, as one endpoint: the computer.
+    """One thing the board can be over USB, as one endpoint: the host.
 
     Subclasses write `turn_on` and `turn_off`, and `interface` for what
-    tells when the computer has set the function up.
+    tells when the host has set the function up.
     """
 
     remember = False
@@ -266,11 +267,11 @@ class DeviceProvider(endpointkit.Provider):
         self.registry = None
 
     def interface(self):
-        """The interface whose ``is_open`` says the computer uses it, or None."""
+        """The interface whose ``is_open`` says the host uses it, or None."""
         return None
 
     def open(self):
-        """True once the computer has set the function up."""
+        """True once the host has set the function up."""
         itf = self.interface()
         if not self.on or itf is None:
             return False
@@ -366,7 +367,7 @@ class Hid:
 
 
 class HidOut(DeviceProvider):
-    """The board as a keyboard, a mouse or a gamepad to the computer."""
+    """The board as a keyboard, a mouse or a gamepad to the host."""
 
     def __init__(self, kind, port, hid):
         DeviceProvider.__init__(self, kind, port)
@@ -389,7 +390,7 @@ class HidOut(DeviceProvider):
 
 
 class StorageOut(DeviceProvider):
-    """The board's files on the computer: as a portable device (MTP), or the
+    """The board's files on the host: as a portable device (MTP), or the
     SD card as a drive (MSC).
 
     Its endpoints are the two ways, ``"files"`` and ``"0"`` (the card), each
@@ -408,9 +409,9 @@ class StorageOut(DeviceProvider):
     OFF = "off"
 
     #: How long, in milliseconds, each poll may spend looking for the board's
-    #: own changes to its files while the computer browses them. Listing a
+    #: own changes to its files while the host browses them. Listing a
     #: folder on flash is slow, so the look carries on over several polls,
-    #: the folder the computer listed last first, and the program on the
+    #: the folder the host listed last first, and the program on the
     #: board keeps its pace.
     REFRESH_MS = 50
 
@@ -532,9 +533,9 @@ class StorageOut(DeviceProvider):
 
 
 class NetOut(DeviceProvider):
-    """A network link from the computer to the board (CDC-NCM).
+    """A network link from the host to the board (CDC-NCM).
 
-    The computer gets an address from the board, and the endpoint's caps
+    The host gets an address from the board, and the endpoint's caps
     give the board's own (``address``) once the link is up.
     """
 
@@ -547,7 +548,7 @@ class NetOut(DeviceProvider):
 
     def open(self):
         # The firmware moves this function's frames, so the interface's own
-        # is_open never turns True: the link being up says the computer has it.
+        # is_open never turns True: the link being up says the host has it.
         if not self.on or self.itf is None:
             return False
         try:
@@ -668,13 +669,13 @@ class _MicRead:
 
 
 class CameraOut(_TaskOut):
-    """The board's camera as a webcam to the computer (UVC, MJPEG).
+    """The board's camera as a webcam to the host (UVC, MJPEG).
 
-    Its endpoints are the computer, ``"0"``, and ``"off"``: the kind takes
+    Its endpoints are ``"0"`` for the USB host and ``"off"``. The kind takes
     one choice at a time, so turning the webcam off is a choice too.
 
     While it's on, a background task scales the camera's frames to the
-    size the computer chose, encodes them as JPEG and queues them for the
+    size the host chose, encodes them as JPEG and queues them for the
     port. The scaler, encoder and port send path run on the chip.
     The camera opens in its landscape mode nearest 4:3, and the frame is cut
     to 4:3 from its middle.
@@ -687,7 +688,7 @@ class CameraOut(_TaskOut):
 
     ON = "0"
     OFF = "off"
-    #: The sizes the computer can choose from, the largest first, as it's offered.
+    #: The sizes the host can choose from, the largest first, as it's offered.
     SIZES = ((640, 480), (320, 240))
     FPS = 30
     QUALITY = 80
@@ -784,8 +785,8 @@ class CameraOut(_TaskOut):
             await asleep_ms(wait)
 
     def step(self):
-        """Send the camera's next frame at the size the computer chose; False
-        when the computer isn't watching, the port has no room, or no frame
+        """Send the camera's next frame at the size the host chose; False
+        when the host isn't watching, the port has no room, or no frame
         came."""
         itf = self.itf
         if itf is None or not itf.streaming or not itf.wants_frame():
@@ -797,7 +798,7 @@ class CameraOut(_TaskOut):
         if self.cam.capture_scaled(buf, w, h, src_rect=self.crop, timeout=0) is None:
             return False
         jpeg = self.encoder.encode(buf, w, h)
-        # A busy picture can come out over the size the computer was told a
+        # A busy picture can come out over the size the host was told a
         # frame can be: that one is left out, rather than stopping the webcam.
         if len(jpeg) > itf.frame_bytes or not itf.write_frame(jpeg):
             return False
@@ -849,7 +850,7 @@ def _aligned(n):
 
 
 class SoundCardOut(_TaskOut):
-    """The board as a sound card to the computer (UAC2): a speaker it plays
+    """The board as a sound card to the host (UAC2): a speaker it plays
     to, a microphone it records from, or a headset that is both at once.
 
     Its endpoints are the three, ``"speaker"``, ``"mic"`` and ``"headset"``,
@@ -858,17 +859,17 @@ class SoundCardOut(_TaskOut):
     device, which is how a call app on the computer finds the pair, and the
     board has one output and one microphone to give.
 
-    What the computer plays goes from the USB interrupt into a ring that the
+    What the host plays goes from the USB interrupt into a ring that the
     board's audio pump plays through ``audio_out``, mixed with whatever else
-    the board is playing. What the computer records comes from ``pcm_in``: a
+    the board is playing. What the host records comes from ``pcm_in``: a
     background task keeps `QUEUE_MS` of it waiting in the port's ring, so
-    the computer still has sound during garbage collection or a redraw.
+    the host still has sound during garbage collection or a redraw.
     A pause that nearly empties the ring
     deepens the queue for the rest of the recording, up to `QUEUE_MAX_MS`,
     and the queue is kept at its depth by sending one sample more or fewer
     now and then, never by dropping a piece of sound. `dropped`,
     `underruns` and `slipped` count what a recording lost, the gaps it got
-    and the samples stepped. The computer's volume and mute set the board's
+    and the samples stepped. The host's volume and mute set the board's
     output volume and its microphone's gain, at each poll.
 
     Args:
@@ -888,13 +889,13 @@ class SoundCardOut(_TaskOut):
     LABELS = {SPEAKER: "Speaker", MIC: "Microphone", HEADSET: "Headset"}
     RATE = 48000
     CHANNELS = 2
-    #: The board's output volume, 0 to 100, at the computer's full volume.
+    #: The board's output volume, 0 to 100, at the host's full volume.
     VOLUME = 85
-    #: How much of the microphone's sound waits for the computer, in milliseconds,
+    #: How much of the microphone's sound waits for the host, in milliseconds,
     #: when a recording starts.
     QUEUE_MS = 100
     #: The deepest the queue grows to ride out the board's pauses, in milliseconds.
-    #: Sound arriving while this much waits (the computer reads too slowly) is dropped.
+    #: Sound arriving while this much waits (the host reads too slowly) is dropped.
     QUEUE_MAX_MS = 160
     #: How much sound is left waiting after the longest pause, once the queue has deepened for it.
     MARGIN_MS = 20
@@ -905,7 +906,7 @@ class SoundCardOut(_TaskOut):
     PAUSE_MS = 24
     #: Chunks after one of the board's pauses before the queue's depth is judged again.
     SETTLE = 32
-    #: How often, in milliseconds, the computer's clock is steered to the speaker's ring.
+    #: How often, in milliseconds, the host's clock is steered to the speaker's ring.
     SERVICE_MS = 5
     #: How much of the microphone's sound moves at a time, in milliseconds.
     CHUNK_MS = 4
@@ -934,14 +935,14 @@ class SoundCardOut(_TaskOut):
         self._took_at = 0
         self._taking = False
         self._since_slip = 0
-        #: Bytes of the microphone's sound dropped while the computer recorded,
+        #: Bytes of the microphone's sound dropped while the host recorded,
         #: because `QUEUE_MAX_MS` was already waiting: sound the recording lost.
         self.dropped = 0
-        #: Bytes let go while the computer had the stream open but wasn't
+        #: Bytes let go while the host had the stream open but wasn't
         #: taking packets (as a recording starts): none of it was due in the
         #: recording.
         self.skipped = 0
-        #: Times the queue ran dry while the computer recorded (it got short
+        #: Times the queue ran dry while the host recorded (it got short
         #: packets: a gap in the recording).
         self.underruns = 0
         #: Sample frames sent more (positive) or fewer (negative) to keep the queue's depth.
@@ -1017,8 +1018,8 @@ class SoundCardOut(_TaskOut):
                 self.pcm = _role("pcm_in", self.pcm_in)(fmt)
                 self.pcm.open()
                 self._gain = getattr(self.pcm, "gain", None)
-            # One name for all three: a computer keeps the first name it
-            # sees for a device, whichever it's chosen as later.
+            # Use one name for all three. A USB host can keep the first
+            # name it sees for a device, whichever role you choose later.
             name = _product()
             label = (name + " sound card") if name else "Sound card"
             mic_bytes = (self.QUEUE_MAX_MS + 2 * self.CHUNK_MS) * ms_bytes
@@ -1049,7 +1050,7 @@ class SoundCardOut(_TaskOut):
             raise
 
     def _follow(self):
-        """Set the board's volume and gain to what the computer chose."""
+        """Set the board's volume and gain to what the host chose."""
         itf = self.itf
         out = mic = None
         if self.out is not None:
@@ -1096,25 +1097,25 @@ class SoundCardOut(_TaskOut):
                 await asleep_ms(0 if n else self.CHUNK_MS)
 
     def step(self):
-        """Steer the computer's clock to the speaker's ring, then move the
-        microphone's next chunk to the computer.
+        """Steer the host's clock to the speaker's ring, then move the
+        microphone's next chunk to the host.
 
         The microphone is read all the time, which paces the loop. While
-        the computer isn't recording, the chunk and anything left waiting
-        are let go, so a recording starts with now. While the computer has
+        the host isn't recording, the chunk and anything left waiting
+        are let go, so a recording starts with now. While the host has
         the stream open but takes no packets (Windows opens it a moment
         before it reads), the queue waits at its depth in silence and the
         sound is counted in `skipped`. So the recording starts with
         `QUEUE_MS` of silence, then the microphone, unbroken.
 
-        While the computer takes packets, every chunk goes to it. When the
+        While the host takes packets, every chunk goes to it. When the
         board paused for so long that the queue nearly ran dry, the queue
         deepens to ride out that pause with `MARGIN_MS` to spare, up to
         `QUEUE_MAX_MS`; a pause that did run it dry is counted in
         `underruns`. The queue is held at its depth by sending one sample
         frame more or fewer every `SLIP_EVERY` chunks while it's off by more
         than two chunks, which also keeps the board's microphone clock and
-        the computer's in step. Only a chunk that finds `QUEUE_MAX_MS`
+        the host's in step. Only a chunk that finds `QUEUE_MAX_MS`
         already waiting is dropped, and counted in `dropped`."""
         itf = self.itf
         if self.ring is not None:
@@ -1151,7 +1152,7 @@ class SoundCardOut(_TaskOut):
             self._took_at = now
         waiting = mic.any()
         if ticks_diff(now, self._took_at) > 2 * self.CHUNK_MS:
-            # The computer has the stream open but isn't taking packets (as
+            # The host has the stream open but isn't taking packets (as
             # a recording starts): the sound was never due in the recording.
             # Keep the queue at its depth in silence, so the recording starts
             # with silence and then the sound, unbroken.
@@ -1171,7 +1172,7 @@ class SoundCardOut(_TaskOut):
             return
         if waiting < self.MARGIN_MS * ms:
             # A pause nearly emptied the queue: deepen it to ride out the
-            # next one with MARGIN_MS to spare. If it ran dry, the computer
+            # next one with MARGIN_MS to spare. If it ran dry, the host
             # already got a gap; the silence goes into that same gap, and the
             # sound the pause held back, read now, makes up the rest.
             want = (gap + self.MARGIN_MS) * ms
@@ -1232,7 +1233,7 @@ def _role(name, given):
 
 
 def _level(mute, volume, top):
-    """*top* scaled by the computer's *volume* (1/256 dB, -50 dB to 0) and
+    """*top* scaled by the host's *volume* (1/256 dB, -50 dB to 0) and
     *mute*: a 0 to 100 level for the board's output or microphone."""
     if mute:
         return 0
