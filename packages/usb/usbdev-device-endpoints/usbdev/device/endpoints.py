@@ -1010,9 +1010,9 @@ class SoundCardOut(_TaskOut):
         records = way != self.SPEAKER
         try:
             if plays:
-                import audiopump
+                from audiodev import pump
 
-                self.ring = audiopump.Ring(sample_rate=self.RATE, channel_count=self.CHANNELS, frames=480, capacity=8)
+                self.ring = pump.Ring(sample_rate=self.RATE, channel_count=self.CHANNELS, frames=480, capacity=8)
                 self.out = _role("audio_out", self.audio_out)(fmt)
             if records:
                 self.pcm = _role("pcm_in", self.pcm_in)(fmt)
@@ -1344,7 +1344,14 @@ def register(registry=None, card=None, camera=None, audio_out=None, pcm_in=None)
     if _has("usbdev.device.video") and _has("jpegio") and (camera is not None or _has_camera()):
         made.append(CameraOut(port, camera))
     if _has("usbdev.device.audio") and _has("audiodev"):
-        speaker = _has("audiopump") and (audio_out is not None or _has_role("audio_out"))
+        try:
+            from audiodev import pump
+        except ImportError:
+            speaker = False
+        else:
+            # Older frozen audiodev builds have only the no-argument probe.
+            speaker = (hasattr(pump, "Ring") and pump.available("Ring")
+                       and (audio_out is not None or _has_role("audio_out")))
         microphone = pcm_in is not None or _has_role("pcm_in")
         if speaker or microphone:
             made.append(SoundCardOut(port, audio_out, pcm_in, speaker, microphone))

@@ -22,8 +22,8 @@
 # the computer how fast this board consumes, from how full the ring is, so the
 # two clocks stay in step without the ring ever running dry or over.
 #
-# With an audiodsp pump, pass sink=audiopump.Ring(...) and play that ring:
-# the samples then go from the USB interrupt into the pump's ring, and Python
+# Pass an audiodev.pump.Ring as sink and play that ring. The samples
+# then go from the USB interrupt into the pump's ring, and Python
 # only calls service() now and then.
 #
 # mute and volume (in 1/256 dB) are what the computer's volume control set.
@@ -118,7 +118,7 @@ class SpeakerInterface(Interface):
         # has configured the board, speed() reports the fastest the
         # controller can run, whatever the link will turn out to be.
         self._assumed = self._usbd.speed() == 2
-        # sink: an audiodsp audiopump.Ring the samples go to instead, from the
+        # An audiodev.pump.Ring takes the samples from the
         # USB interrupt straight to the pump that plays it (Ring.from_usb).
         self.sink = sink
         self.ring = None if sink is not None else machine.USBDevice.Ring(ring_bytes)

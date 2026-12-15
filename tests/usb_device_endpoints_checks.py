@@ -220,19 +220,24 @@ class Format:
         self.rate, self.channels, self.bits = rate, channels, bits
 
 
-class FakeAudiodev:
-    AudioFormat = Format
-
-
 class PumpRing:
-    """``audiopump.Ring``: what the computer plays lands here."""
+    """``audiodev.pump.Ring`` receives what the computer plays."""
 
     def __init__(self, sample_rate=0, channel_count=0, frames=0, capacity=0):
         self.rate, self.channels = sample_rate, channel_count
 
 
-class FakeAudiopump:
+class FakePump:
     Ring = PumpRing
+
+    @staticmethod
+    def available(feature):
+        return feature == "Ring" and FakePump.Ring is not None
+
+
+class FakeAudiodev:
+    AudioFormat = Format
+    pump = FakePump
 
 
 class MicRing:
@@ -411,7 +416,6 @@ sys.modules["usbdev.device.net"] = FakeNet
 sys.modules["usbdev.device.video"] = FakeVideo
 sys.modules["usbdev.device.audio"] = FakeAudio
 sys.modules["audiodev"] = FakeAudiodev
-sys.modules["audiopump"] = FakeAudiopump
 sys.modules["jpegio"] = FakeJpegio
 sys.modules["cameraio"] = FakeCameraif
 sys.modules["usb_hid"] = FakeUsbHid
@@ -838,6 +842,18 @@ def unbroken(sound):
     while i < len(sound) and sound[i] == 0:
         i += 1
     return all((sound[k + 1] - sound[k]) & 0xFF == 1 for k in range(i, len(sound) - 1))
+
+
+def t_soundcard_without_ring():
+    reg = endpointkit.Registry()
+    FakePump.Ring = None
+    try:
+        made = endpoints["register"](reg)
+        ways = [ep.local_id for ep in reg.endpoints("soundcard.out")]
+        check(ways == ["mic", "off"], "without a ring only the microphone is offered")
+        endpoints["unregister"](reg, made)
+    finally:
+        FakePump.Ring = PumpRing
 
 
 def t_soundcard():

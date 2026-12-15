@@ -504,7 +504,7 @@ talks to the network, open it with `Speaker(dev, ring_ms=2000)` and write
 what `space()` says fits. Audio made in C by another native module can skip
 the interpreter: `Speaker.c_sink()` hands that module a sink it writes from
 its own task. A microphone can too: `Microphone.start(ring)` with an
-audiodsp `audiopump.Ring` feeds the pump straight from the bus. The pump takes
+[`audiodev.pump.Ring`](audio.md#streaming-and-metering) feeds the pump straight from the bus. The pump takes
 the microphone's own rate and channels, so open it at a format it offers.
 
 The ESP32-P4's and the ESP32-S31's host ports are high speed, and their hosts
