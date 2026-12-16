@@ -39,6 +39,8 @@ _BOOT = 0
 _SDA = 22  # SDA1, the STEMMA QT port
 _SCL = 19  # SCL1
 
+STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": _PIXEL, "power": _PIXEL_POWER})
+
 
 def load_peripherals(ns):
     boarddev.bind_lazy(ns, sys.modules[__name__])

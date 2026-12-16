@@ -7,6 +7,7 @@ import boarddev
 import sys
 
 PERIPHERALS = frozenset({"i2c"})
+STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": 16})
 
 
 def load_peripherals(ns):

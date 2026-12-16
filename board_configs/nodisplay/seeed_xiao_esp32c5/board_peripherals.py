@@ -40,6 +40,8 @@ _BAT_EN = 26  # high connects the divider
 _SDA = 23  # D4
 _SCL = 24  # D5
 
+STATUS_LIGHT = boarddev.status_light({"kind": "led", "pin": _LED})
+
 
 def load_peripherals(ns):
     boarddev.bind_lazy(ns, sys.modules[__name__])

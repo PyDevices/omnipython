@@ -40,6 +40,7 @@ except ImportError:  # pragma: no cover - imported on a desktop for its facts
 REVISION = 2
 
 PERIPHERALS = frozenset({"audio_out", "pcm_out", "audio_power"})
+STATUS_LIGHT = boarddev.status_light({"kind": "led", "pin": "LED"})
 FACTORY_ROLES = PERIPHERALS
 
 _I2S_PORT = 0

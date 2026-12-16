@@ -48,6 +48,8 @@ _BATTERY = 35
 _SDA = 22
 _SCL = 20
 
+STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": _PIXEL, "power": _POWER})
+
 
 def load_peripherals(ns):
     boarddev.bind_lazy(ns, sys.modules[__name__])

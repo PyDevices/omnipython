@@ -110,6 +110,8 @@ _RS485_RX = 7
 _RS485_EN = 61
 _LED = 55
 
+STATUS_LIGHT = boarddev.status_light({"kind": "led", "pin": _LED})
+
 # The rates the codec's BCLK clock tree has settings for.
 _RATES = (8000, 16000, 44100, 48000)
 _RATE = 48000

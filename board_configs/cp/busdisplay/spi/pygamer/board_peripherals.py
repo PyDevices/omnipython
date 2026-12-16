@@ -19,6 +19,7 @@ import boarddev
 PERIPHERALS = frozenset(
     {"accelerometer", "audio_out", "battery", "i2c", "pixels", "sdcard"}
 )
+STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": "NEOPIXEL"})
 
 # Audio roles are factories: board_config.<role> is the callable itself.
 FACTORY_ROLES = frozenset({"audio_out"})

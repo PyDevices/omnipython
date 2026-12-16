@@ -18,6 +18,7 @@ import boarddev
 PERIPHERALS = frozenset(
     {"accelerometer", "i2c"}
 )
+STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": "NEOPIXEL"})
 
 
 def load_peripherals(ns):

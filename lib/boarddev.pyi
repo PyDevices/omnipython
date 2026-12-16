@@ -16,6 +16,10 @@ def set_log(
     """Set the library log hook and return the previous hook."""
     ...
 
+def status_light(light: dict[str, Any]) -> dict[str, Any]:
+    """Set the board's light once and return its wiring for `STATUS_LIGHT`."""
+    ...
+
 def bind_lazy(ns: dict[str, Any], peripherals_mod: ModuleType) -> None:
     """Install module `__getattr__` / `__dir__` on `ns` for lazy roles."""
     ...

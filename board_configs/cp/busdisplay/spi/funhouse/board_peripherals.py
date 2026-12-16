@@ -19,6 +19,7 @@ import boarddev
 PERIPHERALS = frozenset(
     {"audio_out", "humidity", "temperature", "pressure", "light", "motion", "pixels"}
 )
+STATUS_LIGHT = boarddev.status_light({"kind": "led", "pin": "LED"})
 
 # Audio roles are factories: board_config.<role> is the callable itself.
 FACTORY_ROLES = frozenset({"audio_out"})

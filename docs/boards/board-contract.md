@@ -232,6 +232,43 @@ A board may replace `load_peripherals` and skip `boarddev` entirely.
 
 There is **no** separate `board_hardware` module.
 
+### Onboard status light
+
+If a board declares `STATUS_LIGHT`, importing `board_peripherals` directly
+or through `board_config` sets the light once. You can take over the pin
+immediately. To leave it untouched, set `OMNIPYTHON_STATUS_LIGHT=0` before
+either import.
+
+In `board_peripherals.py`, choose one declaration that matches your wiring.
+
+```python
+# A QT Py ESP32 Pico powers the NeoPixel through GPIO8.
+STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": 5, "power": 8})
+```
+
+```python
+# The XIAO ESP32C5 has a yellow LED on GPIO27.
+STATUS_LIGHT = boarddev.status_light({"kind": "led", "pin": 27})
+```
+
+A NeoPixel gets one dim violet write to the first pixel. An optional
+`power` pin goes high first. Omit it if the firmware already powers the
+pixel.
+
+On MicroPython, use pin names or numbers. A plain LED needs a pin that
+supports hardware PWM. It runs at 1 kHz and 50% duty for either polarity.
+
+On CircuitPython, use pin names such as `"NEOPIXEL"` for `board.NEOPIXEL`.
+The data pin is released after the write. A plain LED, or a NeoPixel behind
+a power pin, stays untouched: keeping its pin would block your code, and
+releasing it would switch the light off.
+
+The call in the declaration handles direct imports. `boarddev.bind_lazy`
+checks the same dictionary and skips a light already handled. Neither
+path opens a lazy role. If the firmware lacks the driver, the board still
+loads and the light stays off. A declaration that can't work, such as a
+wrong pin name, prints one line naming the pin, and the board still loads.
+
 ## Bus ownership
 
 | Bus shared with… | Lives in |

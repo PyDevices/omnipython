@@ -10,6 +10,7 @@ from audiodev import AudioCapability
 from audiodev.pwm_tone import PWMToneOutput
 
 PERIPHERALS = frozenset({"pixels", "accelerometer", "audio_out", "i2c"})
+STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": 15})
 
 # A PWM buzzer, not a PCM path: no sample rate, no channels, nothing to
 # configure. kind="tone" says so, and negotiate() refuses a format here
