@@ -1,3 +1,11 @@
+## v0.10.0rc1 (2026-12-16)
+
+- lib-lock: audiodsp rc7, audioeffects rc5, audioinstruments rc6, apps rc14 (#1356)
+- audiodev: keep the mixer size when sample lengths go private (#1355)
+- appdev: quitting from an LVGL callback deinits LVGL without raising (#1353)
+- tests: the rotation tests load DisplayDriver's _released helper (#1354)
+- boarddev: a board's own light shows it is alive after import (#1351)
+
 ## v0.9.1rc16 (2026-12-15)
 
 - lib-lock: audiocomponent and the audiodsp native modules at v0.6.21rc6 (#1349)
