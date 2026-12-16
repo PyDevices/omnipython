@@ -80,6 +80,9 @@ class FakeAudiocore:
     GET_BUFFER_DONE = 0
     GET_BUFFER_MORE_DATA = 1
 
+    def get_structure(self, sample):
+        return (0, sample.samples_signed, sample.max_buffer_length, 1)
+
     def get_buffer(self, sample):
         block = sample.next_block()
         if block is None:
@@ -836,6 +839,25 @@ class OneClientIsTheTail(PumpFixture):
             self.assertEqual(pump_mod.health()["skipped_frames"], 0)
 
 
+class MixerBufferSize(unittest.TestCase):
+
+    def test_native_and_python_samples(self):
+        from array import array
+        try:
+            import audiocore
+            import audiomixer
+        except ImportError:
+            self.skipTest("needs the audiodsp wheel")
+
+        raw = audiocore.RawSample(array("h", [0] * 160), channel_count=2)
+        source = audiomixer.Mixer()
+        for sample, expected in ((raw, 640), (source, 2048)):
+            with self.subTest(sample=sample):
+                pump = pump_mod.Pump()
+                pump._clients = [pump_mod._Client(None, sample) for _ in range(2)]
+                self.assertEqual(pump._tail().buffer_size, expected)
+
+
 class ASecondClientGetsARootMixer(PumpFixture):
 
     def two(self):
@@ -857,6 +879,21 @@ class ASecondClientGetsARootMixer(PumpFixture):
                           in mixer.played], [(first, 0), (second, 1)])
         self.assertIs(self.engine.spawned, mixer,
                       "the pump was not retargeted onto the root")
+
+    def test_mixer_uses_two_blocks_after_the_length_attribute_is_hidden(self):
+        first = FakeSample(blocks=64, block=384)
+        self.player(sample=first)
+        del first.max_buffer_length
+        with mock.patch.object(self.audiocore, "get_structure", return_value=(1, 1, 384, 1)):
+            self.player()
+        self.assertEqual(self.audiomixer.built[0].buffer_size, 768)
+
+    def test_firmware_keeps_its_fixed_mixer_size(self):
+        self.player(sample=FakeSample(blocks=64, block=384))
+        with mock.patch.object(pump_mod, "sys") as runtime:
+            runtime.implementation.name = "micropython"
+            self.player()
+        self.assertEqual(self.audiomixer.built[0].buffer_size, 2048)
 
     def test_the_mixer_carries_the_graph_format(self):
         self.two()

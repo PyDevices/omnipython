@@ -84,6 +84,7 @@ _FIRST_BLOCK_STEP_US = 100
 import boarddev
 
 import struct
+import sys
 from audiodev import PCMInput, PCMOutput
 
 try:
@@ -2261,15 +2262,22 @@ class Pump:
         import audiomixer
 
         first = self._clients[0].sample
+        # Firmware and MicroPython wasm have always mixed in 2048 bytes.
+        # The wheel uses two source blocks when the sample reports a length.
+        buffer_size = 2048
+        if sys.implementation.name == "cpython":
+            import audiocore
+
+            length = audiocore.get_structure(first)[2]
+            if length:
+                buffer_size = length * 2
         mixer = audiomixer.Mixer(
             voice_count=len(self._clients),
             sample_rate=first.sample_rate,
             channel_count=first.channel_count,
             bits_per_sample=first.bits_per_sample,
             samples_signed=True,
-            buffer_size=first.max_buffer_length * 2
-            if hasattr(first, "max_buffer_length")
-            else 2048,
+            buffer_size=buffer_size,
         )
         for voice, client in enumerate(self._clients):
             mixer.voice[voice].level = 1.0
