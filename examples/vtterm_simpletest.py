@@ -1,29 +1,32 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Show the board's REPL on its display as a color terminal.
+"""Draw a greeting and the 16 ANSI colors on a terminal.
 
-Draws a colored greeting and a strip of the 16 ANSI colors with vtterm, then
-hands the terminal to the REPL. From then on, everything you type over USB,
-and everything the REPL prints back, appears on the display too.
+Look for a green greeting and a strip of colored blocks. On firmware
+with os.dupterm the display also shows the REPL.
 
-Needs: a board with a 16-bit display in board_config, firmware with
-os.dupterm, pygraphics and palettes' ANSI palette, and vtterm installed
+Needs: a 16-bit display in board_config, pygraphics, palettes' ANSI
+palette and vtterm installed
 (``mip.install("github:PyDevices/omnipython/packages/vtterm")``).
 Nothing else may be drawing on the display, so run it instead of Home or an
 LVGL app.
 
 Run it:
 
+    python vtterm_simpletest.py
     mpremote run vtterm_simpletest.py
     mpremote repl
 
 Tested on: Waveshare ESP32-S3-Touch-LCD-4.3, OmniPython MP firmware.
+Also on Unix MicroPython 1.30.0-preview.395, Unix CircuitPython 11.0.0
+and CPython 3.12.3.
 """
+
+import os
 
 from board_config import display_drv
 from vtterm import Terminal
-from vtterm.console import Console
 
 # Change these to match your setup.
 FONT_HEIGHT = 16  # 8, 14 or 16 pixels; the font is 8 pixels wide
@@ -38,7 +41,12 @@ for color in range(16):
     terminal.write(b"\x1b[48;5;%dm  " % color)
 terminal.write(b"\x1b[0m\r\n")
 
-# Make the terminal the REPL's console, so the prompt appears on the display.
-console = Console(terminal)
-console.attach()
-print("The REPL is on the display. Type 1+1 over USB.")
+# Only ports with os.dupterm can attach the REPL to the display.
+if hasattr(os, "dupterm"):
+    from vtterm.console import Console
+
+    console = Console(terminal)
+    console.attach()
+    print("The REPL is on the display. Type 1+1 over USB.")
+else:
+    print("Drew 16 colors on a %d by %d terminal." % (screen.cols, screen.rows))

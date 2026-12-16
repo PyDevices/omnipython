@@ -654,6 +654,13 @@ transfer armed instead.
 
 ## Examples
 
+Start with [`usb_core_simpletest.py`](https://github.com/PyDevices/omnipython/blob/main/examples/usb_core_simpletest.py)
+to see the vendor and product IDs on the host port.
+[`usbdev_host_endpoints_simpletest.py`](https://github.com/PyDevices/omnipython/blob/main/examples/usbdev_host_endpoints_simpletest.py)
+lists those devices by function.
+[`usbdev_device_endpoints_simpletest.py`](https://github.com/PyDevices/omnipython/blob/main/examples/usbdev_device_endpoints_simpletest.py)
+lists the functions the board itself can offer a computer.
+
 One script per use, device and host, beside the C module in
 omnipython-builds' `modules/usbhost/examples/`.
 

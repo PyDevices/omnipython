@@ -147,3 +147,9 @@ connections in the list: `wifi`, `eth`, `bt`, `thread`, `espnow`, `lora`,
 it, for example `from endpointkit.providers import wifi` then
 `wifi.register()`. They use OmniPython's library, so install `omnipython`
 beside them.
+
+Try listing the board's [serial ports](../../examples/boardserial_simpletest.py),
+[LoRa radio](../../examples/lora_simpletest.py) or
+[paired phones for tethering](../../examples/bt_simpletest.py).
+You can also [scan for Bluetooth input devices](../../examples/bthid_simpletest.py)
+or [see which ones the board can act as](../../examples/btdevice_simpletest.py).

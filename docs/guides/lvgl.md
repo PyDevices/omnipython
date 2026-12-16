@@ -135,6 +135,9 @@ non-LVGL apps alike, and `OMNIPYTHON_FPS_PRINT` prints it
 
 ## Verifying an integration
 
+Run [`appdev_lvgl_simpletest.py`](https://github.com/PyDevices/omnipython/blob/main/examples/appdev_lvgl_simpletest.py)
+to check the display and event loop. You should see a greeting for two seconds.
+
 [`lv_test_timer.py`](https://github.com/PyDevices/gallery/blob/main/lib/examples/lv_test_timer.py)
 is a single smoke test. Its UI reports the
 autodetected interpreter, OS, display driver class, screen, timer backend, and
