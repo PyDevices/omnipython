@@ -920,7 +920,7 @@ class CPythonInstall(Indexes):
 
     def test_each_package_gets_a_record_of_its_version_and_files(self):
         self.install("bledev")
-        lib = str(self.target)
+        lib = self.target.as_posix()
         self.assertEqual(
             records_in(self.target),
             {
@@ -928,6 +928,18 @@ class CPythonInstall(Indexes):
                 "bledev": ["1.0", lib + "/bledev/__init__.py"],
             },
         )
+
+    def test_reinstall_with_an_absolute_target_keeps_files_installed_relative_to_cwd(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.scratch)
+        self.install("bledev", target="./lib")
+        first = records_in(self.target)["bledev"][1]
+        # Earlier versions wrote the target as supplied.
+        record = self.target / ".omip-installed" / "bledev"
+        record.write_text("1.0\n./lib//bledev/__init__.py\n", encoding="utf-8")
+        self.install("bledev")
+        self.assertEqual(self.landed(), ["aioble/__init__.py", "aioble/core.py", "bledev/__init__.py"])
+        self.assertEqual(first, self.target.as_posix() + "/bledev/__init__.py")
 
     def test_a_record_says_the_version_the_index_gave(self):
         write_package(self.ours_dir, "versioned", {"versioned.py": "V = 2\n"})
@@ -960,13 +972,13 @@ class CPythonInstall(Indexes):
         self.install(self.ours_url + "/repo/single.py")
         self.install(self.ours_url + "/repo/pkg")
         records = records_in(self.target)
-        self.assertEqual(records["single"], ["", str(self.target) + "/single.py"])
-        self.assertEqual(records["pkg"], ["", str(self.target) + "/pkg.py"])
+        self.assertEqual(records["single"], ["", self.target.as_posix() + "/single.py"])
+        self.assertEqual(records["pkg"], ["", self.target.as_posix() + "/pkg.py"])
         self.assertIn("core", records)
 
     def test_an_app_is_recorded_in_the_library_folder_and_uninstalls_whole(self):
         self.install(self.ours_url + "/repo/app")
-        app = str(self.scratch / "apps" / "app")
+        app = (self.scratch / "apps" / "app").as_posix()
         self.assertEqual(records_in(self.target)["app"], ["", app + "/__init__.py", app + "/app.json"])
         self.omip.uninstall("app", target=str(self.target))
         self.assertFalse((self.scratch / "apps" / "app").exists())
@@ -1026,7 +1038,7 @@ class CPythonInstall(Indexes):
         write_package(self.ours_dir, "shrinks", {"shrinks/__init__.py": "A = 2\n"})
         self.install("shrinks")
         self.assertEqual(self.landed(), ["shrinks/__init__.py"])
-        self.assertEqual(records_in(self.target)["shrinks"], ["1.0", str(self.target) + "/shrinks/__init__.py"])
+        self.assertEqual(records_in(self.target)["shrinks"], ["1.0", self.target.as_posix() + "/shrinks/__init__.py"])
 
     def versions_with_path(self, *path):
         saved = sys.path[:]
