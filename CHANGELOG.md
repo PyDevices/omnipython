@@ -1,3 +1,10 @@
+## v0.10.0rc3 (2026-12-16)
+
+- bledev.security: list bonded BLE peers by address (#1368)
+- endpointkit: ESP-NOW and Thread stay off until their kind is scanned (#1367)
+- examples: a simpletest for every module, each running where it claims (#1364)
+- omip: keep files recorded under a relative path when reinstalling (#1366)
+
 ## v0.10.0rc2 (2026-12-16)
 
 - lib-lock: audiodsp rc8 and audioeffects rc6 (#1362)
