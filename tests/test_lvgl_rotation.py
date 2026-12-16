@@ -30,7 +30,9 @@ def _driver_class():
     tree = ast.parse(source, filename=str(path))
     node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "DisplayDriver")
     ns = {"lv": lv, "gc": gc, "create_devices": lambda *a, **k: [], "LVGL_REFR_PERIOD_MS": 33}
-    exec(compile(ast.get_source_segment(source, node), str(path), "exec"), ns)
+    helper = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_released")
+    for part in (helper, node):
+        exec(compile(ast.get_source_segment(source, part), str(path), "exec"), ns)
     return ns["DisplayDriver"]
 
 
