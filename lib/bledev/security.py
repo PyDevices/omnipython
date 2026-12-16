@@ -137,6 +137,7 @@ class NVSStore:
     def __init__(self, namespace="bledev"):
         import esp32
 
+        self._namespace = namespace
         self._nvs = esp32.NVS(namespace)
 
     def load(self):
@@ -271,7 +272,9 @@ def _stores():
             store = make()
         except (ImportError, OSError):
             continue
-        if not any(s.kind == store.kind and getattr(s, "path", None) == getattr(store, "path", None) for s in out):
+        if not any(s.kind == store.kind
+                   and getattr(s, "_namespace", None) == getattr(store, "_namespace", None)
+                   and getattr(s, "path", None) == getattr(store, "path", None) for s in out):
             out.append(store)
     return out
 
@@ -284,8 +287,18 @@ def _aioble_secrets():
     return sec
 
 
-def bonds():
-    """How many peers this board holds keys for, in memory or in any store."""
+def _bond_address(key):
+    if len(key) == 7:
+        # NimBLE stores the address type followed by the address in
+        # little-endian order. Use the same order as Bluetooth scans.
+        return bytes(reversed(key[1:]))
+    if len(key) == 6:
+        return key
+    return None
+
+
+def bond_addresses():
+    """Return the sorted, distinct six-byte addresses this board is bonded to."""
     peers = set()
     sources = [store.load() for store in _stores()]
     sec = _aioble_secrets()
@@ -294,9 +307,17 @@ def bonds():
     for secrets in sources:
         # Each bond stores the peer's keys (type 2) and ours (type 1).
         for t, key in secrets:
-            if t == 2:
-                peers.add(key)
-    return len(peers)
+            if t != 2:
+                continue
+            addr = _bond_address(key)
+            if addr is not None:
+                peers.add(addr)
+    return sorted(peers)
+
+
+def bonds():
+    """How many peers this board holds keys for, in memory or in any store."""
+    return len(bond_addresses())
 
 
 def forget(address=None):
@@ -322,18 +343,27 @@ def forget(address=None):
 
         address = binascii.unhexlify(address.replace(":", ""))
     address = bytes(address)
+    if len(address) != 6:
+        raise ValueError("a Bluetooth address is six bytes")
     backwards = bytes(reversed(address))
+    stores = [(store, store.load()) for store in _stores()]
+    sources = [saved for _, saved in stores]
+    if sec is not None:
+        sources.append(sec._secrets)
+    canonical = any(_bond_address(raw) == address for saved in sources for _, raw in saved)
 
     def theirs(key):
         raw = key[1]
+        if canonical:
+            return _bond_address(raw) == address
+        # Keep accepting addresses passed in the original store's byte order.
         return address in raw or backwards in raw
 
     if sec is not None:
         for key in list(sec._secrets):
             if theirs(key):
                 del sec._secrets[key]
-    for store in _stores():
-        secrets = store.load()
+    for store, secrets in stores:
         kept = {key: value for key, value in secrets.items() if not theirs(key)}
         if len(kept) == len(secrets):
             continue

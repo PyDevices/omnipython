@@ -140,6 +140,38 @@ class ForgetEveryStore(unittest.TestCase):
         self.fill()
         self.assertEqual(self.security.bonds(), 2)
 
+    def test_bond_addresses_from_every_store(self):
+        extra = bytes.fromhex("12456789abcd")
+        custom = bytes.fromhex("123456789abc")
+        self.security.NVSStore().save(self.keys(self.PEER[::-1]))
+        self.security.FileStore().save(self.keys(self.OTHER[::-1]))
+        self.security._store = self.security.FileStore("elsewhere.json")
+        self.security._store.save(self.keys(custom[::-1]))
+        self.sec._secrets = {
+            (2, b"\x01" + self.PEER[::-1]): bytes(80),
+            (2, extra): bytes(80),
+            (1, b"\x00" + b"local!"): bytes(80),
+            (2, b"short"): bytes(80),
+        }
+        self.assertEqual(self.security.bond_addresses(), sorted([self.PEER, self.OTHER, extra, custom]))
+
+        self.security.forget(self.PEER)
+        self.assertEqual(self.security.bond_addresses(), sorted([self.OTHER, extra, custom]))
+
+        self.security._store = self.security.NVSStore("other")
+        self.security._store.save(self.keys(custom[::-1]))
+        self.security.NVSStore().save(self.keys(self.PEER[::-1]))
+        self.assertEqual(self.security.bond_addresses(), sorted([self.PEER, self.OTHER, extra, custom]))
+
+    def test_forget_keeps_peer_with_reversed_address(self):
+        both = self.keys(self.PEER[::-1])
+        both.update(self.keys(self.PEER))
+        self.security.NVSStore().save(both)
+        self.sec._secrets = dict(both)
+        self.security.forget(self.PEER)
+        self.assertEqual(self.sec._secrets, self.keys(self.PEER))
+        self.assertEqual(self.security.bond_addresses(), [self.PEER[::-1]])
+
     def test_forget_everything(self):
         self.fill()
         self.security.forget()
