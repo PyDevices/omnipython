@@ -1,3 +1,9 @@
+## v0.9.1rc16 (2026-12-15)
+
+- lib-lock: audiocomponent and the audiodsp native modules at v0.6.21rc6 (#1349)
+- audiodev: pump.health() counts a USB speaker's padded packets (#1348)
+- Stack: show mip installs for native audio modules (#1346)
+
 ## v0.9.1rc15 (2026-12-15)
 
 - lib index: audiocomponent and native modules from audiodsp v0.6.21rc5 (#1345)
