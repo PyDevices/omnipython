@@ -1390,12 +1390,31 @@ def _record_path(libs, name):
     return "%s/%s/%s" % (libs.rstrip("/"), RECORDS, name)
 
 
+def _record_file(path):
+    """Give old and new records the same absolute spelling for a file."""
+    if not (_MP or _CP):
+        return os.path.abspath(path).replace(os.sep, "/")
+    if sys.platform == "win32":
+        path = path.replace("\\", "/")
+    if not path.startswith("/") and path[1:3] != ":/":
+        path = _in(os.getcwd().replace("\\", "/"), path)
+    if "//" not in path and "/./" not in path and "/../" not in path:
+        return path.rstrip("/")
+    parts = []
+    for part in path.split("/"):
+        if part == ".." and parts:
+            parts.pop()
+        elif part not in ("", ".", ".."):
+            parts.append(part)
+    return ("/" if path.startswith("/") else "") + "/".join(parts)
+
+
 def _read_record(path):
     """The (version, files) a record holds, or None when there is none."""
     try:
         with open(path) as f:
             version = f.readline().strip()
-            files = [line.strip() for line in f if line.strip()]
+            files = [_record_file(line.strip()) for line in f if line.strip()]
     except OSError:
         return None
     return version, files
@@ -1438,7 +1457,10 @@ def _stage_records(plan, skipped, staged):
         if skipped and any(entry is p for p in plan.empty):
             # An old umbrella record still owns files a new family couldn't install.
             continue
-        files = [_in(plan.folder(owner), path) for path, _, _, owner, e in plan.files if e is entry]
+        files = [
+            _record_file(_in(plan.folder(owner), path))
+            for path, _, _, owner, e in plan.files if e is entry
+        ]
         path = _record_path(plan.libs, _record_name(entry[0]))
         try:
             _ensure_parent(path)
@@ -1827,7 +1849,7 @@ def _modules_loaded(files):
         here = os.getcwd()
     except (AttributeError, OSError):
         here = "/"
-    folders = [here if not p else p for p in sys.path if p != ".frozen" and p not in _ROMFS]
+    folders = [_record_file(p or here) for p in sys.path if p != ".frozen" and p not in _ROMFS]
     for path in files:
         for folder in folders:
             prefix = folder.rstrip("/") + "/"
