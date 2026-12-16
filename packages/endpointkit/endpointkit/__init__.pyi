@@ -79,6 +79,7 @@ class Endpoint:
 class Provider:
     """One transport for one kind."""
 
+    scan_on_register: bool
     kind: str | None
     name: str | None
     resources: tuple[str, ...]

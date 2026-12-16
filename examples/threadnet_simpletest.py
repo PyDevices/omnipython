@@ -16,8 +16,8 @@ Run it:
 
     mpremote run threadnet_simpletest.py
 
-Tested on: Waveshare ESP32-S31-Touch-LCD-4.3C on OmniPython firmware
-v1.30.0-preview.322 built with openthread, forming a network and leading it.
+Tested on: an ESP32-S31 board on OmniPython 0.10.0rc1, forming a network
+and leading it. Joining another board's network hasn't been run on hardware.
 """
 
 import time
@@ -32,8 +32,16 @@ DATASET = ""  # another board's dataset as hex, to join its network
 
 threadnet.register()
 if DATASET:
-    # Join the network the dataset describes.
+    # Scan until the network in the dataset appears, then join it.
     network = "thread:" + threadnet.extpanid(DATASET)
+    endpointkit.refresh("thread.net")
+    for _ in range(20):
+        endpointkit.poll()
+        if endpointkit.find(network) is not None:
+            break
+        time.sleep_ms(250)
+    else:
+        raise RuntimeError("Thread network not found. Is the first board still on it?")
     endpointkit.pair(network, DATASET)
     endpointkit.select("thread.net", network)
 else:
