@@ -67,8 +67,9 @@ CircuitPython's own `I2SOut` example runs unchanged apart from the three pins.
 It differs in a few ways: a second `I2SOut` raises `"Peripheral in use"` as in
 CircuitPython, `pause()` leaves the bus clocking zeros instead of disabling the
 channel, and `left_justified` and `external_clock` raise `NotImplementedError`.
-`I2SOut` also takes a few extras (`port=`, `sample_rate=`, `main_clock_fs=`,
-`data_in=` and `sink=`, which writes to a file on a desktop build).
+For the extras (`port=`, `sample_rate=`, `main_clock_fs=`, `data_in=` and
+`sink=`, which writes to a file on a desktop build), use `audioutility.I2SOut`,
+which shares the same bus.
 [audioif](https://github.com/PyDevices/omnipython-builds/blob/main/modules/audioif/README.md)
 has the details, and [Portable audio](../guides/audio.md) shows the same sound
 reaching hardware on every platform. `audiobusio` isn't available on desktop CPython: use `audiodev`
