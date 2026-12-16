@@ -1,3 +1,10 @@
+## v0.10.0rc2 (2026-12-16)
+
+- lib-lock: audiodsp rc8 and audioeffects rc6 (#1362)
+- audiocomponent: list firmware and Web support (#1360)
+- docs: I2SOut's extras are on audioutility.I2SOut (#1359)
+- tests: the pump fakes' comments name audioutility.I2SOut (#1358)
+
 ## v0.10.0rc1 (2026-12-16)
 
 - lib-lock: audiodsp rc7, audioeffects rc5, audioinstruments rc6, apps rc14 (#1356)
