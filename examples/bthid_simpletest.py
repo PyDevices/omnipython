@@ -31,7 +31,7 @@ except (ImportError, OSError) as error:
 else:
     # One scan covers all three kinds of input.
     endpointkit.refresh("keys")
-    for i in range(110):
+    for _ in range(110):
         endpointkit.poll()
         time.sleep_ms(100)
 

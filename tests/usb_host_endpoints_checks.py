@@ -369,6 +369,31 @@ def t_no_host():
     usb.core._usbhost = saved
 
 
+
+def t_no_stats():
+    # A usb.core without stats(), the shape pyusb has on a desktop: register
+    # says there is no host port rather than failing on the missing name.
+    saved = endpoints.usb
+
+    class Core:
+        pass
+
+    class Package:
+        core = Core()
+
+    endpoints.usb = Package()
+    try:
+        endpoints.register(endpointkit.Registry())
+        raised = None
+    except OSError as exc:
+        raised = str(exc)
+    except AttributeError as exc:
+        raised = "AttributeError: %s" % exc
+    finally:
+        endpoints.usb = saved
+    check(raised and "no USB host" in raised, "usb.core without stats(): register says so (%r)" % raised)
+
+
 def t_audio_out():
     # A USB speaker chosen under audio.out opens through usbdev.host.audio, on
     # the device the endpoint names. A stand-in records what it was asked.
@@ -584,6 +609,7 @@ try:
     t_audio_in()
     t_net()
     t_no_host()
+    t_no_stats()
 finally:
     _cleanup()
 
