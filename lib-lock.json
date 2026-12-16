@@ -27,7 +27,7 @@
     },
     "audiocomponent": {
       "repository": "PyDevices/audiodsp",
-      "ref": "v0.6.21rc7",
+      "ref": "v0.6.21rc8",
       "description": "Shared controls for audio effects and instruments"
     },
     "audioinstruments": {
@@ -38,13 +38,13 @@
     },
     "audioeffects": {
       "repository": "PyDevices/audioeffects",
-      "ref": "v0.5.4rc5",
+      "ref": "v0.5.4rc6",
       "description": "Studio and guitar-pedal effects on audiodsp (reverbs, delays, compressors, overdrive, EQs); import as audioeffects",
       "deps": ["audiocomponent"]
     },
     "audiovorbis": {
       "repository": "PyDevices/audiodsp",
-      "ref": "v0.6.21rc7",
+      "ref": "v0.6.21rc8",
       "description": "Ogg Vorbis decoding for MicroPython firmware that has audiocore, as a native module; import as audiovorbis",
       "native": "natmod/audiovorbis",
       "native_siblings": true
