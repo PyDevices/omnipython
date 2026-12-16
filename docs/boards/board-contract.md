@@ -266,7 +266,8 @@ releasing it would switch the light off.
 The call in the declaration handles direct imports. `boarddev.bind_lazy`
 checks the same dictionary and skips a light already handled. Neither
 path opens a lazy role. If the firmware lacks the driver, the board still
-loads.
+loads and the light stays off. A declaration that can't work, such as a
+wrong pin name, prints one line naming the pin, and the board still loads.
 
 ## Bus ownership
 

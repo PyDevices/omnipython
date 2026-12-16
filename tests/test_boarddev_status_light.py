@@ -154,7 +154,8 @@ class StatusLightTests(unittest.TestCase):
             self.assertEqual(self.events[-1], ("release",))
             log.assert_called_once()
             self.assertIs(log.call_args.args[2], error)
-            self.assertTrue(log.call_args.kwargs["quiet"])
+            self.assertIn("'NEOPIXEL'", log.call_args.args[1])
+            self.assertFalse(log.call_args.kwargs.get("quiet", False))
         self.bp.pixels = lambda: "user pixel"
         self.assertEqual(ns["__getattr__"]("pixels"), "user pixel")
 
@@ -169,13 +170,30 @@ class StatusLightTests(unittest.TestCase):
         self.bind()
         self.assertEqual(self.events, [])
 
-    def test_desktop_browser_and_missing_modules_are_silent(self):
+    def test_desktop_and_browser_are_silent_missing_driver_is_quiet(self):
         with patch.object(boarddev, "log") as log:
             for platform in ("linux", "webassembly"):
                 with patch.object(sys, "platform", platform):
                     self.bind(kind="neopixel", pin=5, power=8)
+            log.assert_not_called()
             for module in ("machine", "neopixel"):
                 with patch.dict(sys.modules, {module: None}):
                     self.bind(kind="neopixel", pin=5, power=8)
-            log.assert_not_called()
+            self.assertEqual(log.call_count, 2)
+            for call in log.call_args_list:
+                self.assertIsInstance(call.args[2], ImportError)
+                self.assertTrue(call.kwargs["quiet"])
         self.assertEqual(self.events, [])
+
+    def test_bad_pin_prints_one_line_and_board_still_loads(self):
+        import io
+        from contextlib import redirect_stdout
+
+        out = io.StringIO()
+        with patch.object(self.machine, "Pin", side_effect=ValueError("invalid pin")), redirect_stdout(out):
+            ns = self.bind(kind="led", pin=99)
+        lines = out.getvalue().splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertIn("pin 99", lines[0])
+        self.bp.pixels = lambda: "user pixel"
+        self.assertEqual(ns["__getattr__"]("pixels"), "user pixel")

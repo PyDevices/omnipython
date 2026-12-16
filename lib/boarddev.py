@@ -125,10 +125,11 @@ def status_light(light):
             _mp_status_light(light)
         elif sys.implementation.name == "circuitpython" and light["kind"] == "neopixel":
             _cp_status_pixel(light)
-    except ImportError:
-        pass  # The firmware may omit the driver.
+    except ImportError as exc:
+        # The firmware may omit the driver; the board still loads.
+        log("boarddev", "No driver for the status light.", exc, quiet=True)
     except Exception as exc:
-        log("boarddev", "Could not set the status light.", exc, quiet=True)
+        log("boarddev", "Could not set the status light on pin %r." % (light.get("pin"),), exc)
     return light
 
 
