@@ -6,6 +6,7 @@ Each one says in its docstring what it needs and where it has been run.
 | Example | What it shows |
 |---|---|
 | [appdev_simpletest.py](appdev_simpletest.py) | A timer, a tap and a key driving a box on the screen |
+| [appdev_lvgl_simpletest.py](appdev_lvgl_simpletest.py) | A greeting on the LVGL screen for two seconds |
 | [appdev_touch_calibrate.py](appdev_touch_calibrate.py) | Finding the touch_rotation_table for a board_config by touching four corners |
 | [audiodev_simpletest.py](audiodev_simpletest.py) | Four notes from synthio through the board's speaker |
 | [audiodev_mp3_player.py](audiodev_mp3_player.py) | Every MP3 file in a folder on the microSD card, one after another |
@@ -54,7 +55,6 @@ Each one says in its docstring what it needs and where it has been run.
 | [lora_simpletest.py](lora_simpletest.py) | The LoRa radio in the board configuration |
 | [lt8912b_simpletest.py](lt8912b_simpletest.py) | Colour bars on an HDMI monitor through an LT8912B bridge, drawn by the board over DSI |
 | [lt8912b_test_pattern.py](lt8912b_test_pattern.py) | An LT8912B bridge's own test pattern, with no DSI video |
-| [appdev_lvgl_simpletest.py](appdev_lvgl_simpletest.py) | A greeting on the LVGL screen for two seconds |
 | [mdns_simpletest.py](mdns_simpletest.py) | A web service advertised on the network, and the others that answer |
 | [medialink_simpletest.py](medialink_simpletest.py) | A frame of sound sent from one link to another |
 | [mp4mux_simpletest.py](mp4mux_simpletest.py) | Two seconds of a 440 Hz tone written to an MP4 file |

@@ -21,5 +21,5 @@ from omnipython import backends
 
 # Each candidate names the factory that would open the display.
 print("Registered:", backends.names("display"))
-for name, factory, builtin in backends.candidates("display"):
+for name, factory, _builtin in backends.candidates("display"):
     print(name, factory)

@@ -508,10 +508,12 @@ def register(registry=None, start=True, full_speed=False):
         list: the providers, one per kind in `KINDS`.
 
     Raises:
-        OSError: this firmware has no USB host.
+        OSError: this firmware has no USB host, or `usb.core` is one without a
+            host port to run, such as pyusb on a desktop.
     """
-    if usb.core.stats() is None:
-        raise OSError("this firmware has no USB host")
+    stats = getattr(usb.core, "stats", None)
+    if stats is None or stats() is None:
+        raise OSError("this usb.core has no USB host port")
     if start and not usb.core.running():
         usb.core.start(full_speed=full_speed)
     for name, (count, title, icon) in NEW_KINDS.items():
