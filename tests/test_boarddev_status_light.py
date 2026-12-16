@@ -146,7 +146,7 @@ class StatusLightTests(unittest.TestCase):
         self.bind(kind="neopixel", pin="NEOPIXEL", power="POWER")
         self.assertEqual(self.events, [])
 
-    def test_failed_write_releases_pin_logs_quietly_and_still_binds(self):
+    def test_failed_write_releases_pin_logs_and_still_binds(self):
         sys.implementation.name = "circuitpython"
         error = OSError("write failed")
         with patch.object(self.writer, "neopixel_write", side_effect=error), patch.object(boarddev, "log") as log:
