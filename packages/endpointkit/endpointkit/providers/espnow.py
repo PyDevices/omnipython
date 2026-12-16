@@ -4,7 +4,7 @@
 
 """Boards nearby as endpointkit ``espnow.peer`` endpoints, found and chosen over ESP-NOW.
 
-Register the provider on each board, and every board running it within
+Register and scan the provider on each board, and every board running it within
 radio range appears under ``espnow.peer``, by its name (`boarddev.name`).
 Choose one or more, then send to them and read what they send back::
 
@@ -12,6 +12,7 @@ Choose one or more, then send to them and read what they send back::
     from endpointkit.providers import espnow as espnowpeers
 
     espnowpeers.register()
+    endpointkit.refresh("espnow.peer")     # start ESP-NOW
     endpointkit.poll()                    # from a timer: finds boards and reads
     endpointkit.select("espnow.peer", [ep.id for ep in endpointkit.endpoints("espnow.peer")])
     espnowpeers.send(b"hello")            # to every chosen board
@@ -118,6 +119,7 @@ class EspNowPeers(endpointkit.Provider):
 
     kind = KIND
     name = "espnow"
+    scan_on_register = False
     # ESP-NOW shares the radio with Wi-Fi rather than taking it, and every
     # resource endpointkit knows is taken whole: naming the radio here would
     # make two peers, or a peer and the Wi-Fi network, refuse each other.
@@ -125,7 +127,10 @@ class EspNowPeers(endpointkit.Provider):
 
     def __init__(self, esp=None, name=None, beacon_ms=None, forget_ms=None):
         endpointkit.Provider.__init__(self)
-        self.esp = esp if esp is not None else _radio()
+        if esp is None:
+            _require_radio()
+        self.esp = esp
+        self._started = False
         self.board_name = name if name is not None else boarddev.name()
         self.beacon_ms = BEACON_MS if beacon_ms is None else beacon_ms
         self.forget_ms = FORGET_MS if forget_ms is None else forget_ms
@@ -137,13 +142,19 @@ class EspNowPeers(endpointkit.Provider):
         self._shown = None  # what the last list showed, to tell when it changes
         self._beacon_now = True
         self._last_beacon = 0
-        self._add(_BROADCAST)
         self._beacon = _BEACON + self.board_name.encode()
 
     def scan(self):
+        if not self._started:
+            if self.esp is None:
+                self.esp = _radio()
+            self._add(_BROADCAST)
+            self._started = True
         return self._list()
 
     def poll(self):
+        if not self._started:
+            return None
         self._read()
         now = _ticks_ms()
         if self._beacon_now or _ticks_diff(now, self._last_beacon) >= self.beacon_ms:
@@ -169,10 +180,14 @@ class EspNowPeers(endpointkit.Provider):
         self._shown = None  # the next poll shows the new state
 
     def stop(self):
+        if not self._started:
+            return
         for mac in self._added.values():
             self._remove(mac)
         self._added.clear()
         self._remove(_BROADCAST)
+        self._started = False
+        self._beacon_now = True
 
     def send(self, data, to=None):
         """Send *data* to every chosen board, or to the one with endpoint id *to*.
@@ -199,7 +214,8 @@ class EspNowPeers(endpointkit.Provider):
 
     def recv(self):
         """The oldest message from a chosen board, as ``(endpoint id, bytes)``, or None."""
-        self._read()
+        if self._started:
+            self._read()
         if not self._inbox:
             return None
         return self._inbox.pop(0)
@@ -270,14 +286,17 @@ class EspNowPeers(endpointkit.Provider):
         return found
 
 
-def _radio():
-    """The board's ESP-NOW interface, active, with the Wi-Fi station up to carry it."""
+def _require_radio():
     if sys.implementation.name == "circuitpython":
         raise NotImplementedError(
             "espnowpeers runs on MicroPython's espnow; CircuitPython's espnow has another API",
         )
     if espnow is None or network is None:
         raise ImportError("espnowpeers needs MicroPython's espnow and network modules, which this build lacks")
+
+
+def _radio():
+    """The board's ESP-NOW interface, active, with the Wi-Fi station up to carry it."""
     sta = network.WLAN(network.STA_IF)
     if not sta.active():
         sta.active(True)  # ESP-NOW needs the radio on; joining a network is left to wifi_manager
@@ -292,7 +311,7 @@ _provider = []
 def register(registry=None, esp=None, name=None):
     """Make the ``espnow.peer`` kind known and register this board's ESP-NOW once.
 
-    Registering again returns the provider already registered.
+    The first scan starts ESP-NOW. Registering again returns the same provider.
 
     Args:
         registry (endpointkit.Registry): where to register; endpointkit's own when None.

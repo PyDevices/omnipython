@@ -5,8 +5,8 @@
 """A board's Thread networks as endpointkit ``thread.net`` endpoints, formed or joined from a picker.
 
 Register the provider on a board whose firmware has the ``openthread``
-module, and Thread networks nearby appear under ``thread.net``. One board
-forms a network; the others join it with its dataset, the hex string any
+module, then scan to start Thread and list nearby networks under ``thread.net``.
+One board forms a network. The others join it with its dataset, the hex string any
 Thread device shows for its network (OpenThread's ``dataset active -x``)::
 
     import endpointkit
@@ -14,7 +14,7 @@ Thread device shows for its network (OpenThread's ``dataset active -x``)::
 
     threadnet.register()
     shared = threadnet.form("bench")             # on the first board: it leads
-    # on another board, with the hex from the first:
+    # on another board, after discovering the network with refresh and poll:
     endpointkit.pair("thread:" + threadnet.extpanid(shared), shared)
     endpointkit.select("thread.net", "thread:" + threadnet.extpanid(shared))
 
@@ -179,7 +179,7 @@ class ThreadNet(endpointkit.Provider):
 
     Args:
         ot: the ``openthread`` module, or a stand-in with its functions.
-            Default: the firmware's, started.
+            Default: the firmware's, started by the first scan or `form`.
         rescan_ms (int): how often `poll` reads the board's role. Default:
             `RESCAN_MS`.
     """
@@ -187,10 +187,15 @@ class ThreadNet(endpointkit.Provider):
     kind = KIND
     name = "thread"
     resources = ("radio.15_4",)
+    scan_on_register = False
 
     def __init__(self, ot=None, rescan_ms=None):
         endpointkit.Provider.__init__(self)
-        self.ot = ot if ot is not None else _radio()
+        if ot is None and openthread is None:
+            raise ImportError("threadnet needs the openthread module, which this build lacks")
+        self.ot = ot
+        self._started = False
+        self._registry = None
         self.rescan_ms = RESCAN_MS if rescan_ms is None else rescan_ms
         self._found = {}  # extpanid -> (name, panid, channel, rssi), from the last search
         self._datasets = {}  # extpanid -> TLVs, from pair
@@ -199,11 +204,22 @@ class ThreadNet(endpointkit.Provider):
         self._shown = None
 
     def scan(self):
+        first = not self._started
+        self._start()
         if self.ot.role() != "detached":
             self._search()
-        return self._list()
+        found = self._list()
+        registry = self._registry
+        if first and registry is not None and not registry.chosen(KIND):
+            for endpoint in found:
+                if endpoint.state == endpointkit.CONNECTED:
+                    registry.select(KIND, endpoint.id)
+                    break
+        return found
 
     def poll(self):
+        if not self._started:
+            return None
         if self._searching:
             got = self.ot.discovered()
             if got is not None:
@@ -258,7 +274,7 @@ class ThreadNet(endpointkit.Provider):
         self._shown = None  # the next poll shows it known
 
     def stop(self):
-        if self.ot.up():
+        if self._started and self.ot.up():
             self.ot.up(False)
 
     def form(self, name, channel=None):
@@ -267,6 +283,7 @@ class ThreadNet(endpointkit.Provider):
         Give the hex to the boards that should join. The board leaves any
         network it was on.
         """
+        self._start()
         dataset = self.ot.dataset_new(name, channel=channel)
         if self.ot.up():
             self.ot.up(False)
@@ -276,6 +293,12 @@ class ThreadNet(endpointkit.Provider):
         self._shown = None
         self._last = _ticks_ms() - self.rescan_ms
         return _hex(dataset)
+
+    def _start(self):
+        if self.ot is None:
+            openthread.start()
+            self.ot = openthread
+        self._started = True
 
     def _search(self):
         if self._searching:
@@ -324,24 +347,15 @@ class ThreadNet(endpointkit.Provider):
         return found
 
 
-def _radio():
-    """The firmware's ``openthread`` module, started."""
-    if openthread is None:
-        raise ImportError("threadnet needs the openthread module, which this build lacks")
-    openthread.start()
-    return openthread
-
-
 _provider = []
-_registry = []
 
 
 def register(registry=None, ot=None):
-    """Make the ``thread.net`` kind known, register the board's Thread once, and choose the network it's on.
+    """Make the ``thread.net`` kind known and register the board's Thread once.
 
-    When the board is already on a Thread network and ``thread.net`` has
-    no choice yet, that network is chosen. Registering again returns the
-    provider already registered.
+    The first scan starts Thread and chooses the current network if the board
+    is already on one and there is no choice yet. Registering again returns
+    the same provider.
 
     Args:
         registry (endpointkit.Registry): where to register; endpointkit's own when None.
@@ -353,12 +367,9 @@ def register(registry=None, ot=None):
     if not _provider:
         endpointkit.add_kind(KIND, endpointkit.ONE, "Thread", "lan")
         registry = registry or endpointkit.registry
-        provider = registry.register(ThreadNet(ot))
-        _provider.append(provider)
-        _registry.append(registry)
-        current = provider._current()
-        if current is not None and provider.ot.role() in ON_NETWORK and not registry.chosen(KIND):
-            registry.select(KIND, "thread:" + current["extpanid"])
+        provider = ThreadNet(ot)
+        provider._registry = registry
+        _provider.append(registry.register(provider))
     return _provider[0]
 
 
@@ -366,8 +377,9 @@ def form(name, channel=None):
     """Make a new network through the registered provider, and choose it; see `ThreadNet.form`."""
     if not _provider:
         raise RuntimeError("call threadnet.register() first")
-    shared = _provider[0].form(name, channel)
-    registry = _registry[0]
+    provider = _provider[0]
+    shared = provider.form(name, channel)
+    registry = provider._registry
     registry.refresh(KIND)
     registry.select(KIND, "thread:" + extpanid(shared))
     return shared

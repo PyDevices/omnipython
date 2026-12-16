@@ -1228,6 +1228,55 @@ class FakeEspNow:
         return mac, msg
 
 
+def t_espnow_starts_on_scan():
+    from endpointkit.providers import espnow as espnowpeers
+
+    calls = []
+    radio = FakeEspNow(FakeAir(), b"\xdc\xda\x0c\x00\x00\x0a")
+    radio.active = lambda on: calls.append(("ESPNow.active", on))
+
+    class Station:
+        def active(self, on=None):
+            calls.append(("WLAN.active", on))
+            return False
+
+    class Network:
+        STA_IF = 0
+
+        def WLAN(self, interface):
+            calls.append(("WLAN", interface))
+            return Station()
+
+    class EspNow:
+        def ESPNow(self):
+            calls.append(("ESPNow",))
+            return radio
+
+    clock = [0]
+    saved = espnowpeers.network, espnowpeers.espnow, espnowpeers._ticks_ms
+    espnowpeers.network, espnowpeers.espnow = Network(), EspNow()
+    espnowpeers._ticks_ms = lambda: clock[0]
+    try:
+        registry = Registry()
+        espnowpeers.register(registry, name="kitchen")
+        registry.refresh("serial")
+        for _ in range(20):
+            clock[0] += espnowpeers.BEACON_MS
+            registry.poll()
+        check(not calls and not radio.peers and not radio.sent,
+              "ESP-NOW register and polls leave the station and radio untouched")
+        registry.refresh("espnow.peer")
+        check(("WLAN.active", True) in calls and ("ESPNow.active", True) in calls,
+              "the first ESP-NOW scan activates the station and ESP-NOW")
+        registry.poll()
+        check(radio.sent and radio.sent[-1][0] == radio.BROADCAST, "ESP-NOW beacons after the first scan")
+        registry.refresh("espnow.peer")
+        check(calls.count(("ESPNow.active", True)) == 1, "later scans reuse ESP-NOW")
+    finally:
+        espnowpeers.network, espnowpeers.espnow, espnowpeers._ticks_ms = saved
+        espnowpeers._provider[:] = []
+
+
 def t_espnow():
     from endpointkit.providers import espnow as espnowpeers
     from endpointkit.fake import FakeProvider
@@ -1249,6 +1298,8 @@ def t_espnow():
         pb = b.register(espnowpeers.EspNowPeers(rb, "desk"))
         pc = c.register(espnowpeers.EspNowPeers(rc, "porch"))
         check(a.endpoints("espnow.peer") == [], "nothing is listed before anything is heard")
+        for registry in (a, b, c):
+            registry.refresh("espnow.peer")
         a.poll()
         b.poll()
         c.poll()
@@ -1471,7 +1522,6 @@ def t_thread():
     threadnet._ticks_ms = lambda: clock[0]
     threadnet._ticks_diff = lambda a, b: a - b
     threadnet._provider[:] = []
-    threadnet._registry[:] = []
     try:
         # The dataset helpers.
         ds = FakeOpenThread(FakeThreadAir()).dataset_new("garden", channel=20)
@@ -1503,7 +1553,8 @@ def t_thread():
         check(a.endpoints("thread.net") == [] and not oa.on, "a board with no dataset lists nothing and stays down")
 
         # The first board forms a network and leads it.
-        check(oa.calls.count("discover") == 1, "registering starts a search")
+        a.refresh("thread.net")
+        check(oa.calls.count("discover") == 1, "the first scan starts a search")
         a.poll()
         a.poll()
         shared = threadnet.form("bench", channel=15)
@@ -1606,17 +1657,24 @@ def t_thread():
         c.unregister(c.providers("thread.net")[0])
         check(not oc.on, "unregistering takes the interface down")
 
-        # A board already on a network adopts it when it registers.
+        # The first scan adopts the network the board is already on.
         threadnet._provider[:] = []
-        threadnet._registry[:] = []
         oc.up(True)
         oc.role()
         e = Registry()
         threadnet.register(e, oc)
-        check(e.chosen("thread.net") == [net], "registering adopts the network the board is on: %r" % e.chosen("thread.net"))
+        check(e.chosen("thread.net") == [], "registration leaves the current network unchosen")
+        e.refresh("thread.net")
+        check(e.chosen("thread.net") == [net], "the first scan adopts the network the board is on: %r" % e.chosen("thread.net"))
 
         threadnet._provider[:] = []
-        threadnet._registry[:] = []
+        kept = Registry()
+        kept.select("thread.net", "thread:another")
+        threadnet.register(kept, oc)
+        kept.refresh("thread.net")
+        check(kept.chosen("thread.net") == ["thread:another"], "the current Thread network leaves a kept choice in place")
+
+        threadnet._provider[:] = []
         try:
             threadnet.register(Registry())
             check(False, "register without openthread raises")
@@ -1631,7 +1689,35 @@ def t_thread():
     finally:
         threadnet._ticks_ms, threadnet._ticks_diff = saved
         threadnet._provider[:] = []
-        threadnet._registry[:] = []
+
+
+def t_thread_starts_on_scan():
+    from endpointkit.providers import thread as threadnet
+
+    radio = FakeOpenThread(FakeThreadAir())
+    radio.start = lambda: radio.calls.append("start")
+    clock = [0]
+    saved = threadnet.openthread, threadnet._ticks_ms
+    threadnet.openthread = radio
+    threadnet._ticks_ms = lambda: clock[0]
+    try:
+        registry = Registry()
+        threadnet.register(registry)
+        registry.refresh("serial")
+        for _ in range(20):
+            clock[0] += threadnet.RESCAN_MS
+            registry.poll()
+        check(not radio.calls, "Thread register and polls leave OpenThread untouched")
+        registry.refresh("thread.net")
+        check(radio.calls and radio.calls[0] == "start" and radio.calls.count("discover") == 1,
+              "the first Thread scan starts OpenThread and searches")
+        registry.poll()
+        registry.poll()
+        registry.refresh("thread.net")
+        check(radio.calls.count("start") == 1, "later polls and scans reuse OpenThread")
+    finally:
+        threadnet.openthread, threadnet._ticks_ms = saved
+        threadnet._provider[:] = []
 
 
 # -- Bluetooth tethering and the board as a Bluetooth HID device --------------------

@@ -77,6 +77,7 @@ class Endpoint:
     ) -> None: ...
 
 class Provider:
+    scan_on_register: bool
     """One transport for one kind."""
 
     kind: str | None

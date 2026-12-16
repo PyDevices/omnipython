@@ -31,6 +31,7 @@ SECONDS = 30  # how long to run
 HELLO_MS = 3000  # time between hellos
 
 espnowpeers.register()
+endpointkit.refresh("espnow.peer")
 start = last_hello = time.ticks_ms()
 while time.ticks_diff(time.ticks_ms(), start) < SECONDS * 1000:
     # Find boards and read messages, then choose every board heard.

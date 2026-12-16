@@ -32,8 +32,16 @@ DATASET = ""  # another board's dataset as hex, to join its network
 
 threadnet.register()
 if DATASET:
-    # Join the network the dataset describes.
+    # Scan until the network in the dataset appears, then join it.
     network = "thread:" + threadnet.extpanid(DATASET)
+    endpointkit.refresh("thread.net")
+    for _ in range(20):
+        endpointkit.poll()
+        if endpointkit.find(network) is not None:
+            break
+        time.sleep_ms(250)
+    else:
+        raise RuntimeError("Thread network not found. Is the first board still on it?")
     endpointkit.pair(network, DATASET)
     endpointkit.select("thread.net", network)
 else:

@@ -35,7 +35,7 @@ class ThreadNet(endpointkit.Provider):
         """Make a new network on this board, lead it, and return its dataset as hex."""
 
 def register(registry: endpointkit.Registry | None = None, ot: Any = None) -> ThreadNet:
-    """Make the ``thread.net`` kind known, register the board's Thread once, and choose the network it's on."""
+    """Make the ``thread.net`` kind known and register the board's Thread once."""
 
 def form(name: str, channel: int | None = None) -> str:
     """Make a new network through the registered provider, and choose it."""

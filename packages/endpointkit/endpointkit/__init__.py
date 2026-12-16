@@ -296,12 +296,15 @@ class Provider:
     come back after a restart (it opens the device to the network, say)
     sets ``remember`` False, and the store never holds its endpoints; one
     that keeps some of its endpoints and not others writes `keeps`.
+    Set ``scan_on_register`` to False to wait for an explicit refresh before
+    scanning.
     """
 
     kind = None
     name = None
     resources = ()
     remember = True
+    scan_on_register = True
 
     def __init__(self, kind=None, name=None, resources=None):
         if kind is not None:
@@ -393,6 +396,8 @@ class Registry:
     def register(self, provider):
         """Add *provider*, list what it knows now, and start any choice waiting on it.
 
+        A provider with ``scan_on_register`` set to False waits for `refresh`.
+
         Raises:
             ValueError: another provider has the same name, or the kind is unknown.
         """
@@ -403,7 +408,8 @@ class Registry:
                 raise ValueError("a provider named %r is already registered" % provider.name)
         self._providers.append(provider)
         self._found[provider.name] = []
-        self._update(provider, provider.scan())
+        if getattr(provider, "scan_on_register", True):
+            self._update(provider, provider.scan())
         if any(self.find(i) is None and i.split(":", 1)[0] == provider.name for i in self.selection(provider.kind)):
             self._settle(provider.kind)
         return provider
