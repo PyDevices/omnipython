@@ -269,6 +269,8 @@ def store_codec():
         torn = dict(secrets)
     check(len(torn) == len(secrets) - 1 and all(secrets[k] == v for k, v in torn.items()),
           "a torn blob drops only the torn entry", len(torn))
+    check(security._bond_address(b"\x01\x06\x05\x04\x03\x02\x01") == b"\x01\x02\x03\x04\x05\x06",
+          "a NimBLE key yields a six-byte address in scan order")
 
 
 async def main():

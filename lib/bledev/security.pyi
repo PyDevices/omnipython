@@ -55,6 +55,8 @@ def use_store(store: _Store | str | None = None) -> _Store:
     """Keep the keys in `store` (a store, `"nvs"`, `"file"` or a file path) and turn bonding on."""
 def store() -> _Store | None:
     """The store in use, or `None` before `use_store`."""
+def bond_addresses() -> list[bytes]:
+    """Return the sorted, distinct six-byte addresses this board is bonded to."""
 def bonds() -> int:
     """How many peers this board holds keys for, in memory or in any store."""
 def forget(address: bytes | bytearray | memoryview | str | None = None) -> None:

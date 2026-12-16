@@ -116,8 +116,9 @@ program that never asked for bonding.
 
 **To forget them**, run `bledev.security.forget()` for every bond, or
 `bledev.security.forget("aa:bb:cc:dd:ee:ff")` for one peer. It clears NVS and
-`ble_secrets.json` both, and `bledev.security.bonds()` says how many are
-left. Forgetting doesn't keep a device out: one that pairs by itself pairs
+`ble_secrets.json` both. `bledev.security.bond_addresses()` lists the
+peers it still holds keys for, as six-byte addresses, and
+`bledev.security.bonds()` says how many there are. Forgetting doesn't keep a device out: one that pairs by itself pairs
 again the next time it connects. To choose who connects, see
 [MIDI](#midi).
 
