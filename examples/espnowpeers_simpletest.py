@@ -16,9 +16,8 @@ Run it:
 
     mpremote run espnowpeers_simpletest.py   # on each board
 
-Tested on: two Seeed XIAO ESP32-C5 boards on OmniPython firmware
-v1.30.0-preview.322, joined to the same access point: each found the
-other and printed its hellos.
+Tested on: an ESP32-S31 board on OmniPython 0.10.0rc1, with an ESP32-S3
+as the partner: each found the other and printed its hellos.
 """
 
 import time

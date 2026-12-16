@@ -77,9 +77,9 @@ class Endpoint:
     ) -> None: ...
 
 class Provider:
-    scan_on_register: bool
     """One transport for one kind."""
 
+    scan_on_register: bool
     kind: str | None
     name: str | None
     resources: tuple[str, ...]

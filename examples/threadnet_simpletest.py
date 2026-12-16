@@ -16,8 +16,8 @@ Run it:
 
     mpremote run threadnet_simpletest.py
 
-Tested on: Waveshare ESP32-S31-Touch-LCD-4.3C on OmniPython firmware
-v1.30.0-preview.322 built with openthread, forming a network and leading it.
+Tested on: an ESP32-S31 board on OmniPython 0.10.0rc1, forming a network
+and leading it. Joining another board's network hasn't been run on hardware.
 """
 
 import time
