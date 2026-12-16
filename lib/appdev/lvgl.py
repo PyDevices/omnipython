@@ -614,7 +614,8 @@ def _deinit_lvgl():
     if _lv_pass_depth or (_LV_NESTING is not None and _LV_NESTING.value):
         if not _lv_deinit_pending:
             _lv_deinit_pending = True
-            multimer.after(0, lambda _t: _deinit_lvgl())
+            # If the pass finished cleanup, LVGL may already have restarted.
+            multimer.after(1, lambda _t: _lv_deinit_pending and _deinit_lvgl())
         return
     _lv_deinit_pending = False
     try:
