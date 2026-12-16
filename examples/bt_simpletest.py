@@ -13,8 +13,7 @@ Run it:
 
     mpremote run bt_simpletest.py
 
-Tested on: Unix MicroPython 1.30.0-preview.395, Unix CircuitPython 11.0.0
-and CPython 3.12.3 (board requirement message only).
+Tested on: MicroPython 1.30.0-preview.395 on the Pimoroni Pico Plus 2 W.
 """
 
 import endpointkit
