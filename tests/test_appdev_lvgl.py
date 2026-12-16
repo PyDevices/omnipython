@@ -362,6 +362,29 @@ class TestQuitInsidePass(unittest.TestCase):
     """A quit from an LVGL timer, event or input read (a window closing) runs
     inside ``lv.timer_handler()``: ``lv.deinit()`` waits until the pass ends."""
 
+    def test_deinit_from_the_fallback_timer(self):
+        import multimer
+
+        lv = mock.Mock()
+        lv.is_initialized.return_value = True
+        ns = {
+            "lv": lv,
+            "multimer": multimer,
+            "_LV_NESTING": None,
+            "_lv_pass_depth": 1,
+            "_lv_deinit_pending": False,
+        }
+        exec(compile(_class_source("_deinit_lvgl", ast.FunctionDef), str(DISPLAY_DRIVER), "exec"), ns)
+        # Let the timer come due without the loop's own end-of-pass cleanup.
+        with multimer.hold():
+            ns["_deinit_lvgl"]()
+            multimer.sleep_ms(10)
+            self.assertTrue(ns["_lv_deinit_pending"])
+            lv.deinit.assert_not_called()
+            ns["_lv_pass_depth"] = 0
+        self.assertFalse(ns["_lv_deinit_pending"])
+        lv.deinit.assert_called_once_with()
+
     def test_deinit_waits_for_the_pass(self):
         clock = _Clock()
         lv, _calls = _mock_lv(clock, 1, wanted=10)
@@ -430,6 +453,8 @@ class TestQuitInsidePass(unittest.TestCase):
         self.assertEqual(0, state["during"])
         self.assertEqual(1, state["deinit"])
         self.assertEqual(0, ns["_lv_pass_depth"])
+        # A new session can start before the fallback timer fires.
+        state["initialized"] = True
         for cb in deferred:
             cb(None)
         self.assertEqual(1, state["deinit"])
