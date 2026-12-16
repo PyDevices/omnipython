@@ -79,7 +79,8 @@ the host, and call `usb_device.ports()` on the board. Android lists the board
 as a MIDI device, and a synth app that takes USB MIDI input, such as Perfect
 Piano in its Keyboard mode, plays what the board sends.
 
-[`examples/midiports_simpletest.py`](examples/midiports_simpletest.py) plays a scale; on Windows you hear it from the built-in synth.
+[`examples/midiports_simpletest.py`](examples/midiports_simpletest.py) plays a scale
+on the first available MIDI output. If it finds none, it prints a message and stops.
 
 ## Install
 

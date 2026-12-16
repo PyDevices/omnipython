@@ -1,44 +1,55 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Play a scale on a MIDI synth with adafruit_midi and midiports.
+"""Play a C major scale on the first available MIDI output.
 
-midiports opens MIDI ports, and Adafruit's adafruit_midi speaks MIDI over
-them, the same as on CircuitPython. This plays a C major scale. On
-Windows it plays on the synth built into Windows, so you hear it from the
-computer's speakers.
+The program prints the output name and plays eight notes on channel 1.
+If no output is available, it says so and stops.
 
-Needs: midiports and adafruit_midi (mip installs both), and a MIDI
-output. To use another, change the import and the ports line: on a
-board that is a USB MIDI device, it is usb_device.ports(). The table in
-midiports' README has the rest.
+Needs: midiports, endpointkit and a MIDI synth. In a browser, allow
+MIDI access first.
 
 Run it:
+
     python midiports_simpletest.py
 
-Tested on: CPython 3.14 on Windows, playing on Microsoft GS Wavetable
-Synth.
+Tested on: Unix MicroPython 1.30.0-preview.395, Unix CircuitPython 11.0.0
+and CPython 3.12.3 without a MIDI output.
 """
 
 import time
 
-import adafruit_midi
-from adafruit_midi.note_off import NoteOff
-from adafruit_midi.note_on import NoteOn
-from midiports import windows
+import endpointkit
+from midiports import endpoints
 
 # Change these to match your setup.
-midi_in, midi_out = windows.ports("GS Wavetable")
-SCALE = (60, 62, 64, 65, 67, 69, 71, 72)  # C major, as MIDI note numbers
+SCALE = (60, 62, 64, 65, 67, 69, 71, 72)  # MIDI note numbers
 NOTE_SECONDS = 0.25
 
-midi = adafruit_midi.MIDI(midi_in=midi_in, midi_out=midi_out, out_channel=0)
+# Skip entries that ask for permission or start a search.
+try:
+    endpoints.register()
+except OSError as error:
+    print("No MIDI output available.", error)
+else:
+    for output in endpointkit.endpoints("midi.out"):
+        if output.state != endpointkit.AVAILABLE:
+            continue
+        endpointkit.select("midi.out", output.id)
+        if output.error:
+            print(output.label, output.error)
+            continue
 
-# Play each note: press it, hold it, let it go.
-for note in SCALE:
-    print("Note", note)
-    midi.send(NoteOn(note, 100))
-    time.sleep(NOTE_SECONDS)
-    midi.send(NoteOff(note, 0))
-
-print("Done")
+        # Send a note-on and a note-off for each key, then release the port.
+        print("Playing on", output.label)
+        port = endpoints.fan_out()
+        try:
+            for note in SCALE:
+                port.write(bytes((0x90, note, 100)))
+                time.sleep(NOTE_SECONDS)
+                port.write(bytes((0x80, note, 0)))
+        finally:
+            endpointkit.select("midi.out", None)
+        break
+    else:
+        print("No MIDI output available.")

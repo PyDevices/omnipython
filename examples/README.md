@@ -10,6 +10,7 @@ Each one says in its docstring what it needs and where it has been run.
 | [audiodev_simpletest.py](audiodev_simpletest.py) | Four notes from synthio through the board's speaker |
 | [audiodev_mp3_player.py](audiodev_mp3_player.py) | Every MP3 file in a folder on the microSD card, one after another |
 | [audiodev_voice_recorder.py](audiodev_voice_recorder.py) | The board's microphone recorded to a WAV file on the microSD card |
+| [backends_simpletest.py](backends_simpletest.py) | Which display drivers OmniPython tries on this platform |
 | [bledev_simpletest.py](bledev_simpletest.py) | The Bluetooth LE devices advertising nearby, on a board or a laptop |
 | [bledev_battery_simpletest.py](bledev_battery_simpletest.py) | Showing a battery level and device details to any Bluetooth LE app |
 | [bledev_cyclingpower_simpletest.py](bledev_cyclingpower_simpletest.py) | Being a cycling power meter for bike apps |
@@ -30,6 +31,10 @@ Each one says in its docstring what it needs and where it has been run.
 | [bledev_nus_server_simpletest.py](bledev_nus_server_simpletest.py) | Answering lines sent over a Bluetooth serial link |
 | [bledev_peripheral_simpletest.py](bledev_peripheral_simpletest.py) | Serving a Bluetooth LE counter for a phone or a board to read |
 | [boarddev_simpletest.py](boarddev_simpletest.py) | What hardware a board offers, and a setting made before it starts |
+| [boardserial_simpletest.py](boardserial_simpletest.py) | The board's UART and Bluetooth serial ports |
+| [bt_simpletest.py](bt_simpletest.py) | Paired phones for Bluetooth tethering |
+| [btdevice_simpletest.py](btdevice_simpletest.py) | Bluetooth input devices the board can act as |
+| [bthid_simpletest.py](bthid_simpletest.py) | Nearby Bluetooth keyboards, mice and gamepads |
 | [camera_sensors_simpletest.py](camera_sensors_simpletest.py) | Whichever camera is fitted, opened, with one frame grabbed |
 | [displaydev_simpletest.py](displaydev_simpletest.py) | Boxes and a label drawn straight on the display |
 | [endpointkit_simpletest.py](endpointkit_simpletest.py) | Listing what a device can connect to, and a choice that would stop another one |
@@ -46,16 +51,20 @@ Each one says in its docstring what it needs and where it has been run.
 | [icons_simpletest.py](icons_simpletest.py) | A Material Symbols icon drawn at two sizes and printed as text |
 | [icons_display.py](icons_display.py) | A grid of icons with their names on the display |
 | [keys_simpletest.py](keys_simpletest.py) | Key names, a Ctrl+S shortcut, and a USB keyboard's codes |
+| [lora_simpletest.py](lora_simpletest.py) | The LoRa radio in the board configuration |
 | [lt8912b_simpletest.py](lt8912b_simpletest.py) | Colour bars on an HDMI monitor through an LT8912B bridge, drawn by the board over DSI |
 | [lt8912b_test_pattern.py](lt8912b_test_pattern.py) | An LT8912B bridge's own test pattern, with no DSI video |
+| [appdev_lvgl_simpletest.py](appdev_lvgl_simpletest.py) | A greeting on the LVGL screen for two seconds |
 | [mdns_simpletest.py](mdns_simpletest.py) | A web service advertised on the network, and the others that answer |
 | [medialink_simpletest.py](medialink_simpletest.py) | A frame of sound sent from one link to another |
 | [mp4mux_simpletest.py](mp4mux_simpletest.py) | Two seconds of a 440 Hz tone written to an MP4 file |
 | [multimer_simpletest.py](multimer_simpletest.py) | Two timers at once, stopped by a third |
 | [orientation_simpletest.py](orientation_simpletest.py) | The screen turned to whichever way up the board is held |
 | [remotedisplay_simpletest.py](remotedisplay_simpletest.py) | A display you see and use in a web browser |
+| [sockets_simpletest.py](sockets_simpletest.py) | Opening a TCP socket and reading lines from a stream |
 | [ssdp_simpletest.py](ssdp_simpletest.py) | What's on the network, and the board in Windows' Network folder |
 | [threadnet_simpletest.py](threadnet_simpletest.py) | A Thread network formed on one board and joined from another |
+| [usb_core_simpletest.py](usb_core_simpletest.py) | Vendor and product IDs on a USB host port |
 | [usb_device_audio_headset.py](usb_device_audio_headset.py) | Being a USB headset that plays back what the computer plays to it |
 | [usb_device_audio_simpletest.py](usb_device_audio_simpletest.py) | Being a USB microphone that sends a tone |
 | [usb_device_cdc_simpletest.py](usb_device_cdc_simpletest.py) | A second USB serial port that shouts back what you type |
@@ -67,7 +76,10 @@ Each one says in its docstring what it needs and where it has been run.
 | [usb_hid_simpletest.py](usb_hid_simpletest.py) | Being a USB mouse that moves the pointer around a square |
 | [usb_hid_absolute_pointer.py](usb_hid_absolute_pointer.py) | Moving your computer's pointer to the corners of the screen and around a circle |
 | [usb_hid_gamepad.py](usb_hid_gamepad.py) | Being a USB gamepad that works through its buttons, hat and axes |
-| [vtterm_simpletest.py](vtterm_simpletest.py) | The board's REPL on its display, in color |
+| [usbdev_device_endpoints_simpletest.py](usbdev_device_endpoints_simpletest.py) | USB functions the board can offer a computer |
+| [usbdev_host_endpoints_simpletest.py](usbdev_host_endpoints_simpletest.py) | USB devices on the host port, grouped by function |
+| [vtterm_simpletest.py](vtterm_simpletest.py) | A color terminal and, where available, the board's REPL |
+| [webserver_simpletest.py](webserver_simpletest.py) | A greeting served on port 8080 |
 | [webserial_simpletest.py](webserial_simpletest.py) | A board's REPL reached over Web Serial from a browser page |
 | [wifi_ap_simpletest.py](wifi_ap_simpletest.py) | A Wi-Fi network of the board's own, with a page for visitors |
 | [wifi_simpletest.py](wifi_simpletest.py) | The networks in range, then joining yours |
