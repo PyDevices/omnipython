@@ -390,7 +390,8 @@ class SharesTheCore(FakeEngine):
 
 
 class FakeI2SOut:
-    """The pump-backed I2S output on current and earlier firmware.
+    """The pump-backed I2S output: ``audioutility.I2SOut``, or
+    ``audiobusio.I2SOut`` on firmware from before ``audioutility`` had one.
 
     The real one is C in the ``audiopump`` repo and it opens a real I2S
     channel on esp32. What matters here is the *contract* ``audiodev`` now
@@ -1564,6 +1565,8 @@ class TheBoardPlaysThroughAudiobusio(PumpFixture):
         self._check_retarget_and_fault(UtilityI2SOut)
 
     def test_legacy_output_owns_retarget_and_fault_reporting(self):
+        # Older firmware: no audioutility.I2SOut, so audiobusio.I2SOut takes
+        # sink=. Current audiobusio.I2SOut takes neither sink= nor data_in=.
         self.utility.I2SIn = object()
         self._check_retarget_and_fault(FakeI2SOut)
 

@@ -73,7 +73,7 @@ class FakeDuplexDriver:
     def rx_stats(self):
         return (self.captured, self.dropped, len(self.ring))
 
-    # --- the output, as audiobusio.I2SOut(data_in=) would hold it ----------
+    # --- the output, as audioutility.I2SOut(data_in=) would hold it --------
 
     def output_opens(self, port=0, bclk=12, ws=10, dout=9, din=11, rate=24000):
         want = (port, bclk, ws, dout, din, rate)
