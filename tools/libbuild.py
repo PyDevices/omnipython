@@ -2126,18 +2126,22 @@ def compile_index(
         TopologicalSorter(compiled_info.deps).prepare()
     except CycleError as exc:
         raise BuildError(f"index dependency cycle: {' -> '.join(exc.args[1])}") from None
+    floor_stems: dict[str, set[str]] = {}
     for name, deps in compiled_info.deps.items():
         pairs = []
         for dep in deps:
             floor = floors_of[name].get(dep)
             wanted = pins_of[name].get(dep) or (f">={floor}" if floor else "latest")
+            if wanted.startswith(">="):
+                floor_stems.setdefault(dep, set()).add(wanted)
             pairs.append([dep, wanted])
         for channel in bodies.values():
             if pairs:
                 channel[name]["deps"] = pairs
     for kind, packages in bodies.items():
         for name, body in packages.items():
-            for stem in ("latest", body["version"]):
+            # omip enforces the floor. Stock mip asks for it as a file name.
+            for stem in ("latest", body["version"], *sorted(floor_stems.get(name, ()))):
                 _write_json(body, out / "package" / kind / name / f"{stem}.json", minify=True)
     for entry in entries:
         needs = index_needs(entry["name"], compiled_info.deps, floors_of)
