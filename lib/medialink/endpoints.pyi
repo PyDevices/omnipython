@@ -30,6 +30,7 @@ class Peers:
         skip: str | None = None,
         make_transport: Callable[[], Any] | None = None,
         hello_tries: int = 3,
+        background: bool | None = None,
     ) -> None: ...
     def look(self) -> None:
         """Say a person is looking at the list: `refresh` searches only for the next two seconds."""

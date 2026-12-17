@@ -91,6 +91,7 @@ class PeerEndpoints(unittest.TestCase):
             discovery=FakeDiscovery([("kitchen", ("127.0.0.1", self.port)), ("me", ("127.0.0.1", 1))]),
             skip="me",
             every_ms=0,
+            background=False,
         )
         self.peers.look()
         self.registry.poll()
@@ -171,7 +172,7 @@ class PeerEndpoints(unittest.TestCase):
         far = Far(0)
         found = FakeDiscovery([("kitchen", ("127.0.0.1", 1))])
         registry = endpointkit.Registry()
-        peers = endpoints.register(registry, discovery=found, skip="me", every_ms=0)
+        peers = endpoints.register(registry, discovery=found, skip="me", every_ms=0, background=False)
         registry.poll()
         self.assertEqual(peers.found, {})
         peers.close()
@@ -180,6 +181,51 @@ class PeerEndpoints(unittest.TestCase):
     def test_opening_an_unchosen_peer_fails_loudly(self):
         with self.assertRaises(OSError):
             endpoints.open_sink(self.registry)
+
+
+class SlowDiscovery(FakeDiscovery):
+    def __init__(self, found, wait_s):
+        FakeDiscovery.__init__(self, found)
+        self.wait_s = wait_s
+
+    def find(self, name=None, timeout=2):
+        time.sleep(self.wait_s)
+        return list(self.found)
+
+
+class SearchInTheBackground(unittest.TestCase):
+    def test_a_slow_search_does_not_hold_up_the_poll_that_starts_it(self):
+        found = SlowDiscovery([("kitchen", ("127.0.0.1", 1))], 0.4)
+        registry = endpointkit.Registry()
+        peers = endpoints.register(registry, discovery=found, skip="me", every_ms=0, background=True)
+        peers.look()
+        started = time.time()
+        registry.poll()
+        self.assertLess(time.time() - started, 0.2)
+        self.assertEqual(peers.found, {})
+        deadline = time.time() + 3
+        while time.time() < deadline and not peers.found:
+            time.sleep(0.05)
+            peers.look()
+            registry.poll()
+        self.assertEqual(list(peers.found), ["kitchen"])
+        self.assertEqual(registry.endpoints("audio.out")[0].local_id, "kitchen")
+        peers.close()
+
+    def test_a_search_that_failed_raises_from_the_poll_that_takes_its_answer(self):
+        class Broken(FakeDiscovery):
+            def find(self, name=None, timeout=2):
+                raise OSError("no network")
+
+        peers = endpoints.Peers(Broken([]), skip="me", every_ms=0, background=True)
+        peers.look()
+        self.assertFalse(peers.refresh())
+        deadline = time.time() + 3
+        with self.assertRaises(OSError):
+            while time.time() < deadline:
+                time.sleep(0.02)
+                peers.refresh()
+        peers.close()
 
 
 class NoWayToFindPeers(unittest.TestCase):
@@ -191,7 +237,7 @@ class NoWayToFindPeers(unittest.TestCase):
         original = endpoints.Network
         endpoints.Network = no_discovery
         try:
-            peers = endpoints.register(registry, skip="me", every_ms=0)
+            peers = endpoints.register(registry, skip="me", every_ms=0, background=False)
             provider = registry.providers("camera")[0]
             self.assertEqual(registry.endpoints("camera"), [])  # registering opened nothing
             provider.look()

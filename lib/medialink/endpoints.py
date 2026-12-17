@@ -25,10 +25,12 @@ is the peer's latest JPEG, the way ``hostcamera`` takes a computer's.
 
 Discovery says who is there, not what they have, so every peer is listed
 under all three kinds; a peer with no camera sends no pictures. Finding
-peers waits up to ``find_s`` seconds, so it happens only from
-`endpointkit.poll` while a person is looking: whatever shows the list calls a
-provider's ``look()`` each time it polls, at most every ``every_ms`` searches.
-A status bar's poll alone never searches.
+peers waits up to ``find_s`` seconds for each way of finding them, so it
+happens only from `endpointkit.poll` while a person is looking: whatever shows
+the list calls a provider's ``look()`` each time it polls, at most every
+``every_ms`` searches. A status bar's poll alone never searches. Where the
+device has threads the waiting is on a second one, so the screen keeps
+drawing while the search listens; the list changes on the poll after it ends.
 
 The peers are the ones the Link apps and `medialink.Intercom` make: a board
 and a computer are the same kind of peer.
@@ -37,9 +39,14 @@ and a computer are the same kind of peer.
 import boarddev
 import endpointkit
 
+try:
+    import _thread
+except ImportError:  # CircuitPython has no threads
+    _thread = None
+
 from medialink import codec as _codec
 from medialink import packet as _p
-from medialink._compat import ticks_diff, ticks_ms
+from medialink._compat import sleep_ms, ticks_diff, ticks_ms
 from medialink.discovery import Network
 from medialink.link import TALKING, Link, PeerUnreachable
 from medialink.transport import UDPTransport
@@ -65,9 +72,13 @@ class Peers:
             gives up. Each try waits the link's ``ack_timeout_ms`` (300 ms) for
             an answer, and on Wi-Fi a board's first answer after a quiet spell
             can take longer than that.
+        background (bool or None): search on a second thread, so `refresh`
+            returns at once and the program keeps drawing while it waits for
+            answers. None (the default) does that where there are threads and
+            searches in `refresh` where there aren't.
     """
 
-    def __init__(self, discovery=None, find_s=1, every_ms=10000, skip=None, make_transport=None, hello_tries=3):
+    def __init__(self, discovery=None, find_s=1, every_ms=10000, skip=None, make_transport=None, hello_tries=3, background=None):
         self.discovery = discovery
         self.hello_tries = hello_tries
         self._failed = False
@@ -80,6 +91,8 @@ class Peers:
         self._searched = None
         self._looked = None
         self._links = {}  # name -> [link, how many endpoints hold it]
+        self._background = _thread is not None if background is None else bool(background)
+        self._job = None  # [finished, found or the error] of a search on its thread
 
     def look(self):
         """Say a person is looking at the list: `refresh` searches only for the next two seconds after this."""
@@ -88,9 +101,20 @@ class Peers:
     def refresh(self, force=False):
         """Search for peers when someone `look`ed in the last two seconds and ``every_ms`` have passed since the last search; True when the list changed.
 
-        A search waits for answers, so one that nobody asked for would stall a
-        status bar that polls every second.
+        A search waits for answers, about two seconds with both ways of
+        finding peers. With ``background`` it waits on a second thread: this
+        starts it and returns False, and the call after it ends takes the
+        answers and returns True if the list changed. Without, it waits here,
+        so one nobody asked for would stall a status bar that polls every
+        second, and one a person did ask for stalls whatever else the program
+        draws.
         """
+        job = self._job
+        if job is not None:
+            if not job[0]:
+                return False
+            self._job = None
+            return self._adopt(job[1])
         now = ticks_ms()
         if not force:
             if self._looked is None or ticks_diff(now, self._looked) > 2000:
@@ -106,10 +130,34 @@ class Peers:
             except OSError:
                 self._failed = True  # reported once, not on every poll
                 raise
+        if self._background:
+            job = [False, None]
+            try:
+                _thread.start_new_thread(self._search, (job,))
+            except (OSError, RuntimeError, MemoryError):
+                self._background = False  # no thread to spare: wait here from now on
+            else:
+                self._job = job
+                return False
+        return self._adopt(self._find())
+
+    def _find(self):
         found = {}
         for name, address in self.discovery.find(timeout=self.find_s):
             if name != self.skip:
                 found[name] = address
+        return found
+
+    def _search(self, job):
+        try:
+            job[1] = self._find()
+        except Exception as error:  # raised again from `refresh`, where the caller handles it
+            job[1] = error
+        job[0] = True
+
+    def _adopt(self, found):
+        if isinstance(found, Exception):
+            raise found
         if found == self.found:
             return False
         self.found = found
@@ -167,6 +215,13 @@ class Peers:
         return entry[0] if entry is not None else None
 
     def close(self):
+        job = self._job
+        if job is not None:
+            # The search is using the discovery: let it finish before closing that.
+            start = ticks_ms()
+            while not job[0] and ticks_diff(ticks_ms(), start) < int(self.find_s * 1000) + 3000:
+                sleep_ms(20)
+            self._job = None
         for name in list(self._links):
             self._links[name][0].close()
         self._links = {}
