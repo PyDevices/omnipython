@@ -285,6 +285,10 @@ try:
     del _ns
 except (ImportError, AttributeError, NameError, SyntaxError, ValueError):
     pass  # no viper: CircuitPython, CPython, or a build without the native emitter
+except MemoryError:
+    # Native code needs executable internal RAM, which Bluetooth Classic can
+    # use up on an ESP32: the Python converter plays the same samples.
+    pass
 
 
 def _gone(e, what):
