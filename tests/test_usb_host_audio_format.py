@@ -9,6 +9,7 @@ Audio"), USB Audio 2.0: its speaker offers 24-bit (alt 1) and 16-bit (alt 2) ste
 microphone 16-bit (alt 1) and 24-bit (alt 2) mono, all at 44.1 and 48 kHz.
 """
 
+import importlib.util
 import pathlib
 import sys
 import types
@@ -161,6 +162,28 @@ class MicrophoneStartTests(unittest.TestCase):
         mic.start()
         self.assertFalse(any(e[0] == "wait" for e in self.events))
         mic.stop()
+
+
+class ConverterFallbackTests(unittest.TestCase):
+    def test_python_converter_when_viper_runs_out_of_memory(self):
+        # Compiling the viper converter needs executable internal RAM, which
+        # Bluetooth Classic can use up: the import must still succeed.
+        path = pathlib.Path(audio.__file__)
+        spec = importlib.util.spec_from_file_location("usbdev.host._audio_oom", path)
+        fresh = importlib.util.module_from_spec(spec)
+
+        real_exec = exec
+
+        def no_room(source, *args):
+            # The import system runs the module's code object through exec
+            # too: only the converter's source text runs out of room.
+            if isinstance(source, str):
+                raise MemoryError("memory allocation failed, allocating 1624 bytes")
+            return real_exec(source, *args)
+
+        with mock.patch("builtins.exec", no_room):
+            spec.loader.exec_module(fresh)
+        self.assertIs(fresh._convert, fresh._convert_py)
 
 
 if __name__ == "__main__":
