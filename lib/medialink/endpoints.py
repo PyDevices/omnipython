@@ -134,8 +134,13 @@ class Peers:
             job = [False, None]
             try:
                 _thread.start_new_thread(self._search, (job,))
-            except (OSError, RuntimeError, MemoryError):
+            except (OSError, RuntimeError, MemoryError) as error:
                 self._background = False  # no thread to spare: wait here from now on
+                boarddev.log(
+                    "medialink.endpoints",
+                    "No thread for finding peers: each search now holds up the screen while it waits.",
+                    error,
+                )
             else:
                 self._job = job
                 return False
@@ -153,7 +158,8 @@ class Peers:
             job[1] = self._find()
         except Exception as error:  # raised again from `refresh`, where the caller handles it
             job[1] = error
-        job[0] = True
+        finally:
+            job[0] = True
 
     def _adopt(self, found):
         if isinstance(found, Exception):
@@ -218,8 +224,7 @@ class Peers:
         job = self._job
         if job is not None:
             # The search is using the discovery: let it finish before closing that.
-            start = ticks_ms()
-            while not job[0] and ticks_diff(ticks_ms(), start) < int(self.find_s * 1000) + 3000:
+            while not job[0]:
                 sleep_ms(20)
             self._job = None
         for name in list(self._links):

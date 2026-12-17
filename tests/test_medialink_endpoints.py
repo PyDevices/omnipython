@@ -228,6 +228,51 @@ class SearchInTheBackground(unittest.TestCase):
         peers.close()
 
 
+    def test_close_waits_for_a_search_in_flight_however_long_it_takes(self):
+        class Closing(SlowDiscovery):
+            closed_while_finding = False
+            finding = False
+
+            def find(self, name=None, timeout=2):
+                self.finding = True
+                try:
+                    return SlowDiscovery.find(self, name, timeout)
+                finally:
+                    self.finding = False
+
+            def deinit(self):
+                Closing.closed_while_finding = self.finding
+
+        # Longer than any bound worked out from find_s.
+        found = Closing([("kitchen", ("127.0.0.1", 1))], 3.3)
+        peers = endpoints.Peers(found, find_s=0, skip="me", every_ms=0, background=True)
+        peers.look()
+        self.assertFalse(peers.refresh())
+        peers.close()
+        self.assertFalse(Closing.closed_while_finding)
+
+    def test_a_thread_that_will_not_start_is_reported_and_the_search_runs_here(self):
+        class NoThreads:
+            @staticmethod
+            def start_new_thread(*args):
+                raise RuntimeError("can't create thread")
+
+        logged = []
+        original_thread, original_log = endpoints._thread, endpoints.boarddev.log
+        endpoints._thread = NoThreads
+        endpoints.boarddev.log = lambda source, message, exc=None, **kw: logged.append((source, exc))
+        try:
+            peers = endpoints.Peers(FakeDiscovery([("kitchen", ("127.0.0.1", 1))]), skip="me", every_ms=0, background=True)
+            peers.look()
+            self.assertTrue(peers.refresh())
+        finally:
+            endpoints._thread, endpoints.boarddev.log = original_thread, original_log
+        self.assertEqual(list(peers.found), ["kitchen"])
+        self.assertEqual(len(logged), 1)
+        self.assertIsInstance(logged[0][1], RuntimeError)
+        peers.close()
+
+
 class NoWayToFindPeers(unittest.TestCase):
     def test_the_failure_is_raised_once_and_then_the_list_stays_empty(self):
         def no_discovery(*args):
