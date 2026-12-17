@@ -98,8 +98,8 @@ jobs:
 
   allapps-page:
     # omnipython-builds' "All-apps browser page" workflow takes the
-    # omnipython-release event, builds this tag with the newest apps release
-    # into the browser runtime, and publishes the page.
+    # omnipython-release event, builds this tag with the apps release its
+    # lib-lock.json pins into the browser runtime, and publishes the page.
     needs: publish
     runs-on: ubuntu-latest
     permissions: {}
