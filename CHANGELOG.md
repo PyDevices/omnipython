@@ -1,3 +1,7 @@
+## v0.10.0rc6 (2026-12-17)
+
+- medialink: finding peers no longer stalls the screen for two seconds (#1380)
+
 ## v0.10.0rc5 (2026-12-17)
 
 - lib-lock: audiodsp v0.6.21rc9 (#1377)
