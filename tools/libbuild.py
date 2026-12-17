@@ -57,8 +57,10 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
+from collections.abc import Iterator
 from contextlib import redirect_stdout
 from dataclasses import dataclass, field
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -532,6 +534,7 @@ class Tree:
     minimums: dict[str, dict[str, str]] = field(default_factory=dict)
     # Packages that share a release, and so depend on each other at exactly its version.
     release_groups: dict[str, frozenset[str]] = field(default_factory=dict)
+    bundle_members: list[frozenset[str]] = field(default_factory=list)
 
 
 def family_names(root: Path, split: dict[str, dict]) -> list[str]:
@@ -903,6 +906,7 @@ def _claim(tree: Tree, name: str, origin: str) -> Path:
 def assemble_bundle(pinned: Pinned, source_root: Path, tree: Tree, library: str, local: frozenset[str]) -> None:
     """Each package in the repository's lib/ on its own, and one named for the bundle that requires them all."""
     members = bundle_members(pinned, source_root)
+    tree.bundle_members.append(frozenset(members))
     needs, minimums = _bundle_needs(pinned, source_root, members)
     tree.minimums.update(minimums)
     origin = f"{pinned.repository}@{pinned.ref}"
@@ -1941,6 +1945,60 @@ def cp_mpy_crosses(paths: list[str] | None) -> list[MpyCross]:
     return sorted(crosses, key=lambda cross: int(cross.channel.split(".")[0]))
 
 
+def _bundle_cycles(tree: Tree, deps: dict[str, list[str]]) -> Iterator[list[str]]:
+    """Yield groups of bundle members that can all reach each other."""
+    for members in tree.bundle_members:
+        local = {name: set(deps[name]) & members for name in members}
+        reachable = {}
+        for name in members:
+            seen = set()
+            pending = list(local[name])
+            while pending:
+                dep = pending.pop()
+                if dep not in seen:
+                    seen.add(dep)
+                    pending.extend(local[dep])
+            reachable[name] = seen
+        remaining = set(members)
+        for name in sorted(members):
+            if name in remaining and name in reachable[name]:
+                group = sorted(dep for dep in reachable[name] if name in reachable[dep])
+                yield group
+                remaining.difference_update(group)
+
+
+def _merge_bundle_cycles(
+    tree: Tree, bodies: dict[str, dict[str, dict]], deps: dict[str, list[str]],
+    floors: dict[str, dict[str, str]], pins: dict[str, dict[str, str]],
+) -> None:
+    """Give mutually dependent members one payload and keep each name installable."""
+    for group in _bundle_cycles(tree, deps):
+        keeper, *aliases = group
+        # Every entry point previously reached all these files and requirements.
+        # Keep the aliases pinned to the same release of the shared payload.
+        internal = {name: [dep for dep in deps[name] if dep in group] for name in group}
+        for needs in (floors, pins):
+            required = index_needs(keeper, internal, needs)
+            needs[keeper] = {dep: version for dep, version in required.items() if dep not in group}
+        deps[keeper] = list(dict.fromkeys(dep for name in group for dep in deps[name] if dep not in group))
+        for channel in bodies.values():
+            package = channel[keeper]
+            for name in group:
+                kept = set(channel[name]) - {"v", "hashes", "upstream", "circuitpython", "version", "deps"}
+                if kept:
+                    raise BuildError(f"{name} can't share a payload with {keeper}: it also has {sorted(kept)}")
+            for key in ("hashes", "upstream", "circuitpython"):
+                combined = list(dict.fromkeys(tuple(item) for name in group for item in channel[name].get(key, ())))
+                if combined:
+                    package[key] = combined
+            for alias in aliases:
+                channel[alias] = {"v": PACKAGE_JSON_VERSION, "hashes": [], "version": package["version"]}
+        for alias in aliases:
+            deps[alias] = [keeper]
+            floors[alias] = {}
+            pins[alias] = {keeper: bodies["py"][keeper]["version"]}
+
+
 def compile_index(
     tree: Tree, out: Path, mpy_crosses: list[MpyCross], library: str, upstream: Path | None, prefix: int
 ) -> Compiled:
@@ -1957,6 +2015,7 @@ def compile_index(
     floors_of: dict[str, dict[str, str]] = {}
     pins_of: dict[str, dict[str, str]] = {}
     versions_of: dict[str, str] = {}
+    bodies: dict[str, dict[str, dict]] = {kind: {} for kind in ("py", *(cross.channel for cross in mpy_crosses))}
     with tempfile.TemporaryDirectory(prefix="libbuild-") as scratch:
         scratch_dir = Path(scratch)
         for name in sorted(tree.packages):
@@ -2015,12 +2074,6 @@ def compile_index(
             versions_of[name] = version
             siblings = tree.release_groups.get(name, ())
             pins_of[name] = {dep: version for dep in deps if dep in siblings}
-            pairs = []
-            # Every dep and floor goes in "deps": a key an older omip doesn't
-            # know would leave a board with part of what it asked for.
-            for dep in deps:
-                wanted = pins_of[name].get(dep) or (">=" + floors[dep] if dep in floors else "latest")
-                pairs.append([dep, wanted])
             # What the package needs from micropython-lib. mip and mpremote
             # stop at the first dep they can't find on the index they were
             # given, so these aren't deps: only omip reads this key.
@@ -2045,8 +2098,6 @@ def compile_index(
                 if tree.url_hashes.get(name):
                     # Only omip reads this key: mip fetches each URL every time.
                     body["url_hashes"] = tree.url_hashes[name]
-                if pairs:
-                    body["deps"] = pairs
                 if needed:
                     body["upstream"] = [[dep, "latest"] for dep in needed]
                 if adafruit:
@@ -2057,8 +2108,7 @@ def compile_index(
                     body["target"] = tree.targets[name]
                 if tree.stands_in_for.get(name):
                     body["stands_in_for"] = tree.stands_in_for[name]
-                for stem in ("latest", version):
-                    _write_json(body, out / "package" / kind / name / f"{stem}.json", minify=True)
+                bodies[kind][name] = body
             entries.append(
                 {
                     "name": name,
@@ -2071,6 +2121,28 @@ def compile_index(
                 }
             )
     _check_floors(tree, floors_of, versions_of)
+    _merge_bundle_cycles(tree, bodies, compiled_info.deps, floors_of, pins_of)
+    try:
+        TopologicalSorter(compiled_info.deps).prepare()
+    except CycleError as exc:
+        raise BuildError(f"index dependency cycle: {' -> '.join(exc.args[1])}") from None
+    floor_stems: dict[str, set[str]] = {}
+    for name, deps in compiled_info.deps.items():
+        pairs = []
+        for dep in deps:
+            floor = floors_of[name].get(dep)
+            wanted = pins_of[name].get(dep) or (f">={floor}" if floor else "latest")
+            if wanted.startswith(">="):
+                floor_stems.setdefault(dep, set()).add(wanted)
+            pairs.append([dep, wanted])
+        for channel in bodies.values():
+            if pairs:
+                channel[name]["deps"] = pairs
+    for kind, packages in bodies.items():
+        for name, body in packages.items():
+            # omip enforces the floor. Stock mip asks for it as a file name.
+            for stem in ("latest", body["version"], *sorted(floor_stems.get(name, ()))):
+                _write_json(body, out / "package" / kind / name / f"{stem}.json", minify=True)
     for entry in entries:
         needs = index_needs(entry["name"], compiled_info.deps, floors_of)
         if needs:

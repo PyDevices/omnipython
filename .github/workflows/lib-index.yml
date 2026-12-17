@@ -86,9 +86,14 @@ jobs:
       - name: Build the library tree and the index
         run: python tools/libbuild.py build --out build/lib
 
+      # A tarball, because the index names version floors ">=X.json",
+      # which upload-artifact refuses as a file name.
+      - name: Pack the build
+        run: tar -cf build/package-library.tar -C build lib
+
       - name: Upload the build
         uses: actions/upload-artifact@v7
         with:
           name: package-library
-          path: build/lib
+          path: build/package-library.tar
           retention-days: 14

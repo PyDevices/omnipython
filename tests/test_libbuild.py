@@ -22,6 +22,7 @@ import tempfile
 import tomllib
 import unittest
 from contextlib import redirect_stdout
+from graphlib import TopologicalSorter
 from io import StringIO
 from unittest import mock
 from pathlib import Path
@@ -154,6 +155,12 @@ class BuiltRepository(unittest.TestCase):
             with self.subTest(package=entry["name"]):
                 self.assertEqual(entry["version"], self.version_of(entry["name"]))
                 self.assertTrue(entry["description"])
+
+    def test_generated_deps_are_acyclic(self):
+        names = [entry["name"] for entry in self.everything["packages"]]
+        # Stock mip follows every edge again, so even a single back edge
+        # makes installing anything that reaches it recurse indefinitely.
+        TopologicalSorter({name: self.deps(name) for name in names}).prepare()
 
     def test_every_circuitpython_config_is_on_the_untested_index_as_cp_and_its_folder(self):
         folders = sorted(p.parent.name for p in (ROOT / "board_configs" / "cp").rglob("package.json"))
@@ -1094,6 +1101,8 @@ class Bundle(unittest.TestCase):
         for kind in ("6", "py"):
             body = json.loads((out / "package" / kind / "one" / "latest.json").read_text())
             self.assertEqual(body["deps"], [["icons", ">=0.9.1.dev6"]])
+            folder = out / "package" / kind / "icons"
+            self.assertEqual((folder / ">=0.9.1.dev6.json").read_bytes(), (folder / "latest.json").read_bytes())
             sibling = json.loads((out / "package" / kind / "two" / "latest.json").read_text())
             # In deps, the one key every omip already on a board follows.
             self.assertEqual(sibling["deps"], [["one", "1.2.3"]])
@@ -1152,8 +1161,16 @@ class Bundle(unittest.TestCase):
             libbuild.compile_index(tree, out, [], "lib", None, 8)
         index = out / "index.json"
         listing = json.loads(index.read_text())
+        graph = {}
         for entry in listing["packages"]:
             entry["versions"] = {"py": versions, MPY_CHANNEL: versions}
+            name = entry["name"]
+            body = json.loads((out / "package" / "py" / name / "latest.json").read_text())
+            graph[name] = [dep for dep, _ in body.get("deps", ())]
+        TopologicalSorter(graph).prepare()
+        for name in ("applibs.app", "applibs.ui", "app-clock"):
+            files = libbuild._flatten(out, "py", name)
+            self.assertTrue({"applibs/ui/__init__.py", "applibs/app/__init__.py", "icons.py"} <= {path for path, _ in files})
         index.write_text(json.dumps(listing))
         # Serve Python source on the MicroPython channel, as a package can.
         shutil.copytree(out / "package" / "py", out / "package" / MPY_CHANNEL)
