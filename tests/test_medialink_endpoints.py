@@ -80,13 +80,24 @@ def wait_for(check, seconds=3):
     return None
 
 
+def without_threads(make, *args, **kw):
+    """Make peers that search inline in `refresh`, as on a port without threads."""
+    original = endpoints._thread
+    endpoints._thread = None
+    try:
+        return make(*args, **kw)
+    finally:
+        endpoints._thread = original
+
+
 class PeerEndpoints(unittest.TestCase):
     def setUp(self):
         self.far = Far(0)
         self.port = self.far.link.transport._sock.getsockname()[1]
         self.far.start()
         self.registry = endpointkit.Registry()
-        self.peers = endpoints.register(
+        self.peers = without_threads(
+            endpoints.register,
             self.registry,
             discovery=FakeDiscovery([("kitchen", ("127.0.0.1", self.port)), ("me", ("127.0.0.1", 1))]),
             skip="me",
@@ -171,7 +182,7 @@ class PeerEndpoints(unittest.TestCase):
         far = Far(0)
         found = FakeDiscovery([("kitchen", ("127.0.0.1", 1))])
         registry = endpointkit.Registry()
-        peers = endpoints.register(registry, discovery=found, skip="me", every_ms=0)
+        peers = without_threads(endpoints.register, registry, discovery=found, skip="me", every_ms=0)
         registry.poll()
         self.assertEqual(peers.found, {})
         peers.close()
@@ -180,6 +191,95 @@ class PeerEndpoints(unittest.TestCase):
     def test_opening_an_unchosen_peer_fails_loudly(self):
         with self.assertRaises(OSError):
             endpoints.open_sink(self.registry)
+
+
+class SlowDiscovery(FakeDiscovery):
+    def __init__(self, found, wait_s):
+        FakeDiscovery.__init__(self, found)
+        self.wait_s = wait_s
+
+    def find(self, name=None, timeout=2):
+        time.sleep(self.wait_s)
+        return list(self.found)
+
+
+class SearchInTheBackground(unittest.TestCase):
+    def test_a_slow_search_does_not_hold_up_the_poll_that_starts_it(self):
+        found = SlowDiscovery([("kitchen", ("127.0.0.1", 1))], 0.4)
+        registry = endpointkit.Registry()
+        peers = endpoints.register(registry, discovery=found, skip="me", every_ms=0)
+        peers.look()
+        started = time.time()
+        registry.poll()
+        self.assertLess(time.time() - started, 0.2)
+        self.assertEqual(peers.found, {})
+        deadline = time.time() + 3
+        while time.time() < deadline and not peers.found:
+            time.sleep(0.05)
+            peers.look()
+            registry.poll()
+        self.assertEqual(list(peers.found), ["kitchen"])
+        self.assertEqual(registry.endpoints("audio.out")[0].local_id, "kitchen")
+        peers.close()
+
+    def test_a_search_that_failed_raises_from_the_poll_that_takes_its_answer(self):
+        class Broken(FakeDiscovery):
+            def find(self, name=None, timeout=2):
+                raise OSError("no network")
+
+        peers = endpoints.Peers(Broken([]), skip="me", every_ms=0)
+        peers.look()
+        self.assertFalse(peers.refresh())
+        deadline = time.time() + 3
+        with self.assertRaises(OSError):
+            while time.time() < deadline:
+                time.sleep(0.02)
+                peers.refresh()
+        peers.close()
+
+    def test_close_waits_for_a_search_in_flight_however_long_it_takes(self):
+        class Closing(SlowDiscovery):
+            closed_while_finding = False
+            finding = False
+
+            def find(self, name=None, timeout=2):
+                self.finding = True
+                try:
+                    return SlowDiscovery.find(self, name, timeout)
+                finally:
+                    self.finding = False
+
+            def deinit(self):
+                Closing.closed_while_finding = self.finding
+
+        # Longer than any bound worked out from find_s.
+        found = Closing([("kitchen", ("127.0.0.1", 1))], 3.3)
+        peers = endpoints.Peers(found, find_s=0, skip="me", every_ms=0)
+        peers.look()
+        self.assertFalse(peers.refresh())
+        peers.close()
+        self.assertFalse(Closing.closed_while_finding)
+
+    def test_a_thread_that_will_not_start_is_reported_and_the_search_runs_here(self):
+        class NoThreads:
+            @staticmethod
+            def start_new_thread(*args):
+                raise RuntimeError("can't create thread")
+
+        logged = []
+        original_thread, original_log = endpoints._thread, endpoints.boarddev.log
+        endpoints._thread = NoThreads
+        endpoints.boarddev.log = lambda source, message, exc=None, **kw: logged.append((source, exc))
+        try:
+            peers = endpoints.Peers(FakeDiscovery([("kitchen", ("127.0.0.1", 1))]), skip="me", every_ms=0)
+            peers.look()
+            self.assertTrue(peers.refresh())
+        finally:
+            endpoints._thread, endpoints.boarddev.log = original_thread, original_log
+        self.assertEqual(list(peers.found), ["kitchen"])
+        self.assertEqual(len(logged), 1)
+        self.assertIsInstance(logged[0][1], RuntimeError)
+        peers.close()
 
 
 class NoWayToFindPeers(unittest.TestCase):
@@ -191,7 +291,7 @@ class NoWayToFindPeers(unittest.TestCase):
         original = endpoints.Network
         endpoints.Network = no_discovery
         try:
-            peers = endpoints.register(registry, skip="me", every_ms=0)
+            peers = without_threads(endpoints.register, registry, skip="me", every_ms=0)
             provider = registry.providers("camera")[0]
             self.assertEqual(registry.endpoints("camera"), [])  # registering opened nothing
             provider.look()
