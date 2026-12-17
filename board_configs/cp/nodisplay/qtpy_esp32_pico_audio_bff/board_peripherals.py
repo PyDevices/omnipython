@@ -26,7 +26,7 @@ import board
 import boarddev
 
 PERIPHERALS = frozenset({"audio_out", "audio_power", "boot_button"})
-STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": "NEOPIXEL"})
+STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": "NEOPIXEL", "power": "NEOPIXEL_POWER"})
 
 # Audio roles are factories: the caller gets the callable, so I2S is claimed
 # only when an app asks for the player.
