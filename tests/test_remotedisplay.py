@@ -379,6 +379,15 @@ class TestOnMicroPython(unittest.TestCase):
             crc = int(_line(proc, "crc").split()[1], 16)
             c = _Client(port)
             c.hello()
+            c.sock.settimeout(5)
+            op, payload = c.message()
+            self.assertEqual(op, 2)
+            c.apply(payload)
+            # The top strips paint while the rest of the frame is still on its way.
+            red = (8 * c.w + 8) * 2
+            green = (35 * c.w + 52) * 2
+            self.assertEqual(c.frame[red : red + 2], b"\x00\xf8")
+            self.assertEqual(c.frame[green : green + 2], b"\x00\x00")
             c.until_crc(crc)
             # The picture's flat areas went as runs, the few-coloured
             # checks as a palette, and the varied rows raw.
