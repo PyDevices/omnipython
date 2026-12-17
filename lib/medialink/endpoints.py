@@ -72,13 +72,9 @@ class Peers:
             gives up. Each try waits the link's ``ack_timeout_ms`` (300 ms) for
             an answer, and on Wi-Fi a board's first answer after a quiet spell
             can take longer than that.
-        background (bool or None): search on a second thread, so `refresh`
-            returns at once and the program keeps drawing while it waits for
-            answers. None (the default) does that where there are threads and
-            searches in `refresh` where there aren't.
     """
 
-    def __init__(self, discovery=None, find_s=1, every_ms=10000, skip=None, make_transport=None, hello_tries=3, background=None):
+    def __init__(self, discovery=None, find_s=1, every_ms=10000, skip=None, make_transport=None, hello_tries=3):
         self.discovery = discovery
         self.hello_tries = hello_tries
         self._failed = False
@@ -91,7 +87,7 @@ class Peers:
         self._searched = None
         self._looked = None
         self._links = {}  # name -> [link, how many endpoints hold it]
-        self._background = _thread is not None if background is None else bool(background)
+        self._background = _thread is not None  # search on a second thread where there are threads
         self._job = None  # [finished, found or the error] of a search on its thread
 
     def look(self):
@@ -102,12 +98,12 @@ class Peers:
         """Search for peers when someone `look`ed in the last two seconds and ``every_ms`` have passed since the last search; True when the list changed.
 
         A search waits for answers, about two seconds with both ways of
-        finding peers. With ``background`` it waits on a second thread: this
-        starts it and returns False, and the call after it ends takes the
-        answers and returns True if the list changed. Without, it waits here,
-        so one nobody asked for would stall a status bar that polls every
-        second, and one a person did ask for stalls whatever else the program
-        draws.
+        finding peers. Where there are threads it waits on a second one:
+        this starts it and returns False, and the call after it ends takes
+        the answers and returns True if the list changed. Where there are
+        none, it waits here, so one nobody asked for would stall a status
+        bar that polls every second, and one a person did ask for stalls
+        whatever else the program draws.
         """
         job = self._job
         if job is not None:
