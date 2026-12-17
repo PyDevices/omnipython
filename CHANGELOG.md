@@ -1,3 +1,9 @@
+## v0.10.0rc5 (2026-12-17)
+
+- lib-lock: audiodsp v0.6.21rc9 (#1377)
+- lib index: stock mip installs the app libraries without recursing (#1373)
+- remotedisplay: a tap's result reaches the browser sooner (#1374)
+
 ## v0.10.0rc4 (2026-12-17)
 
 - lib-lock: apps v0.2.1rc16 (#1372)
