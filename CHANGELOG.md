@@ -1,3 +1,9 @@
+## v0.10.0rc4 (2026-12-17)
+
+- lib-lock: apps v0.2.1rc16 (#1372)
+- usbdev.host.audio: plays through Bluetooth Classic's memory squeeze (#1371)
+- lib-lock: pygraphics v0.3.1rc2 (#1370)
+
 ## v0.10.0rc3 (2026-12-16)
 
 - bledev.security: list bonded BLE peers by address (#1368)
