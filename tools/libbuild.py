@@ -1983,6 +1983,10 @@ def _merge_bundle_cycles(
         deps[keeper] = list(dict.fromkeys(dep for name in group for dep in deps[name] if dep not in group))
         for channel in bodies.values():
             package = channel[keeper]
+            for name in group:
+                kept = set(channel[name]) - {"v", "hashes", "upstream", "circuitpython", "version", "deps"}
+                if kept:
+                    raise BuildError(f"{name} can't share a payload with {keeper}: it also has {sorted(kept)}")
             for key in ("hashes", "upstream", "circuitpython"):
                 combined = list(dict.fromkeys(tuple(item) for name in group for item in channel[name].get(key, ())))
                 if combined:
@@ -2122,22 +2126,18 @@ def compile_index(
         TopologicalSorter(compiled_info.deps).prepare()
     except CycleError as exc:
         raise BuildError(f"index dependency cycle: {' -> '.join(exc.args[1])}") from None
-    floor_stems: dict[str, set[str]] = {}
     for name, deps in compiled_info.deps.items():
         pairs = []
         for dep in deps:
             floor = floors_of[name].get(dep)
             wanted = pins_of[name].get(dep) or (f">={floor}" if floor else "latest")
-            if wanted.startswith(">="):
-                floor_stems.setdefault(dep, set()).add(wanted)
             pairs.append([dep, wanted])
         for channel in bodies.values():
             if pairs:
                 channel[name]["deps"] = pairs
     for kind, packages in bodies.items():
         for name, body in packages.items():
-            # omip enforces the floor. Stock mip uses it as a JSON filename.
-            for stem in ("latest", body["version"], *sorted(floor_stems.get(name, ()))):
+            for stem in ("latest", body["version"]):
                 _write_json(body, out / "package" / kind / name / f"{stem}.json", minify=True)
     for entry in entries:
         needs = index_needs(entry["name"], compiled_info.deps, floors_of)

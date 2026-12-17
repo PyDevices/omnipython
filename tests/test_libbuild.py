@@ -1101,8 +1101,6 @@ class Bundle(unittest.TestCase):
         for kind in ("6", "py"):
             body = json.loads((out / "package" / kind / "one" / "latest.json").read_text())
             self.assertEqual(body["deps"], [["icons", ">=0.9.1.dev6"]])
-            folder = out / "package" / kind / "icons"
-            self.assertEqual((folder / ">=0.9.1.dev6.json").read_bytes(), (folder / "latest.json").read_bytes())
             sibling = json.loads((out / "package" / kind / "two" / "latest.json").read_text())
             # In deps, the one key every omip already on a board follows.
             self.assertEqual(sibling["deps"], [["one", "1.2.3"]])
