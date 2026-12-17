@@ -80,6 +80,7 @@ _TH = 16
 _HEAD = 16  # bytes before each rectangle's pixels
 _WS_ROOM = 10  # a WebSocket header fits in front of the payload
 _BUF = 32768  # bytes of pixels packed per message, at least
+_SEND_RETRY_MS = 8
 
 _MAX_HEADER = 4096
 _again = webserver.again
@@ -172,8 +173,9 @@ class RemoteServer:
             Default `omnipython.webserver.PORT` (80).
         path (str): Where the display lives on the board's web server.
             Default ``/display``.
-        period_ms (int): How often to look for changes and send them.
-            Default 40 (25 times a second at most).
+        period_ms (int): How often to poll the browser and look for changes
+            when idle. Default 40. Drawing or a pending send can wake the
+            server sooner.
         sweep_ms (int): How often to compare the whole frame, for drawing
             the display wasn't told about (a program painting
             ``framebuffers()`` directly without ``flush_rect``). Between
@@ -251,6 +253,7 @@ class RemoteServer:
         name = _own_name()
         self.name_url = "http://%s.local%s" % (name, at) if name else None
         self._page = _titled(PAGE, _board_name())
+        self._retry_ms = min(period_ms, _SEND_RETRY_MS)
         self._timer = every(period_ms, self.poll, name="remotedisplay")
         self.entry = webserver.announce() if advertise else None
         if self.name_url:
@@ -294,6 +297,8 @@ class RemoteServer:
         hint = self._hint
         if hint is None:
             self._hint = [x, y, x1, y1]
+            if not self._mjpeg and self._timer.due_in > self._retry_ms:
+                self._timer.reschedule(self._retry_ms)
             return
         if x < hint[0]:
             hint[0] = x
@@ -340,6 +345,7 @@ class RemoteServer:
         """
         w, h = self._w, self._h
         flags = self._flags
+        large_change = False
         if self._range is None:
             tiles = self._tiles()
             if self._nlossy:
@@ -357,7 +363,8 @@ class RemoteServer:
                 for i in range(len(flags)):
                     flags[i] = 1
                 n = len(flags)
-            if n >= len(flags) >> 3 and self._send_jpeg(fb, stride, tiles):
+            large_change = n >= max(1, len(flags) >> 3)
+            if large_change and self._send_jpeg(fb, stride, tiles):
                 return 0
             if self._nlossy:
                 lossy = self._lossy
@@ -415,6 +422,12 @@ class RemoteServer:
                 t = t1
             ty += 1
             t = tx0
+            # Let the browser paint the first changed strips before packing
+            # the rest. A compact full-screen change can still be slow to
+            # encode and send as one message.
+            if large_change and off > _WS_ROOM and ty >= ty0 + 2 and ty < ty1:
+                self._cursor = (ty, t)
+                return off - _WS_ROOM
         self._range = None
         self._fb = None
         return off - _WS_ROOM
@@ -539,6 +552,8 @@ class RemoteServer:
                 self._drop_view()
             return
         if self._out is not None and self._flush_frame():
+            if not self._mjpeg and _timer is not None:
+                _timer.reschedule(self._retry_ms)
             return
         if self._view is None:
             return
@@ -548,6 +563,8 @@ class RemoteServer:
         n = self._encode()
         if n:
             self._send_frame(n)
+        if _timer is not None and (self._out is not None or self._range is not None):
+            _timer.reschedule(self._retry_ms)
 
     def _waiting(self):
         # Browsers that opened the WebSocket and haven't given the password yet.
@@ -654,6 +671,12 @@ class RemoteServer:
         self._let_go()
         self._view = conn
         self._pressed = set()
+        pool = sockets.pool()
+        try:
+            # Let small display messages go out without waiting for an ACK.
+            conn.sock.setsockopt(pool.IPPROTO_TCP, pool.TCP_NODELAY, 1)
+        except (OSError, AttributeError):
+            pass
         self._start_view()
         conn.flush()
 
@@ -954,7 +977,7 @@ def mirror(display, port=None, period_ms=40, sweep_ms=2000, password=None, adver
         display: The panel's display driver.
         port (int): The board's web server port, if it isn't running yet.
             Default 80.
-        period_ms (int): How often to send changes. Default 40.
+        period_ms (int): Idle polling interval. Default 40.
         sweep_ms (int): How often to compare the whole frame, for drawing
             that bypassed the display's methods. Default 2000.
         password (str): Asked for before a browser sees or uses the
@@ -984,19 +1007,22 @@ def _watch(display, server):
     live = [True]
 
     def blit(buf, x, y, w, h):
+        result = blit_rect(buf, x, y, w, h)
         if live[0]:
             note(x, y, w, h)
-        return blit_rect(buf, x, y, w, h)
+        return result
 
     def fill(x, y, w, h, c):
+        result = fill_rect(x, y, w, h, c)
         if live[0]:
             note(x, y, w, h)
-        return fill_rect(x, y, w, h, c)
+        return result
 
     def flush(x, y, w, h):
+        result = flush_rect(x, y, w, h)
         if live[0]:
             note(x, y, w, h)
-        return flush_rect(x, y, w, h)
+        return result
 
     def unwatch():
         live[0] = False
@@ -1022,7 +1048,7 @@ class RemoteDisplay(FBDisplay):
         height (int): Height in pixels. Default 320.
         port (int): The board's web server port, if it isn't running yet.
             Default 80.
-        period_ms (int): How often to send changes. Default 40.
+        period_ms (int): Idle polling interval. Default 40.
         sweep_ms (int): How often to compare the whole frame. Default 2000.
         path (str): Where the display lives on the board's web server.
             Default ``/display``.
@@ -1061,14 +1087,16 @@ class RemoteDisplay(FBDisplay):
             self.server._full = True
 
     def blit_rect(self, buf, x, y, w, h):
+        result = super().blit_rect(buf, x, y, w, h)
         if self.server is not None:
             self.server.note(x, y, w, h)
-        return super().blit_rect(buf, x, y, w, h)
+        return result
 
     def fill_rect(self, x, y, w, h, c):
+        result = super().fill_rect(x, y, w, h, c)
         if self.server is not None:
             self.server.note(x, y, w, h)
-        return super().fill_rect(x, y, w, h, c)
+        return result
 
     def flush_rect(self, x, y, w, h):
         """Note an area painted straight into the frame. Returns True."""

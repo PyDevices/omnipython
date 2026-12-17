@@ -6,6 +6,7 @@ OmniPython core.
 | Script | Purpose |
 |---|---|
 | [`input_probe.py`](input_probe.py) | Core displaydev/appdev keyboard and keypad diagnostics |
+| [`measure_remote_tap.py`](measure_remote_tap.py) | Times a browser tap on a remote display until its result is painted (needs Playwright) |
 | [`test_timers.py`](test_timers.py) | Public multimer timer probe for any supported interpreter |
 | [`ps_debug.py`](ps_debug.py) | Headless CDP console, network request, and WASM error diagnostic probe |
 | [`ps_shot.py`](ps_shot.py) | Timed headless browser screenshot runner with process watchdog |
