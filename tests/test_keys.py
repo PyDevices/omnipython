@@ -43,6 +43,38 @@ class TestKeyTables(unittest.TestCase):
             self.assertIsInstance(getattr(keys, name), int)
 
 
+class TestChordName(unittest.TestCase):
+    def test_the_calculators_shortcuts(self):
+        for key, mod, want in (
+            (keys.K_m, keys.KMOD_LCTRL, "ctrl+m"),
+            (keys.K_h, keys.KMOD_RCTRL, "ctrl+h"),
+            (keys.K_F9, 0, "f9"),
+            (keys.K_ESCAPE, 0, "escape"),
+            (keys.K_DELETE, 0, "delete"),
+            (keys.K_BACKSPACE, 0, "backspace"),
+            (keys.K_RETURN, 0, "enter"),
+            (keys.K_KP_ENTER, 0, "enter"),
+        ):
+            self.assertEqual(keys.chord_name(key, mod), want)
+
+    def test_modifiers_come_in_one_order(self):
+        both = keys.KMOD_LSHIFT | keys.KMOD_LALT | keys.KMOD_LCTRL
+        self.assertEqual(keys.chord_name(keys.K_z, both), "ctrl+shift+alt+z")
+
+    def test_a_letter_is_lowercase_whatever_shift_or_caps_say(self):
+        self.assertEqual(keys.chord_name(ord("M"), keys.KMOD_CAPS), "m")
+
+    def test_keypad_keys_are_the_characters_they_type(self):
+        self.assertEqual(keys.chord_name(keys.K_KP_7), "7")
+        self.assertEqual(keys.chord_name(keys.K_KP_0), "0")
+        self.assertEqual(keys.chord_name(keys.K_KP_PLUS), "+")
+        self.assertEqual(keys.chord_name(keys.K_F12), "f12")
+
+    def test_a_modifier_on_its_own_has_no_name(self):
+        self.assertIsNone(keys.chord_name(keys.K_LCTRL, keys.KMOD_LCTRL))
+        self.assertIsNone(keys.chord_name(0x7FFFFFFF))
+
+
 class TestDomNamedKeys(unittest.TestCase):
     def test_arrows_and_enter(self):
         self.assertEqual(key_to_keycode("ArrowUp"), keys.K_UP)

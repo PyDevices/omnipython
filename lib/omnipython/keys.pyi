@@ -266,6 +266,8 @@ KMOD_SHIFT: int
 KMOD_ALT: int
 KMOD_GUI: int
 
+def chord_name(keycode: int, mod: int = 0) -> str | None:
+    """Name a key press with its modifiers, as a lowercase string (``"ctrl+m"``, ``"f9"``)."""
 def chord_matches(chord: tuple[int, int] | None, keycode: int, mod: int) -> bool:
     """Return `True` if `(keycode, mod)` satisfies a `(key_code, modifier_mask)` chord."""
 def hid_keycode(usage: int) -> int | None:
