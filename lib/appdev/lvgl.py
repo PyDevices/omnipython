@@ -390,8 +390,8 @@ _key_listeners = []
 def on_key(callback):
     """Hear every key press as a named chord, with its modifiers.
 
-    LVGL's keypad carries no modifier flags: Ctrl+M reaches a widget as Enter,
-    Ctrl+H as Backspace, and F9 not at all. ``callback(chord, event)`` is called
+    LVGL's keypad carries no modifier flags, so a widget can't tell Ctrl+M
+    from a plain M (a focused text area types the "m"), and it never sees F9. ``callback(chord, event)`` is called
     for each key going down, from any keyboard LVGL reads (the display's own,
     a USB or Bluetooth one, a cast's), with *chord* as `omnipython.keys.chord_name`
     names it (``"ctrl+m"``, ``"f9"``, ``"escape"``, ``"7"``) and *event* the
