@@ -64,7 +64,7 @@ def _install_byteswap():
     # the Python loop below takes 1.5 s. It's compiled from source here because
     # this module is often installed as a portable .mpy, which can't hold viper
     # code, and a port without the viper emitter rejects it at compile time.
-    if _mp is not None:
+    if sys.implementation.name == "micropython" and _mp is not None:
         scope = {}
         try:
             exec(_VIPER_BYTESWAP, scope)  # noqa: S102 (fixed source above)

@@ -9,6 +9,8 @@ Backends subclass `PCMOutput`, `PCMInput`, and
 and is never imported from here.
 """
 
+import sys
+
 try:
     import asyncio
 except ImportError:  # pragma: no cover - uasyncio name on older firmware
@@ -536,6 +538,13 @@ def scale16(src: ptr16, dst: ptr16, n: int, gain: int):
 
 
 def _install_scale16():
+    # Ask the interpreter, not the compiler: the omnipython `micropython`
+    # shim imports on CPython and Pyodide, where `viper` does nothing and
+    # Python 3.14 compiles `ptr16` annotations without complaint, so a
+    # compile that succeeds proves nothing. Without the emitter the loop
+    # would index byte memoryviews as 16-bit samples.
+    if sys.implementation.name != "micropython":
+        return None
     try:
         import micropython
     except ImportError:
