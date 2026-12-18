@@ -626,6 +626,75 @@ def chord_matches(chord, keycode, mod):
     return all(not (chord_mod & group and not mod & group) for group in _MOD_GROUPS)
 
 
+# --- Named chords ---------------------------------------------------------
+
+_CHORD_KEYS = {
+    K_RETURN: "enter",
+    K_KP_ENTER: "enter",
+    K_ESCAPE: "escape",
+    K_BACKSPACE: "backspace",
+    K_DELETE: "delete",
+    K_TAB: "tab",
+    K_SPACE: "space",
+    K_UP: "up",
+    K_DOWN: "down",
+    K_LEFT: "left",
+    K_RIGHT: "right",
+    K_HOME: "home",
+    K_END: "end",
+    K_PAGEUP: "pageup",
+    K_PAGEDOWN: "pagedown",
+    K_INSERT: "insert",
+    K_KP_DIVIDE: "/",
+    K_KP_MULTIPLY: "*",
+    K_KP_MINUS: "-",
+    K_KP_PLUS: "+",
+    K_KP_PERIOD: ".",
+    K_KP_EQUALS: "=",
+}
+_MOD_WORDS = ((KMOD_CTRL, "ctrl"), (KMOD_SHIFT, "shift"), (KMOD_ALT, "alt"), (KMOD_GUI, "gui"))
+
+
+def chord_name(keycode, mod=0):
+    """Name a key press with its modifiers, as a lowercase string.
+
+    Modifiers come first in the order ``ctrl``, ``shift``, ``alt``, ``gui``,
+    joined to the key with ``+``: ``"ctrl+m"``, ``"ctrl+shift+z"``, ``"f9"``,
+    ``"escape"``, ``"enter"``, ``"delete"``, ``"backspace"``. A character key
+    is its character (``"7"``, ``"+"``, ``"a"``), and a keypad key is the
+    character it types. Shift, Caps Lock and Num Lock don't change a letter's
+    name. Left and right modifiers count the same.
+
+    With Ctrl, Alt or GUI held, a punctuation key's name depends on the host:
+    SDL reports the unshifted key (Ctrl+Shift+= is ``"ctrl+shift+="``) and a
+    browser the shifted one (``"ctrl+shift++"``). Shortcuts that should read
+    the same everywhere use letters, digits and the named keys.
+
+    Args:
+        keycode (int): A ``K_*`` code, as ``events.Key.key`` carries it.
+        mod (int): The ``KMOD_*`` mask held with it.
+
+    Returns:
+        str | None: The name, or None for a key with none (a modifier on its
+        own, or an unknown key).
+    """
+    if keycode in _CHORD_KEYS:
+        base = _CHORD_KEYS[keycode]
+    elif K_F1 <= keycode <= K_F1 + 11:
+        base = "f%d" % (keycode - K_F1 + 1)
+    elif K_KP_1 <= keycode <= K_KP_9:
+        base = str(keycode - K_KP_1 + 1)
+    elif keycode == K_KP_0:
+        base = "0"
+    elif 32 < keycode < 127:
+        base = chr(keycode).lower()
+    else:
+        return None
+    parts = [word for group, word in _MOD_WORDS if mod & group]
+    parts.append(base)
+    return "+".join(parts)
+
+
 # --- HID keyboards --------------------------------------------------------
 #
 # The one table from HID keyboard usages to these codes. A USB keyboard's

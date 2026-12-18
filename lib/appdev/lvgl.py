@@ -384,6 +384,42 @@ def give_back_keys(callback):
         _key_takers.remove(callback)
 
 
+_key_listeners = []
+
+
+def on_key(callback):
+    """Hear every key press as a named chord, with its modifiers.
+
+    LVGL's keypad carries no modifier flags, so a widget can't tell Ctrl+M
+    from a plain M (a focused text area types the "m"), and it never sees
+    F9. ``callback(chord, event)`` is called for each key going down, from
+    any keyboard LVGL reads (the display's own, a USB or Bluetooth one, a
+    cast's), with *chord* as `omnipython.keys.chord_name` names it
+    (``"ctrl+m"``, ``"f9"``, ``"escape"``, ``"7"``) and *event* the
+    ``omnipython.events.Key``. LVGL still gets the key too. A key the
+    `take_keys` taker gets doesn't come here. Hold on to *callback* to give it
+    up with `off_key`.
+    """
+    if callback not in _key_listeners:
+        _key_listeners.append(callback)
+
+
+def off_key(callback):
+    """Stop calling *callback* (from `on_key`)."""
+    if callback in _key_listeners:
+        _key_listeners.remove(callback)
+
+
+def _chord_of(event, mods):
+    """The chord *event* is, with *mods* held: Shift and Caps change a plain
+    character (Shift+= is ``"+"``) and a Ctrl, Alt or GUI chord keeps them."""
+    key = event.key
+    mod = (getattr(event, "mod", 0) or 0) | mods
+    if isinstance(key, int) and 32 < key < 127 and not mod & (keys.KMOD_CTRL | keys.KMOD_ALT | keys.KMOD_GUI):
+        return keys.chord_name(_apply_mods(key, mod), 0)
+    return keys.chord_name(key, mod)
+
+
 class VirtualDevices:
     """Fan one host input into LVGL pointer, encoder, and keypad inputs."""
 
@@ -1738,6 +1774,11 @@ def _make_keypad_cb(device):
                 elif event.type == events.KEYUP:
                     st["mods"] &= ~bit
             else:
+                if event.type == events.KEYDOWN and _key_listeners:
+                    chord = _chord_of(event, st["mods"])
+                    if chord is not None:
+                        for listener in tuple(_key_listeners):
+                            listener(chord, event)
                 key = _lv_key_from_event(event, st["mods"])
                 if key is not None:
                     if event.type == events.KEYDOWN:

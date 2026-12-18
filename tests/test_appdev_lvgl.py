@@ -1070,6 +1070,82 @@ class KeyTakersTest(unittest.TestCase):
 
 
 
+class KeyChordsTest(unittest.TestCase):
+    """``on_key``: a listener hears each key down as a chord, and LVGL still gets it."""
+
+    def setUp(self):
+        from omnipython import events, keys
+
+        self.events, self.keys = events, keys
+
+        class Key:
+            def __getattr__(self, name):
+                return {"ENTER": 10, "BACKSPACE": 8, "ESC": 27, "DEL": 127, "NEXT": 9, "PREV": 11,
+                        "LEFT": 20, "RIGHT": 19, "UP": 17, "DOWN": 18, "HOME": 2, "END": 3}[name]
+
+        lv = types.SimpleNamespace(
+            KEY=Key(), INDEV_STATE=types.SimpleNamespace(PRESSED=1, RELEASED=0))
+        ns = {"events": events, "keys": keys, "lv": lv, "_key_listeners": []}
+        source = DISPLAY_DRIVER.read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "_SHIFT_MAP":
+                exec(compile(ast.get_source_segment(source, node), str(DISPLAY_DRIVER), "exec"), ns)
+        for name in ("_modifier_bit", "_apply_mods", "_lv_key_from_event", "_make_keypad_cb",
+                     "_chord_of", "on_key", "off_key"):
+            exec(compile(_function_source(name), str(DISPLAY_DRIVER), "exec"), ns)
+        self.ns = ns
+        self.heard = []
+        ns["on_key"](lambda chord, event: self.heard.append(chord))
+        self.cb = ns["_make_keypad_cb"](types.SimpleNamespace())
+        self.data = types.SimpleNamespace(state=0, key=0)
+
+    def press(self, key, mod=0, name="", up=False):
+        e = self.events
+        self.cb(e.Key(e.KEYUP if up else e.KEYDOWN, name, key, mod, 0, None), None, self.data)
+
+    def test_ctrl_m_and_ctrl_h_keep_their_names_though_lvgl_sees_the_plain_letter(self):
+        k = self.keys
+        self.press(k.K_LCTRL, k.KMOD_LCTRL, "Left Ctrl")
+        self.press(k.K_m, k.KMOD_LCTRL, "M")
+        self.press(k.K_h, 0, "H")          # a host that sends no flags: the held Ctrl counts
+        self.assertEqual(self.heard, ["ctrl+m", "ctrl+h"])
+        self.assertEqual(self.data.key, ord("h"))
+
+    def test_a_ctrl_m_with_no_ctrl_events_comes_from_the_flags(self):
+        self.press(self.keys.K_m, self.keys.KMOD_CTRL, "M")
+        self.assertEqual(self.heard, ["ctrl+m"])
+
+    def test_f9_is_heard_though_lvgl_has_no_key_for_it(self):
+        self.press(self.keys.K_F9, 0, "F9")
+        self.assertEqual(self.heard, ["f9"])
+        self.assertEqual(self.data.state, 0)
+
+    def test_plain_keys_and_shifted_characters(self):
+        k = self.keys
+        self.press(k.K_RETURN, 0, "Return")
+        self.press(k.K_ESCAPE, 0, "Escape")
+        self.press(k.K_EQUALS, k.KMOD_LSHIFT, "=")
+        self.press(ord("7"), 0, "7")
+        self.assertEqual(self.heard, ["enter", "escape", "+", "7"])
+
+    def test_lvgl_still_gets_the_key(self):
+        self.press(self.keys.K_RETURN, 0, "Return")
+        self.assertEqual((self.data.state, self.data.key), (1, 10))
+
+    def test_releases_and_a_bare_modifier_are_not_heard(self):
+        k = self.keys
+        self.press(k.K_LCTRL, k.KMOD_LCTRL, "Left Ctrl")
+        self.press(k.K_m, k.KMOD_LCTRL, "M", up=True)
+        self.assertEqual(self.heard, [])
+
+    def test_off_key_stops_it(self):
+        listener = self.ns["_key_listeners"][0]
+        self.ns["off_key"](listener)
+        self.press(self.keys.K_F9, 0, "F9")
+        self.assertEqual(self.heard, [])
+
+
 class _Obj:
     """The slice of an LVGL object the wheel's scroll looks at."""
 

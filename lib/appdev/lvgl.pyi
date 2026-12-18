@@ -124,6 +124,10 @@ def take_keys(callback: Callable[[Any], None]) -> bool:
     """Send the keys typed on the display itself to *callback* instead of LVGL."""
 def give_back_keys(callback: Callable[[Any], None]) -> None:
     """Stop sending the display's keys to *callback* (from `take_keys`)."""
+def on_key(callback: Callable[[str, Any], None]) -> None:
+    """Hear every key press as a named chord, with its modifiers."""
+def off_key(callback: Callable[[str, Any], None]) -> None:
+    """Stop calling *callback* (from `on_key`)."""
 def cursor(device: Any) -> Any:
     """The cursor `create_devices` drew for *device*, a `Mouse`, or None."""
 
