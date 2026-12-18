@@ -1,3 +1,9 @@
+## v0.10.0rc9 (2026-12-18)
+
+- lib-lock: audiodsp v0.6.21rc10 (#1390)
+- Stack page: Stompbox, one live effect with a bypass switch (#1384)
+- Stack: Calculator joins the apps you can run (#1388)
+
 ## v0.10.0rc8 (2026-12-18)
 
 - appdev.lvgl: apps hear Ctrl+M, F9 and other shortcuts by name (#1387)
