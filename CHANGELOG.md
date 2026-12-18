@@ -1,3 +1,8 @@
+## v0.10.0rc7 (2026-12-18)
+
+- audiodev: volume scaling and browser cushion under Pyodide (#1385)
+- stack: MultiFX replaces Stompbox (#1382)
+
 ## v0.10.0rc6 (2026-12-17)
 
 - medialink: finding peers no longer stalls the screen for two seconds (#1380)
