@@ -166,8 +166,9 @@ def audio_out(format=None, **kwargs):
             # of the drum machine). Six chunks (60ms) measured 2, at a
             # note-to-sound cost that stays acceptable for live pads.
             pump_kwargs.setdefault("lookahead_chunks", 6)
-        elif host_kind() == "wasm":
-            # A browser is the same shape and for the same reason. The 10ms
+        elif host_kind() == "wasm" or sys.platform == "emscripten":
+            # A browser, MicroPython's or Pyodide's, is the same shape and for the
+            # same reason. The 10ms
             # tick this profile asks for is not what a page delivers: the
             # gallery's piano, measured buffer by buffer out of the page's
             # own AudioContext, gets one every 23ms and sometimes 90. A
