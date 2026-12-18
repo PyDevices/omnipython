@@ -1,3 +1,7 @@
+## v0.10.0rc8 (2026-12-18)
+
+- appdev.lvgl: apps hear Ctrl+M, F9 and other shortcuts by name (#1387)
+
 ## v0.10.0rc7 (2026-12-18)
 
 - audiodev: volume scaling and browser cushion under Pyodide (#1385)
