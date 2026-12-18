@@ -665,6 +665,11 @@ def chord_name(keycode, mod=0):
     character it types. Shift, Caps Lock and Num Lock don't change a letter's
     name. Left and right modifiers count the same.
 
+    With Ctrl, Alt or GUI held, a punctuation key's name depends on the host:
+    SDL reports the unshifted key (Ctrl+Shift+= is ``"ctrl+shift+="``) and a
+    browser the shifted one (``"ctrl+shift++"``). Shortcuts that should read
+    the same everywhere use letters, digits and the named keys.
+
     Args:
         keycode (int): A ``K_*`` code, as ``events.Key.key`` carries it.
         mod (int): The ``KMOD_*`` mask held with it.
