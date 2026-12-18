@@ -847,19 +847,28 @@ def _board_config_for_here(plan, spec, version, indexes, body):
         named,
         ", ".join(indexes),
     )
-    if INDEX in indexes:
-        # Board configs nobody has run on a board yet, looked in only to say so.
-        untested_index = INDEX + "/untested"
-        try:
-            untested = _read_json("%s/package/%s/%s/%s.json" % (untested_index, plan.channel, twin, version or "latest"))
-        except OSError:
-            untested = None
-        if untested:
-            message += ". It's on the index of configs not yet tested on a board: omip.install(%r, index=%r)" % (
-                named,
-                untested_index,
-            )
-    raise OSError(message)
+    raise OSError(message + _untested_hint(plan, twin, version, indexes))
+
+
+def _untested_hint(plan, spec, version, indexes):
+    """What to add to a "not found" message when spec is on the untested index, else "".
+
+    Board configs nobody has run on a board yet are in `INDEX/untested`, not on
+    the main index; it's looked in only to say so.
+    """
+    if INDEX not in indexes:
+        return ""
+    untested_index = INDEX + "/untested"
+    try:
+        found = _read_json("%s/package/%s/%s/%s.json" % (untested_index, plan.channel, spec, version or "latest"))
+    except OSError:
+        return ""
+    if not found:
+        return ""
+    return ". It's on the index of configs not yet tested on a board: omip.install(%r, index=%r)" % (
+        "%s@%s" % (spec, version) if version else spec,
+        untested_index,
+    )
 
 
 # Where a pre-release sorts among the releases of one version: 0.8.3.dev4 < 0.8.3a1 < 0.8.3b1 < 0.8.3rc1 < 0.8.3.
@@ -1068,7 +1077,10 @@ def _walk(plan, spec, version, indexes, owner=None):
             entry[0] = spec
             plan.seen.append(spec)
         elif body is None:
-            raise OSError("Package not found: %s%s (looked on %s)" % (spec, " " + version if version else "", ", ".join(indexes)))
+            raise OSError(
+                "Package not found: %s%s (looked on %s)%s"
+                % (spec, " " + version if version else "", ", ".join(indexes), _untested_hint(plan, spec, version, indexes))
+            )
         entry[1] = where
         indexes = [where]
     entry[4] = body.get("version") or entry[4]

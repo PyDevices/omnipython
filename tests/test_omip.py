@@ -1211,6 +1211,16 @@ class BrowserInstall(Indexes):
         with self.assertRaisesRegex(OSError, "Package not found: nothing-here"):
             self.omip.install("nothing-here", target=str(self.target), prompt=False)
 
+    def test_a_config_only_on_the_untested_index_says_where_it_is(self):
+        # A board config with no tested.json is published under /untested, so the
+        # main index answers 404 for it: the message points to the other index.
+        write_package(self.ours_dir / "untested", "new-board", {"board_config.py": "B = True\n"})
+        with self.assertRaisesRegex(OSError, r"Package not found: new-board .*omip\.install\('new-board', index='[^']*/untested'\)"):
+            self.omip.install("new-board", target=str(self.target), prompt=False)
+        self.assertEqual(self.landed(), [])
+        self.omip.install("new-board", index=self.ours_url + "/untested", target=str(self.target), prompt=False)
+        self.assertEqual(self.landed(), ["board_config.py"])
+
 
 MP_INSTALL = """
 import sys
