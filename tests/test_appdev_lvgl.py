@@ -1104,7 +1104,7 @@ class KeyChordsTest(unittest.TestCase):
         e = self.events
         self.cb(e.Key(e.KEYUP if up else e.KEYDOWN, name, key, mod, 0, None), None, self.data)
 
-    def test_ctrl_m_and_ctrl_h_keep_their_names_though_lvgl_sees_enter_and_backspace(self):
+    def test_ctrl_m_and_ctrl_h_keep_their_names_though_lvgl_sees_the_plain_letter(self):
         k = self.keys
         self.press(k.K_LCTRL, k.KMOD_LCTRL, "Left Ctrl")
         self.press(k.K_m, k.KMOD_LCTRL, "M")
