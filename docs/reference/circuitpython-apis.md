@@ -16,6 +16,7 @@ native modules, so nothing here runs there unless it says so.
 |---|---|---|---|
 | `audiocore`, `audiomixer`, `synthio`, `audiofilters`, `audiodelays`, `audiofreeverb`, `audiospeed`, `audiomp3` | yes | yes | [audiodsp](#audio) |
 | `audiobusio.I2SOut`, `audioi2sin.I2SIn` | yes, with `audioif` built in | no | [audioif](#audio-hardware) |
+| `gifio` | yes, with `gifio` built in | yes, over Pillow | [gifio](#gifio) |
 | `jpegio` | yes, with `jpegio` built in | yes, over Pillow | [jpegio](#jpegio) |
 | `mdns` | yes, on ESP32, RP2 with Wi-Fi, unix and Windows | yes, over python-zeroconf | [mdns](#mdns) |
 | `wifi` | yes | no | [wifi](#wifi) |
@@ -74,6 +75,19 @@ which shares the same bus.
 has the details, and [Portable audio](../guides/audio.md) shows the same sound
 reaching hardware on every platform. `audiobusio` isn't available on desktop CPython: use `audiodev`
 there.
+
+## gifio
+
+`gifio.OnDiskGif` and `gifio.GifWriter` have CircuitPython's API on MicroPython
+firmware built with `gifio`, and on a desktop in `omnipython-desktop`, where they
+run over Pillow. Two things differ, because there's no `displayio` here.
+`OnDiskGif.bitmap` is a buffer of RGB565 pixels in native byte order, not a
+`displayio.Bitmap`, with each frame drawn over the last as the GIF asks, and
+`palette` is always `None`. `GifWriter` takes its `colorspace` from the module's
+own constants, `gifio.RGB565`, `gifio.RGB565_SWAPPED` or `gifio.L8`, in place of
+a `displayio.Colorspace`. The
+[stub](https://github.com/PyDevices/omnipython-builds/blob/main/modules/gifio/gifio.pyi)
+lists each argument.
 
 ## jpegio
 
