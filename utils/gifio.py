@@ -30,12 +30,12 @@ except ImportError as e:  # pragma: no cover - the message is the point
         "gifio needs Pillow on CPython. Install it with:  pip install pillow"
     ) from e
 
-# GifWriter's colorspaces. RGB565 and GS8 are framebuf's numbers; RGB565_SWAPPED
-# is an extension above them, beside pngio's RGB888 (16).
+# GifWriter's colorspaces. RGB565 and GS8 are framebuf's numbers, and
+# RGB565_SWAPPED is the firmware's own, above them, as pngio's RGB888 (16) is.
 RGB565 = 1
 GS8 = 6
 L8 = GS8
-RGB565_SWAPPED = 17
+RGB565_SWAPPED = 23
 
 _DEINITED = "Object has been deinitialized and can no longer be used. Create a new object."
 
