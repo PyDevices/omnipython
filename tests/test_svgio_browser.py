@@ -179,6 +179,21 @@ CASES += (
      {"width": 96, "colors": {"ff0000": "2040d0", "0000ff": "c08000", "ffdd00": "00c060", "808080": "ff00ff"}}, 0.04),
 )
 
+# A drawing turned: the same box, and the same outlines drawn at the turn, in both.
+_TURNED = _svg(
+    '<rect x="4" y="4" width="40" height="18" rx="4" fill="#d02020"/>'
+    '<circle cx="16" cy="34" r="10" fill="#2040d0" stroke="#102080" stroke-width="3"/>'
+)
+CASES += tuple(
+    ("turned-%s" % name, _TURNED, kw, 0.05)
+    for name, kw in (
+        ("30", {"width": 96, "angle": 30}),
+        ("minus-45", {"width": 96, "angle": -45}),
+        ("90", {"height": 64, "angle": 90}),
+        ("450", {"scale": 2, "angle": 450}),
+    )
+)
+
 # Calls that must fail the same way in both: (name, Python that fails, given a decoder d and an SVG text s)
 ERRORS = (
     ("two sizes", "d.open(s, width=4, height=4)"),
@@ -194,6 +209,10 @@ ERRORS = (
     ("stride too narrow", "d.open(s) and d.decode(bytearray(4096), x=4, stride=24)"),
     ("rows past the end", "d.open(s) and d.decode(bytearray(4096), rows=(0, 13))"),
     ("too little memory", "type(d)(memory=100)"),
+    ("angle not a number", "d.open(s, angle='90')"),
+    ("angle is nan", "d.open(s, angle=float('nan'))"),
+    ("angle is infinite", "d.open(s, angle=float('inf'))"),
+    ("turned box too big", "d.open(s, width=32000, angle=45)"),
     ("not a compact drawing", "d.open(b'\\x01SVG\\x02')"),
     ("colors not a dict", "d.open(s) and d.decode(bytearray(4096), colors=[(1, 2)])"),
     ("colors out of range", "d.open(s) and d.decode(bytearray(4096), colors={0x1000000: 0})"),

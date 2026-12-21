@@ -11,6 +11,7 @@ built-in svgio (omnipython-builds' modules/svgio).
     d.decode(fb_buf, x=10, y=10, stride=480)     # blended over what's there
     d.decode(fb_buf, rows=(0, 120))              # a band of the picture
     d.open(drawing)                              # or a drawing in the compact form
+    d.open("ship.svg", width=48, angle=30)       # turned 30 degrees counter-clockwise, still sharp
     d.decode(pixels, alpha, colors={0xFF0000: 0x00A0FF})    # in other colours
 
 An app imports svgio and doesn't care which runtime it's on. On a desktop

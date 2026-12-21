@@ -53,6 +53,30 @@ class Decode(unittest.TestCase):
         with self.assertRaises(ValueError):
             d.open(b"hello, not an svg")
 
+    def test_angle_turns_the_drawing_in_the_box_that_holds_it(self):
+        d = self.d
+        self.assertEqual(d.open(ICON, angle=90), (12, 24))
+        self.assertEqual((d.width, d.height), (12, 24))
+        self.assertEqual(d.open(ICON, angle=-270), (12, 24))
+        self.assertEqual(d.open(ICON, angle=450), (12, 24))
+        self.assertEqual(d.open(ICON, angle=180), (24, 12))
+        self.assertEqual(d.open(ICON, angle=0), (24, 12))
+        self.assertEqual(d.open(ICON, width=48, angle=90), (24, 48))  # sized before the turn
+        self.assertEqual(d.open(ICON, angle=30), (27, 23))  # ceil(24 cos + 12 sin), ceil(24 sin + 12 cos)
+        # the bar along the bottom of a wide drawing goes to the right when it turns counter-clockwise
+        bar = b'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect y="6" width="20" height="4"/></svg>'
+        w, h = d.open(bar, angle=90)
+        alpha = bytearray(w * h)
+        d.decode(None, alpha)
+        self.assertEqual((alpha[10 * w + 8], alpha[10 * w + 1]), (255, 0))
+
+    def test_angle_is_checked(self):
+        for bad, error in ((float("nan"), ValueError), (float("inf"), ValueError), ("90", TypeError)):
+            with self.assertRaises(error):
+                self.d.open(ICON, angle=bad)
+        with self.assertRaisesRegex(ValueError, "32767"):
+            self.d.open(ICON, width=32000, angle=45)
+
     def test_colour_alpha_and_mask(self):
         d = self.d
         w, h = d.open(ICON)

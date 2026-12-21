@@ -41,8 +41,14 @@ class SvgDecoder:
         width: int | None = None,
         height: int | None = None,
         scale: float | None = None,
+        angle: float | None = None,
     ) -> tuple[int, int]:
-        """Read an SVG from bytes, a path or a stream, at one of `width`, `height` or `scale`; return `(width, height)`."""
+        """Read an SVG from bytes, a path or a stream, at one of `width`, `height` or `scale`; return `(width, height)`.
+
+        `angle` turns the drawing that many degrees counter-clockwise (negative is clockwise), about its middle, as outlines.
+        `width`, `height` and `scale` size it before the turn; the returned size is the box that holds the turned drawing.
+        `nan` and infinity raise `ValueError`, as does a box over 32767 pixels a side.
+        """
     def decode(
         self,
         target: bytearray | memoryview | None,
