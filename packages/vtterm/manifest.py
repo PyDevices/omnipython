@@ -12,7 +12,6 @@ metadata(
     license="MIT",
 )
 
-require("pygraphics")
 
 package(
     "vtterm",

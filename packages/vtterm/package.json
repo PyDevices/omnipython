@@ -10,6 +10,6 @@
     ["vtterm/screen.py", "github:PyDevices/omnipython/packages/vtterm/vtterm/screen.py"],
     ["vtterm/session.py", "github:PyDevices/omnipython/packages/vtterm/vtterm/session.py"]
   ],
-  "deps": [["pygraphics", "latest"]],
+  "deps": [],
   "version": "0.0.1"
 }
