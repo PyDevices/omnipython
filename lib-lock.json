@@ -25,6 +25,12 @@
       "description": "PNG encoding and decoding for RGB565 framebuffers, as a native module for stock MicroPython; import as pngio",
       "native": "modules/pngio"
     },
+    "gifio": {
+      "repository": "PyDevices/omnipython-builds",
+      "ref": "gifio-v0.1.0",
+      "description": "Animated GIF reading and writing for RGB565 buffers, as a native module for stock MicroPython; import as gifio",
+      "native": "modules/gifio"
+    },
     "audiocomponent": {
       "repository": "PyDevices/audiodsp",
       "ref": "v0.6.21rc10",
