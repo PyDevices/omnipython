@@ -18,6 +18,12 @@ _USED_UNITS = set()
 class FrequencyIn:
     """Measure frequency in hertz over a capture period in milliseconds.
 
+    On ESP32, free ``machine.Counter`` units are probed so user-owned counters
+    are not disturbed. On ports such as ``mimxrt`` where ``machine.Counter``
+    always reconfigures a unit on construction, ``FrequencyIn`` claims units
+    from 0 upward directly; avoid combining it with manual ``machine.Counter``
+    or ``machine.Encoder`` instances on those low unit numbers.
+
     Args:
         pin: GPIO number or ``machine.Pin`` to measure.
         capture_period: Sampling window in milliseconds (1 to 500).
@@ -31,20 +37,21 @@ class FrequencyIn:
         self.capture_period = capture_period
         self._pin = pin if isinstance(pin, machine.Pin) else machine.Pin(pin)
         if hasattr(machine, "Counter"):
+            probe_units = sys.platform == "esp32"
             for unit in range(_MAX_COUNTER_UNITS):
                 if unit in _USED_UNITS:
                     continue
-                try:
-                    # Probe whether user code already holds this singleton unit:
-                    # ESP32's machine.Counter(unit) returns the active instance
-                    # when in use and raises TypeError when free.
-                    machine.Counter(unit)
-                except TypeError:
-                    pass
-                except (ValueError, OSError):
-                    continue
-                else:
-                    continue
+                if probe_units:
+                    try:
+                        # On ESP32, machine.Counter(unit) returns the active
+                        # singleton when in use and raises TypeError when free.
+                        machine.Counter(unit)
+                    except TypeError:
+                        pass
+                    except (ValueError, OSError):
+                        continue
+                    else:
+                        continue
                 try:
                     self._counter = machine.Counter(unit, self._pin)
                 except (ValueError, OSError):

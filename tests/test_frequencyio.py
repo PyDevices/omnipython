@@ -90,21 +90,52 @@ class FrequencyInTest(unittest.TestCase):
 
     def test_counter_skips_user_owned_unit_and_allocates_distinct_units(self):
         module = _load()
-        user_pin = _Pin(7)
-        user_counter = module.machine.Counter(0, user_pin)
-        first = module.FrequencyIn(5, 10)
-        second = module.FrequencyIn(6, 10)
-        self.assertEqual(first._unit, 1)
-        self.assertEqual(second._unit, 2)
-        self.assertIs(user_counter.pin, user_pin)
-        first.deinit()
-        self.assertEqual(user_counter.value(), 12)
-        self.assertEqual(second.value, 1200)
-        third = module.FrequencyIn(8, 10)
-        self.assertEqual(third._unit, 1)
-        second.deinit()
-        third.deinit()
-        user_counter.deinit()
+        with patch.object(module.sys, "platform", "esp32"):
+            user_pin = _Pin(7)
+            user_counter = module.machine.Counter(0, user_pin)
+            first = module.FrequencyIn(5, 10)
+            second = module.FrequencyIn(6, 10)
+            self.assertEqual(first._unit, 1)
+            self.assertEqual(second._unit, 2)
+            self.assertIs(user_counter.pin, user_pin)
+            first.deinit()
+            self.assertEqual(user_counter.value(), 12)
+            self.assertEqual(second.value, 1200)
+            third = module.FrequencyIn(8, 10)
+            self.assertEqual(third._unit, 1)
+            second.deinit()
+            third.deinit()
+            user_counter.deinit()
+
+    def test_mimxrt_counter_claims_unit_without_pinless_probe(self):
+        pinless_calls = []
+
+        class _MimxrtCounter:
+            def __init__(self, unit, *args, **kwargs):
+                if not args:
+                    pinless_calls.append(unit)
+                    raise ValueError("missing input pin")
+                self.unit = unit
+                self.pin = args[0]
+                self.released = False
+
+            def value(self, value=None):
+                return 12 if value is None else 0
+
+            def deinit(self):
+                self.released = True
+
+        module = _load()
+        module.machine.Counter = _MimxrtCounter
+        with patch.object(module.sys, "platform", "mimxrt"):
+            first = module.FrequencyIn(5, 10)
+            second = module.FrequencyIn(6, 10)
+            self.assertEqual(pinless_calls, [])
+            self.assertEqual(first._unit, 0)
+            self.assertEqual(second._unit, 1)
+            self.assertEqual(first.value, 1200)
+            first.deinit()
+            second.deinit()
 
     def test_pulse_fallback_syncs_to_edge_across_phases(self):
         # Simulate a 1000 Hz square wave (500 us high, 500 us low) starting at

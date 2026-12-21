@@ -59,7 +59,10 @@ print(bus.scan())
 On MicroPython install `frequencyio`; on CircuitPython use its native module.
 The MicroPython implementation samples for `capture_period` milliseconds with
 `machine.Counter`, or measures one high and low pulse on ports without it.
-The property read blocks while it measures.
+The property read blocks while it measures. On `mimxrt`, `machine.Counter`
+reconfigures a unit on construction and cannot be probed beforehand, so avoid
+mixing `FrequencyIn` with manual `machine.Counter` or `machine.Encoder` units
+at the same low unit numbers.
 
 ```python
 import frequencyio
