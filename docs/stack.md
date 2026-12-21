@@ -63,8 +63,8 @@ the chip or board it talks to.
   Get it: `mip omip`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web.
 - [`omnipython`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Install the core libraries together: displays, apps, timers, audio, networking, board setup and links between devices. Each is also a package of its own, for a board with less room.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web, Android.
-- [`omnipython-stock`](https://github.com/PyDevices/omnipython/tree/main/packages/omnipython-stock): Install the libraries that run on stock MicroPython or CircuitPython firmware in one line, at their newest.\
-  Get it: `omip` from GitHub. Runs on: Stock MP, CP.
+- [`omnipython-stock`](https://github.com/PyDevices/omnipython/tree/main/packages/omnipython-stock): Install the libraries that run on stock MicroPython or CircuitPython firmware in one line.\
+  Get it: `mip omnipython-stock`, `omip` from GitHub. Runs on: Stock MP, CP.
 - [`boarddev`](https://github.com/PyDevices/omnipython/blob/main/docs/boards/board-contract.md): Bring up a board's extra devices, such as its camera or sensors, only when you ask for them.\
   Get it: `mip boarddev`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web, Android.
 
