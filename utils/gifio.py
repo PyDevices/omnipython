@@ -43,6 +43,11 @@ RGB565_SWAPPED = 23
 BGR565 = 24
 BGR565_SWAPPED = 25
 
+# The most pixels a canvas may have, so that a bitmap's size in bytes fits 32 bits.
+_MAX_PIXELS = 0x3FFFFFFF
+# Where `duration` stops, in milliseconds.
+_MAX_DURATION = 0x7FFFFFFF
+
 _DEINITED = "Object has been deinitialized and can no longer be used. Create a new object."
 
 
@@ -107,6 +112,8 @@ def _parse(data):
     width, height, flags, background = struct.unpack_from("<HHBB", file.take(13), 6)
     if not width or not height:
         raise ValueError("gifio: the canvas has no size")
+    if width * height > _MAX_PIXELS:
+        raise ValueError("gifio: the canvas is too large")
     shared = file.table(flags)
     frames = []
     control = None
@@ -176,7 +183,8 @@ class OnDiskGif:
     Raises:
         OSError: The file can't be opened or read.
         TypeError: The file is open in text mode.
-        ValueError: The file isn't a GIF, is cut short or is corrupt.
+        ValueError: The file isn't a GIF, is cut short or is corrupt, or its
+            canvas has more than 1,073,741,823 pixels.
     """
 
     def __init__(self, file):
@@ -191,7 +199,7 @@ class OnDiskGif:
             raise TypeError("file must be a file opened in byte mode")
         width, height, self._frames = _parse(data)
         delays = [f.delay for f in self._frames]
-        self._timing = sum(delays) / 1000, min(delays) / 1000, max(delays) / 1000
+        self._timing = min(sum(delays), _MAX_DURATION) / 1000, min(delays) / 1000, max(delays) / 1000
         self._next = 0
         self._shown = None      # the frame in the bitmap, for its disposal
         self._under = None      # what that frame covered, if it wants it put back
@@ -243,7 +251,8 @@ class OnDiskGif:
 
     @property
     def duration(self):
-        """Seconds for one pass: the sum of the delays `next_frame` returns."""
+        """Seconds for one pass: the sum of the delays `next_frame` returns.
+        It stops at 2,147,483.647."""
         return self._live()._timing[0]
 
     @property
@@ -357,13 +366,16 @@ class GifWriter:
         OSError: The file can't be created or written.
         TypeError: ``colorspace`` isn't one of those, or ``file`` is open in
             text mode.
-        ValueError: ``width`` or ``height`` isn't 1 to 65535.
+        ValueError: ``width`` or ``height`` isn't 1 to 65535, or ``width *
+            height`` is more than 1,073,741,823 pixels.
     """
 
     def __init__(self, file, width, height, colorspace, loop=True, dither=False):
         self._file = None
         if not (1 <= width <= 65535 and 1 <= height <= 65535):
             raise ValueError("width and height must be 1..65535")
+        if width * height > _MAX_PIXELS:
+            raise ValueError("gifio: the canvas is too large")
         if colorspace not in (RGB565, RGB565_SWAPPED, BGR565, BGR565_SWAPPED, GS8):
             raise TypeError("unsupported colorspace for GifWriter")
         self._own_file = isinstance(file, str)

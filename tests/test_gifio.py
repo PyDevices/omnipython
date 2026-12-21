@@ -252,6 +252,24 @@ class Reading(unittest.TestCase):
         # A graphic control extension needs its frame.
         self.refused("the file ends early", gif(frame(all_of(RED)), b"!\xf9\x04\x00\x05\x00\x00\x00", end=b""))
 
+    def test_a_canvas_too_large_is_refused_before_anything_is_allocated(self):
+        # 46341 x 46341 is 2,147,488,281 pixels; the file is whole otherwise.
+        self.refused(
+            "the canvas is too large",
+            b"GIF89a" + struct.pack("<HH", 46341, 46341) + b"\x80\x00\x00" + b"\x00\x00\x00\xff\xff\xff"
+            + b"," + struct.pack("<HHHH", 0, 1, 1, 1) + b"\x00" + b"\x02\x02\x4c\x01\x00" + b";",
+        )
+        # 32768 x 32768 is one pixel past the most a canvas may have.
+        self.refused("the canvas is too large", gif(frame([RED], w=1, h=1), width=32768, height=32768))
+
+    def test_duration_stops_at_the_most_32_bits_hold(self):
+        longest = frame([RED], w=1, h=1, delay=65535)
+        g = self.open(*[longest] * 3276, width=1, height=1)
+        self.assertAlmostEqual(g.duration, 3276 * 655.35)
+        g = self.open(*[longest] * 3277, width=1, height=1)
+        self.assertEqual(g.duration, 2147483.647)
+        self.assertEqual((g.frame_count, g.min_delay, g.max_delay), (3277, 655.35, 655.35))
+
     def test_a_file_may_stop_after_a_whole_frame_and_carry_other_blocks(self):
         comment = b"!\xfe\x05hello\x00"
         text = b"!\x01\x02ab\x00"
@@ -426,6 +444,22 @@ class Writing(unittest.TestCase):
         data = self.write(gifio.RGB565_SWAPPED, [(one, None)])
         self.assertEqual(self.read(data), [(0.1, struct.pack("<6H", *self.EXACT))])
         self.assertEqual(data, self.write(gifio.RGB565, [(struct.pack("<6H", *self.EXACT), None)]))
+
+    def test_a_canvas_too_large_is_refused(self):
+        import gifio
+
+        out = io.BytesIO()
+        with self.assertRaises(ValueError) as raised:
+            gifio.GifWriter(out, 46341, 46341, gifio.RGB565)
+        self.assertEqual(str(raised.exception), "gifio: the canvas is too large")
+        self.assertEqual(out.getvalue(), b"")
+        # The size is checked after each side's range and before the colorspace.
+        with self.assertRaises(ValueError) as raised:
+            gifio.GifWriter(out, 65536, 65536, 99)
+        self.assertEqual(str(raised.exception), "width and height must be 1..65535")
+        with self.assertRaises(ValueError):
+            gifio.GifWriter(out, 32768, 32768, 99)
+        gifio.GifWriter(out, 32768, 32767, gifio.GS8).deinit()      # 1,073,709,056 pixels: allowed
 
     def test_the_colorspace_numbers(self):
         import gifio

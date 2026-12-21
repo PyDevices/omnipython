@@ -16,7 +16,9 @@ GS8: int
 _Buffer = bytes | bytearray | memoryview
 
 class OnDiskGif:
-    """Play a GIF a frame at a time into one RGB565 buffer."""
+    """Play a GIF a frame at a time into one RGB565 buffer.
+
+    A canvas of more than 1,073,741,823 pixels raises ValueError."""
 
     def __init__(self, file: str | BinaryIO) -> None: ...
     def __enter__(self) -> OnDiskGif: ...
@@ -35,7 +37,8 @@ class OnDiskGif:
     @property
     def palette(self) -> None: ...
     @property
-    def duration(self) -> float: ...
+    def duration(self) -> float:
+        """Seconds for one pass: the sum of the delays `next_frame` returns. It stops at 2,147,483.647."""
     @property
     def frame_count(self) -> int: ...
     @property
@@ -46,7 +49,10 @@ class OnDiskGif:
         """Draw the next frame into `bitmap`; return the seconds to show it."""
 
 class GifWriter:
-    """Record RGB565, BGR565 or grey frames to a GIF file."""
+    """Record RGB565, BGR565 or grey frames to a GIF file.
+
+    `width` and `height` are 1 to 65535 each, and `width * height` at most
+    1,073,741,823 pixels; more raises ValueError."""
 
     def __init__(
         self,
