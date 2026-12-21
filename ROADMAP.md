@@ -28,8 +28,6 @@ with each kind of peripheral described honestly by its role.
 
 ## Packages
 
-- A short spec for the keys omip reads in `package.json` beyond mip's own, so
-  another index or tool can publish packages that omip installs.
 - `icons` ships its font as a `.ttf` that ttfio reads in place, from ROMFS where
   there is one, instead of a 91 KB bytes literal; `lv.SYMBOL` is the documented
   fallback on firmware without ttfio.
