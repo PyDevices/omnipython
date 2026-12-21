@@ -84,8 +84,8 @@ run over Pillow. Two things differ, because there's no `displayio` here.
 `OnDiskGif.bitmap` is a buffer of RGB565 pixels in native byte order, not a
 `displayio.Bitmap`, with each frame drawn over the last as the GIF asks, and
 `palette` is always `None`. `GifWriter` takes its `colorspace` from the module's
-own constants, `gifio.RGB565`, `gifio.RGB565_SWAPPED` or `gifio.L8`, in place of
-a `displayio.Colorspace`. The
+own constants, `gifio.RGB565`, `gifio.RGB565_SWAPPED`, `gifio.BGR565`,
+`gifio.BGR565_SWAPPED` or `gifio.L8`, in place of a `displayio.Colorspace`. The
 [stub](https://github.com/PyDevices/omnipython-builds/blob/main/modules/gifio/gifio.pyi)
 lists each argument.
 

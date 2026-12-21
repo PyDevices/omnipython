@@ -12,12 +12,16 @@ built-in gifio (omnipython-builds' modules/gifio), over Pillow.
 
 An app imports gifio and doesn't care which runtime it's on. `OnDiskGif.bitmap`
 is native-order (little-endian) RGB565, as displaydev framebuffers hold them,
-narrowed from the GIF's colours by truncation. Pillow decodes each frame and
-this module lays it over the last, so a pixel can differ from the firmware
-module's only where the GIF leaves the choice open: what shows where no frame
-has drawn, and what a frame restores to "background". Both are black here.
-`GifWriter` writes the bytes CircuitPython's writer does: 128 fixed colours,
-uncompressed.
+narrowed from the GIF's colours by truncation. Pillow decodes each frame's
+pixels and this module lays them over the last by the firmware module's rules,
+so every frame of a sound GIF is the firmware's, byte for byte, and so are the
+delays. `GifWriter` writes the bytes the firmware's writer does: 128 fixed
+colours, uncompressed.
+
+Pixels can differ from the firmware's in one place: after `next_frame` raises
+ValueError for a damaged frame, ``bitmap`` here still holds the frame before
+it, where the firmware's holds whatever rows it decoded. Which damaged files
+raise can differ too, since Pillow reads the pixel data here.
 """
 
 import io
@@ -30,12 +34,14 @@ except ImportError as e:  # pragma: no cover - the message is the point
         "gifio needs Pillow on CPython. Install it with:  pip install pillow"
     ) from e
 
-# GifWriter's colorspaces. RGB565 and GS8 are framebuf's numbers, and
-# RGB565_SWAPPED is the firmware's own, above them, as pngio's RGB888 (16) is.
+# GifWriter's colorspaces, by the firmware's numbers: RGB565 and GS8 are
+# framebuf's, and the rest come after the pixel formats its other modules share.
 RGB565 = 1
 GS8 = 6
 L8 = GS8
 RGB565_SWAPPED = 23
+BGR565 = 24
+BGR565_SWAPPED = 25
 
 _DEINITED = "Object has been deinitialized and can no longer be used. Create a new object."
 
@@ -56,97 +62,121 @@ def _is_binary(file, method):
 class _Frame:
     """One picture of a GIF: where it goes, how it's shown, and its own tiny GIF."""
 
-    def __init__(self, box, control, single):
+    def __init__(self, box, control, fill, single):
         self.box = box
-        flags, delay, transparent = control or (0, None, 0)
-        self.delay = None if control is None else delay * 10    # ms; None: it sets none
+        flags, delay, transparent = control or (0, 0, 0)
+        # Milliseconds to show it: none set is 0, and a delay of 0 plays as 100.
+        self.delay = 0 if control is None else delay * 10 or 100
         self.disposal = (flags >> 2) & 7
         self.transparent = transparent if flags & 1 else None
+        # What "dispose to background" leaves in its place.
+        self.fill = (0, 0, 0) if flags & 1 else fill
         self.single = single
 
 
-def _blocks(data, at):
-    """The offset past the run of sub-blocks at ``at``."""
-    while data[at]:
-        at += data[at] + 1
-    return at + 1
+class _Bytes:
+    """A GIF's bytes, read in order."""
 
+    def __init__(self, data):
+        self.data = data
+        self.at = 0
 
-def _table(data, at, flags):
-    """A colour table's bytes, empty when ``flags`` says there's none."""
-    if not flags & 0x80:
-        return b""
-    table = data[at:at + (6 << (flags & 7))]
-    if len(table) < 6 << (flags & 7):
-        raise IndexError
-    return table
+    def take(self, count):
+        """The next ``count`` bytes."""
+        piece = self.data[self.at:self.at + count]
+        if len(piece) < count:
+            raise ValueError("gifio: the file ends early")
+        self.at += count
+        return piece
+
+    def table(self, flags):
+        """The colour table ``flags`` announces, empty when it announces none."""
+        return self.take(6 << (flags & 7)) if flags & 0x80 else b""
+
+    def skip_blocks(self, size):
+        """Pass a run of sub-blocks whose first holds ``size`` bytes."""
+        while size:
+            size = self.take(size + 1)[-1]
 
 
 def _parse(data):
-    """(width, height, frames) of a GIF's bytes."""
-    if data[:6] not in (b"GIF87a", b"GIF89a") or len(data) < 13:
-        raise ValueError("gifio: not a GIF")
-    width, height, flags = struct.unpack_from("<HHB", data, 6)
+    """(width, height, frames) of a GIF's bytes, checked as the firmware checks them."""
+    if len(data) < 13 or data[:5] not in (b"GIF87", b"GIF89"):
+        raise ValueError("gifio: not a GIF file")
+    file = _Bytes(data)
+    width, height, flags, background = struct.unpack_from("<HHBB", file.take(13), 6)
+    if not width or not height:
+        raise ValueError("gifio: the canvas has no size")
+    shared = file.table(flags)
     frames = []
     control = None
-    try:
-        shared = _table(data, 13, flags)
-        at = 13 + len(shared)
-        while data[at] != 0x3B:
-            if data[at] == 0x21:
-                if data[at + 1] == 0xF9 and data[at + 2] == 4:
-                    control = struct.unpack_from("<BHB", data, at + 3)
-                at = _blocks(data, at + 2)
-            elif data[at] == 0x2C:
-                x, y, w, h, local = struct.unpack_from("<HHHHB", data, at + 1)
-                colours = _table(data, at + 10, local) or shared
-                start = at + 10 + (len(colours) if local & 0x80 else 0)
-                at = _blocks(data, start + 1)
-                # The picture alone, as a GIF Pillow can decode: its colours,
-                # then its pixels at 0, 0.
-                size = max(len(colours) // 6, 1).bit_length() - 1
-                single = (
-                    b"GIF87a" + struct.pack("<HHBBB", w, h, 0x80 | size, 0, 0) + colours.ljust(6, b"\0")
-                    + b"," + struct.pack("<HHHHB", 0, 0, w, h, local & 0x40) + data[start:at] + b";"
-                )
-                frames.append(_Frame((x, y, x + w, y + h), control, single))
-                control = None
+    while True:
+        if file.at == len(data):
+            if control is not None:     # a graphic control extension with no frame after it
+                raise ValueError("gifio: the file ends early")
+            break       # a file that stops after a whole frame
+        kind = file.take(1)
+        if kind == b";":
+            break
+        if kind == b"!":
+            label, size = file.take(2)
+            if label == 0xF9:
+                if size != 4:
+                    raise ValueError("gifio: bad graphic control extension")
+                control = struct.unpack("<BHBx", file.take(5))
+            elif label in (0xFF, 0xFE, 0x01):
+                file.skip_blocks(size)
             else:
-                raise IndexError
-    except (IndexError, struct.error):
-        raise ValueError("gifio: GIF image data is corrupt") from None
-    if not frames or not width or not height:
-        raise ValueError("gifio: GIF image data is corrupt")
+                raise ValueError("gifio: unknown extension block")
+        elif kind == b",":
+            x, y, w, h, local = struct.unpack("<HHHHB", file.take(9))
+            if not w or not h or x + w > width or y + h > height:
+                raise ValueError("gifio: a frame reaches outside the canvas")
+            colours = file.table(local) or shared
+            start = file.at
+            code_size, size = file.take(2)
+            if not 1 <= code_size <= 8:
+                raise ValueError("gifio: bad LZW code size")
+            file.skip_blocks(size)
+            # The picture alone, as a GIF Pillow can decode: its colours, then
+            # its pixels at 0, 0.
+            bits = max(len(colours) // 6, 1).bit_length() - 1
+            single = (
+                b"GIF87a" + struct.pack("<HHBBB", w, h, 0x80 | bits, 0, 0) + colours.ljust(6, b"\0")
+                + b"," + struct.pack("<HHHHB", 0, 0, w, h, local & 0x40) + data[start:file.at] + b";"
+            )
+            fill = tuple(colours[background * 3:background * 3 + 3].ljust(3, b"\0"))
+            frames.append(_Frame((x, y, x + w, y + h), control, fill, single))
+            control = None
+        else:
+            raise ValueError("gifio: unknown block")
+    if not frames:
+        raise ValueError("gifio: no frames")
     return width, height, frames
-
-
-def _timing(frames):
-    """(duration, min_delay, max_delay) of a GIF's frames, in seconds.
-
-    Frames that set no delay aren't counted, and one under 20 ms counts as
-    20 ms, as CircuitPython's reader counts them.
-    """
-    counted = [max(f.delay, 20) for f in frames if f.delay is not None]
-    if not counted:
-        return 0.0, 0.0, 0.0
-    return sum(counted) / 1000, min(counted) / 1000, max(counted) / 1000
 
 
 class OnDiskGif:
     """Play a GIF a frame at a time into one RGB565 buffer.
 
-    ``bitmap`` is black until the first `next_frame`, which draws frame 0.
-    Each call after that draws the next frame over it, with the GIF's
-    transparency and disposal applied, and the frame after the last is frame 0
-    on a black buffer again. A frame disposed "to background" leaves black.
+    ``bitmap`` is all zeros, black, until the first `next_frame`, which draws
+    frame 0. Each call after that draws the next frame over it: transparent
+    pixels keep what is underneath, and a frame that asks to be removed is
+    removed before the next is drawn. The frame after the last is frame 0 on
+    an empty bitmap again.
+
+    A frame removed "to background" leaves black if it named a transparent
+    colour, and otherwise the file's background colour, looked up in the
+    colours that frame used. A frame removed "to previous" leaves what
+    ``bitmap`` held just before it was drawn.
 
     Args:
         file: The GIF's path, or a file open in binary mode. The whole file is
             read here, so it can be closed afterwards.
 
     Raises:
-        TypeError: ``file`` is neither a path nor a binary file.
-        ValueError: The file isn't a GIF, or it's cut short.
+        OSError: The file can't be opened or read.
+        TypeError: The file is open in text mode.
+        ValueError: The file isn't a GIF, is cut short or is corrupt.
     """
 
     def __init__(self, file):
@@ -160,7 +190,8 @@ class OnDiskGif:
         else:
             raise TypeError("file must be a file opened in byte mode")
         width, height, self._frames = _parse(data)
-        self._timing = _timing(self._frames)
+        delays = [f.delay for f in self._frames]
+        self._timing = sum(delays) / 1000, min(delays) / 1000, max(delays) / 1000
         self._next = 0
         self._shown = None      # the frame in the bitmap, for its disposal
         self._under = None      # what that frame covered, if it wants it put back
@@ -179,7 +210,9 @@ class OnDiskGif:
         self.deinit()
 
     def deinit(self):
-        """Release the frame buffer. Everything but `deinit` raises ValueError afterwards."""
+        """Let go of the GIF. Everything but `deinit` raises ValueError afterwards.
+
+        A ``bitmap`` you kept still holds the last frame."""
         self._bitmap = None
         self._canvas = None
         self._frames = None
@@ -198,7 +231,8 @@ class OnDiskGif:
     def bitmap(self):
         """The current frame: a bytearray of ``width * height * 2`` bytes,
         native-order RGB565, row by row. It's the same object for the life of
-        the `OnDiskGif`; `next_frame` redraws it in place."""
+        the `OnDiskGif`; `next_frame` redraws it in place. Don't resize it:
+        `next_frame` raises ValueError if you have."""
         return self._live()._bitmap
 
     @property
@@ -209,7 +243,7 @@ class OnDiskGif:
 
     @property
     def duration(self):
-        """The length of one pass through the GIF, in seconds."""
+        """Seconds for one pass: the sum of the delays `next_frame` returns."""
         return self._live()._timing[0]
 
     @property
@@ -219,49 +253,53 @@ class OnDiskGif:
 
     @property
     def min_delay(self):
-        """The shortest delay between frames, in seconds."""
+        """The shortest of the delays `next_frame` returns, in seconds."""
         return self._live()._timing[1]
 
     @property
     def max_delay(self):
-        """The longest delay between frames, in seconds."""
+        """The longest of the delays `next_frame` returns, in seconds."""
         return self._live()._timing[2]
 
     def next_frame(self):
         """Draw the next frame into ``bitmap``.
 
         Returns:
-            The seconds to wait before the frame after it. A frame whose delay
-            is zero says 0.1, and one that sets no delay says 0, as
-            CircuitPython's reader does.
+            The seconds to show it: the frame's delay, which the file holds in
+            hundredths. A frame whose delay is 0 says 0.1, and a frame with no
+            graphic control extension, the block that carries the delay, says 0.0.
 
         Raises:
-            ValueError: The frame's data is corrupt.
+            ValueError: The frame's data is corrupt, or ``bitmap`` was resized.
+                The next call starts again from the first frame.
         """
-        frame = self._live()._frames[self._next]
+        canvas = self._live()._canvas
+        if len(self._bitmap) != canvas.size[0] * canvas.size[1] * 2:
+            raise ValueError("gifio: bitmap was resized")
+        frame = self._frames[self._next]
+        # A failure below leaves this set, and the next call starts over.
+        at, self._next = self._next, 0
         try:
             picture = Image.open(io.BytesIO(frame.single))
             picture.load()
         except Exception:
-            raise ValueError("gifio: GIF image data is corrupt") from None
-        canvas, shown = self._canvas, self._shown
-        if self._next == 0:
+            raise ValueError("gifio: corrupt GIF data") from None
+        shown = self._shown
+        if at == 0:
             canvas.paste((0, 0, 0), (0, 0) + canvas.size)
         elif shown.disposal == 2:
-            canvas.paste((0, 0, 0), shown.box)
-        elif shown.disposal == 3:
+            canvas.paste(shown.fill, shown.box)
+        elif shown.disposal >= 3:
             canvas.paste(self._under, shown.box)
-        self._under = canvas.crop(frame.box) if frame.disposal == 3 else None
+        self._under = canvas.crop(frame.box) if frame.disposal >= 3 else None
         mask = None
         if frame.transparent is not None:
             mask = picture.point([0 if v == frame.transparent else 255 for v in range(256)], "1")
         canvas.paste(picture.convert("RGB"), frame.box, mask)
         self._bitmap[:] = _rgb565(canvas)
         self._shown = frame
-        self._next = (self._next + 1) % len(self._frames)
-        if frame.delay is None:
-            return 0.0
-        return frame.delay / 1000 if frame.delay else 0.1
+        self._next = (at + 1) % len(self._frames)
+        return frame.delay / 1000
 
 
 # What GifWriter draws with: 2 bits of red, 3 of green and 2 of blue, or 128 greys.
@@ -269,6 +307,9 @@ _COLOURS = b"".join(
     bytes((((i >> 5) * 255 * 2 + 3) // 6, (((i >> 2) & 7) * 255 * 2 + 7) // 14, ((i & 3) * 255 * 2 + 3) // 6))
     for i in range(128)
 )
+# The same with red and blue exchanged, for pixels that hold blue on top: the
+# index is cut from a pixel the same way, and each colour lands in its channel.
+_BGR_COLOURS = b"".join(_COLOURS[i:i + 3][::-1] for i in range(0, 384, 3))
 _GREYS = b"".join(bytes(((i * 255 * 2 + 127) // 254,)) * 3 for i in range(128))
 
 # Palette indexes from each byte of an RGB565 pixel, and from a grey.
@@ -281,7 +322,7 @@ _G_BAYER = ((0, 16, 4, 20), (24, 8, 28, 12), (6, 22, 2, 18), (31, 14, 26, 10))
 
 
 def _dithered(low, high, width):
-    """Palette indexes of RGB565 pixels with CircuitPython's ordered dither."""
+    """Palette indexes of 16-bit pixels with CircuitPython's ordered dither."""
     out = bytearray(len(low))
     x = y = 0
     for i in range(len(low)):
@@ -304,23 +345,27 @@ class GifWriter:
         file: A path to write, or a file open in binary mode.
         width: The width of every frame, in pixels.
         height: The height of every frame, in pixels.
-        colorspace: What ``add_frame`` is given: ``RGB565`` (native order),
-            ``RGB565_SWAPPED`` (high byte first) or ``L8`` (a grey byte a
-            pixel; ``GS8`` is the same number).
+        colorspace: What ``add_frame`` is given: ``RGB565`` or ``BGR565``
+            (16 bits in native order, with red or blue in the top five),
+            ``RGB565_SWAPPED`` or ``BGR565_SWAPPED`` (the same with their two
+            bytes exchanged), or ``GS8`` (a grey byte a pixel; ``L8`` is the
+            same number).
         loop: Mark the GIF to play forever.
         dither: Dither colour frames with an ordered pattern.
 
     Raises:
-        TypeError: ``colorspace`` isn't one of those, or ``file`` is neither a
-            path nor a binary file.
+        OSError: The file can't be created or written.
+        TypeError: ``colorspace`` isn't one of those, or ``file`` is open in
+            text mode.
+        ValueError: ``width`` or ``height`` isn't 1 to 65535.
     """
 
     def __init__(self, file, width, height, colorspace, loop=True, dither=False):
         self._file = None
-        if colorspace not in (RGB565, RGB565_SWAPPED, L8):
-            raise TypeError("unsupported colorspace for GifWriter")
         if not (1 <= width <= 65535 and 1 <= height <= 65535):
             raise ValueError("width and height must be 1..65535")
+        if colorspace not in (RGB565, RGB565_SWAPPED, BGR565, BGR565_SWAPPED, GS8):
+            raise TypeError("unsupported colorspace for GifWriter")
         self._own_file = isinstance(file, str)
         if self._own_file:
             file = open(file, "wb")
@@ -331,7 +376,10 @@ class GifWriter:
         self._colorspace = colorspace
         self._dither = dither
         header = b"GIF89a" + struct.pack("<HH", width, height) + b"\xf6\x00\x00"
-        header += _GREYS if colorspace == L8 else _COLOURS
+        if colorspace == GS8:
+            header += _GREYS
+        else:
+            header += _BGR_COLOURS if colorspace in (BGR565, BGR565_SWAPPED) else _COLOURS
         if loop:
             header += b"!\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00"
         file.write(header)
@@ -374,18 +422,20 @@ class GifWriter:
         """
         if self._file is None:
             raise ValueError(_DEINITED)
-        if not 0 <= delay <= 655:
-            raise ValueError("delay must be 0..655")
+        if delay < 0:
+            raise ValueError("delay must be non-negative")
+        if delay > 655:
+            raise ValueError("delay must be <= 655")
         count = self._width * self._height
         data = memoryview(bitmap).cast("B")
-        need = count if self._colorspace == L8 else count * 2
+        need = count if self._colorspace == GS8 else count * 2
         if data.nbytes < need:
-            raise IndexError("bitmap has %d bytes; %dx%d needs %d" % (data.nbytes, self._width, self._height, need))
-        if self._colorspace == L8:
+            raise IndexError("bitmap is smaller than width * height pixels")
+        if self._colorspace == GS8:
             indexes = bytes(data[:need]).translate(_FROM_GREY)
         else:
             low, high = bytes(data[0:need:2]), bytes(data[1:need:2])
-            if self._colorspace == RGB565_SWAPPED:
+            if self._colorspace in (RGB565_SWAPPED, BGR565_SWAPPED):
                 low, high = high, low
             if self._dither:
                 indexes = _dithered(low, high, self._width)

@@ -41,15 +41,17 @@ def picture(indexes):
     return b"".join(struct.pack("<H", rgb565(i)) for i in indexes)
 
 
-def frame(pixels, x=0, y=0, w=4, h=2, delay=10, disposal=1, transparent=None):
+def frame(pixels, x=0, y=0, w=4, h=2, delay=10, disposal=1, transparent=None, own=None):
     """One frame of a test GIF. ``delay`` is in 1/100 s; None leaves the
-    graphic control extension out."""
-    assert len(pixels) == w * h
+    graphic control extension out. ``own`` is a colour table of its own, as
+    eight (r, g, b)."""
     out = b""
     if delay is not None:
         flags = disposal << 2 | (transparent is not None)
         out += b"!\xf9\x04" + struct.pack("<BHB", flags, delay, transparent or 0) + b"\x00"
-    out += b"," + struct.pack("<HHHH", x, y, w, h) + b"\x00\x07"
+    out += b"," + struct.pack("<HHHH", x, y, w, h)
+    out += b"\x82" + b"".join(bytes(c) for c in own) if own else b"\x00"
+    out += b"\x07"
     # Uncompressed LZW: a clear code, then up to 126 pixels as 8-bit codes.
     for at in range(0, len(pixels), 126):
         block = bytes(pixels[at:at + 126])
@@ -57,10 +59,11 @@ def frame(pixels, x=0, y=0, w=4, h=2, delay=10, disposal=1, transparent=None):
     return out + b"\x01\x81\x00"
 
 
-def gif(*frames, width=4, height=2):
+def gif(*frames, width=4, height=2, background=0, end=b";"):
     """A GIF89a of those frames on a 4x2 canvas, with COLOURS as its palette."""
     palette = b"".join(bytes(c) for c in COLOURS).ljust(128 * 3, b"\0")
-    return b"GIF89a" + struct.pack("<HH", width, height) + b"\xf6\x00\x00" + palette + b"".join(frames) + b";"
+    header = b"GIF89a" + struct.pack("<HHBBB", width, height, 0xF6, background, 0)
+    return header + palette + b"".join(frames) + end
 
 
 def all_of(index):
@@ -106,12 +109,13 @@ class Reading(unittest.TestCase):
         g.next_frame()
         self.assertEqual(g.bitmap, picture([RED, RED, RED, RED, RED, BLUE, GREEN, RED]))
 
-    def three_frames(self, disposal):
+    def three_frames(self, disposal, transparent=CLEAR, own=None, background=0):
         """Red everywhere, green on the top row's middle with ``disposal``, then one blue pixel."""
         g = self.open(
             frame(all_of(RED)),
-            frame([GREEN, GREEN], x=1, y=0, w=2, h=1, disposal=disposal, transparent=CLEAR),
+            frame([GREEN, GREEN], x=1, y=0, w=2, h=1, disposal=disposal, transparent=transparent, own=own),
             frame([BLUE], x=3, y=1, w=1, h=1),
+            background=background,
         )
         g.next_frame()
         g.next_frame()
@@ -125,11 +129,47 @@ class Reading(unittest.TestCase):
     def test_disposal_keep_leaves_the_frame(self):
         self.assertEqual(self.three_frames(1), picture([RED, GREEN, GREEN, RED, RED, RED, RED, BLUE]))
 
-    def test_disposal_background_clears_the_frames_rectangle(self):
-        self.assertEqual(self.three_frames(2), picture([RED, BLACK, BLACK, RED, RED, RED, RED, BLUE]))
+    def test_disposal_background_of_a_frame_with_a_transparent_colour_leaves_black(self):
+        want = picture([RED, BLACK, BLACK, RED, RED, RED, RED, BLUE])
+        self.assertEqual(self.three_frames(2), want)
+        self.assertEqual(self.three_frames(2, background=TEAL), want)
+
+    def test_disposal_background_of_a_frame_with_none_leaves_the_background_colour(self):
+        self.assertEqual(
+            self.three_frames(2, transparent=None, background=TEAL),
+            picture([RED, TEAL, TEAL, RED, RED, RED, RED, BLUE]),
+        )
+
+    def test_the_background_colour_comes_from_the_colours_the_frame_used(self):
+        # The frame's own table: entry 1 (GREEN's place) is green, entry 4 (TEAL's) is white.
+        own = [(0, 0, 0), COLOURS[GREEN], (0, 0, 0), (0, 0, 0), COLOURS[WHITE], (0, 0, 0), (0, 0, 0), (0, 0, 0)]
+        self.assertEqual(
+            self.three_frames(2, transparent=None, own=own, background=TEAL),
+            picture([RED, WHITE, WHITE, RED, RED, RED, RED, BLUE]),
+        )
+
+    def test_a_background_colour_past_the_frames_colours_is_black(self):
+        own = [(0, 0, 0), COLOURS[GREEN]] + [(9, 9, 9)] * 6
+        self.assertEqual(
+            self.three_frames(2, transparent=None, own=own, background=8),
+            picture([RED, BLACK, BLACK, RED, RED, RED, RED, BLUE]),
+        )
 
     def test_disposal_previous_puts_back_what_the_frame_covered(self):
-        self.assertEqual(self.three_frames(3), picture([RED, RED, RED, RED, RED, RED, RED, BLUE]))
+        for disposal in (3, 4, 7):
+            self.assertEqual(self.three_frames(disposal), picture([RED, RED, RED, RED, RED, RED, RED, BLUE]), disposal)
+
+    def test_a_frame_without_a_control_block_takes_nothing_from_the_one_before(self):
+        g = self.open(
+            frame(all_of(RED)),
+            frame([GREEN, CLEAR], x=0, y=0, w=2, h=1, disposal=2, transparent=CLEAR),
+            frame([CLEAR, BLUE], x=2, y=0, w=2, h=1, delay=None),
+            frame([WHITE], x=0, y=1, w=1, h=1),
+        )
+        for _ in range(4):
+            g.next_frame()
+        # Its CLEAR is a colour, and it stays when the next frame is drawn.
+        self.assertEqual(g.bitmap, picture([BLACK, BLACK, CLEAR, BLUE, WHITE, RED, RED, RED]))
 
     def test_single_frame(self):
         g = self.open(frame(all_of(GREEN), delay=7))
@@ -149,11 +189,17 @@ class Reading(unittest.TestCase):
         )
         self.assertEqual(g.frame_count, 5)
         # What each frame asks for; zero plays as 0.1 and no delay at all as 0.
-        self.assertEqual([g.next_frame() for _ in range(5)], [0.05, 0.1, 0.01, 0.3, 0.0])
-        # The totals count a delay under 0.02 as 0.02 and skip a frame with none.
-        self.assertEqual(g.min_delay, 0.02)
+        delays = [0.05, 0.1, 0.01, 0.3, 0.0]
+        self.assertEqual([g.next_frame() for _ in range(5)], delays)
+        # The totals are of those same numbers.
+        self.assertEqual(g.min_delay, 0.0)
         self.assertEqual(g.max_delay, 0.3)
-        self.assertAlmostEqual(g.duration, 0.05 + 0.02 + 0.02 + 0.3)
+        self.assertAlmostEqual(g.duration, sum(delays))
+
+    def test_the_shortest_delay_is_not_rounded_up(self):
+        g = self.open(frame(all_of(RED), delay=1), frame(all_of(RED), delay=0))
+        self.assertEqual((g.min_delay, g.max_delay), (0.01, 0.1))
+        self.assertAlmostEqual(g.duration, 0.11)
 
     def test_no_delays_at_all(self):
         g = self.open(frame(all_of(RED), delay=None), frame(all_of(BLUE), delay=None))
@@ -179,11 +225,60 @@ class Reading(unittest.TestCase):
         g.next_frame()
         self.assertEqual(g.bitmap, picture(pixels))
 
-    def test_a_frame_past_the_canvas_edge_is_cropped(self):
-        g = self.open(frame(all_of(RED)), frame([BLUE] * 6, x=3, y=1, w=3, h=2))
+    def refused(self, why, data):
+        import gifio
+
+        with self.assertRaises(ValueError) as raised:
+            gifio.OnDiskGif(io.BytesIO(data))
+        self.assertEqual(str(raised.exception), "gifio: " + why)
+
+    def test_a_frame_past_the_canvas_edge_is_refused(self):
+        self.refused("a frame reaches outside the canvas", gif(frame(all_of(RED)), frame([BLUE] * 6, x=3, y=1, w=3, h=2)))
+        self.refused("a frame reaches outside the canvas", gif(frame([], w=0, h=2)))
+
+    def test_what_a_broken_file_is_refused_for(self):
+        whole = gif(frame(all_of(RED)))
+        self.refused("not a GIF file", b"")
+        self.refused("not a GIF file", b"GIF89a")
+        self.refused("not a GIF file", b"PNG" + whole[3:])
+        self.refused("the canvas has no size", gif(frame(all_of(RED)), width=0))
+        self.refused("no frames", gif())
+        self.refused("the file ends early", whole[:-5])
+        self.refused("the file ends early", whole[:200])
+        self.refused("unknown block", gif(b"?", frame(all_of(RED))))
+        self.refused("unknown extension block", gif(b"!\x02\x00", frame(all_of(RED))))
+        self.refused("bad graphic control extension", gif(b"!\xf9\x03\x00\x00\x00\x00", frame(all_of(RED))))
+        self.refused("bad LZW code size", gif(frame(all_of(RED)).replace(b"\x00\x07\x09", b"\x00\x09\x09")))
+        # A graphic control extension needs its frame.
+        self.refused("the file ends early", gif(frame(all_of(RED)), b"!\xf9\x04\x00\x05\x00\x00\x00", end=b""))
+
+    def test_a_file_may_stop_after_a_whole_frame_and_carry_other_blocks(self):
+        comment = b"!\xfe\x05hello\x00"
+        text = b"!\x01\x02ab\x00"
+        g = self.open(comment, frame(all_of(RED)), text, frame(all_of(BLUE)), end=b"")
+        self.assertEqual(g.frame_count, 2)
         g.next_frame()
         g.next_frame()
-        self.assertEqual(g.bitmap, picture([RED, RED, RED, RED, RED, RED, RED, BLUE]))
+        self.assertEqual(g.bitmap, picture(all_of(BLUE)))
+
+    def test_after_a_damaged_frame_it_starts_over(self):
+        damaged = frame([GREEN, GREEN, GREEN], x=0, y=0, w=4, h=1, delay=3)     # a pixel short
+        g = self.open(frame([BLUE] * 4, x=0, y=1, w=4, h=1, delay=2), frame([RED], x=0, y=0, w=1, h=1), damaged)
+        first = picture([BLACK] * 4 + [BLUE] * 4)
+        for _ in range(2):
+            self.assertEqual(g.next_frame(), 0.02)
+            self.assertEqual(g.bitmap, first)
+            g.next_frame()
+            self.assertEqual(g.bitmap, picture([RED] + [BLACK] * 3 + [BLUE] * 4))
+            with self.assertRaises(ValueError):
+                g.next_frame()
+
+    def test_a_resized_bitmap_is_refused(self):
+        g = self.open(frame(all_of(RED)))
+        g.bitmap.extend(b"..")
+        with self.assertRaises(ValueError) as raised:
+            g.next_frame()
+        self.assertEqual(str(raised.exception), "gifio: bitmap was resized")
 
     def test_a_frame_with_its_own_colours(self):
         # A local table of two colours: the frame's index 1 is its own yellow.
@@ -229,13 +324,18 @@ class Reading(unittest.TestCase):
     def test_deinit(self):
         g = self.open(frame(all_of(RED)))
         g.next_frame()
+        kept = g.bitmap
         g.deinit()
         g.deinit()
+        gone = "Object has been deinitialized and can no longer be used. Create a new object."
         for name in ("width", "height", "bitmap", "palette", "duration", "frame_count", "min_delay", "max_delay"):
-            with self.assertRaises(ValueError, msg=name):
+            with self.assertRaises(ValueError, msg=name) as raised:
                 getattr(g, name)
-        with self.assertRaises(ValueError):
+            self.assertEqual(str(raised.exception), gone)
+        with self.assertRaises(ValueError) as raised:
             g.next_frame()
+        self.assertEqual(str(raised.exception), gone)
+        self.assertEqual(kept, picture(all_of(RED)))
 
     def test_context_manager_deinits(self):
         with self.open(frame(all_of(RED))) as g:
@@ -326,6 +426,28 @@ class Writing(unittest.TestCase):
         data = self.write(gifio.RGB565_SWAPPED, [(one, None)])
         self.assertEqual(self.read(data), [(0.1, struct.pack("<6H", *self.EXACT))])
         self.assertEqual(data, self.write(gifio.RGB565, [(struct.pack("<6H", *self.EXACT), None)]))
+
+    def test_the_colorspace_numbers(self):
+        import gifio
+
+        numbers = (gifio.RGB565, gifio.GS8, gifio.L8, gifio.RGB565_SWAPPED, gifio.BGR565, gifio.BGR565_SWAPPED)
+        self.assertEqual(numbers, (1, 6, 6, 23, 24, 25))
+
+    def test_bgr565_round_trip(self):
+        import gifio
+
+        # Blue in the top five bits: each colour comes back in its own channel.
+        bgr = struct.pack("<6H", 0x001F, 0x07E0, 0xF800, 0xFFFF, 0x0000, 0xF81F)
+        rgb = struct.pack("<6H", *self.EXACT)
+        data = self.write(gifio.BGR565, [(bgr, None)])
+        self.assertEqual(self.read(data), [(0.1, rgb)])
+        swapped = self.write(gifio.BGR565_SWAPPED, [(struct.pack(">6H", *struct.unpack("<6H", bgr)), None)])
+        self.assertEqual(swapped, data)
+        # The same pixel bytes as RGB565, and only the colour table differs: red and blue change places.
+        plain = self.write(gifio.RGB565, [(bgr, None)])
+        self.assertEqual(data[:13] + data[13 + 384:], plain[:13] + plain[13 + 384:])
+        self.assertEqual(data[13 + 3:13 + 6], bytes((85, 0, 0)))
+        self.assertEqual(plain[13 + 3:13 + 6], bytes((0, 0, 85)))
 
     def test_l8_round_trip(self):
         import gifio

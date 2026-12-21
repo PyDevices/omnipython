@@ -8,6 +8,8 @@ from typing import BinaryIO
 
 RGB565: int
 RGB565_SWAPPED: int
+BGR565: int
+BGR565_SWAPPED: int
 L8: int
 GS8: int
 
@@ -22,7 +24,7 @@ class OnDiskGif:
         self, exc_type: type[BaseException] | None, exc_value: BaseException | None, traceback: TracebackType | None
     ) -> None: ...
     def deinit(self) -> None:
-        """Release the frame buffer."""
+        """Let go of the GIF; a `bitmap` you kept still holds the last frame."""
     @property
     def width(self) -> int: ...
     @property
@@ -41,10 +43,10 @@ class OnDiskGif:
     @property
     def max_delay(self) -> float: ...
     def next_frame(self) -> float:
-        """Draw the next frame into `bitmap`; return the seconds to wait before the one after."""
+        """Draw the next frame into `bitmap`; return the seconds to show it."""
 
 class GifWriter:
-    """Record RGB565 or grey frames to a GIF file."""
+    """Record RGB565, BGR565 or grey frames to a GIF file."""
 
     def __init__(
         self,
