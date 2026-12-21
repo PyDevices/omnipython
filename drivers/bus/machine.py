@@ -19,8 +19,9 @@ a name from ``board`` or ``microcontroller.pin`` (``Pin("SCL")``), or a
 ``microcontroller.Pin`` itself. ``I2C()`` and ``SPI()`` with no pins are the
 board's own ``board.I2C()`` and ``board.SPI()``.
 
-Only ``Pin``, ``I2C`` and ``SPI`` are here, with the calls drivers make.
-Anything else, such as ``machine.ADC``, ``UART`` or ``Timer``, raises
+``Encoder``, ``Counter``, ``TouchPad`` and ``WDT`` also wrap the
+corresponding CircuitPython peripherals when those modules are available.
+Other classes, such as ``machine.ADC``, ``UART`` or ``Timer``, raise
 ``ImportError`` or ``AttributeError`` as it would without this file, and a
 call CircuitPython can't do, such as ``Pin.irq()`` with a handler, raises
 rather than doing nothing. Code that checks for ``machine`` to tell
@@ -293,3 +294,119 @@ else:
         def deinit(self):
             """Release the bus and its pins."""
             self._spi.deinit()
+
+    def _optional(name):
+        try:
+            return __import__(name)
+        except ImportError as exc:
+            raise ImportError("this CircuitPython build has no %s module" % name) from exc
+
+    class Encoder:
+        """Read a quadrature encoder using CircuitPython's rotaryio."""
+
+        def __init__(self, id, phase_a, phase_b, phases=1, *, filter_ns=0):
+            self._encoder = None
+            self.init(phase_a, phase_b, phases, filter_ns=filter_ns)
+
+        def init(self, phase_a, phase_b, phases=1, *, filter_ns=0):
+            """Configure the pins and number of counted phases."""
+            if phases not in (1, 2, 4):
+                raise ValueError("phases must be 1, 2 or 4")
+            rotaryio = _optional("rotaryio")
+            if self._encoder is not None:
+                self._encoder.deinit()
+                self._encoder = None
+            self._encoder = rotaryio.IncrementalEncoder(_cpu_pin(phase_a), _cpu_pin(phase_b), divisor=4 // phases)
+            self._phases = phases
+
+        def deinit(self):
+            """Release the encoder pins."""
+            if self._encoder is not None:
+                self._encoder.deinit()
+                self._encoder = None
+
+        def value(self, value=None):
+            """Return the previous position and optionally set a new one."""
+            previous = self._encoder.position
+            if value is not None:
+                self._encoder.position = value
+            return previous
+
+        def phases(self):
+            """Return the configured number of phases."""
+            return self._phases
+
+    class Counter:
+        """Count pin edges using CircuitPython's countio."""
+
+        RISING = 1
+        FALLING = 2
+        UP = 1
+        DOWN = -1
+
+        def __init__(self, id, src, edge=RISING, direction=UP, *, filter_ns=0):
+            self._counter = None
+            self.init(src, edge, direction, filter_ns=filter_ns)
+
+        def init(self, src, edge=RISING, direction=UP, *, filter_ns=0):
+            """Configure the source pin, edge and direction."""
+            if edge not in (self.RISING, self.FALLING, self.RISING | self.FALLING):
+                raise ValueError("invalid edge")
+            if direction not in (self.UP, self.DOWN):
+                raise ValueError("invalid direction")
+            countio = _optional("countio")
+            edges = {self.RISING: countio.Edge.RISE, self.FALLING: countio.Edge.FALL,
+                     self.RISING | self.FALLING: countio.Edge.RISE_AND_FALL}
+            if self._counter is not None:
+                self._counter.deinit()
+                self._counter = None
+            self._counter = countio.Counter(_cpu_pin(src), edge=edges[edge])
+            self._direction = direction
+            self._offset = 0
+
+        def deinit(self):
+            """Release the counter pin."""
+            if self._counter is not None:
+                self._counter.deinit()
+                self._counter = None
+
+        def value(self, value=None):
+            """Return the previous count and optionally set a new one."""
+            count = self._direction * self._counter.count
+            previous = count + self._offset
+            if value is not None:
+                self._offset = value - count
+            return previous
+
+    class TouchPad:
+        """Read a capacitive touch pin using touchio."""
+
+        def __init__(self, pin):
+            self._touch = _optional("touchio").TouchIn(_cpu_pin(pin))
+
+        def read(self):
+            """Return the raw touch measurement."""
+            return self._touch.raw_value
+
+        def config(self, value):
+            """Set the touch threshold."""
+            self._touch.threshold = value
+
+        def deinit(self):
+            """Release the touch pin."""
+            self._touch.deinit()
+
+    class WDT:
+        """Reset the board if the watchdog is not fed in time."""
+
+        def __init__(self, id=0, timeout=5000):
+            if timeout <= 0:
+                raise ValueError("timeout must be positive")
+            watchdog = _optional("watchdog")
+            self._watchdog = microcontroller.watchdog
+            self._watchdog.timeout = timeout / 1000.0
+            self._watchdog.mode = watchdog.WatchDogMode.RESET
+
+        def feed(self):
+            """Feed the watchdog."""
+            self._watchdog.feed()
