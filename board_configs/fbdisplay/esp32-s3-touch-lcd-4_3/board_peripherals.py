@@ -47,7 +47,7 @@ def sdcard():
     return SDCard(spi, cs)
 
 
-def can():
+def can(baudrate=500_000, **kwargs):
     """The TJA1051 transceiver on GPIO20/19, as a ``canio.CAN``; EXIO5 selects CAN vs USB.
 
     Driving EXIO5 high hands the second USB-C connector to the CAN transceiver,
@@ -58,7 +58,7 @@ def can():
     import canbus
 
     bc.io_expander.digital_write(_CAN_SEL_EXIO, 1)
-    return canbus.open(_CAN_TX, _CAN_RX, baudrate=500_000)
+    return canbus.open(_CAN_TX, _CAN_RX, baudrate=baudrate, **kwargs)
 
 
 def rs485():
