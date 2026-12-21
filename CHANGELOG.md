@@ -1,6 +1,8 @@
 ## v0.10.0rc19 (2026-12-21)
 
 - alarm: sleep until a time or a pin on MicroPython, as on CircuitPython (#1428)
+- Stack page: list alarm (#1426)
+- T-Watch S3, P4X-EYE: sleep() takes its pin wakes back off when it raises (#1432)
 
 ## v0.10.0rc18 (2026-12-21)
 
