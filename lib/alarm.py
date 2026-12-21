@@ -413,18 +413,24 @@ restore_usb = True
 """Whether a light sleep brings back the native USB console it stopped. See "Native USB"."""
 
 
+_SLEEP_REJECT = -259  # ESP_ERR_SLEEP_REJECT, which MicroPython raises as an OSError
+
+
 def _light_sleep(ms):
     """``machine.lightsleep``, then the USB console back if the sleep took it."""
     device = machine.USBDevice() if restore_usb and hasattr(machine, "USBDevice") else None
     # Only a port nothing configured is restored: a program that set USB up itself keeps it.
     untouched = device is not None and not device.active() and hasattr(machine.USBDevice, "BUILTIN_DEFAULT")
-    if ms is None:
-        machine.lightsleep()
-    else:
-        machine.lightsleep(ms)
-    if untouched:
-        device.builtin_driver = machine.USBDevice.BUILTIN_DEFAULT
-        device.active(True)
+    try:
+        if ms is None:
+            machine.lightsleep()
+        else:
+            machine.lightsleep(ms)
+    finally:
+        # A refused sleep can have stopped USB as well.
+        if untouched:
+            device.builtin_driver = machine.USBDevice.BUILTIN_DEFAULT
+            device.active(True)
 
 
 def _clear_wake_sources():
@@ -506,8 +512,17 @@ def light_sleep_until_alarms(*alarms):
     try:
         if watched:
             _esp32.wake_on_gpio(pins=tuple(watched), level=level)
-        _light_sleep(ms)
-        reason = machine.wake_reason()
+        try:
+            _light_sleep(ms)
+            reason = machine.wake_reason()
+        except OSError as error:
+            # The chip refuses a sleep when a watched pin is already at its
+            # wake level (ESP_ERR_SLEEP_REJECT): that alarm has fired.
+            fired = [each for each in pins if bool(machine.Pin(each._number).value()) == each.value]
+            if not fired or not error.args or error.args[0] != _SLEEP_REJECT:
+                raise
+            wake_alarm = fired[0]
+            return fired[0]
     finally:
         # Left set, this would wake the next sleep too, or a deep sleep.
         _esp32.wake_on_gpio(pins=(), level=False)

@@ -359,6 +359,60 @@ class LightSleepTests(unittest.TestCase):
             a.light_sleep_until_alarms(a.pin.PinAlarm(21, value=False))
         self.assertEqual(chip.calls("wake_on_gpio")[-1][2], {"pins": (), "level": False})
 
+    def test_a_pin_already_at_its_level_ends_the_sleep_at_once(self):
+        chip = Chip(wake_reason=7)
+        a = load(chip)
+        FakePin.levels = {17: 0, 21: 1}
+        self.addCleanup(FakePin.levels.clear)
+
+        def reject(*args):
+            raise OSError(-259, "ESP_ERR_INVALID_STATE")
+
+        chip.machine.lightsleep = reject
+        clock = a.pin.PinAlarm(17, value=False)
+        crown = a.pin.PinAlarm(21, value=False)
+        self.assertIs(a.light_sleep_until_alarms(crown, clock), clock)
+        self.assertIs(a.wake_alarm, clock)
+        self.assertEqual(chip.calls("wake_on_gpio")[-1][2], {"pins": (), "level": False})
+
+    def test_a_refused_sleep_with_every_pin_clear_still_raises(self):
+        chip = Chip(wake_reason=7)
+        a = load(chip)
+        FakePin.levels = {17: 1}
+        self.addCleanup(FakePin.levels.clear)
+
+        def reject(*args):
+            raise OSError(-259, "ESP_ERR_INVALID_STATE")
+
+        chip.machine.lightsleep = reject
+        with self.assertRaises(OSError):
+            a.light_sleep_until_alarms(a.pin.PinAlarm(17, value=False))
+
+    def test_another_error_raises_even_when_a_pin_is_at_its_level(self):
+        chip = Chip(wake_reason=7)
+        a = load(chip)
+        FakePin.levels = {17: 0}
+        self.addCleanup(FakePin.levels.clear)
+
+        def fail(*args):
+            raise OSError(-1, "other")
+
+        chip.machine.lightsleep = fail
+        with self.assertRaises(OSError):
+            a.light_sleep_until_alarms(a.pin.PinAlarm(17, value=False))
+
+    def test_usb_comes_back_after_a_refused_sleep(self):
+        chip = Chip(wake_reason=7, usb=True)
+        a = load(chip)
+
+        def reject(*args):
+            raise OSError(-259, "ESP_ERR_INVALID_STATE")
+
+        chip.machine.lightsleep = reject
+        with self.assertRaises(OSError):
+            a.light_sleep_until_alarms(a.time.TimeAlarm(monotonic_time=101.0))
+        self.assertEqual(chip.usb.calls, [("active", True)])
+
     def test_pads_are_released_and_a_pull_follows_the_level(self):
         chip = Chip(wake_reason=7, wake_pins=(21,))
         a = load(chip)

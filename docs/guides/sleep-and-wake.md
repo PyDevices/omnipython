@@ -84,7 +84,9 @@ alarm.light_sleep_until_alarms(button)
 `pin()` takes a GPIO number, as here, or on CircuitPython a name from `board`.
 `value=False` wakes the board when the pin goes low, as a button to ground does,
 and `pull=True` turns on the pin's own pull-up, so the button needs no
-resistor. Give a time alarm and a pin alarm together and the first to fire wins:
+resistor. A pin that's already at its level ends the light sleep at once and is the
+alarm returned. Give a time alarm and a pin alarm together and the first to
+fire wins:
 
 ```python
 woke = alarm.light_sleep_until_alarms(wake, button)
