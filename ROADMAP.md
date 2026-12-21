@@ -49,8 +49,6 @@ with each kind of peripheral described honestly by its role.
 
 ## Stock firmware
 
-- `omnipython-stock` on the package index as well as from GitHub, so a board
-  installs it compiled (`.mpy`): about half the flash the source takes.
 - A smaller ROMFS image of the stock library with each release, for boards whose
   partition is under 512 KB, stock samd, nrf and most mimxrt boards among them.
 

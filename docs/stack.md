@@ -63,8 +63,8 @@ the chip or board it talks to.
   Get it: `mip omip`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web.
 - [`omnipython`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Install the core libraries together: displays, apps, timers, audio, networking, board setup and links between devices. Each is also a package of its own, for a board with less room.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web, Android.
-- [`omnipython-stock`](https://github.com/PyDevices/omnipython/tree/main/packages/omnipython-stock): Install the libraries that run on stock MicroPython or CircuitPython firmware in one line, at their newest.\
-  Get it: `omip` from GitHub. Runs on: Stock MP, CP.
+- [`omnipython-stock`](https://github.com/PyDevices/omnipython/tree/main/packages/omnipython-stock): Install the libraries that run on stock MicroPython or CircuitPython firmware in one line.\
+  Get it: `mip omnipython-stock`, `omip` from GitHub. Runs on: Stock MP, CP.
 - [`boarddev`](https://github.com/PyDevices/omnipython/blob/main/docs/boards/board-contract.md): Bring up a board's extra devices, such as its camera or sensors, only when you ask for them.\
   Get it: `mip boarddev`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web, Android.
 - [`alarm`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/sleep-and-wake.md): Put the board to sleep, light or deep, until a time or a pin wakes it, with CircuitPython's `alarm` on MicroPython.\
@@ -240,7 +240,7 @@ the chip or board it talks to.
   Get it: from source. Runs on: Desktop.
 - [`wifi`](https://github.com/PyDevices/omnipython/blob/main/lib/wifi.py): Use CircuitPython's `wifi.radio` API on MicroPython.\
   Get it: `mip wifi_manager`, `pip omnipython`, firmware build. Runs on: Stock MP.
-- [`wifi_manager`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/wifi.md): Join a known Wi-Fi network, or ask for a new one on the screen.\
+- [`wifi_manager`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/wifi.md): Join a known Wi-Fi network, set one up on the screen, or scan its QR code with a camera.\
   Get it: `mip wifi_manager`, `pip omnipython`, firmware build. Runs on: Stock MP, CP.
 - [`endpointkit.providers.thread`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/thread.py): Form or join Thread networks from a picker, as `endpointkit` endpoints.\
   Get it: `mip endpointkit`, `pip omnipython`, firmware build. Runs on: OmniPython MP on the ESP32-S31.
@@ -312,6 +312,8 @@ the chip or board it talks to.
 
 - [`cameraio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/cameraio): Use a MIPI-CSI camera as a Python object, with its sensor found by probing.\
   Get it: firmware build. Runs on: OmniPython MP on ESP32-P4.
+- [`qrio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/qrio): Decode QR codes from camera frames with CircuitPython's `QRDecoder` API.\
+  Get it: firmware build, from source. Runs on: MP, CP, Desktop.
 - [`h264enc`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/h264enc): Encode RGB565 frames as H.264 in hardware.\
   Get it: firmware build. Runs on: OmniPython MP on ESP32-P4.
 - [`omnipython.mp4mux`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/mp4mux.md): Record H.264 video and PCM sound into an MP4 file that plays everywhere.\
@@ -554,6 +556,7 @@ the chip or board it talks to.
 - **N:** [`nvs`](#drive-a-chip)
 - **O:** [`offheap`](#draw-on-a-screen), [`omip`](#set-up-a-board), [`omnipython`](#set-up-a-board), [`OmniPython Apps launcher`](#run-a-finished-app), [`OmniPython firmware`](#set-up-a-board), [`omnipython-apps`](#run-a-finished-app), [`omnipython-desktop`](#run-somewhere-other-than-a-board), [`omnipython-stock`](#set-up-a-board), [`omnipython.backends`](#write-an-app), [`omnipython.events`](#write-an-app), [`omnipython.keys`](#write-an-app), [`omnipython.mp4mux`](#use-cameras-video-and-ai-on-a-board), [`omnipython.orientation`](#write-an-app), [`omnipython.sockets`](#connect-devices), [`omnipython.ssdp`](#connect-devices), [`omnipython.webserver`](#connect-devices), [`onewire for CircuitPython`](#drive-a-chip), [`openthread`](#connect-devices), [`Ostinato`](#run-a-finished-app)
 - **P:** [`palettes`](#draw-on-a-screen), [`pdwidgets`](#draw-on-a-screen), [`Photos`](#run-a-finished-app), [`picotts`](#make-and-shape-sound), [`pixelops`](#draw-on-a-screen), [`pngio`](#draw-on-a-screen), [`pngio for CPython`](#draw-on-a-screen), [`Power`](#drive-a-chip), [`PyDevices Workbench`](#set-up-a-board), [`pydevices.com`](#find-the-projects-own-sites), [`PyDevices.github.io`](#find-the-projects-own-sites), [`pygraphics`](#draw-on-a-screen), [`pyscript-template`](#run-somewhere-other-than-a-board), [`pyscript.py`](#run-somewhere-other-than-a-board)
+- **Q:** [`qrio`](#use-cameras-video-and-ai-on-a-board)
 - **R:** [`Radios`](#drive-a-chip), [`Real-time clocks`](#drive-a-chip), [`RemoteDisplay`](#draw-on-a-screen), [`Roku camera`](#run-a-finished-app), [`Roku remote`](#run-a-finished-app)
 - **S:** [`sayso`](#libraries-the-apps-use), [`Settings`](#run-a-finished-app), [`Show apps`](#run-a-finished-app), [`Snake`](#run-a-finished-app), [`songmodel`](#play-and-sequence-music), [`Sound card`](#run-a-finished-app), [`soundmodule`](#play-and-sequence-music), [`spectrum`](#draw-on-a-screen), [`Spotify`](#run-a-finished-app), [`Steps`](#run-a-finished-app), [`Stompbox`](#run-a-finished-app), [`Storage`](#drive-a-chip), [`svgio`](#draw-on-a-screen), [`svgio for CPython`](#draw-on-a-screen), [`Synth Station`](#run-a-finished-app), [`synthio`](#make-and-shape-sound)
 - **T:** [`Terminal`](#run-a-finished-app), [`tflite`](#use-cameras-video-and-ai-on-a-board), [`tflite for CPython`](#use-cameras-video-and-ai-on-a-board), [`Touch`](#run-a-finished-app), [`Touch drivers`](#drive-a-chip), [`tsmux`](#use-cameras-video-and-ai-on-a-board), [`ttfio`](#draw-on-a-screen), [`ttfio for CPython`](#draw-on-a-screen)

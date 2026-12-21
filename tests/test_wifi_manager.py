@@ -1013,6 +1013,313 @@ class SetupModeTest(_Patched):
         self.assertEqual(self.remembered, ["home"])
         self.assertTrue(ui.closed)
 
+    def test_escaped_wifi_payload(self):
+        self.assertEqual(
+            wm._parse_wifi_qr(br'WIFI:T:WPA;S:caf\;e\:x;P:p\\q\,\"\;;H:true;;'),
+            ('caf;e:x', 'p\\q,";', True),
+        )
+        self.assertEqual(wm._parse_wifi_qr(b'WIFI:S:Open;T:nopass;;'), ('Open', '', False))
+
+    def test_invalid_payloads_are_ignored(self):
+        for payload in (b'hello', b'WIFI:S:;T:nopass;;', b'WIFI:S:x;T:WPA;;',
+                        b'WIFI:S:x;T:WEP;P:pw;;', b'WIFI:S:x;S:y;;',
+                        b'WIFI:S:x;H:maybe;;', b'WIFI:S:x;', b'WIFI:S:x;;junk',
+                        b'WIFI:S:x;P:bad\\q;;', b'WIFI:S:\xff;;',
+                        b'WIFI:S:x\x00y;;',
+                        b'WIFI:S:' + "é".encode() * 17 + b';;',
+                        b'WIFI:S:x;T:WPA;P:' + b'p' * 65 + b';;'):
+            with self.subTest(payload=payload):
+                self.assertIsNone(wm._parse_wifi_qr(payload))
+
+    def test_scanned_credentials_join_and_are_remembered(self):
+        radio = FakeRadio(seen={'Cafe;one': -50}, script={'Cafe;one': [None]})
+        setup, ui = self._setup(radio, rescan=True)
+        camera = mock.Mock()
+        camera.frame.return_value = b'frame'
+        decoder = mock.Mock()
+        decoder.decode.return_value = [types.SimpleNamespace(payload=br'WIFI:T:WPA;S:Cafe\;one;P:pass\:word;H:true;;')]
+        factory = mock.Mock(return_value=decoder)
+        setup.camera_qr = (camera, 320, 240, 'policy')
+        self.on_sleep = lambda n: n == 10 and wm.cancel()
+        with mock.patch.dict(sys.modules, {'qrio': types.SimpleNamespace(QRDecoder=factory)}), \
+             mock.patch.object(wm, '_remember') as remember, \
+             mock.patch.object(radio, 'join', wraps=radio.join) as join:
+            self.assertEqual(setup.run(), '10.0.0.5')
+        factory.assert_called_once_with(320, 240)
+        decoder.decode.assert_called_once_with(b'frame', 'policy')
+        join.assert_called_once_with('Cafe;one', 'pass:word', 5)
+        remember.assert_called_once_with('Cafe;one', 'pass:word', True)
+        camera.deinit.assert_not_called()
+        decoder.deinit.assert_called_once()
+        self.assertTrue(ui.closed)
+
+    def test_failed_visible_qr_does_not_block_known_network_rescans(self):
+        radio = FakeRadio(seen={})
+        setup, ui = self._setup(radio, rescan=True)
+        setup.timeout = 20
+        camera = mock.Mock()
+        camera.frame.return_value = b"unchanged frame"
+        decoder = mock.Mock()
+        decoder.decode.return_value = [types.SimpleNamespace(payload=b"WIFI:S:bad;T:WPA;P:wrong;;")]
+        setup.camera_qr = (camera, 1, 1, "policy")
+        starts = []
+
+        def fail_join(ssid, password, timeout):
+            starts.append(_clock[0])
+            _clock[0] += timeout * 1000
+            return "failed"
+
+        radio.join = fail_join
+        self.on_sleep = lambda n: _clock[0] >= 80080 and wm.cancel()
+        with mock.patch.dict(sys.modules, {"qrio": types.SimpleNamespace(QRDecoder=lambda *args: decoder)}):
+            self.assertIsNone(setup.run())
+        self.assertEqual(starts, [0])
+        self.assertGreaterEqual(radio.scans, 2)
+        self.assertIn("Looking for a known network...", ui.statuses)
+        decoder.deinit.assert_called_once()
+
+    def test_two_failed_visible_qr_codes_do_not_block_known_network_rescans(self):
+        radio = FakeRadio(seen={})
+        setup, ui = self._setup(radio, rescan=True)
+        setup.timeout = 20
+        camera = mock.Mock()
+        camera.frame.return_value = b"unchanged frame"
+        decoder = mock.Mock()
+        decoder.decode.return_value = [
+            types.SimpleNamespace(payload=b"WIFI:S:bad-a;;"),
+            types.SimpleNamespace(payload=b"WIFI:S:bad-b;;"),
+        ]
+        setup.camera_qr = (camera, 1, 1, "policy")
+        starts = []
+        scan_times = []
+        scan = radio.scan
+
+        def record_scan():
+            scan_times.append(_clock[0])
+            return scan()
+
+        radio.scan = record_scan
+
+        def fail_join(ssid, password, timeout):
+            starts.append((ssid, _clock[0]))
+            _clock[0] += timeout * 1000
+            return "failed"
+
+        radio.join = fail_join
+        self.on_sleep = lambda n: _clock[0] >= 80080 and wm.cancel()
+        with mock.patch.dict(sys.modules, {"qrio": types.SimpleNamespace(QRDecoder=lambda *args: decoder)}):
+            self.assertIsNone(setup.run())
+        self.assertEqual(scan_times, [0, 60060])
+        self.assertIn("Looking for a known network...", ui.statuses)
+        self.assertEqual(starts[:3], [("bad-a", 0), ("bad-b", 20020), ("bad-a", 40040)])
+        decoder.deinit.assert_called_once()
+
+    def test_new_qr_after_failed_code_joins_and_is_remembered(self):
+        radio = FakeRadio(seen={}, script={"good": [None]})
+        setup, _ = self._setup(radio, rescan=False)
+        camera = mock.Mock()
+        camera.frame.return_value = b"frame"
+        decoder = mock.Mock()
+        decoder.decode.side_effect = [
+            [types.SimpleNamespace(payload=b"WIFI:S:bad;;")],
+            [types.SimpleNamespace(payload=b"WIFI:S:good;;")],
+        ]
+        setup.camera_qr = (camera, 1, 1, "policy")
+        self.on_sleep = lambda n: _clock.__setitem__(0, _clock[0] + 2000)
+        with mock.patch.dict(sys.modules, {"qrio": types.SimpleNamespace(QRDecoder=lambda *args: decoder)}):
+            self.assertEqual(setup.run(), "10.0.0.5")
+        self.assertEqual(radio.joins, ["bad", "good"])
+        self.assertEqual(self.remembered, ["good"])
+
+    def test_page_can_retry_failed_visible_qr(self):
+        radio = FakeRadio(seen={}, script={"home": ["failed", None]})
+        setup, _ = self._setup(radio, rescan=False)
+        camera = mock.Mock()
+        camera.frame.return_value = b"frame"
+        decoder = mock.Mock()
+        decoder.decode.return_value = [types.SimpleNamespace(payload=b"WIFI:S:home;;")]
+        setup.camera_qr = (camera, 1, 1, "policy")
+        self.on_sleep = lambda n: setattr(setup, "pending", ("home", "", True)) if n == 1 else None
+        with mock.patch.dict(sys.modules, {"qrio": types.SimpleNamespace(QRDecoder=lambda *args: decoder)}):
+            self.assertEqual(setup.run(), "10.0.0.5")
+        self.assertEqual(radio.joins, ["home", "home"])
+        self.assertEqual(self.remembered, ["home"])
+
+    def test_preview_uses_decoded_frames_and_stops_without_closing_camera(self):
+        radio = FakeRadio(seen={})
+        setup, ui = self._setup(radio, rescan=False)
+        camera = mock.Mock()
+        frames = [bytearray(b"first"), bytearray(b"second")]
+        camera.frame.side_effect = frames
+        decoder = mock.Mock()
+        decoder.decode.return_value = []
+        drawn = []
+        ui.camera_preview = lambda *args: drawn.append
+        setup.camera_qr = (camera, 2, 2, "policy")
+        self.on_sleep = lambda n: n == 2 and wm.cancel()
+        with mock.patch.dict(sys.modules, {"qrio": types.SimpleNamespace(QRDecoder=lambda *args: decoder)}):
+            self.assertIsNone(setup.run())
+        self.assertEqual(drawn, frames)
+        self.assertIs(decoder.decode.call_args.args[0], drawn[0])
+        self.assertEqual(decoder.decode.call_count, 1)
+        camera.deinit.assert_not_called()
+        decoder.deinit.assert_called_once()
+        self.assertTrue(ui.closed)
+
+    def test_preview_failure_does_not_stop_decoding(self):
+        radio = FakeRadio(seen={})
+        setup, ui = self._setup(radio, rescan=False)
+        camera = mock.Mock()
+        camera.frame.return_value = b"frame"
+        decoder = mock.Mock()
+        decoder.decode.return_value = []
+        draw = mock.Mock(side_effect=OSError("display"))
+        ui.camera_preview = lambda *args: draw
+        setup.camera_qr = (camera, 2, 2, "policy")
+        self.on_sleep = lambda n: n == 1 and wm.cancel()
+        with mock.patch.dict(sys.modules, {"qrio": types.SimpleNamespace(QRDecoder=lambda *args: decoder)}):
+            self.assertIsNone(setup.run())
+        draw.assert_called_once_with(b"frame")
+        decoder.decode.assert_called_once_with(b"frame", "policy")
+        decoder.deinit.assert_called_once()
+
+    def test_no_decoder_preserves_page_setup(self):
+        radio = FakeRadio(seen={}, script={'page': [None]})
+        setup, _ = self._setup(radio, rescan=False)
+        setup.camera_qr = (mock.Mock(), 1, 1, 'policy')
+        setup.pending = ('page', 'pw', True)
+        with mock.patch.dict(sys.modules, {'qrio': None}):
+            self.assertEqual(setup.run(), '10.0.0.5')
+        self.assertEqual(radio.joins, ['page'])
+
+    def test_decoder_allocation_failure_preserves_page_setup(self):
+        radio = FakeRadio(seen={}, script={"page": [None]})
+        setup, _ = self._setup(radio, rescan=False)
+        setup.camera_qr = (mock.Mock(), 320, 240, "policy")
+        setup.pending = ("page", "pw", True)
+        decoder = mock.Mock(side_effect=MemoryError)
+        with mock.patch.dict(sys.modules, {"qrio": types.SimpleNamespace(QRDecoder=decoder)}):
+            self.assertEqual(setup.run(), "10.0.0.5")
+        self.assertEqual(radio.joins, ["page"])
+
+    def test_connect_and_run_forward_camera_to_setup(self):
+        radio = FakeRadio(seen={})
+        camera_qr = (mock.Mock(), 320, 240, "policy")
+        setup = mock.Mock()
+        setup.run.return_value = "10.0.0.5"
+        with mock.patch.object(wm, "_radio", return_value=radio), \
+             mock.patch.object(wm, "_apply_power_save"), \
+             mock.patch.object(wm, "_set_hostname"), \
+             mock.patch.object(wm, "_join_known", return_value=None), \
+             mock.patch.object(wm, "_Setup", return_value=setup) as factory:
+            self.assertEqual(wm.connect(display_drv=object(), camera_qr=camera_qr), "10.0.0.5")
+            self.assertIs(factory.call_args.kwargs["camera_qr"], camera_qr)
+            self.assertEqual(wm.run(display_drv=object(), camera_qr=camera_qr), "10.0.0.5")
+            self.assertIs(factory.call_args.kwargs["camera_qr"], camera_qr)
+
+    def test_page_submission_wins_over_camera(self):
+        radio = FakeRadio(seen={}, script={"page": [None]})
+        setup, _ = self._setup(radio, rescan=False)
+        camera = mock.Mock()
+        decoder = mock.Mock()
+        setup.camera_qr = (camera, 1, 1, "policy")
+        setup.pending = ("page", "pw", True)
+        with mock.patch.dict(sys.modules, {"qrio": types.SimpleNamespace(QRDecoder=lambda *args: decoder)}):
+            self.assertEqual(setup.run(), "10.0.0.5")
+        camera.frame.assert_not_called()
+        self.assertEqual(radio.joins, ["page"])
+
+    def test_connected_network_does_not_open_camera_or_decoder(self):
+        radio = FakeRadio()
+        radio.address = '10.0.0.7'
+        camera = mock.Mock()
+        with mock.patch.object(wm, '_radio', return_value=radio), \
+             mock.patch.object(wm, '_apply_power_save'), \
+             mock.patch.object(wm, '_set_hostname'):
+            self.assertEqual(wm.connect(display_drv=object(), camera_qr=(camera, 1, 1, None)), '10.0.0.7')
+        camera.frame.assert_not_called()
+
+
+class CameraPreviewTest(unittest.TestCase):
+    def test_controls_and_preview_use_the_sensor_frame(self):
+        ui = wm._LvUI.__new__(wm._LvUI)
+        ui.W, ui.H = 1280, 800
+        ui.scr = mock.Mock()
+        ui.setup_qr = mock.Mock()
+        qr = ui.setup_qr
+        ui._refresh = mock.Mock()
+        ui._font = mock.Mock(return_value=None)
+        ui._label = mock.Mock(return_value=mock.Mock())
+        buttons = []
+        def button(parent):
+            result = mock.Mock()
+            buttons.append(result)
+            return result
+        slider = mock.Mock()
+        slider.get_value.return_value = 75
+        labels = []
+        def label(parent):
+            result = mock.Mock()
+            labels.append(result)
+            return result
+        ui.lv = types.SimpleNamespace(button=button, label=label,
+                                      slider=lambda parent: slider,
+                                      EVENT=types.SimpleNamespace(CLICKED=1, VALUE_CHANGED=2))
+        camera = mock.Mock()
+        camera.flip.return_value = False
+        camera.mirror.return_value = True
+        camera.exposure.return_value = 50
+        display = mock.Mock(width=1280, height=800)
+        display.framebuffers.return_value = (bytearray(1280 * 800 * 2), None, 1280 * 800 * 2, 2560)
+        pixelops = types.SimpleNamespace(srm=mock.Mock())
+        qrio = types.SimpleNamespace(PixelPolicy=types.SimpleNamespace(RGB565=3))
+        with mock.patch.dict(sys.modules, {"pixelops": pixelops}):
+            draw = ui.camera_preview(display, camera, 800, 1280, 3, qrio)
+            frame = bytearray(800 * 1280 * 2)
+            draw(frame)
+        qr.delete.assert_called_once()
+        labels[0].set_text.assert_called_with("Flip: Off")
+        labels[1].set_text.assert_called_with("Mirror: On")
+        self.assertIs(pixelops.srm.call_args.args[0], frame)
+        display.flush_rect.assert_called_once()
+        buttons[0].add_event_cb.call_args.args[0](None)
+        buttons[1].add_event_cb.call_args.args[0](None)
+        slider.set_value.assert_called_once_with(50, 0)
+        slider.add_event_cb.call_args.args[0](None)
+        labels[0].set_text.assert_called_with("Flip: On")
+        labels[1].set_text.assert_called_with("Mirror: Off")
+        camera.flip.assert_called_with(True)
+        camera.mirror.assert_called_with(False)
+        camera.exposure.assert_called_with(75)
+
+    def test_preview_tracks_framebuffer_and_presents_when_flush_needs_it(self):
+        ui = wm._LvUI.__new__(wm._LvUI)
+        ui.W, ui.H = 1280, 800
+        ui.scr = mock.Mock()
+        ui._refresh = mock.Mock()
+        ui.lv = types.SimpleNamespace()
+        camera = object()
+        first = bytearray(1280 * 800 * 2)
+        second = bytearray(1280 * 800 * 2)
+        display = mock.Mock(width=1280, height=800)
+        display.framebuffers.side_effect = [(first, second, len(first), 2560),
+                                            (second, first, len(second), 2560)]
+        display.flush_rect.return_value = False
+        pixelops = types.SimpleNamespace(srm=mock.Mock())
+        qrio = types.SimpleNamespace(PixelPolicy=types.SimpleNamespace(RGB565=3))
+        with mock.patch.dict(sys.modules, {"pixelops": pixelops}):
+            draw = ui.camera_preview(display, camera, 800, 1280, 3, qrio)
+            draw(b"frame")
+        self.assertTrue(pixelops.srm.call_args.args[3].obj is second)
+        display.show.assert_called_once_with()
+
+    def test_other_pixel_policies_leave_the_setup_page_alone(self):
+        ui = wm._LvUI.__new__(wm._LvUI)
+        display = mock.Mock()
+        qrio = types.SimpleNamespace(PixelPolicy=types.SimpleNamespace(RGB565=3))
+        self.assertIsNone(ui.camera_preview(display, object(), 2, 2, 4, qrio))
+        display.framebuffers.assert_not_called()
+
 
 class _Deleted(Exception):
     pass

@@ -218,6 +218,37 @@ otherwise with `pygraphics` on `board_config.display_drv`. With neither, the
 REPL is the only screen. The QR code needs `lv.qrcode`, or `adafruit_miniqr`
 for the `pygraphics` page.
 
+### Scan a network QR code
+
+If your app already owns a camera and has `qrio`, pass the camera and its
+frame format to setup mode. Show the camera a Wi-Fi QR code from your phone;
+the board joins and remembers the network as it does from the setup page.
+
+```python
+import qrio
+import wifi_manager
+
+# camera is open and produces 320 x 240 RGB565 frames.
+ip = wifi_manager.connect(camera_qr=(camera, 320, 240, qrio.PixelPolicy.RGB565))
+```
+
+Pass the frame's actual dimensions and `qrio` pixel policy. The camera must
+provide `frame(timeout_ms)` and stay open until setup returns; the caller
+closes it. `run(camera_qr=...)` also scans. Scanning starts only in setup
+mode, alongside the access point and page, and is skipped if `qrio` is not
+installed. WPA and open-network QR codes are supported. A decoder and camera
+with compatible frame formats are required; firmware support varies.
+
+Open the camera yourself and choose a mode that produces a compatible frame.
+On the ESP32-P4 DevKit, the Camera app selects the binned mode by passing
+`format="MIPI_2lane_24Minput_RAW10_1280x960_binning_45fps"` to
+`board_peripherals.camera()`. For that mode, pass 1280, 960 and
+`qrio.PixelPolicy.RGB565` in `camera_qr`.
+
+When the setup screen offers a camera preview, use its Flip, Mirror and
+Brightness controls as needed. Aim for a sharp QR code that is fully visible
+with its white border.
+
 ## Which networks it knows
 
 Put `CIRCUITPY_WIFI_SSID` and `CIRCUITPY_WIFI_PASSWORD` in `settings.toml`

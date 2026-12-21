@@ -217,6 +217,7 @@ def connect(
     ntp=False,
     retry_s=None,
     deadline_s=None,
+    camera_qr=None,
 ):
     """Join a known network, or run setup mode when none is in range.
 
@@ -245,6 +246,8 @@ def connect(
             MicroPython, the board carries on joining the strongest known
             network in the background (unless setup mode runs next), so a
             ``boot.py`` can pass a short one and still end up on the network.
+        camera_qr (tuple | None): An open camera, frame width, frame height
+            and qrio pixel policy. Scan it during setup when given.
 
     Returns:
         str | None: The IPv4 address, or ``None`` when no network was joined
@@ -266,7 +269,7 @@ def connect(
         return None
     ip = _join_known(radio, timeout, retry_s, deadline_s, carry_on=not setup)
     if not ip and setup and wait:
-        ip = _Setup(radio, display_drv, timeout, rescan=True).run()
+        ip = _Setup(radio, display_drv, timeout, rescan=True, camera_qr=camera_qr).run()
     elif not ip:
         boarddev.log("wifi_manager", "couldn't join a known network")
     if ip and ntp:
@@ -331,10 +334,10 @@ def _join_repl(radio, ssid, password, timeout):
     return False
 
 
-def run(*, hostname=None, display_drv=None, timeout=JOIN_TIMEOUT_S):
+def run(*, hostname=None, display_drv=None, timeout=JOIN_TIMEOUT_S, camera_qr=None):
     """Start setup mode now, even when a known network is in range.  It waits
     for a new network (or ``cancel()``) rather than going back to a known one.
-    ``hostname`` and ``display_drv`` are as in `connect`.
+    ``hostname``, ``display_drv`` and ``camera_qr`` are as in `connect`.
 
     Returns:
         str | None: The IPv4 address of the network joined, or ``None`` when
@@ -345,7 +348,7 @@ def run(*, hostname=None, display_drv=None, timeout=JOIN_TIMEOUT_S):
     radio = _radio()
     _apply_power_save()
     _set_hostname(radio, hostname or boarddev.name())
-    return _Setup(radio, display_drv, timeout, rescan=False).run()
+    return _Setup(radio, display_drv, timeout, rescan=False, camera_qr=camera_qr).run()
 
 
 def cancel():
@@ -1045,7 +1048,9 @@ def _proven():
     return {(n["ssid"], n.get("password", "")) for n in _load()}
 
 
-def _try_join(radio, ssid, password, timeout, seen=None):
+def _try_join(radio, ssid, password, timeout, seen=None, private=False):
+    if private:
+        return radio.ip() if radio.join(ssid, password, timeout) is None else None
     return _attempt(radio, ssid, password, timeout, seen)[0]
 
 
@@ -1342,10 +1347,67 @@ class _CPRadio:
 # ---------------------------------------------------------------- setup mode
 
 
+def _parse_wifi_qr(payload):
+    """Read a Wi-Fi QR payload without exposing its credentials."""
+    try:
+        text = payload.decode("utf-8")
+    except (UnicodeError, AttributeError):
+        return None
+    if not text.startswith("WIFI:"):
+        return None
+    body = text[5:]
+    fields = {}
+    field = ""
+    escaped = False
+    terminated = False
+    for index, char in enumerate(body):
+        if escaped:
+            if char not in "\\;,:\"":
+                return None
+            field += char
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == ";":
+            if not field:
+                terminated = index == len(body) - 1
+                break
+            if ":" not in field:
+                return None
+            key, value = field.split(":", 1)
+            if key in fields:
+                return None
+            fields[key] = value
+            field = ""
+        else:
+            field += char
+    if not terminated or escaped or not fields.get("S"):
+        return None
+    ssid = fields["S"]
+    kind = fields.get("T", "nopass")
+    password = fields.get("P", "")
+    hidden = fields.get("H", "false").lower()
+    if kind not in ("WPA", "nopass") or hidden not in ("true", "false"):
+        return None
+    if (kind == "WPA" and not password) or (kind == "nopass" and password):
+        return None
+    if "\x00" in ssid or "\x00" in password or len(ssid.encode()) > 32 or len(password.encode()) > 64:
+        return None
+    return ssid, password, hidden == "true"
+
+
+def _close_qr_decoder(decoder):
+    if decoder is not None and hasattr(decoder, "deinit"):
+        try:
+            decoder.deinit()
+        except Exception:
+            pass
+
+
 class _Setup:
     """The access point, the captive DNS, the setup page, and the screen."""
 
-    def __init__(self, radio, display_drv, timeout, rescan):
+    def __init__(self, radio, display_drv, timeout, rescan, camera_qr=None):
         self.rescan = rescan  # rejoin a known network that comes into range
         self.radio = radio
         self.display_drv = display_drv
@@ -1356,6 +1418,7 @@ class _Setup:
         self.dns = None
         self.http = None
         self.port = 80
+        self.camera_qr = camera_qr
 
     def run(self):
         global _cancelled
@@ -1371,26 +1434,31 @@ class _Setup:
         self._open_sockets(ap_ip)
         url = "http://" + ap_ip + ("" if self.port == 80 else ":%d" % self.port)
         ui = _make_ui(self.display_drv)
+        decoder = None
         try:
+            if self.camera_qr is not None:
+                try:
+                    import qrio
+
+                    camera, width, height, policy = self.camera_qr
+                    decoder = qrio.QRDecoder(width, height)
+                except (ImportError, AttributeError, ValueError, TypeError, OSError, MemoryError):
+                    boarddev.log("wifi_manager", "Camera QR scanning unavailable.")
             ui.show(ap_name, ap_pass, url)
+            preview = None
+            if decoder is not None and hasattr(ui, "camera_preview"):
+                try:
+                    preview = ui.camera_preview(self.display_drv, camera, width, height, policy, qrio)
+                except Exception:
+                    boarddev.log("wifi_manager", "Camera preview unavailable.")
+            last_qr = None
+            failed_qr = None
+            from_qr = False
             last_scan = _ticks_ms()
             while not _cancelled:
                 self._serve_dns(ap_ip)
                 self._serve_http()
-                if self.pending:
-                    ssid, password, hidden = self.pending
-                    self.pending = None
-                    ui.status("Joining %s..." % ssid)
-                    ip = _try_join(radio, ssid, password, self.timeout, self.seen)
-                    if ip:
-                        _remember(ssid, password, hidden)
-                        ui.status("Connected to %s  %s" % (ssid, ip), ok=True)
-                        _sleep_ms(2000)
-                        return ip
-                    self.message = "Couldn't join %s. Check the password and try again." % ssid
-                    ui.status(self.message, error=True)
-                    last_scan = _ticks_ms()
-                elif self.rescan and _ticks_diff(_ticks_ms(), last_scan) > RESCAN_S * 1000:
+                if not self.pending and self.rescan and _ticks_diff(_ticks_ms(), last_scan) > RESCAN_S * 1000:
                     ui.status("Looking for a known network...")
                     # No waits here: the setup page has to keep answering.
                     ip = _join_known(radio, self.timeout, retry_s=0)
@@ -1404,10 +1472,54 @@ class _Setup:
                         boarddev.log("wifi_manager", "scan failed.", exc, quiet=True)
                     ui.status(self.message or "Waiting for setup", error=bool(self.message))
                     last_scan = _ticks_ms()
+                    if _cancelled:
+                        break
+                if decoder is not None and not self.pending and (
+                    preview is not None or last_qr is None or _ticks_diff(_ticks_ms(), last_qr) >= 2000
+                ):
+                    try:
+                        frame = camera.frame(20)
+                        if frame is not None and preview is not None:
+                            try:
+                                preview(frame)
+                            except Exception:
+                                boarddev.log("wifi_manager", "Camera preview stopped.")
+                                preview = None
+                        if frame is not None and (last_qr is None or _ticks_diff(_ticks_ms(), last_qr) >= 2000):
+                            last_qr = _ticks_ms()
+                            for code in decoder.decode(frame, policy):
+                                credentials = _parse_wifi_qr(code.payload)
+                                if credentials and credentials != failed_qr:
+                                    failed_qr = None
+                                    ssid, password, hidden = credentials
+                                    self.pending = (ssid, password, hidden or ssid not in self.seen)
+                                    from_qr = True
+                                    last_qr = _ticks_ms()
+                                    break
+                    except Exception:
+                        boarddev.log("wifi_manager", "Camera QR scanning stopped.")
+                        _close_qr_decoder(decoder)
+                        decoder = None
+                if self.pending:
+                    ssid, password, hidden = self.pending
+                    self.pending = None
+                    ui.status("Joining network...")
+                    ip = _try_join(radio, ssid, password, self.timeout, self.seen, private=from_qr)
+                    if from_qr and not ip:
+                        failed_qr = credentials
+                    from_qr = False
+                    if ip:
+                        _remember(ssid, password, hidden)
+                        ui.status("Connected  %s" % ip, ok=True)
+                        _sleep_ms(2000)
+                        return ip
+                    self.message = "Couldn't join. Check the password and try again."
+                    ui.status(self.message, error=True)
                 _sleep_ms(20)
             boarddev.log("wifi_manager", "setup cancelled")
             return None
         finally:
+            _close_qr_decoder(decoder)
             self._close_sockets()
             try:
                 radio.stop_ap()
@@ -2045,11 +2157,97 @@ class _LvUI(_ReplUI):
                 data = _wifi_qr(ap_name, ap_pass).encode()
                 qr.update(data, len(data))
                 qr.set_pos(qx, qy)
+                self.setup_qr = qr
             except Exception as exc:
                 boarddev.log("wifi_manager", "lv.qrcode failed.", exc)
         lv.screen_load(scr)
         self.scr = scr
         self._refresh()
+
+    def camera_preview(self, display, camera, width, height, policy, qrio):
+        # The P4 framebuffer and pixel accelerator consume the same RGB565
+        # frame as the decoder. A frame-only camera still scans without this.
+        if display is None or policy != qrio.PixelPolicy.RGB565:
+            return None
+        import pixelops
+
+        buffers = display.framebuffers()
+        if not buffers:
+            return None
+        if len(buffers) < 4 or buffers[3] != display.width * 2:
+            return None
+        lv = self.lv
+        pad = max(4, min(self.W, self.H) // 40)
+        box_w = self.W * 45 // 100 - 2 * pad
+        box_h = self.H - 150 - 2 * pad
+        w = min(box_w, box_h * width // height) & ~1
+        h = min(box_h, w * height // width) & ~1
+        if w < 32 or h < 32:
+            return None
+        x, y = pad, pad
+        # Replace the setup QR with the viewfinder; the phone can still use
+        # the setup network and address printed on the other side.
+        qr = getattr(self, "setup_qr", None)
+        if qr is not None:
+            qr.delete()
+        self.setup_qr = None
+        controls_y = y + h + 8
+        for i, (name, caption) in enumerate((("flip", "Flip"), ("mirror", "Mirror"))):
+            method = getattr(camera, name, None)
+            if not callable(method):
+                continue
+            try:
+                current = method()
+                if current is None:
+                    continue
+            except Exception:
+                continue
+            button = lv.button(self.scr)
+            button.set_size(100, 40)
+            button.set_pos(x + i * 110, controls_y)
+            label = lv.label(button)
+            label.set_text("%s: %s" % (caption, "On" if current else "Off"))
+            label.center()
+            def toggle(event, method=method, label=label, caption=caption):
+                try:
+                    value = not method()
+                    method(value)
+                    label.set_text("%s: %s" % (caption, "On" if value else "Off"))
+                except Exception:
+                    pass
+            button.add_event_cb(toggle, lv.EVENT.CLICKED, None)
+        exposure = getattr(camera, "exposure", None)
+        if callable(exposure):
+            try:
+                level = exposure()
+                if level is not None:
+                    label = self._label(self.scr, "Brightness", 0xFFFFFF, self._font(16), box_w)
+                    label.set_pos(x, controls_y + 45)
+                    slider = lv.slider(self.scr)
+                    slider.set_size(min(box_w, 220), 15)
+                    slider.set_pos(x, controls_y + 70)
+                    slider.set_range(0, 100)
+                    slider.set_value(int(level), 0)
+                    def bright(event):
+                        try:
+                            exposure(slider.get_value())
+                        except Exception:
+                            pass
+                    slider.add_event_cb(bright, lv.EVENT.VALUE_CHANGED, None)
+            except Exception:
+                pass
+        self._refresh()
+
+        def draw(frame):
+            buffers = display.framebuffers()
+            if not buffers or buffers[3] != display.width * 2:
+                raise ValueError("Camera preview needs a packed framebuffer")
+            fb = memoryview(buffers[0])
+            pixelops.srm(frame, width, height, fb, display.width, display.height,
+                         x=x, y=y, w=w, h=h, approx=True)
+            if not display.flush_rect(x, y, w, h):
+                display.show()
+        return draw
 
     def status(self, text, ok=False, error=False):
         super().status(text, ok, error)
