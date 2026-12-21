@@ -367,11 +367,20 @@ def _sleep(ms=None, *, deep=False, wake=WAKE_SOURCES):
             # which wake both light and deep sleep.
             esp32.wake_on_gpio(pins=tuple(pins), level=False)
         if deep:
-            Pin(_CAM_EN, Pin.OUT, value=0, hold=True)
-            Pin(_C6_EN, Pin.OUT, value=0, hold=True)
-            if hasattr(esp32, "gpio_deep_sleep_hold"):
-                esp32.gpio_deep_sleep_hold(True)
-            machine.deepsleep(ms) if ms else machine.deepsleep()
+            camera, c6 = Pin(_CAM_EN).value(), Pin(_C6_EN).value()
+            try:
+                Pin(_CAM_EN, Pin.OUT, value=0, hold=True)
+                Pin(_C6_EN, Pin.OUT, value=0, hold=True)
+                if hasattr(esp32, "gpio_deep_sleep_hold"):
+                    esp32.gpio_deep_sleep_hold(True)
+                machine.deepsleep(ms) if ms else machine.deepsleep()
+            except BaseException:
+                # The sleep never started: give the camera and the C6 back.
+                if hasattr(esp32, "gpio_deep_sleep_hold"):
+                    esp32.gpio_deep_sleep_hold(False)
+                Pin(_CAM_EN, Pin.OUT, value=camera, hold=False)
+                Pin(_C6_EN, Pin.OUT, value=c6, hold=False)
+                raise
         machine.lightsleep(ms) if ms else machine.lightsleep()
     finally:
         esp32.wake_on_gpio(pins=(), level=False)

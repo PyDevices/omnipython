@@ -52,18 +52,28 @@ class Chip:
             raise ValueError("no resources")
         self.armed["touch"] = bool(wake)
 
+    deep_sleep_hold = False
+
     def gpio_deep_sleep_hold(self, hold):
-        pass
+        self.deep_sleep_hold = bool(hold)
 
 
 class Pin:
-    IN = OUT = PULL_UP = 0
+    """Each pin number keeps the level and hold its last constructor gave it."""
 
-    def __init__(self, *args, **kw):
-        pass
+    IN = OUT = PULL_UP = 0
+    state = {}
+
+    def __init__(self, num, mode=None, pull=None, value=None, hold=None):
+        pin = self.state.setdefault(num, {"value": 1, "hold": False})
+        if value is not None:
+            pin["value"] = value
+        if hold is not None:
+            pin["hold"] = hold
+        self._pin = pin
 
     def value(self, *args):
-        return 1
+        return self._pin["value"]
 
 
 class Machine:
@@ -86,6 +96,7 @@ class Machine:
 
 def load(board):
     chip, machine = Chip(), Machine()
+    Pin.state = {}
     machine.Pin = Pin
     fakes = {k: mock.MagicMock() for k in ("boarddev", "audiodev", "audiodev.i2s_audio")}
     fakes.update(esp32=chip, machine=machine)
@@ -125,6 +136,21 @@ class SleepDisarmTests(unittest.TestCase):
                 with mock.patch.dict(sys.modules, esp32=chip, machine=machine):
                     self.assertEqual(module._sleep(1000, **BOARDS[board]), "timer")
                 self.assertFalse(any(chip.armed.values()))
+
+    def test_a_deep_sleep_that_raises_lets_the_eyes_camera_and_c6_go(self):
+        # GPIO 12 is the camera's enable and GPIO 9 the C6's, on the P4X-EYE.
+        for cam in (1, 0):
+            for error in FAILURES:
+                with self.subTest(camera_was=cam, error=type(error).__name__):
+                    module, chip, machine = load("esp32-p4x-eye")
+                    Pin.state[12], Pin.state[9] = {"value": cam, "hold": False}, {"value": 1, "hold": False}
+                    machine.error = error
+                    with mock.patch.dict(sys.modules, esp32=chip, machine=machine):
+                        with self.assertRaises(type(error)):
+                            module._sleep(1000, deep=True, wake=("menu",))
+                    self.assertFalse(chip.deep_sleep_hold)
+                    self.assertEqual(Pin.state[12], {"value": cam, "hold": False})
+                    self.assertEqual(Pin.state[9], {"value": 1, "hold": False})
 
 
 if __name__ == "__main__":
