@@ -23,28 +23,10 @@ import mip
 mip.install("github:PyDevices/omnipython/lib/alarm.py")
 ```
 
-To name pins the same way on both interpreters you also need `boarddev.pin()`,
-which [`boarddev.py`](https://github.com/PyDevices/omnipython/blob/main/lib/boarddev.py)
-provides. Check whether your firmware has it:
-
-```python
-import boarddev
-print(hasattr(boarddev, "pin"))
-```
-
-If that prints `True`, you need nothing more. If it prints `False`, your
-firmware has an older `boarddev` built in, and a built-in module wins over a
-copy in `/lib`, where `mip` installs by default. Put the new copy at the top of
-the filesystem instead, which is searched first:
-
-```python
-import mip
-mip.install("github:PyDevices/omnipython/lib/boarddev.py", target="/")
-```
-
-On CircuitPython, copy `boarddev.py` to the top of the `CIRCUITPY` drive. A
-copy at `/boarddev.py` keeps overriding the built-in one after you update the
-firmware, so delete it once your firmware has `pin()`.
+To name pins the same way on both interpreters, the examples below use
+`boarddev.pin()`. It comes with the firmware release that carries `alarm`. On
+older firmware, pass a `machine.Pin(n)` on MicroPython, and the `board` pin on
+CircuitPython (`board.BOOT`, say), wherever an example calls `pin(n)`.
 
 This isn't the Alarms app, which rings at a time of day: [`alarm`](../reference/circuitpython-apis.md#alarm)
 wakes the board itself.
@@ -94,6 +76,11 @@ woke = alarm.light_sleep_until_alarms(wake, button)
 
 For a deep sleep, an ESP32 can wake only on an RTC pin. Any other pin raises
 a `ValueError` that says so.
+
+On MicroPython ESP32 firmware that predates the fix, a pin that has once been
+armed for light sleep stays armed until the power goes. If it later sits at its
+wake level, every light sleep that wakes on a pin is refused with
+`OSError: -259`. Unplug the board, and its battery if it has one, to clear it.
 
 ## Light sleep or deep sleep
 
