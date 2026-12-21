@@ -218,6 +218,27 @@ otherwise with `pygraphics` on `board_config.display_drv`. With neither, the
 REPL is the only screen. The QR code needs `lv.qrcode`, or `adafruit_miniqr`
 for the `pygraphics` page.
 
+### Scan a network QR code
+
+If your app already owns a camera and has `qrio`, pass the camera and its
+frame format to setup mode. Show the camera a Wi-Fi QR code from your phone;
+the board joins and remembers the network as it does from the setup page.
+
+```python
+import qrio
+import wifi_manager
+
+# camera is open and produces 320 x 240 RGB565 frames.
+ip = wifi_manager.connect(camera_qr=(camera, 320, 240, qrio.PixelPolicy.RGB565))
+```
+
+Pass the frame's actual dimensions and `qrio` pixel policy. The camera must
+provide `frame(timeout_ms)` and stay open until setup returns; the caller
+closes it. `run(camera_qr=...)` also scans. Scanning starts only in setup
+mode, alongside the access point and page, and is skipped if `qrio` is not
+installed. WPA and open-network QR codes are supported. A decoder and camera
+with compatible frame formats are required; firmware support varies.
+
 ## Which networks it knows
 
 Put `CIRCUITPY_WIFI_SSID` and `CIRCUITPY_WIFI_PASSWORD` in `settings.toml`

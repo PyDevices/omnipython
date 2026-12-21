@@ -25,6 +25,7 @@ def connect(
     ntp: bool = False,
     retry_s: int | None = None,
     deadline_s: float | None = None,
+    camera_qr: tuple[Any, int, int, Any] | None = None,
 ) -> str | None:
     """Join a known network, or run setup mode when none is in range.
 
@@ -37,6 +38,7 @@ def connect(
         ntp: Set the clock from NTP once a network is joined.
         retry_s: Seconds to keep trying when a network turns away a password that has joined it before. Default `REFUSED_RETRY_S`; 0 gives up after two rounds.
         deadline_s: Seconds the whole join may take: the scan, every network and the retries. With an old `secrets.py` on the board, it keeps a share of them for one join. Default: no limit. When it runs out on MicroPython, the strongest known network goes on joining in the background (unless setup mode runs next).
+        camera_qr: An open camera, frame width, frame height and qrio pixel policy, for scanning during setup.
 
     Returns:
         The IPv4 address, or `None` when no network was joined (or, with `wait=False`, when one was started).
@@ -47,7 +49,7 @@ def connect_repl(*, prompt: bool = True, timeout: int = ...) -> bool:
     """Join from settings.toml, a remembered network or an old secrets.py, or ask at the REPL, where Enter skips Wi-Fi."""
     ...
 
-def run(*, hostname: str | None = None, display_drv: Any = None, timeout: int = ...) -> str | None:
+def run(*, hostname: str | None = None, display_drv: Any = None, timeout: int = ..., camera_qr: tuple[Any, int, int, Any] | None = None) -> str | None:
     """Start setup mode now, even when a known network is in range.
 
     Returns:
