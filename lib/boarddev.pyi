@@ -53,7 +53,13 @@ def env_bool(name: str, default: bool = False) -> bool:
     ...
 
 def env_get(name: str, default: str | None = None) -> str | None:
-    """Read a string environment variable portably (honors `env_set` overrides)."""
+    """Read a string environment variable portably (honors `env_set` overrides).
+
+    A MicroPython board with no environment reads `/settings.toml` (`/flash/settings.toml`
+    on an STM32), as CircuitPython's `os.getenv` does: `KEY = "text"` or `KEY = 7`
+    lines and comments, up to the first `[table]`. A line it can't read is logged
+    by number and skipped.
+    """
     ...
 
 def env_int(name: str, default: int = 0) -> int:
@@ -78,11 +84,13 @@ def name(new: str | None) -> None:
     three bytes of the unique ID on a board (of the Wi-Fi MAC on an ESP32), the
     computer's name on a desktop, or `omnipython-` and six random hex digits
     in a browser. With a string,
-    save it as the new name; with None, forget a saved one.
+    save it as the new name; with None, forget a saved one. On a MicroPython board a name in
+    `settings.toml` wins over a saved one: a new name then replaces that line, and None removes it
+    along with the saved copy.
 
     Raises:
         ValueError: The new name isn't one label of letters, digits and hyphens, 1 to 20 characters.
-        OSError: CircuitPython can't write settings.toml while CIRCUITPY is mounted.
+        OSError: settings.toml can't be written; CircuitPython can't while CIRCUITPY is mounted.
     """
     ...
 

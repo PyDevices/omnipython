@@ -6,7 +6,7 @@
     python tests/board_name_checks.py           # from the repo root, or
     micropython tests/board_name_checks.py
 
-A board's stores and IDs are fakes put in ``sys.modules`` (``esp32``,
+A board's stores, IDs and ``settings.toml`` are fakes or scratch files put in ``sys.modules`` (``esp32``,
 ``machine``, ``microcontroller``), so every store runs on a desktop. Prints
 ``OK`` at the end; any failed check raises.
 """
@@ -213,6 +213,72 @@ def test_circuitpython():
     os.remove(path)
 
 
+def _read(path):
+    with open(path) as f:
+        return f.read()
+
+
+def test_settings_name():
+    """On a MicroPython board a name in settings.toml wins, and name(None) clears both places."""
+    path = _TMP + "/omnipython-name-settings-check.toml"
+    saved = (boarddev._settings_path, boarddev._name_file)
+    boarddev._settings_path = lambda platform=None: path
+    json_path = _TMP + "/omnipython-name-settings-check.json"
+    boarddev._name_file = lambda: json_path
+    _fake("esp32", NVS=_NVS)
+    _NVS.blobs.clear()
+    start = '# the network\nSSID = "home"\nOMNIPYTHON_BOARD_NAME = "fromfile"  # mine\nPORT = 80\n'
+    try:
+        for store in ("nvs", "file"):
+            with open(path, "w") as f:
+                f.write(start)
+            if store == "nvs":
+                _NVS.blobs[("omnipython", "board_name")] = b"stale"
+            else:
+                with open(json_path, "w") as f:
+                    f.write('{"board_name": "stale"}')
+            check(boarddev._name_read(store) == "fromfile", "%s: the file's name wins over the saved one" % store)
+            boarddev._name_write(store, "renamed")
+            text = _read(path)
+            check(text == '# the network\nSSID = "home"\nPORT = 80\nOMNIPYTHON_BOARD_NAME = "renamed"\n', "%s: other lines kept: %r" % (store, text))
+            check(boarddev._name_read(store) == "renamed", "%s: read back" % store)
+            boarddev._name_write(store, None)
+            check(_read(path) == '# the network\nSSID = "home"\nPORT = 80\n', "%s: the line is gone, the rest kept" % store)
+            check(boarddev._name_read(store) is None, "%s: the stale name can't come back" % store)
+        # Without a name in the file, a new name goes where it always did, and the file isn't made.
+        os.remove(path)
+        boarddev._name_write("nvs", "kitchen")
+        check(boarddev._name_read("nvs") == "kitchen", "saved in NVS")
+        try:
+            open(path).close()
+            raise AssertionError("settings.toml was made for a name that didn't need it")
+        except OSError:
+            pass
+        boarddev._name_write("nvs", None)
+        # A table after the name's line: the new line stays above it.
+        with open(path, "w") as f:
+            f.write('OMNIPYTHON_BOARD_NAME = "a"\n[wifi]\nssid = "x"\n')
+        boarddev._name_write("nvs", "b")
+        check(_read(path) == 'OMNIPYTHON_BOARD_NAME = "b"\n[wifi]\nssid = "x"\n', "above the table: %r" % _read(path))
+        check(boarddev._name_read("nvs") == "b", "still read")
+        # A file that can't be written says so without naming CIRCUITPY.
+        boarddev._settings_path = lambda platform=None: _TMP + "/no-such-folder/settings.toml"
+        try:
+            boarddev._toml_write(boarddev._settings_path(), "OMNIPYTHON_BOARD_NAME", "x")
+            raise AssertionError("no OSError for an unwritable settings.toml")
+        except OSError as e:
+            check("CIRCUITPY" not in str(e) and "settings.toml" in str(e), "the message: %s" % e)
+    finally:
+        boarddev._settings_path, boarddev._name_file = saved
+        _unfake("esp32")
+        _NVS.blobs.clear()
+        for leftover in (path, json_path):
+            try:
+                os.remove(leftover)
+            except OSError:
+                pass
+
+
 def main():
     test_rules()
     test_desktop()
@@ -221,6 +287,7 @@ def main():
     test_esp32_mac()
     test_other_ports()
     test_circuitpython()
+    test_settings_name()
     print("OK")
 
 

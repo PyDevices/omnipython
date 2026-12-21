@@ -47,6 +47,14 @@ Add the line from the computer instead:
 OMNIPYTHON_BOARD_NAME = "kitchen"
 ```
 
+A MicroPython board reads the same line from `/settings.toml` (`/flash/settings.toml`
+on an STM32), and it wins over the name saved in NVS or `omnipython.json`.
+When the file has that line, `boarddev.name("garage")` changes it and keeps every other
+line; `boarddev.name(None)` removes it and the saved name, so no older name
+comes back. Without the line, a name is saved in NVS or `omnipython.json` as
+before, and `settings.toml` isn't created. The file's other options are in
+[Board configs](../boards/board-configs.md#set-an-option-from-a-boards-settingstoml).
+
 On a desktop, `boarddev.name(new)` never renames the computer. Set the
 environment variable to give a program a name of its own:
 

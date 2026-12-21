@@ -15,7 +15,8 @@ And it is where the portable environment helpers live -- `env_get`,
 `env_int`, `env_float`, `env_bool` and `env_set` --
 because a board config, an app and every OmniPython package read their
 ``OMNIPYTHON_*`` settings through them, on interpreters where ``os.environ``
-may not exist::
+may not exist. A MicroPython board with no environment reads them from its
+``settings.toml``, so one file configures a board on either interpreter::
 
     from boarddev import env_int, env_set
 
@@ -417,7 +418,14 @@ def env_bool(name, default=False):
 
 
 def env_get(name, default=None):
-    """Read a string environment variable portably (honors ``env_set`` overrides)."""
+    """Read a string environment variable portably (honors ``env_set`` overrides).
+
+    A value comes from `env_set`, else ``os.environ``, else ``os.getenv``
+    (which CircuitPython answers from ``settings.toml``). A MicroPython board
+    has neither, so it reads ``settings.toml`` itself, as CircuitPython does:
+    ``KEY = "text"`` or ``KEY = 7`` lines, with comments, up to the first
+    ``[table]``. A line it can't read is logged by number and skipped.
+    """
     raw = _env_raw(name)
     if raw is None:
         return default
@@ -462,11 +470,108 @@ def _env_raw(name):
             return value
     getenv = getattr(os, "getenv", None)
     if getenv is None:
-        return None
+        # A MicroPython board reads the file CircuitPython's getenv reads.
+        return _settings_get(name) if environ is None else None
     try:
         return getenv(name)
     except Exception:
         return None
+
+
+# --- settings.toml on MicroPython ------------------------------------------
+#
+# CircuitPython reads /settings.toml inside os.getenv. A MicroPython board has
+# no os.getenv, so `_settings_get` reads the same subset of TOML the same way:
+# `KEY = "string"` with escapes, or a bare value, one per line, comments, and
+# nothing after the first `[table]`. The first line for a key wins. It keeps
+# no copy of the file: each lookup reads it line by line.
+
+_SPACE = " \t\r\v\f"
+_HEX = "0123456789abcdefABCDEF"
+_bad_lines = set()  # (path, line number) already logged this boot
+
+
+def _settings_path(platform=None):
+    import sys
+
+    return ("/flash" if (platform or sys.platform) == "pyboard" else "") + "/settings.toml"
+
+
+def _settings_bad(path, number, message):
+    # A password may be on the line, so the log gets the number and no text.
+    if (path, number) not in _bad_lines:
+        _bad_lines.add((path, number))
+        log("boarddev", message % (path, number))
+
+
+def _settings_get(key):
+    """The text of ``key`` in settings.toml, or None when it isn't set."""
+    path = _settings_path()
+    try:
+        with open(path) as f:
+            for number, line in enumerate(f, 1):
+                text = line.lstrip(_SPACE)
+                if text[:1] in ("", "\n", "#"):
+                    continue
+                if text[0] == "[":
+                    break
+                if text.startswith(key):
+                    rest = text[len(key):].lstrip(_SPACE)  # only "=" may follow: "k1" isn't "k10"
+                    if rest[:1] == "=":
+                        value = _toml_value(rest[1:])
+                        if value is None:
+                            _settings_bad(path, number, "%s line %d has a value that can't be read.")
+                        return value
+                if "=" not in text:
+                    _settings_bad(path, number, "%s line %d isn't a KEY = value line.")
+    except Exception as exc:
+        if (not exc.args or exc.args[0] not in _ENOENT) and (path, 0) not in _bad_lines:  # no file: nothing set
+            _bad_lines.add((path, 0))
+            log("boarddev", "Reading %s failed." % path, exc)
+    return None
+
+
+def _toml_value(text):
+    """A settings.toml value as CircuitPython reads it, or None if it's malformed."""
+    text = text.lstrip(_SPACE)
+    if text[:1] in ("", "\n"):
+        return None
+    if text[0] != '"':
+        for stop in "#\n":
+            at = text.find(stop)
+            if at >= 0:
+                text = text[:at]
+        return text.rstrip(" \t\r")
+    out = []
+    i = 1
+    size = len(text)
+    while i < size:
+        c = text[i]
+        i += 1
+        if c == "\n":
+            return None
+        if c == '"':
+            tail = text[i:].lstrip(_SPACE)
+            return "".join(out) if tail[:1] in ("", "\n", "#") else None
+        if c == "\\":
+            if i >= size or text[i] == "\n":
+                return None
+            c = text[i]
+            i += 1
+            at = "brntvf".find(c)
+            if at >= 0:
+                c = "\b\r\n\t\v\f"[at]
+            elif c in "uU":
+                count = 4 if c == "u" else 8
+                digits = text[i:i + count]
+                if len(digits) < count or [d for d in digits if d not in _HEX]:
+                    return None
+                i += count
+                if int(digits, 16) >= 0x110000:
+                    return None
+                c = chr(int(digits, 16))
+        out.append(c)
+    return None  # the closing quote is missing
 
 
 # --- the board's name ------------------------------------------------------
@@ -510,8 +615,11 @@ def name(new=_GET):
     A new name is saved where `wifi_manager` keeps networks: ``esp32.NVS``
     on an ESP32, ``OMNIPYTHON_BOARD_NAME`` in ``settings.toml`` on
     a CircuitPython board, ``/omnipython.json`` on other boards (``/flash`` on an
-    STM32). On a desktop or in a browser it sets the
-    ``OMNIPYTHON_BOARD_NAME`` environment variable for this process only;
+    STM32). On those MicroPython boards a name written in ``settings.toml``
+    wins over the saved one: ``name(new)`` then changes that line, and
+    ``name(None)`` removes it and the saved copy. On a desktop or in a
+    browser it sets the ``OMNIPYTHON_BOARD_NAME`` environment variable for
+    this process only;
     it never renames the computer. Stacks that already started keep the old
     name until the next start.
 
@@ -534,8 +642,8 @@ def name(new=_GET):
 
     Raises:
         ValueError: The new name breaks one of the rules above.
-        OSError: CircuitPython can't write ``settings.toml`` while a
-            computer has the CIRCUITPY drive mounted.
+        OSError: ``settings.toml`` can't be written; CircuitPython can't
+            while a computer has the CIRCUITPY drive mounted.
     """
     import sys
 
@@ -586,6 +694,10 @@ def _name_file():
 
 
 def _name_read(store):
+    if store in ("nvs", "file"):
+        saved = _settings_get(NAME_KEY)  # a name in settings.toml wins
+        if saved:
+            return saved
     if store == "env":
         return env_get(NAME_KEY) or None
     if store == "toml":
@@ -616,6 +728,11 @@ def _name_read(store):
 
 
 def _name_write(store, new):
+    if store in ("nvs", "file") and _settings_get(NAME_KEY):
+        _toml_write(_settings_path(), NAME_KEY, new)
+        if new is not None:
+            return
+        # Forgetting the name also clears the saved copy below.
     if store == "env":
         env_set(NAME_KEY, new)
         return
@@ -662,12 +779,20 @@ def _toml_write(path, key, value):
     while kept and not kept[-1].strip():
         kept.pop()
     if value is not None:
-        kept.append('%s = "%s"' % (key, value))
+        at = len(kept)  # a line after a [table] header would never be read
+        for i, line in enumerate(kept):
+            if line.lstrip().startswith("["):
+                at = i
+                break
+        kept.insert(at, '%s = "%s"' % (key, value))
     try:
         with open(path, "w") as f:
             f.write("\n".join(kept) + "\n")
     except OSError as e:
-        raise OSError("can't save the board name in %s: is CIRCUITPY mounted on a computer? (%s)" % (path, e))
+        import sys
+
+        hint = ": is CIRCUITPY mounted on a computer?" if sys.implementation.name == "circuitpython" else ""
+        raise OSError("can't save the board name in %s%s (%s)" % (path, hint, e))
 
 
 def _name_default(impl, platform):

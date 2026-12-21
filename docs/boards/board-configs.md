@@ -402,6 +402,28 @@ would override the user. Parsing lives in
 [`boarddev.env_int`](https://github.com/PyDevices/omnipython/blob/main/lib/boarddev.py)
 and friends (`env_get`, `env_float`, `env_bool`, `env_set`).
 
+### Set an option from a board's `settings.toml`
+
+On a MicroPython board with no environment, put the same options in
+`/settings.toml` (`/flash/settings.toml` on an STM32) and `boarddev.env_get`,
+`env_int`, `env_float` and `env_bool` read them. CircuitPython already reads that file, so
+one file works on both interpreters:
+
+```toml
+# Options for OmniPython.
+OMNIPYTHON_LOG = "1"
+OMNIPYTHON_STATUS_LIGHT = 0
+```
+
+Write `KEY = "text"` or `KEY = 7`, one per line, with `#` comments. Text takes
+the usual escapes (`\n`, `\t`, `\"`, `\\`, `\u00e9`), and the first line for a key
+wins. Nothing after a `[table]` line is read, and there are no arrays, no
+dotted keys and no multi-line strings. Integers keep their written form, so `0x10`
+is read as text and `env_int` gives its default for it, on both interpreters.
+A line the board can't read is skipped and reported by its number, for
+example `/settings.toml line 3 has a value that can't be read.`, once per boot
+and never with its text. A value `boarddev.env_set` gave wins over the file.
+
 Per-board configs under `board_configs/` describe hardware; they never
 construct an app.
 
