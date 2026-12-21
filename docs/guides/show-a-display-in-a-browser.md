@@ -15,18 +15,25 @@ With a password set, the page asks for it before it shows anything.
 ## A board with no screen
 
 Home and apps using `appdev.load_board_config()` start a 480x320 browser
-display automatically when no `board_config` is installed. Connect Wi-Fi first,
-then set `OMNIPYTHON_REMOTE_PASSWORD` in `settings.toml` on CircuitPython, or
-run `webrepl_setup` or set that variable on MicroPython. The browser asks for
-the password before showing the display.
+display automatically when no `board_config` is installed. The automatic
+fallback requires Wi-Fi: connect Wi-Fi first (or configure `wifi_manager` so
+it can join), then set `OMNIPYTHON_REMOTE_PASSWORD` in `settings.toml` on
+CircuitPython, or run `webrepl_setup` or set that variable on MicroPython. The
+browser asks for the password before showing the display. When the fallback
+starts, it prints one line naming where to look:
+
+```text
+No board_config: RemoteDisplay at http://192.168.1.150/display/
+```
 
 Set `OMNIPYTHON_WIDTH`, `OMNIPYTHON_HEIGHT` or `OMNIPYTHON_REMOTE_PORT` to
 change the size or port. [Boards with no display](../boards/board-configs.md#headless-boards)
 list the boards' peripheral packages. When you fit a display, install its
 board config instead.
 
-Scripts that import `board_config` directly can install the optional
-`nodisplay/remote-display` package beside the board's peripheral package:
+Scripts that import `board_config` directly (or boards online only by wired
+Ethernet) can install the optional `nodisplay/remote-display` package beside
+the board's peripheral package:
 
 ```python
 import mip
@@ -45,14 +52,14 @@ host_read = display_drv.get_events
 When the board starts, it prints where to look:
 
 ```text
-No board_config: RemoteDisplay at http://192.168.1.150/display/
+displaydev.remotedisplay: Display at http://192.168.1.150/display/
 ```
 
 Open that address in a browser. The display lives at `/display` on the
 board's web server, port 80, beside the board's other services, and the
 board's own address opens it when it's the only one. The clicks, the wheel and the keys you use on
-the page reach the app as the board's own input. The board needs Wi-Fi (or
-another network) up before the display opens, and the frame takes
+the page reach the app as the board's own input. A manual `RemoteDisplay`
+needs Wi-Fi or another network up before the display opens, and the frame takes
 width x height x 2 bytes of RAM: 750 KB at 800x480.
 
 ## A board that has a screen

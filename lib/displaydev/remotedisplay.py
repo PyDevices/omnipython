@@ -190,6 +190,7 @@ class RemoteServer:
             board's page and so the display. Default True. Where that can't
             start (a port that can't join a multicast group, or UDP port 1900
             taken), it says why and the display works without it.
+        quiet (bool): Suppress the startup URL log message. Default False.
 
     Attributes:
         url (str): Where to point a browser, as best the board knows its
