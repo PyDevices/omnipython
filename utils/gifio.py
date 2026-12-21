@@ -429,12 +429,14 @@ class GifWriter:
             delay: Seconds to show the frame, to the nearest 1/100, 655 at most.
 
         Raises:
-            ValueError: ``delay`` is out of range, or the writer is deinitialized.
+            ValueError: ``delay`` is out of range or not a number (nan), or the
+                writer is deinitialized.
             IndexError: ``bitmap`` is too small.
         """
         if self._file is None:
             raise ValueError(_DEINITED)
-        if delay < 0:
+        # Written this way round so that nan, which compares false, is refused.
+        if not delay >= 0:
             raise ValueError("delay must be non-negative")
         if delay > 655:
             raise ValueError("delay must be <= 655")

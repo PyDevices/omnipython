@@ -549,6 +549,23 @@ class Writing(unittest.TestCase):
             image = Image.open(io.BytesIO(data))
             self.assertEqual((image.size, image.n_frames), ((self.W, self.H), 2))
 
+    def test_a_delay_that_is_not_a_finite_number_is_refused(self):
+        import gifio
+
+        bitmap = bytes(self.W * self.H * 2)
+        out = io.BytesIO()
+        with gifio.GifWriter(out, self.W, self.H, gifio.RGB565) as writer:
+            for delay, why in (
+                (float("nan"), "delay must be non-negative"),
+                (float("-inf"), "delay must be non-negative"),
+                (float("inf"), "delay must be <= 655"),
+            ):
+                before = out.getvalue()
+                with self.assertRaises(ValueError) as raised:
+                    writer.add_frame(bitmap, delay)
+                self.assertEqual(str(raised.exception), why)
+                self.assertEqual(out.getvalue(), before)
+
     def test_a_frame_bigger_than_one_block(self):
         import gifio
         from PIL import Image
