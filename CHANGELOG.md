@@ -1,3 +1,9 @@
+## v0.10.0rc18 (2026-12-21)
+
+- wifi_manager: join Wi-Fi from a QR code on camera boards (#1400)
+- Stack: list qrio QR code decoding (#1401)
+- docs: list package index install for omnipython-stock on stack page (#1429)
+
 ## v0.10.0rc17 (2026-12-21)
 
 - omnipython-stock: publish compiled .mpy package on the package index (#1425)
