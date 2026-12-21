@@ -24,8 +24,8 @@ import canbus
 import canio
 
 # Change these to match your setup.
-TX_PIN = 4  # GPIO number: a free pin, or the one wired to a transceiver
-RX_PIN = 4  # the same free pin, or the transceiver's other one
+TX_PIN = 6  # GPIO number: a free pin, or the one wired to a transceiver
+RX_PIN = 6  # the same free pin, or the transceiver's other one
 BAUDRATE = 500_000  # bits per second
 
 # Open the bus. It closes itself when the block ends.
