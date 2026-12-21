@@ -5,20 +5,30 @@ and `mpremote mip` usage, see the [OmniPython package index](https://lib.omnipyt
 
 ## Stock MicroPython
 
-You can install OmniPython libraries on stock MicroPython with `mip`. For
-example, connect to the internet and install the core modules from the
-[package index](https://lib.omnipython.org):
+On stock MicroPython, connect to the internet and install `omip` once with
+`mip` from the [package index](https://lib.omnipython.org):
 
 ```python
 import mip
 
-mip.install("omnipython-core", index="https://lib.omnipython.org", target="lib")
+mip.install("omip", index="https://lib.omnipython.org", target="lib")
+```
+
+Then install libraries with `omip` — unlike stock `mip`, `omip` picks matching
+native `.mpy` builds (such as `pngio`, `gifio`, and the audio modules) and
+resolves `upstream` dependencies from `micropython-lib`:
+
+```python
+import omip
+
+omip.install("omnipython-core")
 ```
 
 For a board's network connection, see the [Wi-Fi guide](../guides/wifi.md).
-The [stack](../stack.md) marks each library "Stock MP" if it runs on stock
-MicroPython and "OmniPython MP" if it needs OmniPython firmware. You can also
-use the ROMFS image below on a board with a ROMFS partition.
+The [stack](../stack.md) marks each library "Stock MP" if it installs with
+`omip` and imports on stock MicroPython and "OmniPython MP" if it needs
+OmniPython firmware. You can also use the ROMFS image below on a board with a
+ROMFS partition.
 
 If you copied just `omip.py` onto a stock board, get the board online first
 with `network.WLAN`, or use `mcuctl` to install from your computer. If your
