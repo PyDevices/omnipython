@@ -15,8 +15,9 @@ alarm.light_sleep_until_alarms(wake)
 print("ten seconds later")
 ```
 
-On MicroPython, copy [`alarm.py`](https://github.com/PyDevices/omnipython/blob/main/lib/alarm.py)
-to the board; it's one self-contained file, and `mip` installs it:
+On MicroPython, copy
+[`alarm.py`](https://github.com/PyDevices/omnipython/blob/main/lib/alarm.py) to
+the board; it's one self-contained file, and `mip` installs it:
 
 ```python
 import mip
@@ -28,8 +29,8 @@ To name pins the same way on both interpreters, the examples below use
 older firmware, pass a `machine.Pin(n)` on MicroPython, and the `board` pin on
 CircuitPython (`board.BOOT`, say), wherever an example calls `pin(n)`.
 
-This isn't the Alarms app, which rings at a time of day: [`alarm`](../reference/circuitpython-apis.md#alarm)
-wakes the board itself.
+This isn't the Alarms app, which rings at a time of day:
+[`alarm`](../reference/circuitpython-apis.md#alarm) wakes the board itself.
 
 ## Sleep for a while
 
@@ -47,7 +48,8 @@ Count from now with `epoch_time=time.time() + seconds`. CircuitPython also
 takes `monotonic_time=time.monotonic() + seconds`, but MicroPython firmware
 mostly has no `time.monotonic`, so `epoch_time` is the one that runs on both.
 Only the distance from `time.time()` counts, so it doesn't matter whether the
-board's clock is set.
+board's clock is set. A `TimeAlarm` that has already fired is spent: sleeping on
+it again returns at once, so make a new one for each sleep.
 
 ## Wake on a button
 
@@ -64,23 +66,25 @@ alarm.light_sleep_until_alarms(button)
 ```
 
 `pin()` takes a GPIO number, as here, or on CircuitPython a name from `board`.
-`value=False` wakes the board when the pin goes low, as a button to ground does,
-and `pull=True` turns on the pin's own pull-up, so the button needs no
-resistor. A pin that's already at its level ends the light sleep at once and is the
-alarm returned. Give a time alarm and a pin alarm together and the first to
-fire wins:
+`value=False` wakes the board when the pin goes low, as a button to ground
+does, and `pull=True` turns on the pin's own pull-up, so the button needs no
+resistor. A pin that's already at its level ends the light sleep at once, and is
+the alarm returned. Give a time alarm and a pin alarm together and the first to
+fire wins; make a fresh `TimeAlarm` for the sleep:
 
 ```python
+wake = alarm.time.TimeAlarm(epoch_time=time.time() + 30)
 woke = alarm.light_sleep_until_alarms(wake, button)
 ```
 
 For a deep sleep, an ESP32 can wake only on an RTC pin. Any other pin raises
 a `ValueError` that says so.
 
-On MicroPython ESP32 firmware that predates the fix, a pin that has once been
-armed for light sleep stays armed until the power goes. If it later sits at its
-wake level, every light sleep that wakes on a pin is refused with
-`OSError: -259`. Unplug the board, and its battery if it has one, to clear it.
+On stock MicroPython, and on OmniPython firmware older than the release that
+carries `alarm`, a pin that has once been armed for light sleep stays armed
+until the power goes. If it later sits at its wake level, every light sleep that
+wakes on a pin is refused with `OSError: -259`. Unplug the board, and its
+battery if it has one, to clear it.
 
 ## Light sleep or deep sleep
 
@@ -101,11 +105,11 @@ alarm.exit_and_deep_sleep_until_alarms(wake, button)
 How much a sleep saves depends on the interpreter. On a T-Watch S3 running
 MicroPython from its battery, with Wi-Fi and the screen off, either sleep
 drained the battery about a fifth as fast as staying awake, or less: staying
-awake dropped it 79 to 95 mV an hour, and 45 minutes asleep dropped it 11 mV
-for a light sleep and 4 to 6 mV for a deep one, at most 15 mV an hour. At that
-size a light sleep and a deep sleep can't be told apart. On CircuitPython a
-light sleep saved nothing measurable. These are battery volts, not
-current, so they show the order of the saving, not a figure in mA.
+awake dropped it 79 to 95 mV an hour, and 45 minutes asleep dropped it 11 mV for
+a light sleep and 4 to 6 mV for a deep one, at most 15 mV an hour. At that size
+a light sleep and a deep sleep can't be told apart. On CircuitPython a light
+sleep saved nothing measurable. These are battery volts, not current, so they
+show the order of the saving, not a figure in mA.
 
 Because a deep sleep restarts the program, save it as `main.py` on MicroPython
 and as `code.py` on CircuitPython, or nothing runs after the restart.
@@ -116,13 +120,14 @@ deep sleep, so the board keeps running and the console stays up. Unplug USB to
 see a real deep sleep.
 
 On CircuitPython, `exit_and_deep_sleep_until_alarms()` ends the program by
-raising a `DeepSleepRequest` exception. A
-broad `except` around it catches the request, and the board never sleeps:
+raising a `DeepSleepRequest` exception. It's a `BaseException`, so
+`except Exception` lets it through, but a bare `except:` or
+`except BaseException` catches the request, and the board never sleeps:
 
 ```python
 try:
     alarm.exit_and_deep_sleep_until_alarms(wake)
-except Exception:  # catches the request too: the board stays awake
+except BaseException:  # catches the request too: the board stays awake
     pass
 ```
 
@@ -180,17 +185,17 @@ wifi.radio.enabled = False
 ```
 
 Turn the screen's backlight off too: on an OmniPython display, that's
-`display_drv.brightness = 0`. Do the same for whatever else your board powers on its own: a speaker
-amplifier, a sensor, a status light.
+`display_drv.brightness = 0`. Do the same for whatever else your board powers on
+its own: a speaker amplifier, a sensor, a status light.
 
 ## Example: the T-Watch S3
 
 The LILYGO T-Watch S3's board config has a `sleep()` that wakes on the crown, a
 touch, a wrist tilt or double tap, the clock chip, or USB being plugged in or
-pulled out. It runs on MicroPython and CircuitPython alike. On CircuitPython it's built on
-`alarm`. On MicroPython it calls `machine` and `esp32` directly, so only on
-CircuitPython does `alarm.wake_alarm` tell you why the watch woke after a deep
-sleep:
+pulled out. It runs on MicroPython and CircuitPython alike. On CircuitPython
+it's built on `alarm`. On MicroPython it calls `machine` and `esp32` directly,
+so only on CircuitPython does `alarm.wake_alarm` tell you why the watch woke
+after a deep sleep:
 
 ```python
 import board_config
@@ -220,9 +225,9 @@ shows how the crown, motion and clock sources are set up first.
 ## Limits
 
 - On MicroPython, this has run only on an ESP32-S3, the T-Watch S3. How the
-  original ESP32 holds a pin's pull in deep sleep, and boards that use the chip's
-  USB-Serial-JTAG port as their console, are written from the chip's source
-  and haven't been run.
+  original ESP32 holds a pin's pull in deep sleep, and boards that use the
+  chip's USB-Serial-JTAG port as their console, are written from the chip's
+  source and haven't been run.
 - On a port that isn't an ESP32, only a `TimeAlarm` works. A `PinAlarm` raises
   `NotImplementedError`.
 - `TouchAlarm` raises `NotImplementedError` on MicroPython. Wake on a touch
