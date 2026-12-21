@@ -16,9 +16,9 @@ import _mprun
 from test_libbuild import ROOT, libbuild
 
 FAMILIES = {
-    "appdev", "audiodev", "bledev", "boarddev", "displaydev", "hmilink",
-    "medialink", "multimer", "omip", "omnipython-core", "omnipython-mp4mux",
-    "omnipython-web", "usb_hid", "wifi_manager", "canio",
+    "appdev", "audiodev", "bledev", "boarddev", "canio", "displaydev", "frequencyio",
+    "hmilink", "medialink", "multimer", "nvs", "omip", "omnipython-core", "omnipython-mp4mux",
+    "omnipython-web", "usb_hid", "wifi_manager",
 }
 
 # These backends need native modules, an optional package, or a different

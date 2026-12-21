@@ -320,5 +320,68 @@ class BlinkaBridgeTest(unittest.TestCase):
         self.assertEqual(i2c._i2c.kwargs, {"frequency": 100_000})
 
 
+class SmallIOTest(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import patch
+        self.patch = patch.dict(sys.modules, {})
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+        self.machine, self.pins, _, _ = _load_on_circuitpython()
+
+    def test_encoder_and_counter(self):
+        class Hardware:
+            def __init__(self, *args, **kwargs):
+                self.args, self.kwargs = args, kwargs
+                self.position = 7
+                self.count = 5
+                self.released = False
+            def deinit(self):
+                self.released = True
+        sys.modules["rotaryio"] = types.SimpleNamespace(IncrementalEncoder=Hardware)
+        sys.modules["countio"] = types.SimpleNamespace(Counter=Hardware, Edge=types.SimpleNamespace(RISE=1, FALL=2, RISE_AND_FALL=3))
+        encoder = self.machine.Encoder(0, 10, 11, 2)
+        self.assertEqual(encoder._encoder.kwargs["divisor"], 2)
+        self.assertEqual(encoder.value(20), 7)
+        self.assertEqual(encoder.value(), 20)
+        self.assertEqual(encoder.phases(), 2)
+        with self.assertRaises(ValueError):
+            encoder.init(10, 11, 3)
+        counter = self.machine.Counter(0, 10, 3, -1)
+        self.assertEqual(counter.value(9), -5)
+        counter._counter.count = 8
+        self.assertEqual(counter.value(), 6)
+        with self.assertRaises(ValueError):
+            counter.init(10, direction=0)
+        hardware = counter._counter
+        counter.deinit()
+        self.assertTrue(hardware.released)
+        encoder.deinit()
+
+    def test_touch_and_watchdog(self):
+        class Touch:
+            def __init__(self, pin):
+                self.raw_value = 123
+                self.threshold = 0
+            def deinit(self):
+                self.released = True
+        class Watchdog:
+            def feed(self):
+                self.fed = True
+        sys.modules["touchio"] = types.SimpleNamespace(TouchIn=Touch)
+        sys.modules["watchdog"] = types.SimpleNamespace(WatchDogMode=types.SimpleNamespace(RESET="reset"))
+        self.machine.microcontroller.watchdog = Watchdog()
+        touch = self.machine.TouchPad(10)
+        self.assertEqual(touch.read(), 123)
+        touch.config(77)
+        self.assertEqual(touch._touch.threshold, 77)
+        touch.deinit()
+        watchdog = self.machine.WDT(timeout=1200)
+        watchdog.feed()
+        self.assertEqual(watchdog._watchdog.timeout, 1.2)
+        self.assertTrue(watchdog._watchdog.fed)
+        with self.assertRaises(ValueError):
+            self.machine.WDT(timeout=0)
+
+
 if __name__ == "__main__":
     unittest.main()

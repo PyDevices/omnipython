@@ -1,3 +1,8 @@
+## v0.10.0rc12 (2026-12-21)
+
+- small-io: cross-interpreter machine, onewire, frequencyio and nvs (#1405)
+- boarddev: MicroPython boards read their options from settings.toml (#1407)
+
 ## v0.10.0rc11 (2026-12-21)
 
 - HUB75: use FeatherWing pin maps and verify framebuffer drawing (#1402)

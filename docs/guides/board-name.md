@@ -34,7 +34,7 @@ Case is kept as you type it. mDNS and DHCP compare names without case.
 | Where | Default | A new name is kept in |
 |---|---|---|
 | ESP32 | `omnipython-` and the last three bytes of its Wi-Fi MAC in hex (`machine.unique_id()` on a build without Wi-Fi) | NVS, namespace `omnipython`, key `board_name` |
-| Other MicroPython boards | the same | `/omnipython.json` (`/flash/omnipython.json` on an STM32) |
+| Other MicroPython boards | the same | `/omnipython.json` (`/flash/omnipython.json` on an STM32, i.MX RT, nRF or Alif) |
 | CircuitPython | `omnipython-` and the last three bytes of `microcontroller.cpu.uid` | `OMNIPYTHON_BOARD_NAME` in `settings.toml` |
 | A desktop | the computer's name | the `OMNIPYTHON_BOARD_NAME` environment variable, for this process |
 | A browser | `omnipython-` and six random hex digits, new on each page load | the same, for this page |
@@ -46,6 +46,14 @@ Add the line from the computer instead:
 ```toml
 OMNIPYTHON_BOARD_NAME = "kitchen"
 ```
+
+A MicroPython board reads the same line from `/settings.toml` (`/flash/settings.toml`
+on an STM32, i.MX RT, nRF or Alif), and it wins over the name saved in NVS or `omnipython.json`.
+When the file has that line, `boarddev.name("garage")` changes it and keeps every other
+line; `boarddev.name(None)` removes it and the saved name, so no older name
+comes back. Without the line, a name is saved in NVS or `omnipython.json` as
+before, and `settings.toml` isn't created. The file's other options are in
+[Board configs](../boards/board-configs.md#set-an-option-from-a-boards-settingstoml).
 
 On a desktop, `boarddev.name(new)` never renames the computer. Set the
 environment variable to give a program a name of its own:
