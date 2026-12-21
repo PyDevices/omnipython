@@ -8,6 +8,21 @@ builds of MicroPython and CircuitPython.
 
 Physical panel output, scan timing and brightness are unverified.
 
+On MicroPython, `board_config` provides `i2c`, `wlan`, `ble`, `pixels` and
+`boot_button` when you first access each role. The [peripheral regression](../../../tests/test_hub75_feather_roles.py)
+checks lazy initialization, pin assignments and role caching with stand-ins.
+I²C transactions, Wi-Fi and BLE traffic, NeoPixel output and BOOT button reads
+are unverified on hardware.
+
+The NeoPixel serves as the startup status light. Set `OMNIPYTHON_STATUS_LIGHT=0`
+before importing the board config to leave it off. The red LED shares GPIO13
+with the HUB75 clock, so that pin is reserved for the panel.
+
+The Feather has a MAX17048 at I²C address `0x36` or an LC709203F at `0x0B`,
+depending on the board revision. The monitor has no `battery` role in this
+config. See the [Adafruit Feather pinout](https://learn.adafruit.com/adafruit-esp32-s3-feather/pinouts)
+to identify your revision.
+
 The native framebuffer path was also proved on a stand-in using ESP32-S3
 emulation and the [OmniPython firmware 0.10.0rc6 images](https://github.com/PyDevices/omnipython-builds/releases/tag/firmware-0.10.0rc6).
 The generic S3 MicroPython image and the Qualia S3 CircuitPython image
