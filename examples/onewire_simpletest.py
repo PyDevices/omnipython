@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: MIT
 """Find devices on a 1-Wire bus.
 
-This example prints the result of a small I/O operation.
+Scans a 1-Wire bus on one GPIO pin and prints the 8-byte ROM address of every
+device that responds. Success looks like one ROM line per attached device, or
+no lines on an empty bus.
 
 Needs: Connect 1-Wire devices and a pull-up resistor to the GPIO pin.
 

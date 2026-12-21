@@ -1318,15 +1318,26 @@ class LogTest(_Patched):
                 self.assertNotIn(self.SECRET, str(exc), (source, message, exc))
 
 
-def test_nvm_storage_reserves_second_half():
-    import pytest
-    from unittest.mock import patch
-    import types
+class NvmReserveTest(unittest.TestCase):
+    def test_nvm_storage_reserves_second_half(self):
+        memory = bytearray(128)
+        with (
+            mock.patch.object(wm, "_store_kind", return_value="nvm"),
+            mock.patch.dict(sys.modules, {"microcontroller": types.SimpleNamespace(nvm=memory)}),
+        ):
+            self.assertEqual(wm._store_limit(), 58)
+            wm._store_write(bytes(58))
+            with self.assertRaises(ValueError):
+                wm._store_write(bytes(59))
+            self.assertEqual(memory[64:], bytes(64))
 
-    memory = bytearray(128)
-    with patch.object(wm, "_store_kind", return_value="nvm"), patch.dict(sys.modules, {"microcontroller": types.SimpleNamespace(nvm=memory)}):
-        assert wm._store_limit() == 58
-        wm._store_write(bytes(58))
-        with pytest.raises(ValueError):
-            wm._store_write(bytes(59))
-        assert memory[64:] == bytes(64)
+    def test_write_record_logs_when_networks_are_dropped_for_space(self):
+        entries = []
+        nets = [{"ssid": "net-%d" % i, "password": "secret-password-%d" % i} for i in range(6)]
+        with (
+            mock.patch.object(wm, "_store_limit", return_value=80),
+            mock.patch.object(wm, "_store_write"),
+            mock.patch.object(wm.boarddev, "log", side_effect=lambda *a, **kw: entries.append(a)),
+        ):
+            self.assertTrue(wm._write_record(nets, {}))
+        self.assertTrue(any("dropped" in msg for _, msg in entries), entries)

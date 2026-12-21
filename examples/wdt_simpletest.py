@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: MIT
 """Feed the watchdog timer.
 
-This example prints the result of a small I/O operation.
+Starts the hardware watchdog with a five-second timeout and feeds it once a
+second. Success looks like a steady stream of "Watchdog fed" lines without the
+board resetting.
 
 Needs: Use a board with a watchdog; it resets if the program stops feeding it.
 

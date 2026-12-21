@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Save and read a persistent integer.
 
-This example prints the result of a small I/O operation.
+Writes a 32-bit integer to non-volatile storage, commits it, and reads it back.
+Success looks like "Saved count: 42", which persists across resets.
 
 Needs: Use firmware with writable nonvolatile storage or a writable filesystem.
 

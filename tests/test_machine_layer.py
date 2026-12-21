@@ -320,9 +320,6 @@ class BlinkaBridgeTest(unittest.TestCase):
         self.assertEqual(i2c._i2c.kwargs, {"frequency": 100_000})
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 class SmallIOTest(unittest.TestCase):
     def setUp(self):
         from unittest.mock import patch
@@ -384,3 +381,7 @@ class SmallIOTest(unittest.TestCase):
         self.assertTrue(watchdog._watchdog.fed)
         with self.assertRaises(ValueError):
             self.machine.WDT(timeout=0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -177,14 +177,14 @@ says where a program written for `espcamera` needs a change.
 
 OmniPython firmware can carry `ulab`, the same project CircuitPython builds in.
 
-## Everything else
-
-A CircuitPython module that isn't on this page isn't provided on MicroPython or
-CPython. If you need one,
-[open an issue](https://github.com/PyDevices/omnipython/issues).
-
 ## frequencyio
 
 `frequencyio.FrequencyIn` measures input frequency on MicroPython using a
 hardware `machine.Counter` where available, or pulse timing otherwise. The
 measurement is synchronous. See [Small I/O](../guides/small-io.md).
+
+## Everything else
+
+A CircuitPython module that isn't on this page isn't provided on MicroPython or
+CPython. If you need one,
+[open an issue](https://github.com/PyDevices/omnipython/issues).

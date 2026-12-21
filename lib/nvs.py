@@ -85,9 +85,14 @@ class NVS:
                 pass
         if self._nvm is not None:
             self._offset = NVM_OFFSET if len(self._nvm) >= 2048 else len(self._nvm) // 2
+        elif path is not None:
+            self._path = path
+        elif sys.platform == "pyboard":
+            self._path = "/flash/.nvs_%s.bin" % namespace
+        elif sys.platform in ("linux", "darwin", "win32") or sys.implementation.name == "cpython":
+            self._path = ".nvs_%s.bin" % namespace
         else:
-            prefix = "/flash" if sys.platform == "pyboard" else ""
-            self._path = path if path is not None else prefix + "/.nvs_%s.bin" % namespace
+            self._path = "/.nvs_%s.bin" % namespace
         self._entries = self._read()
 
     def _read(self):

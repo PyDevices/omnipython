@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Read a capacitive touch pin.
 
-This example prints the result of a small I/O operation.
+Reads one raw capacitive touch value from a touch-capable GPIO pin and prints
+it. Success looks like a positive integer that changes when you touch the pad.
 
 Needs: Connect a touch electrode to a supported GPIO pin.
 

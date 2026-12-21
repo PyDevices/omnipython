@@ -11,16 +11,38 @@ if sys.implementation.name == "circuitpython":
 import machine
 import time
 
+_MAX_COUNTER_UNITS = 8
+_USED_UNITS = set()
+
 
 class FrequencyIn:
-    """Measure frequency in hertz over a capture period in milliseconds."""
+    """Measure frequency in hertz over a capture period in milliseconds.
+
+    Args:
+        pin: GPIO number or ``machine.Pin`` to measure.
+        capture_period: Sampling window in milliseconds (1 to 500).
+    """
 
     def __init__(self, pin, capture_period=10):
         self._deinitialized = False
         self._paused = False
+        self._unit = None
+        self._counter = None
         self.capture_period = capture_period
         self._pin = pin if isinstance(pin, machine.Pin) else machine.Pin(pin)
-        self._counter = machine.Counter(0, self._pin) if hasattr(machine, "Counter") else None
+        if hasattr(machine, "Counter"):
+            for unit in range(_MAX_COUNTER_UNITS):
+                if unit in _USED_UNITS:
+                    continue
+                try:
+                    self._counter = machine.Counter(unit, self._pin)
+                except (ValueError, OSError):
+                    continue
+                self._unit = unit
+                _USED_UNITS.add(unit)
+                break
+            else:
+                raise ValueError("no free machine.Counter unit available")
 
     def _check(self):
         if self._deinitialized:
@@ -34,7 +56,7 @@ class FrequencyIn:
     @capture_period.setter
     def capture_period(self, value):
         self._check()
-        if not isinstance(value, int) or not 1 <= value <= 500:
+        if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= 500:
             raise ValueError("capture_period must be an integer from 1 to 500")
         self._capture_period = value
 
@@ -52,11 +74,14 @@ class FrequencyIn:
             count = self._counter.value()
             return int(round(count * 1000 / elapsed))
         timeout = self._capture_period * 1000
-        high = machine.time_pulse_us(self._pin, 1, timeout)
-        if high < 0:
+        # Sync to a falling edge first so the measured low and high pulses are complete.
+        if machine.time_pulse_us(self._pin, 1, timeout) < 0:
             return 0
         low = machine.time_pulse_us(self._pin, 0, timeout)
-        if low < 0 or high + low == 0:
+        if low < 0:
+            return 0
+        high = machine.time_pulse_us(self._pin, 1, timeout)
+        if high < 0 or high + low == 0:
             return 0
         return int(round(1000000 / (high + low)))
 
@@ -81,6 +106,10 @@ class FrequencyIn:
         if not self._deinitialized:
             if self._counter is not None:
                 self._counter.deinit()
+                self._counter = None
+            if self._unit is not None:
+                _USED_UNITS.discard(self._unit)
+                self._unit = None
             self._deinitialized = True
 
     def __enter__(self):

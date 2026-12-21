@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: MIT
 """Measure a digital signal frequency.
 
-This example prints the result of a small I/O operation.
+Measures the frequency of a digital square wave on one GPIO pin and prints the
+rate in hertz. Success looks like a reading matching the applied signal, or
+0 Hz on a quiet pin.
 
 Needs: Connect a pulse source to a supported GPIO input.
 

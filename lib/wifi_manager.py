@@ -106,7 +106,9 @@ Where remembered networks live
 ------------------------------
 CircuitPython keeps them in ``microcontroller.nvm``, which code can write even
 while USB has CIRCUITPY mounted.  The record starts at ``NVM_OFFSET`` behind a
-magic header; move ``NVM_OFFSET`` if your app keeps its own data in nvm.
+magic header; when ``NVM_OFFSET`` is 0, storage is capped at 1024 bytes (or half
+of NVM on parts smaller than 2048 bytes) so ``nvs`` can use the second region.
+Move ``NVM_OFFSET`` if your app keeps its own data in nvm.
 
 MicroPython on ESP32 keeps them in ``esp32.NVS`` namespace ``"wifi_manager"``.
 That survives a filesystem wipe, but not ``esptool erase_flash``.  Other
@@ -638,11 +640,18 @@ def _write_record(nets, settings):
     nets = nets[:_MAX_NETWORKS]
     tail = [{"settings": settings}] if settings else []
     limit = _store_limit()
+    dropped = 0
     while True:
         data = json.dumps(nets + tail).encode()
         if len(data) <= limit or not nets:
             break
         nets.pop()  # drop the oldest until it fits
+        dropped += 1
+    if dropped:
+        boarddev.log(
+            "wifi_manager",
+            "dropped %d oldest network(s) to fit %d-byte storage limit." % (dropped, limit),
+        )
     try:
         _store_write(data)
         return True
