@@ -135,8 +135,9 @@ To join the network in `settings.toml` or a network the board remembered, use
 
 `alarm` puts the board to sleep and wakes it, with CircuitPython's API, from a
 single file, [`alarm.py`](https://github.com/PyDevices/omnipython/blob/main/lib/alarm.py).
-On CircuitPython the native module is used instead. This isn't the Alarms app,
-which rings at a time of day.
+On CircuitPython the native module is used instead. On an ESP32 it needs
+MicroPython 1.29 or newer; older firmware raises an `ImportError` that says so.
+This isn't the Alarms app, which rings at a time of day.
 
 ```python
 import alarm

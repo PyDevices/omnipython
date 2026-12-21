@@ -25,7 +25,8 @@ nothing here runs there.
 
 What each port can do
 ---------------------
-* **ESP32 family:** a `TimeAlarm` and any number of `PinAlarm` objects, in light
+* **ESP32 family** (MicroPython 1.29 or newer; older firmware raises an
+  ``ImportError`` that says so): a `TimeAlarm` and any number of `PinAlarm` objects, in light
   sleep and deep sleep. Light sleep wakes on one level at a time. Deep sleep
   wakes through ``esp32.wake_on_ext1`` and ``wake_on_ext0``, so a pin must be
   an RTC pin and ``wake_alarm`` says which pin fired.
@@ -108,6 +109,8 @@ except ImportError:  # any port that isn't an ESP32
     _esp32 = None
 
 _ESP32 = _esp32 is not None and hasattr(machine, "wake_reason")
+if _ESP32 and not (hasattr(machine, "wake_pins") and hasattr(_esp32, "wake_on_gpio")):
+    raise ImportError("alarm needs MicroPython 1.29 or newer on an ESP32: this firmware has no machine.wake_pins")
 _GPIO_WAKE = 7  # ESP-IDF's cause for a light-sleep pin wake; machine has no name for it
 _RTC_MEMORY_LENGTH = 2048  # what RTC().memory() holds on an ESP32
 _SLEEP_MEMORY_LENGTH = _RTC_MEMORY_LENGTH - 1  # the last byte remembers the ext0 pin
@@ -122,12 +125,29 @@ _PULL_UP_BIT = 1 << 27
 _PULL_DOWN_BIT = 1 << 28
 
 
+_TICKS_PERIOD = 1 << 30  # ``time.ticks_ms`` wraps here, after 12.4 days
+_ticks = None  # the last tick reading, and the running total of milliseconds up to it
+_ticks_total = 0
+
+
 def _monotonic():
-    """Seconds on the clock a `TimeAlarm` counts on: ``time.monotonic``, or the tick counter."""
+    """Seconds on the clock a `TimeAlarm` counts on: ``time.monotonic``, or the tick counter.
+
+    The tick counter wraps every 12.4 days, so this keeps a running total of
+    it. That stays right as long as something calls it at least once in
+    12.4 days, which every alarm and every sleep does.
+    """
+    global _ticks, _ticks_total
     clock = getattr(_time, "monotonic", None)
     if clock is not None:
         return clock()
-    return _time.ticks_ms() / 1000
+    tick = _time.ticks_ms()
+    if _ticks is None:
+        _ticks_total = tick
+    else:
+        _ticks_total += (tick - _ticks) % _TICKS_PERIOD
+    _ticks = tick
+    return _ticks_total / 1000
 
 
 def _gpio_number(pin):
@@ -149,8 +169,24 @@ def _gpio_number(pin):
 
 
 def _chip():
-    """The chip name from the board's description: ``"ESP32"``, ``"ESP32-S3"``, or ``""``."""
-    return getattr(sys.implementation, "_machine", "").split(" with ")[-1].strip()
+    """The chip's family from the board's description: ``"ESP32"``, ``"ESP32-S3"``, ``"ESP32-S31"`` and so on.
+
+    Boards report the part, such as ``ESP32-PICO-D4`` or ``ESP32-S3-FN8``. A
+    family is a letter of S, C, H or P and all the digits after it; anything
+    else after ``ESP32`` is the original ESP32. A name that isn't an ESP32 comes back as it is.
+    """
+    name = getattr(sys.implementation, "_machine", "").split(" with ")[-1].strip()
+    if not name.startswith("ESP32"):
+        return name
+    rest = name[5:]
+    if rest.startswith("-"):
+        rest = rest[1:]
+    if rest[:1] in ("S", "C", "H", "P") and rest[1:2] in ("1", "2", "3", "4", "5", "6", "7", "8", "9"):
+        digits = 1
+        while rest[digits : digits + 1].isdigit():
+            digits += 1
+        return "ESP32-" + rest[:digits]
+    return "ESP32"
 
 
 def _input_only(number):
@@ -424,7 +460,7 @@ _SLEEP_REJECT = -259  # ESP_ERR_SLEEP_REJECT, which MicroPython raises as an OSE
 
 def _light_sleep(ms):
     """``machine.lightsleep``, then the USB console back if the sleep took it."""
-    device = machine.USBDevice() if restore_usb and hasattr(machine, "USBDevice") else None
+    device = machine.USBDevice() if restore_usb and _ESP32 and hasattr(machine, "USBDevice") else None
     # Only a port nothing configured is restored: a program that set USB up itself keeps it.
     untouched = device is not None and not device.active() and hasattr(machine.USBDevice, "BUILTIN_DEFAULT")
     try:
@@ -611,7 +647,7 @@ def _wake_alarm_after_deep_sleep():
         return None
     reason = machine.wake_reason()
     if reason == machine.TIMER_WAKE:
-        woke = TimeAlarm(monotonic_time=_monotonic())
+        woke = TimeAlarm.__new__(TimeAlarm)  # not through __init__: it would read the clock and refuse a past time
         woke._monotonic_time = 0.0
         return woke
     if reason in (machine.EXT0_WAKE, machine.EXT1_WAKE, _GPIO_WAKE):

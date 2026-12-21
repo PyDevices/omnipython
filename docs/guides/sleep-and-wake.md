@@ -17,7 +17,9 @@ print("ten seconds later")
 
 On MicroPython, copy
 [`alarm.py`](https://github.com/PyDevices/omnipython/blob/main/lib/alarm.py) to
-the board; it's one self-contained file, and `mip` installs it:
+the board; it's one self-contained file, and `mip` installs it. On an ESP32 it
+needs MicroPython 1.29 or newer; older firmware raises an `ImportError` that
+says so.
 
 ```python
 import mip

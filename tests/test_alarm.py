@@ -173,10 +173,20 @@ class Chip:
         return [entry for entry in self.log if entry[0] == name]
 
 
-def load(chip, now=100.0, epoch=1_000_000):
-    """Import a fresh ``alarm`` on *chip*, with the clock at *now* and ``time.time()`` at *epoch*."""
+def load(chip, now=100.0, epoch=1_000_000, step=0.0):
+    """Import a fresh ``alarm`` on *chip*, with the clock at *now* and ``time.time()`` at *epoch*.
+
+    With a *step*, the monotonic clock moves on that much at every read.
+    """
     clock = types.ModuleType("time")
-    clock.monotonic = lambda: now
+    reads = [now]
+
+    def monotonic():
+        value = reads[0]
+        reads[0] += step
+        return value
+
+    clock.monotonic = monotonic
     clock.time = lambda: epoch
     clock.sleep_ms = lambda ms: chip.log.append(("sleep_ms", ms))
     modules = {"machine": chip.machine, "time": clock}
@@ -497,11 +507,12 @@ class UsbAfterLightSleepTests(unittest.TestCase):
         a.light_sleep_until_alarms(a.pin.PinAlarm(21, value=False))
         self.assertEqual(chip.usb.calls, [("active", True)])
 
-    def test_a_port_with_no_esp32_module_starts_it_as_well(self):
+    def test_a_port_that_is_not_an_esp32_leaves_usb_alone(self):
         chip = Chip(esp32=False, usb=True)
         a = load(chip)
         a.light_sleep_until_alarms(a.time.TimeAlarm(monotonic_time=101.0))
-        self.assertEqual(chip.usb.calls, [("active", True)])
+        self.assertEqual(chip.usb.calls, [])
+        self.assertEqual(chip.usb.builtin_driver, FakeUSB.BUILTIN_NONE)
 
     def test_usb_a_program_already_set_up_is_left_alone(self):
         chip = Chip(wake_reason=TIMER, usb=True)
@@ -990,3 +1001,93 @@ class BoarddevPinTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClockReadTests(unittest.TestCase):
+    def test_the_alarm_rebuilt_after_a_timer_deep_sleep_never_checks_the_past(self):
+        # The clock moves on at every read, as the real one does; two reads used to disagree.
+        a = load(Chip(reset_cause=DEEPSLEEP, wake_reason=TIMER), step=0.001)
+        self.assertIsInstance(a.wake_alarm, a.time.TimeAlarm)
+        self.assertEqual(a.wake_alarm.monotonic_time, 0.0)
+
+    def test_an_alarm_for_the_epoch_second_now_is_not_in_the_past(self):
+        a = load(Chip(), step=0.001)
+        a.time.TimeAlarm(epoch_time=1_000_000)
+
+    def test_a_ticks_only_clock_runs_on_past_its_wrap(self):
+        chip = Chip()
+        a = load(chip)
+        period = 1 << 30
+        ticks = [period - 1000]
+        del a._time.monotonic
+        a._time.ticks_ms = lambda: ticks[0]
+        wake = a.time.TimeAlarm(monotonic_time=a._monotonic() + 10)
+        ticks[0] = 4000  # 5 s later, after the counter wrapped
+        a.light_sleep_until_alarms(wake)
+        self.assertEqual(chip.calls("lightsleep"), [("lightsleep", 5000)])
+
+    def test_a_ticks_only_clock_keeps_counting_across_a_wrap(self):
+        a = load(Chip())
+        del a._time.monotonic
+        ticks = [(1 << 30) - 500]
+        a._time.ticks_ms = lambda: ticks[0]
+        first = a._monotonic()
+        ticks[0] = 700
+        self.assertAlmostEqual(a._monotonic() - first, 1.2)
+
+
+class ChipFamilyTests(unittest.TestCase):
+    NAMES = {
+        "ESP32": "ESP32",
+        "ESP32-D0WDQ6": "ESP32",
+        "ESP32-D2WD": "ESP32",
+        "ESP32-PICO-D4": "ESP32",
+        "ESP32-PICO-V3-02": "ESP32",
+        "ESP32-UNICORE": "ESP32",
+        "ESP32-S2": "ESP32-S2",
+        "ESP32-S2FN4R2": "ESP32-S2",
+        "ESP32-S3": "ESP32-S3",
+        "ESP32S3": "ESP32-S3",
+        "ESP32-S3-FN8": "ESP32-S3",
+        "ESP32-S3-PICO-1-N8R2": "ESP32-S3",
+        "ESP32-S31": "ESP32-S31",
+        "ESP32-C3": "ESP32-C3",
+        "ESP32-C6": "ESP32-C6",
+        "ESP32-H2": "ESP32-H2",
+        "ESP32-P4": "ESP32-P4",
+    }
+
+    def test_every_name_a_board_reports_gives_its_family(self):
+        a = load(Chip())
+        for name, family in self.NAMES.items():
+            with self.subTest(name=name), chip_named(name):
+                self.assertEqual(a._chip(), family)
+
+    def test_an_s31_is_not_an_s3_and_takes_the_raising_path(self):
+        a = load(Chip())
+        with chip_named("ESP32-S31"):
+            with self.assertRaises(NotImplementedError):
+                a.exit_and_deep_sleep_until_alarms(a.pin.PinAlarm(4, value=False, pull=True))
+
+    def test_an_unknown_family_never_gets_the_original_esp32_rules(self):
+        a = load(Chip())
+        with chip_named("ESP32-C6"):
+            self.assertNotEqual(a._chip(), "ESP32")
+            self.assertNotIn(a._chip(), a._RTC_IO_BASE)
+
+
+class MinimumVersionTests(unittest.TestCase):
+    def test_an_esp32_without_wake_pins_names_micropython_1_29(self):
+        chip = Chip()
+        del chip.machine.wake_pins
+        with self.assertRaisesRegex(ImportError, "1.29"):
+            load(chip)
+
+    def test_an_esp32_without_wake_on_gpio_names_micropython_1_29(self):
+        chip = Chip()
+        del chip.esp32.wake_on_gpio
+        with self.assertRaisesRegex(ImportError, "1.29"):
+            load(chip)
+
+    def test_a_port_that_is_not_an_esp32_needs_neither(self):
+        load(Chip(esp32=False))
