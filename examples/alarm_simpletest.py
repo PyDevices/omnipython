@@ -13,17 +13,21 @@ pin must be one that can wake deep sleep, and needs no resistor: the
 program turns on the pin's own pull-up. On MicroPython, copy alarm.py and
 boarddev.py onto the board; CircuitPython has alarm built in.
 
-Run it:
-    mpremote run alarm_simpletest.py
-    Native USB drops while the board sleeps and comes back after a light
-    sleep, but the computer has to open the port again, so read the output
-    from a UART or a log file.
+Run it: save it on the board as main.py on MicroPython or as code.py on
+CircuitPython, then reset the board. The program reports a deep-sleep wake
+only if it starts at boot, so running it from a REPL shows the light sleep
+and nothing after it. On MicroPython the board's native USB drops while it
+sleeps and comes back after a light sleep, but the computer has to open the
+port again, so read the output from a UART or a log file. On CircuitPython
+a light sleep keeps USB up. A deep sleep with the cable in only pretends
+unless boot.py turns USB off.
 
-Tested on: LilyGO T-Watch S3, MicroPython 1.30.0-preview, with WAKE_PIN = 17
-(the clock chip's interrupt line, pulled low by a countdown). Left alone, it
-ended the light sleep and the deep sleep both with "timer" after 10 s. With
-the line pulled low after about 5 s, both ended with "button". Not run on
-CircuitPython.
+Tested on: LilyGO T-Watch S3 with WAKE_PIN = 17 (the clock chip's interrupt
+line, pulled low by a countdown). On MicroPython 1.30.0-preview, left alone,
+the light sleep and the deep sleep both ended with "timer" after 10 s; with
+the line pulled low after about 5 s, both ended with "button". On
+CircuitPython 11.0.0, run from the REPL, the light sleep ended with "timer"
+after 10 s, and with "button" when the line was pulled low after 5 s.
 """
 
 import alarm
@@ -33,7 +37,6 @@ import time
 # Change these to match your setup.
 WAKE_PIN = 0  # GPIO number of the button.
 SLEEP_SECONDS = 10  # How long each sleep lasts if nobody presses it.
-
 
 
 def name(woke):
