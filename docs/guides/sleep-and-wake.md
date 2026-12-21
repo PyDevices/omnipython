@@ -1,0 +1,208 @@
+# Sleep and wake
+
+A battery-powered board spends most of its time waiting. `alarm` is
+CircuitPython's module for that: it puts the board to sleep, wakes it after a
+time or when a pin changes, and tells you which one woke it. On CircuitPython
+it's built in. On MicroPython, OmniPython's `alarm` has the same names, so one
+program runs on both.
+
+```python
+import alarm
+import time
+
+wake = alarm.time.TimeAlarm(epoch_time=time.time() + 10)
+alarm.light_sleep_until_alarms(wake)
+print("ten seconds later")
+```
+
+On MicroPython, copy [`alarm.py`](https://github.com/PyDevices/omnipython/blob/main/lib/alarm.py)
+to the board; it's one self-contained file. To name pins the same way on both
+interpreters, copy [`boarddev.py`](https://github.com/PyDevices/omnipython/blob/main/lib/boarddev.py)
+too. Both install with `mip`:
+
+```python
+import mip
+mip.install("github:PyDevices/omnipython/lib/alarm.py")
+mip.install("github:PyDevices/omnipython/lib/boarddev.py")
+```
+
+This isn't the Alarms app, which rings at a time of day: [`alarm`](../reference/circuitpython-apis.md#alarm)
+wakes the board itself.
+
+## Sleep for a while
+
+Make a `TimeAlarm` and sleep until it fires:
+
+```python
+import alarm
+import time
+
+wake = alarm.time.TimeAlarm(epoch_time=time.time() + 30)
+alarm.light_sleep_until_alarms(wake)
+```
+
+Count from now with `epoch_time=time.time() + seconds`. CircuitPython also
+takes `monotonic_time=time.monotonic() + seconds`, but MicroPython firmware
+mostly has no `time.monotonic`, so `epoch_time` is the one that runs on both.
+Only the distance from `time.time()` counts, so it doesn't matter whether the
+board's clock is set.
+
+## Wake on a button
+
+A `PinAlarm` wakes the board when a pin reaches a level. Name the pin with
+`boarddev.pin()`, which gives a `machine.Pin` on MicroPython and a
+`microcontroller.Pin` on CircuitPython, the one kind of pin each takes:
+
+```python
+import alarm
+from boarddev import pin
+
+button = alarm.pin.PinAlarm(pin(0), value=False, pull=True)
+alarm.light_sleep_until_alarms(button)
+```
+
+`pin()` takes a GPIO number, as here, or on CircuitPython a name from `board`.
+`value=False` wakes the board when the pin goes low, as a button to ground does,
+and `pull=True` turns on the pin's own pull-up, so the button needs no
+resistor. Give a time alarm and a pin alarm together and the first to fire wins:
+
+```python
+woke = alarm.light_sleep_until_alarms(wake, button)
+```
+
+For a deep sleep, an ESP32 can wake only on an RTC pin. Any other pin raises
+a `ValueError` that says so.
+
+## Light sleep or deep sleep
+
+`light_sleep_until_alarms()` pauses the program and returns when an alarm
+fires, and the program carries on from the next line with its variables
+intact. Use it when the board wakes often, or has to pick up where it
+stopped. A 20 second light sleep on an ESP32-S3 left Wi-Fi joined, with its
+address.
+
+`exit_and_deep_sleep_until_alarms()` never returns. When an alarm fires, the
+board restarts and the program runs again from the top with its memory empty.
+Use it when the board sleeps for minutes or longer and can start over.
+
+```python
+alarm.exit_and_deep_sleep_until_alarms(wake, button)
+```
+
+POWER-FIGURES-PENDING
+
+Because a deep sleep restarts the program, save it as `main.py` on MicroPython
+and as `code.py` on CircuitPython, or nothing runs after the restart.
+
+CircuitPython on Espressif chips doesn't enter the chip's light sleep: it idles
+until an alarm, which saves less. While USB is connected, it only simulates a
+deep sleep, so the board keeps running and the console stays up. Unplug USB to
+see a real deep sleep.
+
+## What woke me
+
+`light_sleep_until_alarms()` returns the alarm that fired. After a deep sleep
+the program has restarted, so read `alarm.wake_alarm`. It's `None` after a
+power-on or a reset, and the alarm that fired after a deep sleep:
+
+```python
+import alarm
+
+woke = alarm.wake_alarm
+if woke is None:
+    print("first start")
+elif isinstance(woke, alarm.time.TimeAlarm):
+    print("the timer")
+else:
+    print("a pin:", woke.pin)
+```
+
+Put `import alarm` at the top of `main.py`. On MicroPython `wake_alarm` is read
+once, as the module loads, and a light sleep before that would overwrite what
+the chip remembers. After a deep sleep that a pin ended, MicroPython knows the
+pin's `value` only when the pin woke the board through the chip's `ext0` wake.
+
+## Keep a value through deep sleep
+
+A deep sleep restarts the program, so its variables are gone.
+`alarm.sleep_memory` is a few bytes that survive it. Index it, slice it or
+take its `len()`, and write ints, `bytes` or a `bytearray`:
+
+```python
+import alarm
+
+count = alarm.sleep_memory[0]
+alarm.sleep_memory[0] = (count + 1) % 256
+```
+
+A power-on clears it, so the first value you read is 0. On MicroPython it
+holds 2047 bytes, in the same RTC memory as `machine.RTC().memory()`, so use one
+or the other, not both.
+
+## Switch things off first
+
+A board saves the most when little is left running, and a sleep doesn't turn
+off what your program switched on. Before you sleep, stop the radio:
+
+```python
+import wifi
+
+wifi.radio.enabled = False
+```
+
+Turn the screen's backlight off too: on an OmniPython display, that's
+`display_drv.brightness = 0`. Do the same for whatever else your board powers on its own: a speaker
+amplifier, a sensor, a status light.
+
+## Example: the T-Watch S3
+
+The LILYGO T-Watch S3's board config has a `sleep()` that wakes on the crown, a
+touch, a wrist tilt or double tap, the clock chip, or USB being plugged in or
+pulled out. It runs on MicroPython and CircuitPython alike, and is built on
+`alarm`:
+
+```python
+import board_config
+
+board_config.display_drv.brightness = 0
+woke = board_config.sleep(60_000, wake=("crown",))
+board_config.display_drv.brightness = 1
+print("woke on", woke)
+```
+
+`sleep(ms, wake=(...))` returns `"timer"` when the time ran out, or the name of
+the source that fired, here `"crown"`. The sources a board takes are in its
+`WAKE_SOURCES`. Pass `deep=True` for a deep sleep, which never returns and
+restarts the watch, and `alarm.wake_alarm` then says why it woke:
+
+```python
+board_config.sleep(3_600_000, deep=True, wake=("crown",))
+```
+
+The touch screen works because its controller has an interrupt pin, which is an
+ordinary `PinAlarm`. The watch's `sleep()` makes one `PinAlarm` for each line
+its sources use, and a `TimeAlarm` for `ms`, and you can do the same on any
+board. The
+[source](https://github.com/PyDevices/omnipython/blob/main/board_configs/busdisplay/spi/t-watch-s3/board_peripherals.py)
+shows how the crown, motion and clock sources are set up first.
+
+## Limits
+
+- On MicroPython, this has run only on an ESP32-S3, the T-Watch S3. How the
+  original ESP32 holds a pin's pull in deep sleep, and boards that use the chip's
+  USB-Serial-JTAG port as their console, are written from the chip's source
+  and haven't been run.
+- On a port that isn't an ESP32, only a `TimeAlarm` works. A `PinAlarm` raises
+  `NotImplementedError`.
+- `TouchAlarm` raises `NotImplementedError` on MicroPython. Wake on a touch
+  screen's interrupt pin with a `PinAlarm` instead.
+- A light sleep stops the ESP32-S3's native USB port, so the computer loses the
+  serial console. `alarm` starts USB again afterwards, but a program that held
+  the connection has to open the port again.
+- Light sleep wakes on one level at a time: every `PinAlarm` in one call needs
+  the same `value`.
+- `preserve_dios` must be empty on MicroPython.
+
+[CircuitPython's APIs on MicroPython and CPython](../reference/circuitpython-apis.md#alarm)
+lists each difference. For a program that sleeps both ways and prints what woke
+it, see [`alarm_simpletest.py`](../../examples/alarm_simpletest.py).

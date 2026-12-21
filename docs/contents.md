@@ -34,6 +34,7 @@ guides/bluetooth-input
 guides/board-name
 guides/wifi
 guides/mdns
+guides/sleep-and-wake
 guides/medialink
 guides/hmilink
 guides/mp4mux

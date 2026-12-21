@@ -21,6 +21,7 @@ native modules, so nothing here runs there unless it says so.
 | `jpegio` | yes, with `jpegio` built in | yes, over Pillow | [jpegio](#jpegio) |
 | `mdns` | yes, on ESP32, RP2 with Wi-Fi, unix and Windows | yes, over python-zeroconf | [mdns](#mdns) |
 | `wifi` | yes | no | [wifi](#wifi) |
+| `alarm` | yes, tested on the ESP32-S3 | no | [alarm](#alarm) |
 | `usb_hid` | yes, on boards that can be a USB device | no | [usb_hid](#usb-hid) |
 | `canio` | yes, on firmware with `machine.CAN` | no | [canio](#canio) |
 | `mipidsi`, `dotclockframebuffer`, `rgbmatrix` | yes, on the chips named [below](#display-hardware) | no | [displayif](#display-hardware) |
@@ -32,7 +33,7 @@ native modules, so nothing here runs there unless it says so.
 default `all` set includes each firmware module here except `picotts`, which is
 opt-in, as
 [Modules](https://docs.omnipython.org/en/latest/firmware/reference/modules.html)
-lists. `wifi`, `usb_hid` and `canio` are Python packages, installed with `mip`.
+lists. `wifi`, `alarm`, `usb_hid` and `canio` are Python packages or files, installed with `mip`.
 
 Not on this page: CircuitPython's `displayio`, `digitalio`, `busio` and `board`.
 MicroPython has its own `machine` for pins and buses, and OmniPython's
@@ -129,6 +130,56 @@ It differs from CircuitPython in these ways:
 
 To join the network in `settings.toml` or a network the board remembered, use
 [`wifi_manager`](../guides/wifi.md), which also runs on CircuitPython.
+
+## alarm
+
+`alarm` puts the board to sleep and wakes it, with CircuitPython's API, from a
+single file, [`alarm.py`](https://github.com/PyDevices/omnipython/blob/main/lib/alarm.py).
+On CircuitPython the native module is used instead. This isn't the Alarms app,
+which rings at a time of day.
+
+```python
+import alarm
+import time
+from boarddev import pin
+
+wake = alarm.time.TimeAlarm(epoch_time=time.time() + 10)
+button = alarm.pin.PinAlarm(pin(0), value=False, pull=True)
+alarm.light_sleep_until_alarms(wake, button)
+```
+
+`boarddev.pin()` names a pin once for both interpreters: it returns a
+`machine.Pin` on MicroPython and a `microcontroller.Pin` on CircuitPython.
+[Sleep and wake](../guides/sleep-and-wake.md) walks through it. It differs from
+CircuitPython in these ways:
+
+- Only a `TimeAlarm` and a `PinAlarm` exist. `TouchAlarm` raises
+  `NotImplementedError`; a touch screen wakes the board through its controller's
+  interrupt pin, which is a `PinAlarm`.
+- `TimeAlarm(epoch_time=time.time() + seconds)` runs on both, because most
+  MicroPython firmware has no `time.monotonic`.
+- `PinAlarm` takes a `machine.Pin` or a GPIO number as well as a
+  `microcontroller.Pin`, and `value` is keyword-only.
+- `preserve_dios` must be empty.
+- A light sleep wakes on one level at a time, so every `PinAlarm` in a call has
+  the same `value`. Deep sleep on an ESP32 needs RTC pins, and mixes levels only
+  as far as the chip allows.
+- After a deep sleep, `wake_alarm` names the pin that woke the board, and knows
+  its `value` only for a pin that woke through `ext0`. After a timer wake,
+  `wake_alarm.monotonic_time` is `0.0`, as on CircuitPython.
+- `sleep_memory` is 2047 bytes on an ESP32, the RTC memory less a byte `alarm`
+  keeps for the pin that woke the board. It's the same storage as
+  `machine.RTC().memory()`, so don't use both.
+- A light sleep on an ESP32-S3 stops its native USB port. `alarm` starts it
+  again, and a program that held the port has to open it again. Set
+  `alarm.restore_usb = False` to leave USB alone.
+- On a port that isn't an ESP32, only a `TimeAlarm` works, through
+  `machine.lightsleep` and `machine.deepsleep`, and a `PinAlarm` raises
+  `NotImplementedError`.
+
+On MicroPython it has run only on an ESP32-S3. The original ESP32's pull
+handling and boards that use USB-Serial-JTAG as their console are written from
+the chip's source and haven't been run.
 
 ## usb_hid
 
