@@ -86,6 +86,19 @@ def load_peripherals(ns):
     boarddev.bind_lazy(ns, sys.modules[__name__])
 
 
+# GPIO_OUT_REG, ESP-IDF soc/esp32p4/register/hw_ver3/soc/gpio_reg.h: the level each pad below 32 is
+# set to drive. Pin.value() reads the input instead, and ESP-Hosted leaves the C6's
+# enable (GPIO 9) output-only, so value() reads 0 while the pin drives high.
+_GPIO_OUT_REG = 0x500E0004
+
+
+def _driven(pin):
+    """The level pin ``pin`` is driving."""
+    import machine
+
+    return (machine.mem32[_GPIO_OUT_REG] >> pin) & 1
+
+
 def _release_sleep_holds():
     """After a deep-sleep wake, let go of the camera and C6 enables.
 
@@ -367,7 +380,9 @@ def _sleep(ms=None, *, deep=False, wake=WAKE_SOURCES):
             # which wake both light and deep sleep.
             esp32.wake_on_gpio(pins=tuple(pins), level=False)
         if deep:
-            camera, c6 = Pin(_CAM_EN).value(), Pin(_C6_EN).value()
+            if ms:
+                ms = int(ms)  # a bad value raises before the C6's enable is pulled low
+            camera, c6 = _driven(_CAM_EN), _driven(_C6_EN)
             try:
                 Pin(_CAM_EN, Pin.OUT, value=0, hold=True)
                 Pin(_C6_EN, Pin.OUT, value=0, hold=True)
@@ -375,7 +390,9 @@ def _sleep(ms=None, *, deep=False, wake=WAKE_SOURCES):
                     esp32.gpio_deep_sleep_hold(True)
                 machine.deepsleep(ms) if ms else machine.deepsleep()
             except BaseException:
-                # The sleep never started: give the camera and the C6 back.
+                # The sleep never started: give the camera and the C6 back at the
+                # levels they were driving. The low reset the C6, so Wi-Fi needs the
+                # board restarted.
                 if hasattr(esp32, "gpio_deep_sleep_hold"):
                     esp32.gpio_deep_sleep_hold(False)
                 Pin(_CAM_EN, Pin.OUT, value=camera, hold=False)

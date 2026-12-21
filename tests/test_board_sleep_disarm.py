@@ -63,6 +63,9 @@ class Pin:
 
     IN = OUT = PULL_UP = 0
     state = {}
+    # GPIO 9, the C6's enable, is output-only once ESP-Hosted has it: its
+    # input is off, so value() reads 0 while the pin drives high.
+    output_only = (9,)
 
     def __init__(self, num, mode=None, pull=None, value=None, hold=None):
         pin = self.state.setdefault(num, {"value": 1, "hold": False})
@@ -71,9 +74,21 @@ class Pin:
         if hold is not None:
             pin["hold"] = hold
         self._pin = pin
+        self.num = num
 
     def value(self, *args):
-        return self._pin["value"]
+        return 0 if self.num in self.output_only else self._pin["value"]
+
+
+class Registers(collections.defaultdict):
+    """machine.mem32, with GPIO_OUT_REG (the levels the pads drive) read from the pins."""
+
+    GPIO_OUT_REG = 0x500E0004
+
+    def __missing__(self, addr):
+        if addr == self.GPIO_OUT_REG:
+            return sum(1 << n for n, pin in Pin.state.items() if pin["value"])
+        return 0
 
 
 class Machine:
@@ -82,7 +97,7 @@ class Machine:
 
     def __init__(self, error=None):
         self.error = error
-        self.mem32 = collections.defaultdict(int)
+        self.mem32 = Registers()
 
     def _sleep(self, ms=None):
         if self.error:
@@ -151,6 +166,16 @@ class SleepDisarmTests(unittest.TestCase):
                     self.assertFalse(chip.deep_sleep_hold)
                     self.assertEqual(Pin.state[12], {"value": cam, "hold": False})
                     self.assertEqual(Pin.state[9], {"value": 1, "hold": False})
+
+    def test_a_bad_ms_raises_before_the_eyes_c6_enable_is_pulled_low(self):
+        module, chip, machine = load("esp32-p4x-eye")
+        Pin.state[12], Pin.state[9] = {"value": 1, "hold": False}, {"value": 1, "hold": False}
+        with mock.patch.dict(sys.modules, esp32=chip, machine=machine):
+            with self.assertRaises((TypeError, ValueError)):
+                module._sleep("bad", deep=True, wake=("menu",))
+        self.assertEqual(Pin.state[9], {"value": 1, "hold": False})
+        self.assertEqual(Pin.state[12], {"value": 1, "hold": False})
+        self.assertFalse(any(chip.armed.values()))
 
 
 if __name__ == "__main__":
