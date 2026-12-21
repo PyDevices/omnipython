@@ -1,3 +1,7 @@
+## v0.10.0rc19 (2026-12-21)
+
+- alarm: sleep until a time or a pin on MicroPython, as on CircuitPython (#1428)
+
 ## v0.10.0rc18 (2026-12-21)
 
 - wifi_manager: join Wi-Fi from a QR code on camera boards (#1400)
