@@ -70,6 +70,7 @@ endpointkit.providers.thread
 endpointkit.providers.webserial
 endpointkit.providers.wifi
 frame_recorder
+gifio
 hostcamera
 hostnet
 icons
