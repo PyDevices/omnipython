@@ -535,6 +535,10 @@
     [
       "github:PyDevices/omnipython/lib/wifi.py",
       "main"
+    ],
+    [
+      "github:PyDevices/omnipython/lib/alarm.py",
+      "main"
     ]
   ],
   "description": "The OmniPython libraries that run on stock MicroPython and CircuitPython firmware, from main",

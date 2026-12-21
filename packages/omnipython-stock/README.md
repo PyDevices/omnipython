@@ -27,6 +27,8 @@ drivers talk through: `spibus`, `i2cbus` and `i80bus` for 8080 parallel
 panels. CircuitPython uses its own `FourWire`, `I2CDisplayBus` and
 `ParallelBus`.
 
+`alarm` needs MicroPython 1.29 or newer on an ESP32.
+
 A board config installed after it with `omip` takes its libraries from this
 package, rather than installing `omnipython` over it. Its display and input
 work. `audio_out` and Bluetooth audio need OmniPython firmware, and so does

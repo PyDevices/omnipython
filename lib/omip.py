@@ -755,7 +755,7 @@ def _pick_native(spec, native, hashes, urls, needed):
 
 
 # The umbrella package and the complete families carried by omnipython-stock.
-_STOCK = dict.fromkeys(("omnipython", "appdev", "boarddev", "multimer", "omnipython-core", "omnipython-web", "wifi_manager", "canio"), "omnipython-stock")
+_STOCK = dict.fromkeys(("omnipython", "alarm", "appdev", "boarddev", "multimer", "omnipython-core", "omnipython-web", "wifi_manager", "canio"), "omnipython-stock")
 
 
 def _skip_for_stock(plan, spec):

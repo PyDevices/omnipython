@@ -30,6 +30,7 @@ boards, a desktop, a browser and an Android phone.
 - [The board's name](guides/board-name.md)
 - [wifi_manager](guides/wifi.md)
 - [mdns](guides/mdns.md)
+- [Sleep and wake](guides/sleep-and-wake.md)
 - [medialink: audio between devices](guides/medialink.md)
 - [hmilink: any screen as a device's front panel](guides/hmilink.md)
 - [mp4mux: video and sound into an MP4 file](guides/mp4mux.md)

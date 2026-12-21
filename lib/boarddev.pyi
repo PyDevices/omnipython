@@ -16,6 +16,10 @@ def set_log(
     """Set the library log hook and return the previous hook."""
     ...
 
+def pin(ident: Any) -> Any:
+    """Name a pin once for MicroPython and CircuitPython: a `machine.Pin` or a `microcontroller.Pin`."""
+    ...
+
 def status_light(light: dict[str, Any]) -> dict[str, Any]:
     """Set the board's light once and return its wiring for `STATUS_LIGHT`."""
     ...
