@@ -487,14 +487,22 @@ def _env_raw(name):
 # no copy of the file: each lookup reads it line by line.
 
 _SPACE = " \t\r\v\f"
+_SPACE_BYTES = b" \t\r\v\f"
 _HEX = "0123456789abcdefABCDEF"
+# sys.platform on the ports that mount the flash drive at /flash and leave / empty.
+_FLASH_PORTS = ("pyboard", "mimxrt", "nrf", "alif", "renesas-ra", "zephyr", "WiPy")
 _bad_lines = set()  # (path, line number) already logged this boot
 
 
-def _settings_path(platform=None):
+def _drive(platform=None):
+    """Where a MicroPython board mounts its own flash: "" for the root, or "/flash"."""
     import sys
 
-    return ("/flash" if (platform or sys.platform) == "pyboard" else "") + "/settings.toml"
+    return "/flash" if (platform or sys.platform) in _FLASH_PORTS else ""
+
+
+def _settings_path(platform=None):
+    return _drive(platform) + "/settings.toml"
 
 
 def _settings_bad(path, number, message):
@@ -507,22 +515,27 @@ def _settings_bad(path, number, message):
 def _settings_get(key):
     """The text of ``key`` in settings.toml, or None when it isn't set."""
     path = _settings_path()
+    wanted = key.encode()
     try:
-        with open(path) as f:
+        # Bytes, so a comment saved in another encoding can't hide the lines after it.
+        with open(path, "rb") as f:
             for number, line in enumerate(f, 1):
-                text = line.lstrip(_SPACE)
-                if text[:1] in ("", "\n", "#"):
+                text = line.lstrip(_SPACE_BYTES)
+                if text[:1] in (b"", b"\n", b"#"):
                     continue
-                if text[0] == "[":
+                if text[:1] == b"[":
                     break
-                if text.startswith(key):
-                    rest = text[len(key):].lstrip(_SPACE)  # only "=" may follow: "k1" isn't "k10"
-                    if rest[:1] == "=":
-                        value = _toml_value(rest[1:])
+                if text.startswith(wanted):
+                    rest = text[len(wanted):].lstrip(_SPACE_BYTES)  # only "=" may follow: "k1" isn't "k10"
+                    if rest[:1] == b"=":
+                        try:
+                            value = _toml_value(rest[1:].decode())
+                        except UnicodeError:
+                            value = None
                         if value is None:
                             _settings_bad(path, number, "%s line %d has a value that can't be read.")
                         return value
-                if "=" not in text:
+                if b"=" not in text:
                     _settings_bad(path, number, "%s line %d isn't a KEY = value line.")
     except Exception as exc:
         if (not exc.args or exc.args[0] not in _ENOENT) and (path, 0) not in _bad_lines:  # no file: nothing set
@@ -614,8 +627,8 @@ def name(new=_GET):
 
     A new name is saved where `wifi_manager` keeps networks: ``esp32.NVS``
     on an ESP32, ``OMNIPYTHON_BOARD_NAME`` in ``settings.toml`` on
-    a CircuitPython board, ``/omnipython.json`` on other boards (``/flash`` on an
-    STM32). On those MicroPython boards a name written in ``settings.toml``
+    a CircuitPython board, ``/omnipython.json`` on other boards (in ``/flash`` on
+    an STM32, i.MX RT, nRF or Alif). On those MicroPython boards a name written in ``settings.toml``
     wins over the saved one: ``name(new)`` then changes that line, and
     ``name(None)`` removes it and the saved copy. On a desktop or in a
     browser it sets the ``OMNIPYTHON_BOARD_NAME`` environment variable for
@@ -687,10 +700,8 @@ def _name_store(impl, platform):
     return "file"
 
 
-def _name_file():
-    import sys
-
-    return ("/flash" if sys.platform == "pyboard" else "") + "/omnipython.json"
+def _name_file(platform=None):
+    return _drive(platform) + "/omnipython.json"
 
 
 def _name_read(store):
@@ -770,24 +781,31 @@ def _name_write(store, new):
 
 def _toml_write(path, key, value):
     """Set or remove ``key = "value"`` in a settings.toml, keeping every other line."""
+    # Bytes, so lines in another encoding come through unchanged.
     try:
-        with open(path) as f:
-            lines = f.read().split("\n")
-    except OSError:
+        with open(path, "rb") as f:
+            lines = f.read().split(b"\n")
+    except OSError as e:
+        if not e.args or e.args[0] not in _ENOENT:
+            raise  # there is a file: don't replace what can't be read
         lines = []
-    kept = [line for line in lines if line.split("=", 1)[0].strip() != key]
+    wanted = key.encode()
+    kept = []
+    at = None  # the first [table]: a line after it would never be read
+    for line in lines:
+        if at is None:
+            if line.lstrip()[:1] == b"[":
+                at = len(kept)
+            elif line.split(b"=", 1)[0].strip() == wanted:
+                continue
+        kept.append(line)
     while kept and not kept[-1].strip():
         kept.pop()
     if value is not None:
-        at = len(kept)  # a line after a [table] header would never be read
-        for i, line in enumerate(kept):
-            if line.lstrip().startswith("["):
-                at = i
-                break
-        kept.insert(at, '%s = "%s"' % (key, value))
+        kept.insert(len(kept) if at is None else at, ('%s = "%s"' % (key, value)).encode())
     try:
-        with open(path, "w") as f:
-            f.write("\n".join(kept) + "\n")
+        with open(path, "wb") as f:
+            f.write(b"\n".join(kept) + b"\n")
     except OSError as e:
         import sys
 

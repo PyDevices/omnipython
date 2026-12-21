@@ -210,6 +210,14 @@ def test_circuitpython():
     boarddev._toml_write(path, "OMNIPYTHON_BOARD_NAME", "fresh")
     with open(path) as f:
         check(f.read() == 'OMNIPYTHON_BOARD_NAME = "fresh"\n', "a new settings.toml")
+    # The same key under a [table] is another setting, and other bytes are kept as they are.
+    tail = b'# caf\xe9\n[t]\nOMNIPYTHON_BOARD_NAME = "keep"\n'
+    with open(path, "wb") as f:
+        f.write(b'OMNIPYTHON_BOARD_NAME = "a"\n' + tail)
+    boarddev._toml_write(path, "OMNIPYTHON_BOARD_NAME", "new")
+    with open(path, "rb") as f:
+        data = f.read()
+    check(data == b'# caf\xe9\nOMNIPYTHON_BOARD_NAME = "new"\n[t]\nOMNIPYTHON_BOARD_NAME = "keep"\n', "above the table: %r" % data)
     os.remove(path)
 
 

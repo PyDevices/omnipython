@@ -189,9 +189,21 @@ def test_env_readers():
             sys.modules["os"] = real
 
 
-def test_stm32_path():
+def test_other_encoding():
+    boarddev._bad_lines.clear()
+    with Logs() as lines:
+        check(get("a", b"# caf\xe9\nb = caf\xe9\na = 1\n") == "1", "a Latin-1 comment doesn't hide later keys")
+        check(lines == [], "nor is it logged: %r" % (lines,))
+        check(get("b") is None, "a value that isn't UTF-8")
+    check(len(lines) == 1 and "line 2 " in lines[0][1], "is logged by its line number: %r" % (lines,))
+
+
+def test_drive():
     check(boarddev._settings_path("rp2") == "/settings.toml", "the board's root: %r" % boarddev._settings_path("rp2"))
-    check(boarddev._settings_path("pyboard") == "/flash/settings.toml", "an STM32's flash drive")
+    for port in ("pyboard", "mimxrt", "nrf", "alif", "renesas-ra", "zephyr"):
+        check(boarddev._settings_path(port) == "/flash/settings.toml", "%s mounts /flash" % port)
+        check(boarddev._name_file(port) == "/flash/omnipython.json", "%s keeps the name there too" % port)
+    check(boarddev._name_file("esp32") == "/omnipython.json", "the others keep it at the root")
 
 
 def main():
@@ -202,12 +214,13 @@ def main():
         test_line_endings()
         test_missing_file()
         test_malformed()
+        test_other_encoding()
         test_env_readers()
     finally:
         boarddev._settings_path = saved
         remove()
     test_unreadable()
-    test_stm32_path()
+    test_drive()
     print("OK")
 
 

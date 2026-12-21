@@ -56,7 +56,7 @@ def env_get(name: str, default: str | None = None) -> str | None:
     """Read a string environment variable portably (honors `env_set` overrides).
 
     A MicroPython board with no environment reads `/settings.toml` (`/flash/settings.toml`
-    on an STM32), as CircuitPython's `os.getenv` does: `KEY = "text"` or `KEY = 7`
+    where the port mounts its flash at `/flash`, such as an STM32 or i.MX RT), as CircuitPython's `os.getenv` does: `KEY = "text"` or `KEY = 7`
     lines and comments, up to the first `[table]`. A line it can't read is logged
     by number and skipped.
     """

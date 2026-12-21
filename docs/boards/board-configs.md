@@ -405,7 +405,7 @@ and friends (`env_get`, `env_float`, `env_bool`, `env_set`).
 ### Set an option from a board's `settings.toml`
 
 On a MicroPython board with no environment, put the same options in
-`/settings.toml` (`/flash/settings.toml` on an STM32) and `boarddev.env_get`,
+`/settings.toml` (`/flash/settings.toml` on an STM32, i.MX RT, nRF or Alif) and `boarddev.env_get`,
 `env_int`, `env_float` and `env_bool` read them. CircuitPython already reads that file, so
 one file works on both interpreters:
 
