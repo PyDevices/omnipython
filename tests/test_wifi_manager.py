@@ -1151,7 +1151,7 @@ class OldSecretsFileTest(_Patched):
         wm._from_secrets()
         warnings = self._warnings()
         self.assertEqual(len(warnings), 1, self.entries)
-        self.assertIn("mcuctl convert-secrets", warnings[0][1])
+        self.assertIn("`mcuctl convert-secrets secrets.py`", warnings[0][1])
         self.assertIn("connect-over-wifi.md#move-your-old-secrets-file", warnings[0][1])
         self.assertIn("later release stops reading it", warnings[0][1])
         self.assertNotIn("fake-pass", " ".join(e[1] for e in self.entries))

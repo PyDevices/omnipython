@@ -19,7 +19,7 @@ has joined, the lines can be deleted.
 A ``secrets.py`` (``WIFI_SSID`` / ``WIFI_PASSWORD``) on the board is a last
 resort: it is imported only when ``settings.toml`` and the remembered networks
 have not joined, and a later release stops reading it.  ``connect()`` logs one
-warning when it finds one; ``mcuctl convert-secrets`` turns it into
+warning when it finds one; ``mcuctl convert-secrets secrets.py`` turns it into
 ``settings.toml`` (see
 https://github.com/PyDevices/mcuctl/blob/main/docs/guides/connect-over-wifi.md#move-your-old-secrets-file).
 
@@ -564,7 +564,7 @@ def _warn_old_secrets():
     boarddev.log(
         "wifi_manager",
         "%s is only read as a last resort, after settings.toml and the networks this board remembers, "
-        "and a later release stops reading it. Run `mcuctl convert-secrets` to move it into settings.toml: "
+        "and a later release stops reading it. Run `mcuctl convert-secrets secrets.py` to move it into settings.toml: "
         "https://github.com/PyDevices/mcuctl/blob/main/docs/guides/connect-over-wifi.md#move-your-old-secrets-file" % path,
     )
 
