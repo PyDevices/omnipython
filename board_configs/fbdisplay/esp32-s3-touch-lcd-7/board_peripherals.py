@@ -47,18 +47,20 @@ def sdcard():
     return SDCard(spi, cs, baudrate=_SD_BAUD)
 
 
-def can():
-    """TJA1051 on GPIO20/19; EXIO5 selects CAN vs USB.
+def can(baudrate=500_000, **kwargs):
+    """The TJA1051 transceiver on GPIO20/19, as a ``canio.CAN``; EXIO5 selects CAN vs USB.
 
     Driving EXIO5 high hands the second USB-C connector to the CAN transceiver,
     so the board's native USB goes away for as long as CAN is selected. Do not
     call this on a board being used as a USB host or reached over native USB.
+    The bus opens before the switch, so a failed open leaves the connector on USB.
     """
     import board_config as bc
     import canbus
 
+    bus = canbus.open(_CAN_TX, _CAN_RX, baudrate=baudrate, **kwargs)
     bc.io_expander.digital_write(_CAN_SEL_EXIO, 1)
-    return canbus.open(_CAN_TX, _CAN_RX, baudrate=500_000)
+    return bus
 
 
 def rs485():

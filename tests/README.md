@@ -27,6 +27,8 @@ Do not run audiodev tests while another process is playing audio — see
 | [`test_displaydev_auto.py`](test_displaydev_auto.py) | backends must not import `displaydev.auto` |
 | [`test_displaydev_lifecycle.py`](test_displaydev_lifecycle.py) / [`test_displaydev_capabilities.py`](test_displaydev_capabilities.py) | quit lifecycle and `capabilities()` |
 | [`test_displaydev_fps.py`](test_displaydev_fps.py) | frame-rate meter: nothing wrapped while off, frames/present/busy counted while on, `flush_rect` as flushes not frames, the appdev refresh calling a wrapper installed late |
+| [`test_canbus.py`](test_canbus.py) | `canbus.open` on both interpreters, and which error names which missing part |
+| [`test_canio.py`](test_canio.py) | `lib/canio.py` over a fake `machine.CAN`: messages, matches, the one listener, software matching, send errors and bus state |
 | [`test_color.py`](test_color.py) / [`test_byteswap.py`](test_byteswap.py) / [`test_desktop_scale.py`](test_desktop_scale.py) | displaydev helpers |
 | [`test_env.py`](test_env.py) | `boarddev`'s environment helpers, and that `displaydev` no longer carries them |
 | [`test_needs_refresh.py`](test_needs_refresh.py) / [`test_backend_isolation.py`](test_backend_isolation.py) | backend flags and imports |

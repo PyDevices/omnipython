@@ -1,29 +1,54 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett / PyDevices
 #
 # SPDX-License-Identifier: MIT
-"""CAN / TWAI factory helper.
+"""Open a CAN bus on a transceiver's pins, with CircuitPython's ``canio`` on both interpreters.
 
-Stock MicroPython ESP32 builds do not yet expose ``machine.CAN``. When the
-port gains it (or a firmware ships a ``CAN`` type), this helper constructs it.
-Until then, ``open()`` raises ``NotImplementedError`` with a clear message.
+``open()`` returns a ``canio.CAN``. On MicroPython that is OmniPython's
+``canio`` over ``machine.CAN``, which the firmware has to provide (ESP32
+needs a build that includes it). On CircuitPython it is the native module.
 """
 
+import sys
 
-def open(tx, rx, *, baudrate=500_000, mode=None, extframe=False):
-    """Return a CAN controller for the given TX/RX pins."""
-    try:
-        from machine import CAN
-    except ImportError as exc:
-        raise NotImplementedError(
-            "machine.CAN / TWAI is not available in this firmware "
-            "(needed for ESP32 CAN transceiver boards)"
-        ) from exc
 
-    kwargs = {"tx": tx, "rx": rx, "baudrate": baudrate, "extframe": extframe}
-    if mode is not None:
-        kwargs["mode"] = mode
-    try:
-        return CAN(0, **kwargs)
-    except TypeError:
-        # Alternate constructor shapes across ports.
-        return CAN(0, mode if mode is not None else 0, baudrate, (tx, rx))
+def open(tx, rx, *, baudrate=500_000, loopback=False, silent=False, auto_restart=False):
+    """Return a ``canio.CAN`` on the given transmit and receive pins.
+
+    Args:
+        tx (int): The GPIO number the transceiver's TXD pin is on.
+        rx (int): The GPIO number the transceiver's RXD pin is on.
+        baudrate (int): The bus bit rate in Hz.
+        loopback (bool): Receive the frames sent, with no other node on the bus. On
+            ESP32 use a transceiver's two pins, or one free GPIO for both.
+        silent (bool): Listen without driving the bus.
+        auto_restart (bool): Restart communications after a bus-off.
+
+    Returns:
+        canio.CAN: The bus. Send with ``send(canio.Message(...))`` and receive
+        with ``listen()``.
+
+    Raises:
+        NotImplementedError: The firmware has no CAN controller to drive
+            (no ``machine.CAN`` on MicroPython, no ``canio`` on CircuitPython).
+        ImportError: On MicroPython, ``canio.py`` isn't on the board.
+    """
+    if sys.implementation.name == "micropython":
+        # Ask for the controller first, so a missing canio.py isn't mistaken for one.
+        import machine
+
+        if not hasattr(machine, "CAN"):
+            raise NotImplementedError("this firmware has no machine.CAN")
+        import canio
+    else:
+        try:
+            import canio
+        except ImportError as exc:
+            raise NotImplementedError("this firmware has no canio") from exc
+
+    if sys.implementation.name == "circuitpython":
+        # CircuitPython's canio takes pin objects, not GPIO numbers.
+        import microcontroller
+
+        tx = getattr(microcontroller.pin, "GPIO%d" % tx)
+        rx = getattr(microcontroller.pin, "GPIO%d" % rx)
+    return canio.CAN(tx, rx, baudrate=baudrate, loopback=loopback, silent=silent, auto_restart=auto_restart)

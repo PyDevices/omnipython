@@ -5,6 +5,7 @@ audiodev.win_audio
 bledev.cpble
 bledev.mpble
 bledev.winrt
+canio
 displaydev.pygamedisplay
 displaydev.pyscriptdisplay
 displaydev.wasmdisplay

@@ -538,14 +538,15 @@ def boot_button():
     return Pin(_RS485_EN, Pin.IN, Pin.PULL_UP)
 
 
-def can():
-    """The MCP2562FD CAN transceiver on GPIO4 (TX) and GPIO5 (RX), at 500 kbit/s.
+def can(baudrate=500_000, **kwargs):
+    """The MCP2562FD CAN transceiver on GPIO4 (TX) and GPIO5 (RX), as a
+    ``canio.CAN``.
 
     Raises NotImplementedError on firmware without ``machine.CAN``.
     """
     import canbus
 
-    return canbus.open(_CAN_TX, _CAN_RX, baudrate=500_000)
+    return canbus.open(_CAN_TX, _CAN_RX, baudrate=baudrate, **kwargs)
 
 
 def rs485():

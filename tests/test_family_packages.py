@@ -16,8 +16,8 @@ import _mprun
 from test_libbuild import ROOT, libbuild
 
 FAMILIES = {
-    "appdev", "audiodev", "bledev", "boarddev", "displaydev", "frequencyio", "hmilink",
-    "medialink", "multimer", "nvs", "omip", "omnipython-core", "omnipython-mp4mux",
+    "appdev", "audiodev", "bledev", "boarddev", "canio", "displaydev", "frequencyio",
+    "hmilink", "medialink", "multimer", "nvs", "omip", "omnipython-core", "omnipython-mp4mux",
     "omnipython-web", "usb_hid", "wifi_manager",
 }
 
@@ -33,6 +33,7 @@ UNIX_IMPORT_ERRORS = {
     "multimer._src_asyncio": "asyncio source is CPython only",
     "multimer._src_machine": "can't import name Timer",
     "wifi": "no module named 'network'",
+    "canio": "can't import name CAN",
 }
 
 
