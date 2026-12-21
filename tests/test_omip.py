@@ -934,9 +934,26 @@ class CPythonInstall(Indexes):
         write_package(self.ours_dir, "new", {"pkg/module.mpy": "compiled", "unowned.mpy": "compiled"})
         self.install("old")
         (self.target / "unowned.py").write_text("old source\n")
-        self.install("new")
-        self.assertEqual(self.landed(), ["pkg/keep.py", "pkg/module.mpy", "unowned.mpy"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.install("new")
+        self.assertEqual(self.landed(), ["pkg/keep.py", "pkg/module.mpy", "unowned.mpy", "unowned.py"])
+        self.assertEqual((self.target / "unowned.py").read_text(), "old source\n")
+        self.assertIn("Keeping %s/unowned.py: it will load ahead" % self.target, out.getvalue())
         self.assertEqual(records_in(self.target)["old"], ["1.0", self.target.as_posix() + "/pkg/keep.py"])
+
+    def test_a_partial_record_that_fills_the_drive_skips_the_replacement(self):
+        write_package(self.ours_dir, "old", {"pkg/module.py": "OLD = 1\n", "pkg/keep.py": "KEEP = 1\n"})
+        write_package(self.ours_dir, "new", {"pkg/module.mpy": "compiled"})
+        self.install("old")
+        self.fill_the_drive_while_writing("old")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertFalse(self.install("new"))
+        self.assertIn("Skipping new: the drive is full", out.getvalue())
+        self.assertEqual(self.landed(), ["pkg/keep.py", "pkg/module.py"])
+        self.assertEqual(records_in(self.target)["old"], ["1.0", self.target.as_posix() + "/pkg/module.py", self.target.as_posix() + "/pkg/keep.py"])
+        self.assertFalse(list(self.target.rglob("*.part")))
 
     def test_reinstall_with_an_absolute_target_keeps_files_installed_relative_to_cwd(self):
         self.addCleanup(os.chdir, os.getcwd())

@@ -1483,6 +1483,8 @@ def _stage_records(plan, skipped, staged):
         except OSError as exc:
             _remove(path + ".part")
             if not _full(exc, plan.libs):
+                for part in records:
+                    _remove(part)
                 raise
             _skip(entry, skipped, staged)
             continue
@@ -1510,7 +1512,11 @@ def _stage_records(plan, skipped, staged):
             continue
         if sibling not in installed:
             siblings.add(sibling)
-    stale.extend(siblings)
+    owned = _claims(plan.libs, ())
+    stale.extend(sibling for sibling in siblings if sibling in owned)
+    for sibling in siblings:
+        if sibling.endswith(".py") and sibling not in owned and _exists(sibling):
+            print("Keeping %s: it will load ahead of the newly installed .mpy" % sibling)
     folder = _in(plan.libs, RECORDS)
     try:
         names = os.listdir(folder)
@@ -1527,10 +1533,31 @@ def _stage_records(plan, skipped, staged):
         if not files:
             stale.append(path)
             continue
-        with open(path + ".part", "w") as f:
-            f.write(old[0] + "\n")
-            for file in files:
-                f.write(file + "\n")
+        try:
+            with open(path + ".part", "w") as f:
+                f.write(old[0] + "\n")
+                for file in files:
+                    f.write(file + "\n")
+        except OSError as exc:
+            _remove(path + ".part")
+            for part in records:
+                _remove(part)
+            if not _full(exc, plan.libs):
+                raise
+            affected = set(old[1]) & siblings
+            for entry in plan.records + plan.empty:
+                if any(entry is p for p in skipped):
+                    continue
+                if any(
+                    e is entry and (
+                        (_record_file(_in(plan.folder(owner), file))[:-4] + ".py") in affected
+                        if file.endswith(".mpy") else
+                        (_record_file(_in(plan.folder(owner), file))[:-3] + ".mpy") in affected
+                        if file.endswith(".py") else False
+                    ) for file, _, _, owner, e in plan.files
+                ):
+                    _skip(entry, skipped, staged)
+            return _stage_records(plan, skipped, staged)
         records.append(path + ".part")
     return records, stale
 
@@ -2364,7 +2391,13 @@ def _apply(plan):
         for part in parts:
             _remove(part)
         raise OSError("%s can't be installed. Missing: %s" % (plan.roots[0][0], ", ".join(missing)))
-    records, stale = _stage_records(plan, skipped, staged)
+    try:
+        records, stale = _stage_records(plan, skipped, staged)
+    except OSError:
+        for part, _ in staged:
+            _remove(part)
+        _unmake()
+        raise
     parts = [part for part, entry in staged if not any(entry is p for p in skipped)]
     # An app that isn't here yet can be left out. A skipped library, or an app
     # left at its old release, would mix two releases.
