@@ -1,3 +1,10 @@
+## v0.10.0rc10 (2026-12-21)
+
+- lib-lock: gifio-v0.1.0 native module for stock MicroPython (#1396)
+- Stack page: gifio and gifio for CPython (#1395)
+- gifio: play and record animated GIFs on a desktop, over Pillow (#1394)
+- esp32-p4-wifi6_lt8912b-hdmi: tested and published; omip says where untested configs are (#1393)
+
 ## v0.10.0rc9 (2026-12-18)
 
 - lib-lock: audiodsp v0.6.21rc10 (#1390)
