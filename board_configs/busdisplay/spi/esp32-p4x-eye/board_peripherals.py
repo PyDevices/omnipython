@@ -380,8 +380,12 @@ def _sleep(ms=None, *, deep=False, wake=WAKE_SOURCES):
             # which wake both light and deep sleep.
             esp32.wake_on_gpio(pins=tuple(pins), level=False)
         if deep:
-            if ms:
-                ms = int(ms)  # a bad value raises before the C6's enable is pulled low
+            # machine.deepsleep refuses these too, but only once the C6's enable is low.
+            if ms is not None:
+                if not isinstance(ms, int):
+                    raise TypeError("ms must be an int or None, not %r" % (ms,))
+                if not 0 <= ms < 1 << 31:
+                    raise ValueError("ms must be from 0 to %d" % ((1 << 31) - 1))
             camera, c6 = _driven(_CAM_EN), _driven(_C6_EN)
             try:
                 Pin(_CAM_EN, Pin.OUT, value=0, hold=True)

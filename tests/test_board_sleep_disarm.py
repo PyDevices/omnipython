@@ -168,14 +168,18 @@ class SleepDisarmTests(unittest.TestCase):
                     self.assertEqual(Pin.state[9], {"value": 1, "hold": False})
 
     def test_a_bad_ms_raises_before_the_eyes_c6_enable_is_pulled_low(self):
-        module, chip, machine = load("esp32-p4x-eye")
-        Pin.state[12], Pin.state[9] = {"value": 1, "hold": False}, {"value": 1, "hold": False}
-        with mock.patch.dict(sys.modules, esp32=chip, machine=machine):
-            with self.assertRaises((TypeError, ValueError)):
-                module._sleep("bad", deep=True, wake=("menu",))
-        self.assertEqual(Pin.state[9], {"value": 1, "hold": False})
-        self.assertEqual(Pin.state[12], {"value": 1, "hold": False})
-        self.assertFalse(any(chip.armed.values()))
+        # deepsleep here takes anything, so only the check in sleep() can raise.
+        for ms, error in (("bad", TypeError), ("1000", TypeError), (0.5, TypeError), (1000.7, TypeError),
+                          (0.0, TypeError), (-1, ValueError), (1 << 31, ValueError), (1 << 40, ValueError)):
+            with self.subTest(ms=ms):
+                module, chip, machine = load("esp32-p4x-eye")
+                Pin.state[12], Pin.state[9] = {"value": 1, "hold": False}, {"value": 1, "hold": False}
+                with mock.patch.dict(sys.modules, esp32=chip, machine=machine):
+                    with self.assertRaises(error):
+                        module._sleep(ms, deep=True, wake=("menu",))
+                self.assertEqual(Pin.state[9], {"value": 1, "hold": False})
+                self.assertEqual(Pin.state[12], {"value": 1, "hold": False})
+                self.assertFalse(any(chip.armed.values()))
 
 
 if __name__ == "__main__":
