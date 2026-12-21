@@ -57,7 +57,9 @@ class Canvas:
     buf: Incomplete
     fb: Incomplete
     letterboxed: Incomplete
-    def __init__(self, width, height, screen_w=None, screen_h=None) -> None: ...
+    def __init__(self, width, height, screen_w=None, screen_h=None, buf=None) -> None: ...
+    def rebind(self, buf) -> None:
+        """Draw into ``buf`` from now on, which must hold ``screen_w * screen_h * 2`` bytes."""
     def dx(self, x):
         """Device column of a logical x."""
     def dy(self, y):

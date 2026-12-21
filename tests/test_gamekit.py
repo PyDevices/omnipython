@@ -50,6 +50,66 @@ class FakeDisplay:
         self.shows += 1
 
 
+class DirectDisplay:
+    """A double-buffered display: ``framebuffers()`` names the back buffer, and a flip swaps them."""
+
+    def __init__(self, width=16, height=8):
+        self.width = width
+        self.height = height
+        self.bufs = (bytearray(width * height * 2), bytearray(width * height * 2))
+        self.back = 0
+        self.blits = 0
+        self.flips = 0
+        self.waits = 0
+        self.shown = []
+
+    def framebuffers(self):
+        order = (self.bufs[self.back], self.bufs[1 - self.back])
+        return order[0], order[1], self.width * self.height * 2, self.width * 2
+
+    def blit_rect(self, buf, x, y, w, h):
+        self.blits += 1
+
+    def show_nowait(self):
+        self.shown.append(bytes(self.bufs[self.back]))
+        self.back = 1 - self.back
+        self.flips += 1
+        return True
+
+    def wait_shown(self):
+        self.waits += 1
+
+
+class _Fb:
+    """Wraps a framebuffer, adding or hiding ``blit_alpha``."""
+
+    def __init__(self, fb, canvas, alpha):
+        self._fb = fb
+        self._canvas = canvas
+        self.calls = []
+        self._alpha = alpha
+
+    def __getattr__(self, name):
+        if name == "blit_alpha":
+            if not self._alpha:
+                raise AttributeError(name)
+            return self._blit_alpha
+        return getattr(self._fb, name)
+
+    def _blit_alpha(self, mask, x, y, w, h, colour):
+        from gamekit.canvas import _blend565
+
+        self.calls.append((len(mask), x, y, w, h, colour))
+        buf = self._canvas.buf
+        for j in range(h):
+            for i in range(w):
+                a = mask[j * w + i]
+                if a:
+                    at = ((y + j) * self._canvas.screen_w + x + i) * 2
+                    dst = struct.unpack_from("=H", buf, at)[0]
+                    struct.pack_into("=H", buf, at, colour if a == 255 else _blend565(dst, colour, a))
+
+
 def non_black(frame):
     """Count the 16-bit pixels that aren't black."""
     return sum(1 for i in range(0, len(frame), 2) if frame[i] or frame[i + 1])
@@ -302,6 +362,121 @@ class Geometry(unittest.TestCase):
         self.assertEqual(z.right, 3.0)
         z.centerx = 10.25
         self.assertEqual(z.centerx, 10.25)
+
+
+class DirectDrawing(unittest.TestCase):
+    """A double-buffered display is drawn into directly, with no copy."""
+
+    def test_canvas_wraps_the_back_buffer(self):
+        display = DirectDisplay()
+        game = gamekit.run({"WIDTH": 16, "HEIGHT": 8, "draw": lambda: gamekit.screen.fill("white")},
+                           display=display, start_loop=False)
+        game.start()
+        self.assertIs(game.canvas.buf, display.bufs[0])
+        for n in range(1, 5):
+            back = display.back
+            game.step()
+            self.assertEqual(display.flips, n)
+            self.assertEqual(display.waits, n)
+            self.assertEqual(display.back, 1 - back)
+            self.assertIs(game.canvas.buf, display.bufs[display.back])
+            self.assertEqual(pixel(display.shown[-1], 16, 3, 3), 0xFFFF)
+        self.assertEqual(display.blits, 0)
+        self.assertEqual(non_black(display.bufs[0]) + non_black(display.bufs[1]) > 0, True)
+
+    def test_each_frame_shows_what_it_drew(self):
+        display = DirectDisplay()
+        colours = ["red", "lime", "blue"]
+        ns = {"WIDTH": 16, "HEIGHT": 8, "draw": lambda: gamekit.screen.fill(colours[game.frames % 3])}
+        game = gamekit.run(ns, display=display, start_loop=False)
+        for _ in range(6):
+            game.step()
+        want = [0xF800, 0x07E0, 0x001F] * 2
+        self.assertEqual([pixel(f, 16, 5, 5) for f in display.shown], want)
+
+    def test_letterbox_bars_stay_black_on_both_buffers(self):
+        display = DirectDisplay(40, 20)
+        game = gamekit.run({"WIDTH": 10, "HEIGHT": 10, "draw": lambda: gamekit.screen.fill("white")},
+                           display=display, start_loop=False)
+        for _ in range(3):
+            game.step()
+        for frame in display.shown:
+            self.assertEqual(pixel(frame, 40, 0, 10), 0)
+            self.assertNotEqual(pixel(frame, 40, 20, 10), 0)
+
+    def test_a_single_buffer_display_still_copies(self):
+        display = FakeDisplay(8, 8)
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8}, display=display, start_loop=False)
+        game.step()
+        self.assertEqual(display.shows, 1)
+        self.assertIsInstance(game.canvas.buf, bytearray)
+
+    def test_a_single_framebuffer_display_still_copies(self):
+        class One(DirectDisplay):
+            def framebuffers(self):
+                return self.bufs[0], None, self.width * self.height * 2, self.width * 2
+
+        display = One()
+        game = gamekit.run({"WIDTH": 16, "HEIGHT": 8}, display=display, start_loop=False)
+        game.step()
+        self.assertEqual((display.blits, display.flips), (1, 0))
+        self.assertIsNot(game.canvas.buf, display.bufs[0])
+
+    def test_padded_stride_is_not_drawn_directly(self):
+        class Padded(DirectDisplay):
+            def framebuffers(self):
+                return self.bufs[0], self.bufs[1], self.width * self.height * 2, self.width * 2 + 64
+
+        game = gamekit.run({"WIDTH": 16, "HEIGHT": 8}, display=Padded(), start_loop=False)
+        game.start()
+        self.assertIsNot(game.canvas.buf, game.display.bufs[0])
+
+
+class BlendMask(unittest.TestCase):
+    """``blend_mask`` hands solid-colour masks to ``blit_alpha`` and matches the Python path."""
+
+    def pair(self, w=12, h=8):
+        out = []
+        for alpha in (False, True):
+            c = Canvas(w, h)
+            c.fb = _Fb(c.fb, c, alpha)
+            c.fb.fill(0x1234)
+            out.append(c)
+        return out
+
+    def mask(self, w, h):
+        return bytes([(i * 37) % 256 for i in range(w * h)])
+
+    def check(self, x, y, mw, mh, rgb, opacity=255):
+        slow, fast = self.pair()
+        mask = self.mask(mw, mh)
+        slow.blend_mask(mask, mw, mh, x, y, rgb, opacity)
+        fast.blend_mask(mask, mw, mh, x, y, rgb, opacity)
+        self.assertEqual(fast.snapshot(), slow.snapshot())
+        return fast.fb.calls
+
+    def test_unclipped_solid_is_one_call_with_the_mask(self):
+        calls = self.check(2, 1, 6, 4, (255, 0, 0))
+        self.assertEqual(calls, [(24, 2, 1, 6, 4, 0xF800)])
+
+    def test_clipped(self):
+        calls = self.check(-2, -1, 6, 4, (0, 255, 0))
+        self.assertEqual(calls, [(12, 0, 0, 4, 3, 0x07E0)])
+        self.assertEqual(len(self.check(9, 6, 6, 4, (0, 0, 255))), 1)
+
+    def test_opacity_below_255(self):
+        calls = self.check(1, 1, 6, 4, (255, 255, 255), 100)
+        self.assertEqual(calls, [(24, 1, 1, 6, 4, 0xFFFF)])
+        self.check(-3, 2, 6, 4, (255, 128, 0), 40)
+
+    def test_gradient_rows_keep_the_python_path(self):
+        rows = [(255, 0, 0), (200, 0, 0), (150, 0, 0), (100, 0, 0)]
+        self.assertEqual(self.check(2, 2, 6, 4, rows), [])
+
+    def test_without_blit_alpha_nothing_changes(self):
+        slow, _ = self.pair()
+        slow.blend_mask(self.mask(6, 4), 6, 4, 2, 2, (255, 0, 0))
+        self.assertNotEqual(non_black(slow.snapshot()), 0)
 
 
 class Drawing(unittest.TestCase):

@@ -148,9 +148,11 @@ class Canvas:
         height (int): Logical height.
         screen_w (int | None): Device width, ``width`` if omitted.
         screen_h (int | None): Device height, ``height`` if omitted.
+        buf (bytearray | memoryview | None): ``screen_w * screen_h * 2`` bytes of RGB565 to draw
+            into, such as a display's back framebuffer. A new ``bytearray`` if omitted.
     """
 
-    def __init__(self, width, height, screen_w=None, screen_h=None):
+    def __init__(self, width, height, screen_w=None, screen_h=None, buf=None):
         self.width = width
         self.height = height
         self.screen_w = screen_w or width
@@ -162,10 +164,16 @@ class Canvas:
         self.out_h = max(1, round(height * self.scale))
         self.ox = (self.screen_w - self.out_w) // 2
         self.oy = (self.screen_h - self.out_h) // 2
-        self.buf = bytearray(self.screen_w * self.screen_h * 2)
-        self.fb = pygraphics.FrameBuffer(self.buf, self.screen_w, self.screen_h, pygraphics.RGB565, areas=False)
+        self.buf = None
+        self.fb = None
+        self.rebind(buf if buf is not None else bytearray(self.screen_w * self.screen_h * 2))
         self.letterboxed = self.out_w != self.screen_w or self.out_h != self.screen_h
         self._blend = None
+
+    def rebind(self, buf):
+        """Draw into ``buf`` from now on, which must hold ``screen_w * screen_h * 2`` bytes."""
+        self.buf = buf
+        self.fb = pygraphics.FrameBuffer(buf, self.screen_w, self.screen_h, pygraphics.RGB565, areas=False)
 
     # -- logical to device ----------------------------------------------------
 
@@ -302,6 +310,19 @@ class Canvas:
         rows = isinstance(rgb, list)
         if not rows:
             colour = to565(*rgb[:3])
+            blit_alpha = getattr(self.fb, "blit_alpha", None)
+            if blit_alpha is not None:
+                if sx == 0 and sy == 0 and cw == mw and ch == mh and opacity >= 255:
+                    sub = mask
+                else:
+                    sub = bytearray(cw * ch)
+                    for j in range(ch):
+                        row = mask[(sy + j) * mw + sx:(sy + j) * mw + sx + cw]
+                        if opacity < 255:
+                            row = bytes([(v * opacity) // 255 for v in row])
+                        sub[j * cw:(j + 1) * cw] = row
+                blit_alpha(sub, x + sx, y + sy, cw, ch, colour)
+                return
         buf = self.buf
         fmt = "<%dH" % cw
         for j in range(ch):
