@@ -29,11 +29,20 @@ def open(tx, rx, *, baudrate=500_000, loopback=False, silent=False, auto_restart
     Raises:
         NotImplementedError: The firmware has no CAN controller to drive
             (no ``machine.CAN`` on MicroPython, no ``canio`` on CircuitPython).
+        ImportError: On MicroPython, ``canio.py`` isn't on the board.
     """
-    try:
+    if sys.implementation.name == "micropython":
+        # Ask for the controller first, so a missing canio.py isn't mistaken for one.
+        import machine
+
+        if not hasattr(machine, "CAN"):
+            raise NotImplementedError("this firmware has no machine.CAN")
         import canio
-    except ImportError as exc:
-        raise NotImplementedError("this firmware has no CAN controller (machine.CAN on MicroPython, canio on CircuitPython)") from exc
+    else:
+        try:
+            import canio
+        except ImportError as exc:
+            raise NotImplementedError("this firmware has no canio") from exc
 
     if sys.implementation.name == "circuitpython":
         # CircuitPython's canio takes pin objects, not GPIO numbers.
