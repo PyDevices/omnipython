@@ -13,7 +13,14 @@ CASES = {
     "matrixportal_m4_64x32": (("PB00", "PB01", "PB02", "PB03", "PB04", "PB05"), ("PB07", "PB08", "PB09", "PB15"), ("PB06", "PB14", "PB12")),
     "feather_rp2040_rgb_matrix_64x32": ((8, 7, 9, 11, 10, 12), (25, 24, 29, 28), (13, 1, 0)),
     "rgb_matrix_featherwing_64x32": ((6, 5, 9, 11, 10, 12), (8, 14, 15, 16), (13, 38, 39)),
-    "rgb_matrix_featherwing_teensy41_64x32": (("A0", "A1", "A2", "A3", "A4", "A5"), ("D6", "D9", "D10", "D11"), ("D12", "D0", "D1")),
+    "rgb_matrix_featherwing_teensy41_64x32": (("A0", "A1", "A2", "A3", "A4", "A5"), ("D6", "D9", "D10", "D11"), ("A6", "D0", "D1")),
+}
+
+# Teensy 4.1 pad groups from the MicroPython and CircuitPython board maps.
+TEENSY_PORTS = {
+    "A0": "GPIO_AD_B1", "A1": "GPIO_AD_B1", "A2": "GPIO_AD_B1",
+    "A3": "GPIO_AD_B1", "A4": "GPIO_AD_B1", "A5": "GPIO_AD_B1",
+    "A6": "GPIO_AD_B1", "D12": "GPIO_B0",
 }
 
 
@@ -125,6 +132,10 @@ def check_config(name, runtime):
 
     matrix = config["matrix"]
     display = config["display_drv"]
+    if name == "rgb_matrix_featherwing_teensy41_64x32":
+        rgb, _, controls = matrix.pins
+        ports = {TEENSY_PORTS[pin] for pin in rgb + (controls[0],)}
+        assert len(ports) == 1, "%s: RGB and clock span GPIO ports" % path
     assert matrix.pins == CASES[name], path
     assert (display.width, display.height) == (64, 64 if "s3_64x64" in name else 32), path
     assert released == ([True] if is_circuitpython else []), path
