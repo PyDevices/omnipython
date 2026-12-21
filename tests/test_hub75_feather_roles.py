@@ -69,7 +69,10 @@ class FeatherRolesTest(unittest.TestCase):
                     self.assertEqual(config.PERIPHERALS, frozenset({"i2c", "wlan", "ble", "pixels", "boot_button"}))
                     self.assertEqual(calls, [])
                     self.assertEqual(config.matrix.pins, CASES["rgb_matrix_featherwing_64x32"])
-                    bus = sys.modules["board_peripherals"].i2c()
+                    peripherals = sys.modules["board_peripherals"]
+                    light = peripherals.STATUS_LIGHT
+                    self.assertEqual((light["kind"], light["pin"], light["power"]), ("neopixel", 33, 21))
+                    bus = peripherals.i2c()
                     self.assertIs(config.i2c, bus)
                     self.assertIs(config.i2c, bus)
                     self.assertEqual(calls[0], ("pin", 7, (FeatherPin.OUT,), {"value": 1}))

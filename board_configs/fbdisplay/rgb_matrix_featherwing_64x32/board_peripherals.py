@@ -7,6 +7,10 @@
 import sys
 import boarddev
 
+_PIXEL = 33
+_PIXEL_POWER = 21
+
+STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": _PIXEL, "power": _PIXEL_POWER})
 PERIPHERALS = frozenset({"i2c", "wlan", "ble", "pixels", "boot_button"})
 
 _i2c = None
@@ -20,8 +24,8 @@ def pixels():
     from machine import Pin
     from neopixel import NeoPixel
 
-    Pin(21, Pin.OUT, value=1)
-    return NeoPixel(Pin(33, Pin.OUT), 1)
+    Pin(_PIXEL_POWER, Pin.OUT, value=1)
+    return NeoPixel(Pin(_PIXEL, Pin.OUT), 1)
 
 
 def boot_button():
