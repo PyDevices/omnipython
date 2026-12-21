@@ -8,6 +8,12 @@ builds of MicroPython and CircuitPython.
 
 Physical panel output, scan timing and brightness are unverified.
 
+On MicroPython, `board_config` provides `i2c`, `wlan` and `ble` when
+you first access each role. The [peripheral regression](../../../tests/test_hub75_feather_roles.py)
+checks that loading the display leaves the STEMMA QT bus and radios idle,
+then checks the I²C pins and role caching with stand-ins. I²C transactions
+and Wi-Fi and BLE traffic are unverified on hardware.
+
 The native framebuffer path was also proved on a stand-in using ESP32-S3
 emulation and the [OmniPython firmware 0.10.0rc6 images](https://github.com/PyDevices/omnipython-builds/releases/tag/firmware-0.10.0rc6).
 The generic S3 MicroPython image and the Qualia S3 CircuitPython image

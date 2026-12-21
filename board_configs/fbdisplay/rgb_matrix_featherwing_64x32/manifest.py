@@ -11,3 +11,4 @@ metadata(
 require("omnipython")
 
 module("board_config.py")
+module("board_peripherals.py")
