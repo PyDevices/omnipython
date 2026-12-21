@@ -134,9 +134,9 @@ the chip or board it talks to.
 - [`omnipython.backends`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Add a display or audio backend of your own, so the automatic choosers can pick it.\
   Get it: `mip omnipython-core`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web, Android.
 - [`applibs`](https://github.com/PyDevices/apps/tree/main/lib): Install every shared app library at once.\
-  Get it: `mip applibs`, `pip omnipython-applibs`. Runs on: Stock MP, CP, Desktop, Web.
+  Get it: `mip applibs`, `pip omnipython-applibs`. Runs on: MP (some on stock firmware), CP, Desktop, Web.
 - [`applibs.ui`](https://github.com/PyDevices/apps/tree/main/lib/applibs/ui): Build an app's screen from the widgets the apps share: title bar pieces, the theme, settings rows, pickers, notices, busy indicators and meters.\
-  Get it: `mip applibs.ui`, `pip omnipython-applibs`, from source. Runs on: Stock MP, CP, Desktop, Web.
+  Get it: `mip applibs.ui`, `pip omnipython-applibs`, from source. Runs on: OmniPython MP, CP, Desktop, Web.
 - [`applibs.app`](https://github.com/PyDevices/apps/tree/main/lib/applibs/app): Run several apps in one program, switch between them, get each app's memory back when it closes, and hand a file to the app that opens it.\
   Get it: `mip applibs.app`, `pip omnipython-applibs`, from source. Runs on: OmniPython MP, CP, Desktop, Web.
 
@@ -507,11 +507,11 @@ the chip or board it talks to.
 ## Libraries the apps use
 
 - [`applibs.time`](https://github.com/PyDevices/apps/blob/main/docs/guides/put-a-clock-on-your-desk.md): Tell the time: clock faces, alarms, chimes, the local time and the forecast, and a clock and the weather on a screen on your desk.\
-  Get it: `mip applibs.time`, `pip omnipython-applibs`, from source. Runs on: Stock MP, CP, Desktop.
+  Get it: `mip applibs.time`, `pip omnipython-applibs`, from source. Runs on: OmniPython MP, CP, Desktop.
 - [`applibs.bt`](https://github.com/PyDevices/apps/tree/main/lib/applibs/bt): Use Bluetooth from an app: a speaker, sending and receiving files, a REPL over BLE, and Wi-Fi setup over Bluetooth (Improv).\
-  Get it: `mip applibs.bt`, `pip omnipython-applibs`, from source. Runs on: Stock MP with Bluetooth.
+  Get it: `mip applibs.bt`, `pip omnipython-applibs`, from source. Runs on: OmniPython MP with Bluetooth.
 - [`applibs.media`](https://github.com/PyDevices/apps/tree/main/lib/applibs/media): Play and send media from an app: the synth, Spotify, casting, the camera, a Roku remote and what's playing now.\
-  Get it: `mip applibs.media`, `pip omnipython-applibs`, from source. Runs on: Stock MP, CP, Desktop; its camera on ESP32-P4.
+  Get it: `mip applibs.media`, `pip omnipython-applibs`, from source. Runs on: OmniPython MP, CP, Desktop; its camera on ESP32-P4.
 - [`applibs.program`](https://github.com/PyDevices/apps/tree/main/lib/applibs/program): Give a program the board it runs on: its roles, a press from any key, touch or Boot button, and rows of text on any display.\
   Get it: `mip applibs.program`, `pip omnipython-applibs`, from source. Runs on: Stock MP, CP, Desktop.
 - [`chatclient`](https://github.com/PyDevices/apps/tree/main/lib/chatclient): Ask any OpenAI-compatible server for a chat reply, whole, streamed, or as JSON held to a schema.\
