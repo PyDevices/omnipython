@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Brad Barnett
+#
+# SPDX-License-Identifier: MIT
+def parse_defs(source):
+    """Return ``{name: [parameter names]}`` for every function defined at the top of a script.
+
+    Args:
+        source (str): The script's text.
+    """
+def params_of(func, table=None):
+    """Return the parameter names of a hook function, in order.
+
+    Args:
+        func (callable): The function.
+        table (dict | None): `parse_defs` of the script it came from.
+
+    Raises:
+        TypeError: If no way of reading its parameters works here.
+    """
+def call_hook(func, values, table=None):
+    """Call a hook with the values it names, in whatever order and subset it asks for.
+
+    Args:
+        func (callable): The hook.
+        values (dict): Everything on offer, such as ``{"pos": ..., "button": ...}``.
+        table (dict | None): `parse_defs` of the script it came from.
+    """

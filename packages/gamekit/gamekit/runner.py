@@ -1,0 +1,536 @@
+# SPDX-FileCopyrightText: 2026 Brad Barnett
+#
+# SPDX-License-Identifier: MIT
+
+# Board code formats with %, as the other board libraries do.
+# ruff: noqa: UP031
+
+"""Run a Pygame Zero script: build the screen, feed it input, call its hooks every frame."""
+
+import sys
+import time
+
+from omnipython import events as ev
+
+from . import audio as _audio
+from .actor import Actor
+from .animation import animate
+from .art import images
+from .canvas import Canvas
+from .clock import clock
+from .hooks import call_hook, params_of, parse_defs
+from .inputs import GamepadMap, TouchMap, keyboard, keymods, keys, mouse
+from .rect import Rect, ZRect
+from .screen import screen
+from .storage import storage
+
+PGZERO_VERSION = "1.2.1"
+DEFAULT_WIDTH = 800
+DEFAULT_HEIGHT = 600
+FIXED_STEP = 1 / 60
+
+_current = None
+
+
+class Quit(Exception):
+    """Raised by ``exit()`` to end the game."""
+
+
+def exit(*args):
+    """End the game."""
+    raise Quit()
+
+
+def builtins_for_game():
+    """Return the names a Pygame Zero script uses without importing them."""
+    return {
+        "Actor": Actor,
+        "Rect": Rect,
+        "ZRect": ZRect,
+        "screen": screen,
+        "keyboard": keyboard,
+        "keys": keys,
+        "keymods": keymods,
+        "mouse": mouse,
+        "clock": clock,
+        "animate": animate,
+        "sounds": _audio.sounds,
+        "music": _audio.music,
+        "tone": _audio.tone,
+        "images": images,
+        "storage": storage,
+        "exit": exit,
+    }
+
+
+def _share_builtins():
+    """Offer the game names to modules the script imports, as Pygame Zero does; return what to undo."""
+    global _sharing
+    try:
+        import builtins
+    except ImportError:
+        return None
+    # A game a host stepped by hand and never closed still holds the names: take them back first.
+    _unshare_builtins(_sharing)
+    undo = []
+    for name, obj in builtins_for_game().items():
+        undo.append((name, getattr(builtins, name, _MISSING)))
+        try:
+            setattr(builtins, name, obj)
+        except (AttributeError, TypeError):
+            pass
+    _sharing = (builtins, undo)
+    return _sharing
+
+
+def _unshare_builtins(shared):
+    global _sharing
+    if shared is None or shared is not _sharing:
+        return
+    _sharing = None
+    builtins, undo = shared
+    for name, old in undo:
+        try:
+            if old is _MISSING:
+                delattr(builtins, name)
+            else:
+                setattr(builtins, name, old)
+        except (AttributeError, TypeError):
+            pass
+
+
+_MISSING = object()
+_sharing = None
+
+
+def _ticks_ms():
+    fn = getattr(time, "ticks_ms", None)
+    return fn() if fn else int(time.monotonic() * 1000)
+
+
+def _ticks_diff(a, b):
+    fn = getattr(time, "ticks_diff", None)
+    return fn(a, b) if fn else a - b
+
+
+def _sleep_ms(ms):
+    if ms <= 0:
+        return
+    fn = getattr(time, "sleep_ms", None)
+    if fn:
+        fn(ms)
+    else:
+        time.sleep(ms / 1000)
+
+
+def _folder_of(path):
+    """Return the folder part of a script path, splitting on ``/`` and ``\\``; ``.`` if it has none."""
+    cut = max(path.rfind("/"), path.rfind("\\"))
+    if cut < 0:
+        return "."
+    return path[:cut] if cut else path[:1]
+
+
+def _make_module(name):
+    try:
+        return type(sys)(name)
+    except Exception:  # noqa: BLE001 - some ports can't call type() on a module
+        class _Module:
+            pass
+
+        mod = _Module()
+        mod.__name__ = name
+        return mod
+
+
+class Game:
+    """One running Pygame Zero script.
+
+    Args:
+        namespace (dict): The script's globals. Missing built-in names are added to it.
+        base (str): The folder holding ``images/``, ``sounds/``, ``music/`` and ``fonts/``.
+        display (displaydev.DisplayDriver | None): Where to show it. If omitted, the board's
+            ``board_config.display_drv``, or a desktop window of the game's own size.
+        events (callable | None): Returns a list of ``omnipython.events`` or None. If omitted,
+            the display's ``get_events``.
+        touch (bool): Treat touches as the arrows and space.
+        source (str | None): The script's text, to read its ``def`` lines.
+        fps (int): Frames a second to aim for.
+    """
+
+    def __init__(self, namespace, base=".", display=None, events=None, touch=False, source=None, fps=60, reset=True):
+        self.ns = namespace
+        self.base = base
+        self.display = display
+        self.events = events
+        self.touch = touch
+        self.fps = fps
+        self.table = parse_defs(source) if source else None
+        self.running = False
+        self.started = False
+        self.loop = True
+        self.limit = None
+        self._shared = None
+        self.canvas = None
+        self.frames = 0
+        self._gamepad = GamepadMap()
+        self._touchmap = None
+        self._buttons = set()
+        self._accum = 0.0
+        self._last_pos = (0, 0)
+        for name, obj in builtins_for_game().items():
+            namespace.setdefault(name, obj)
+        # Scripts make their Actors at the top level, before the display opens.
+        screen.base = base
+        images.set_base(base)
+        _audio.sounds.set_base(base)
+        _audio.music.set_base(base)
+        if reset:
+            # A script schedules timers at the top level too, so forget the last game's now, not in start().
+            clock.clear()
+            animate.clear()
+            keyboard.clear()
+            # And the last game's saved values and file: this game names its own in start().
+            for key in list(storage):
+                del storage[key]
+            storage.path = None
+
+    # -- setup -----------------------------------------------------------------
+
+    def start(self):
+        """Read ``WIDTH``, ``HEIGHT`` and ``TITLE``, open the display and size the canvas."""
+        if self.started:
+            return
+        width = int(self.ns.get("WIDTH", DEFAULT_WIDTH))
+        height = int(self.ns.get("HEIGHT", DEFAULT_HEIGHT))
+        title = self.ns.get("TITLE", "gamekit")
+        if self.display is None:
+            self.display = _open_display(width, height, title)
+        if self.events is None:
+            self.events = getattr(self.display, "get_events", None)
+        self.canvas = Canvas(width, height, self.display.width, self.display.height)
+        self.canvas.fb.fill(0)
+        screen.canvas = self.canvas
+        screen.base = self.base
+        images.set_base(self.base)
+        _audio.sounds.set_base(self.base)
+        _audio.music.set_base(self.base)
+        if storage.path is None:
+            name = self.ns.get("__file__", "game")
+            stem = name.split("/")[-1].split("\\")[-1]
+            if stem.endswith(".py"):  # noqa: FURB188 - str.removesuffix is missing on some ports
+                stem = stem[:-3]
+            storage.path = self.base + "/" + stem + ".json"
+        storage.load()
+        if self.touch:
+            self._touchmap = TouchMap(self.canvas.screen_w, self.canvas.screen_h)
+        self.running = True
+        self.started = True
+
+    # -- hooks -----------------------------------------------------------------
+
+    def _hook(self, name, **values):
+        func = self.ns.get(name)
+        if func is None or not callable(func):
+            return None
+        return call_hook(func, values, self.table)
+
+    def _logical(self, pos):
+        x, y = self.canvas.logical(pos[0], pos[1])
+        return (round(x), round(y))
+
+    def _key(self, code, down, mod=0, name=""):
+        if down:
+            keyboard.press(code)
+            self._hook("on_key_down", key=code, mod=mod, unicode=name if len(name) == 1 else "")
+        else:
+            keyboard.release(code)
+            self._hook("on_key_up", key=code, mod=mod)
+
+    def handle_event(self, e):
+        """Update input state and call the hook for one ``omnipython.events`` event."""
+        kind = e.type
+        if kind == ev.QUIT:
+            self.running = False
+        elif kind == ev.KEYDOWN:
+            self._key(e.key, True, e.mod, e.name)
+        elif kind == ev.KEYUP:
+            self._key(e.key, False, e.mod)
+        elif kind == ev.MOUSEMOTION:
+            pos = self._logical(e.pos)
+            self._last_pos = pos
+            rel = (round(e.rel[0] / self.canvas.scale), round(e.rel[1] / self.canvas.scale))
+            buttons = set()
+            for index, held in enumerate(e.buttons):
+                if held:
+                    buttons.add(index + 1)
+            self._hook("on_mouse_move", pos=pos, rel=rel, buttons=buttons)
+        elif kind == ev.MOUSEBUTTONDOWN:
+            pos = self._logical(e.pos)
+            self._last_pos = pos
+            self._buttons.add(e.button)
+            self._hook("on_mouse_down", pos=pos, button=e.button)
+        elif kind == ev.MOUSEBUTTONUP:
+            pos = self._logical(e.pos)
+            self._buttons.discard(e.button)
+            self._hook("on_mouse_up", pos=pos, button=e.button)
+        elif kind == ev.MOUSEWHEEL:
+            button = mouse.WHEEL_UP if e.y > 0 else mouse.WHEEL_DOWN
+            if e.y:
+                self._hook("on_mouse_down", pos=self._last_pos, button=button)
+                self._hook("on_mouse_up", pos=self._last_pos, button=button)
+        for code, down in self._gamepad.feed(e):
+            self._key(code, down)
+        if self._touchmap is not None:
+            for code, down in self._touchmap.feed(e):
+                self._key(code, down)
+
+    def poll_events(self):
+        """Handle every event waiting."""
+        if self.events is None:
+            return
+        batch = self.events()
+        if batch:
+            for e in batch:
+                self.handle_event(e)
+
+    # -- one frame -------------------------------------------------------------
+
+    def update(self, dt):
+        """Run one frame of game logic: input, timers, animation, then the script's ``update``."""
+        self.poll_events()
+        clock.tick(dt)
+        animate.tick(dt)
+        if _audio.music.tick(dt):
+            self._hook("on_music_end")
+        _audio.engine.service()
+        func = self.ns.get("update")
+        if func is None:
+            return
+        if params_of(func, self.table):
+            # Pygame Zero passes the seconds to `update` whatever its one parameter is called.
+            func(dt)
+        else:
+            self._accum += dt
+            steps = 0
+            while self._accum >= FIXED_STEP and steps < 5:
+                self._accum -= FIXED_STEP
+                self._hook("update")
+                steps += 1
+            if steps == 5:
+                self._accum = 0.0
+
+    def draw(self):
+        """Call the script's ``draw`` and put the result on the display."""
+        self._hook("draw")
+        self.canvas.bars()
+        self.present()
+        self.frames += 1
+
+    def present(self):
+        """Send the canvas to the display."""
+        canvas = self.canvas
+        display = self.display
+        display.blit_rect(canvas.buf, 0, 0, canvas.screen_w, canvas.screen_h)
+        show = getattr(display, "show", None)
+        if show is not None:
+            show()
+
+    def step(self, dt=FIXED_STEP):
+        """Do one update and one draw. For tests, and for a host that owns the loop."""
+        self.start()
+        self.update(dt)
+        self.draw()
+
+    def close(self):
+        """Take the game names back out of ``builtins``. A host that stepped the game itself calls this."""
+        shared = self._shared
+        self._shared = None
+        _unshare_builtins(shared)
+
+    def go(self):
+        """What ``pgzrun.go()`` does: run the loop, or just open the display if ``run`` was told not to loop."""
+        if self.loop:
+            return self.mainloop(self.limit)
+        return self.start()
+
+    def mainloop(self, frames=None):
+        """Run until the window closes, ``exit()`` is called or ``frames`` frames have been drawn."""
+        self.start()
+        period = 1000 // self.fps
+        last = _ticks_ms()
+        try:
+            while self.running and (frames is None or self.frames < frames):
+                now = _ticks_ms()
+                dt = max(0.0, min(0.25, _ticks_diff(now, last) / 1000))
+                last = now
+                self.update(dt)
+                self.draw()
+                spent = _ticks_diff(_ticks_ms(), now)
+                _sleep_ms(period - spent)
+        except (Quit, SystemExit):
+            pass
+        finally:
+            self.running = False
+            _audio.music.stop()
+            self.close()
+        return self
+
+
+def _open_display(width, height, title):
+    try:
+        import board_config
+    except ImportError as exc:
+        # No board_config means a desktop. One that is there but fails to import is a real fault.
+        if "'board_config'" not in str(exc):
+            raise
+        board_config = None
+    if board_config is not None:
+        display = getattr(board_config, "display_drv", None)
+        if display is not None:
+            return display
+    from displaydev.auto import AutoDisplay
+
+    return AutoDisplay(width, height, title=title)
+
+
+def _ours(name):
+    """Return True if ``name`` resolves to ``gamekit-compat``'s own module, without executing foreign code."""
+    mod = sys.modules.get(name)
+    if mod is not None:
+        return bool(getattr(mod, "_GAMEKIT_COMPAT", False))
+    try:
+        import importlib.util
+    except ImportError:
+        # MicroPython and CircuitPython have no third-party Pygame Zero; importing is safe there.
+        try:
+            mod = __import__(name)
+        except ImportError as exc:
+            if "'%s'" % name not in str(exc):
+                raise
+            return False
+        return bool(getattr(mod, "_GAMEKIT_COMPAT", False))
+    spec = importlib.util.find_spec(name)
+    if spec is None or not spec.origin:
+        return False
+    try:
+        with open(spec.origin) as f:
+            return "_GAMEKIT_COMPAT = True" in f.read(1024)
+    except OSError:
+        return False
+
+
+def _install_pgz_modules(game_go):
+    """Put gamekit's ``pgzrun`` and ``pgzero`` stand-ins on ``sys.modules`` for this run.
+
+    ``gamekit-compat``'s own modules are left to answer. Any other ``pgzrun`` or ``pgzero``
+    (such as a real Pygame Zero installed on a desktop) is shadowed for the run and restored
+    afterward. Returns ``(name, previous)`` pairs to restore.
+    """
+    saved = []
+    if not _ours("pgzrun"):
+        saved.append(("pgzrun", sys.modules.get("pgzrun")))
+        mod = _make_module("pgzrun")
+        mod.go = game_go
+        mod.__version__ = PGZERO_VERSION
+        sys.modules["pgzrun"] = mod
+    if not _ours("pgzero"):
+        saved.append(("pgzero", sys.modules.get("pgzero")))
+        mod = _make_module("pgzero")
+        mod.__version__ = PGZERO_VERSION
+        sys.modules["pgzero"] = mod
+    return saved
+
+
+def go():
+    """Start the loop for the running game, or for the ``__main__`` script if none is running."""
+    if _current is not None:
+        return _current.go()
+    import __main__ as main
+
+    return _run(main, reset=False)
+
+
+def run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None, pygame=None, start_loop=True):
+    """Run a Pygame Zero script.
+
+    Args:
+        target (str | module | dict): A path to the script, a module, or a namespace dict.
+        display (displaydev.DisplayDriver | None): Where to show it. If omitted, the board's
+            display or a desktop window.
+        events (callable | None): Returns a list of ``omnipython.events`` or None.
+        touch (bool): Treat touches as the arrows and space.
+        base (str | None): Folder holding ``images/`` and friends, the script's folder if omitted.
+        fps (int): Frames a second to aim for.
+        frames (int | None): Stop after this many frames. For tests.
+        pygame (module | None): A module to offer scripts as ``import pygame``, for a desktop
+            where the real pygame would get in the way.
+        start_loop (bool): False returns the `Game` before its first frame, so a host can step it.
+
+    Returns:
+        (Game): The game, after its loop ends (or before it begins, with ``start_loop=False``).
+    """
+    return _run(
+        target, display=display, events=events, touch=touch, base=base, fps=fps,
+        frames=frames, pygame=pygame, start_loop=start_loop, reset=True,
+    )
+
+
+def _run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None, pygame=None, start_loop=True, reset=True):
+    global _current
+    source = None
+    if isinstance(target, str):
+        path = target
+        with open(path) as f:
+            source = f.read()
+        namespace = {"__name__": "__main__", "__file__": path}
+        folder = _folder_of(path)
+    elif isinstance(target, dict):
+        namespace = target
+        path = namespace.get("__file__")
+        folder = _folder_of(path) if path else "."
+    else:
+        namespace = target.__dict__
+        path = getattr(target, "__file__", None)
+        folder = _folder_of(path) if path else "."
+    if path is not None and source is None:
+        try:
+            with open(path) as f:
+                source = f.read()
+        except OSError:
+            source = None
+    game = Game(namespace, base or folder, display, events, touch, source, fps, reset=reset)
+    previous = _current
+    _current = game
+    game.loop = start_loop
+    game.limit = frames
+    saved_pygame = sys.modules.get("pygame")
+    # The names go in first, so an installed pgzrun that offers them too finds them there.
+    game._shared = _share_builtins()
+    saved_pgz = _install_pgz_modules(game.go)
+    if pygame is not None:
+        sys.modules["pygame"] = pygame
+    try:
+        if isinstance(target, str):
+            exec(compile(source, path, "exec"), namespace)  # noqa: S102 - running the game script is the point
+        if start_loop and not game.started:
+            game.mainloop(frames)
+        elif start_loop is False:
+            game.start()
+    except (Quit, SystemExit):
+        pass
+    finally:
+        if start_loop:
+            game.close()
+        for name, prev in saved_pgz:
+            if prev is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = prev
+        if pygame is not None:
+            if saved_pygame is None:
+                sys.modules.pop("pygame", None)
+            else:
+                sys.modules["pygame"] = saved_pygame
+        _current = previous
+    return game

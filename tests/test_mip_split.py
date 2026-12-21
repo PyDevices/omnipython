@@ -67,6 +67,11 @@ class TestTopLevelPackages(unittest.TestCase):
                 self.assertTrue((package_dir(package) / "manifest.py").is_file(), f"{package}/manifest.py")
                 self.assertFalse((ROOT / "lib" / package).exists(), f"lib/{package} would be ambiguous")
 
+    def test_gamekit_goes_in_the_desktop_wheel_and_its_stand_ins_do_not(self):
+        sections = top_level_sections(load_split())
+        self.assertTrue(sections["gamekit"].get("pypi-desktop"))
+        self.assertFalse(sections["gamekit-compat"].get("pypi-desktop"))
+
     def test_a_package_for_the_desktop_wheel_lists_its_files(self):
         for package, section in top_level_sections(load_split()).items():
             if section.get("pypi-desktop"):
@@ -90,6 +95,7 @@ class TestTopLevelPackages(unittest.TestCase):
             shipped = set()
             for name, files in re.findall(r'package\(\s*"([^"]+)"\s*,\s*files=\(([^)]*)\)', manifest):
                 shipped.update(f"{name}/{f}" for f in re.findall(r'"([^"]+)"', files))
+            shipped.update(re.findall(r'^\s*module\(\s*"([^"]+)"', manifest, re.MULTILINE))
             shipped.update(f"{package}/{module}.py" for module in section.get("host-only", ()))
             # The index installs a required lib/ module as its own package.
             shipped.update(

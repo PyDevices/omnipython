@@ -1,0 +1,265 @@
+# SPDX-FileCopyrightText: 2026 Brad Barnett
+#
+# SPDX-License-Identifier: MIT
+
+# Board code formats with %, as the other board libraries do.
+# ruff: noqa: UP031
+
+"""`Actor`: a picture with a position, an anchor and an angle."""
+
+import math
+
+from .art import Art, images
+from .rect import ZRect
+from .screen import screen
+
+_RECT_NAMES = (
+    "left", "right", "top", "bottom", "centerx", "centery", "center", "topleft", "topright",
+    "bottomleft", "bottomright", "midtop", "midleft", "midright", "midbottom",
+)
+_X_ANCHORS = {"left": 0.0, "center": 0.5, "middle": 0.5, "right": 1.0}
+_Y_ANCHORS = {"top": 0.0, "center": 0.5, "middle": 0.5, "bottom": 1.0}
+
+
+def _target_pos(target):
+    pos = getattr(target, "pos", None)
+    return pos if pos is not None else target
+
+
+class Actor:
+    """A picture you can move, turn and draw: ``Actor("alien", pos=(100, 50))``.
+
+    The picture is looked up by name in ``images``. Set any position name on it, such as
+    ``topleft``, ``midbottom`` or ``center``, in the constructor or later. ``pos``, ``x`` and
+    ``y`` are the anchor point, which is the middle of the picture unless you pass ``anchor``.
+
+    Args:
+        image (str | Art): The picture's name.
+        pos (tuple | None): Where the anchor goes.
+        anchor (tuple | None): ``("center", "bottom")`` or a pixel offset from the top-left.
+        **kwargs: Position names such as ``topleft=(0, 0)``, or any other attribute to set.
+
+    Attributes:
+        angle (float): Degrees turned counter-clockwise.
+        opacity (float): 0.0 to 1.0.
+        scale (float): Size multiplier.
+    """
+
+    def __init__(self, image, pos=None, anchor=None, **kwargs):
+        self._rect = ZRect(0, 0, 1, 1)
+        self._pos = (0.0, 0.0)
+        self._image = None
+        self._art = None
+        self._angle = 0.0
+        self._scale = 1.0
+        self._anchor_spec = anchor if anchor is not None else ("center", "center")
+        self._anchor = (0.0, 0.0)
+        self._flip = None
+        self.opacity = 1.0
+        self.image = image
+        if pos is not None:
+            self.pos = pos
+        for key, value in kwargs.items():
+            setattr(self, key, value)
+
+    # -- the picture --------------------------------------------------------
+
+    @property
+    def image(self):
+        return self._image
+
+    @image.setter
+    def image(self, value):
+        art = value if isinstance(value, Art) else images.get(value)
+        self._image = value
+        self._art = art
+        self._refit(keep=self._pos)
+
+    @property
+    def angle(self):
+        return self._angle
+
+    @angle.setter
+    def angle(self, value):
+        self._angle = float(value)
+        self._refit(keep=self._pos)
+
+    @property
+    def scale(self):
+        return self._scale
+
+    @scale.setter
+    def scale(self, value):
+        self._scale = float(value)
+        self._refit(keep=self._pos)
+
+    @property
+    def anchor(self):
+        """The point ``pos`` names: ``("center", "bottom")`` or a pixel offset from the top-left."""
+        return self._anchor_spec
+
+    @anchor.setter
+    def anchor(self, value):
+        ax, ay = value
+        if isinstance(ax, str) and ax not in _X_ANCHORS:
+            raise ValueError("anchor x must be one of %s or a number, not %r" % (sorted(_X_ANCHORS), ax))
+        if isinstance(ay, str) and ay not in _Y_ANCHORS:
+            raise ValueError("anchor y must be one of %s or a number, not %r" % (sorted(_Y_ANCHORS), ay))
+        self._anchor_spec = (ax, ay)
+        # The anchor point stays where it is and the picture moves around it.
+        self._refit(keep=self._pos)
+
+    def _anchor_px(self):
+        """Anchor offset from the unturned picture's top-left, in logical units."""
+        art = self._art
+        spec = self._anchor_spec
+        ax, ay = spec
+        w = art.w * self._scale
+        h = art.h * self._scale
+        px = _X_ANCHORS[ax] * w if isinstance(ax, str) else float(ax) * self._scale
+        py = _Y_ANCHORS[ay] * h if isinstance(ay, str) else float(ay) * self._scale
+        return px, py
+
+    def _refit(self, keep):
+        """Recompute the rectangle after the picture, angle or scale changed, holding the anchor still."""
+        art = self._art
+        w = art.w * self._scale
+        h = art.h * self._scale
+        px, py = self._anchor_px()
+        rad = math.radians(self._angle)
+        cos_a = math.cos(rad)
+        sin_a = math.sin(rad)
+        nw = abs(w * cos_a) + abs(h * sin_a)
+        nh = abs(w * sin_a) + abs(h * cos_a)
+        # The anchor turns about the picture's centre, counter-clockwise on screen.
+        vx = px - w / 2.0
+        vy = py - h / 2.0
+        ax = vx * cos_a + vy * sin_a + nw / 2.0
+        ay = -vx * sin_a + vy * cos_a + nh / 2.0
+        self._anchor = (ax, ay)
+        rect = self._rect
+        rect.w = nw
+        rect.h = nh
+        rect.x = keep[0] - ax
+        rect.y = keep[1] - ay
+        self._pos = (keep[0], keep[1])
+
+    # -- position names -----------------------------------------------------
+
+    def _sync_pos(self):
+        rect = self._rect
+        self._pos = (rect.x + self._anchor[0], rect.y + self._anchor[1])
+
+    @property
+    def pos(self):
+        return self._pos
+
+    @pos.setter
+    def pos(self, value):
+        self._rect.x = float(value[0]) - self._anchor[0]
+        self._rect.y = float(value[1]) - self._anchor[1]
+        self._pos = (float(value[0]), float(value[1]))
+
+    @property
+    def x(self):
+        return self._pos[0]
+
+    @x.setter
+    def x(self, value):
+        self.pos = (value, self._pos[1])
+
+    @property
+    def y(self):
+        return self._pos[1]
+
+    @y.setter
+    def y(self, value):
+        self.pos = (self._pos[0], value)
+
+    @property
+    def width(self):
+        return self._rect.w
+
+    @property
+    def height(self):
+        return self._rect.h
+
+    @property
+    def size(self):
+        return (self._rect.w, self._rect.h)
+
+    @property
+    def rect(self):
+        return self._rect
+
+    @rect.setter
+    def rect(self, value):
+        self._rect.x, self._rect.y = value[0], value[1]
+        self._sync_pos()
+
+    # -- measuring and colliding --------------------------------------------
+
+    def distance_to(self, target):
+        """Return the distance from this actor's position to an actor or point."""
+        tx, ty = _target_pos(target)
+        return math.hypot(tx - self._pos[0], ty - self._pos[1])
+
+    def angle_to(self, target):
+        """Return the direction to an actor or point in degrees: 0 is right, 90 is up."""
+        tx, ty = _target_pos(target)
+        return math.degrees(math.atan2(-(ty - self._pos[1]), tx - self._pos[0]))
+
+    def collidepoint(self, *point):
+        """Say whether a point is over the picture's rectangle."""
+        return self._rect.collidepoint(*point)
+
+    def colliderect(self, other):
+        """Say whether the rectangle overlaps a rect, an actor or a 4-tuple."""
+        return self._rect.colliderect(other)
+
+    def collidelist(self, others):
+        """Return the index of the first rect or actor this overlaps, or -1."""
+        return self._rect.collidelist(others)
+
+    def collidelistall(self, others):
+        """Return the indexes of all the rects or actors this overlaps."""
+        return self._rect.collidelistall(others)
+
+    # -- drawing ------------------------------------------------------------
+
+    def draw(self):
+        """Draw the actor on the screen."""
+        canvas = screen.canvas
+        if canvas is None:
+            raise RuntimeError("Actor.draw() needs a running game or a screen")
+        scale = canvas.scale * self._scale
+        rect = self._rect
+        # Centre the picture on the logical rectangle so rounding never drifts it.
+        cx = canvas.dx(rect.x + rect.w / 2.0)
+        cy = canvas.dy(rect.y + rect.h / 2.0)
+        opacity = round(max(0.0, min(1.0, self.opacity)) * 255)
+        if not opacity:
+            return
+        source = self._art.source
+        turned = source is not None and (self._angle % 360 or scale != 1)
+        if turned and canvas.blit_turned(source, cx, cy, scale, self._angle, opacity, self._flip):
+            return
+        bm = self._art.bitmap(scale, self._angle, self._flip)
+        canvas.blit(bm, cx - bm.w // 2, cy - bm.h // 2, opacity)
+
+
+def _rect_property(name):
+    def get(self):
+        return getattr(self._rect, name)
+
+    def put(self, value):
+        setattr(self._rect, name, value)
+        self._sync_pos()
+
+    return property(get, put)
+
+
+# One property for each position name: ``actor.topleft = (0, 0)`` moves the whole actor. A
+# property each, not ``__setattr__``, so any other attribute works on MicroPython too.
+for _name in _RECT_NAMES:
+    setattr(Actor, _name, _rect_property(_name))

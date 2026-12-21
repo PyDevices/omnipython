@@ -28,6 +28,8 @@ on:
       - 'packages/pdwidgets/**'
       - 'packages/vtterm/**'
       - 'packages/endpointkit/**'
+      - 'packages/gamekit/**'
+      - 'packages/gamekit-compat/**'
       - 'packages/icons/**'
       - 'packages/midiports/**'
       - 'packages/usb/**'
@@ -61,6 +63,8 @@ on:
       - 'packages/pdwidgets/**'
       - 'packages/vtterm/**'
       - 'packages/endpointkit/**'
+      - 'packages/gamekit/**'
+      - 'packages/gamekit-compat/**'
       - 'packages/icons/**'
       - 'packages/midiports/**'
       - 'packages/usb/**'
@@ -284,6 +288,23 @@ jobs:
           OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
         timeout-minutes: 5
         run: python -m unittest discover -s tests -p 'test_endpointkit.py' -k EndpointkitOnMicroPython -v
+
+      - name: gamekit games on MicroPython
+        working-directory: omnipython
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+          OMNIPYTHON_MICROPYTHON: >-
+            ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
+          OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
+          OMNIPYTHON_GAMEKIT_PYGRAPHICS: ${{ github.workspace }}/pygraphics/lib
+        timeout-minutes: 5
+        run: |
+          python -m pip install "omnipython-pygraphics>=0.1.7.dev0"
+          git clone --depth 1 https://github.com/PyDevices/pygraphics.git "${{ github.workspace }}/pygraphics"
+          curl -fsSL https://github.com/PyDevices/omnipython-builds/releases/download/pngio-v0.1.0/pngio-x64.mpy \
+            -o "${{ github.workspace }}/pygraphics/lib/pngio.mpy"
+          python -m unittest discover -s tests -p 'test_gamekit.py' -k MicroPythonGame -v
 
       - name: hmilink on MicroPython
         working-directory: omnipython
