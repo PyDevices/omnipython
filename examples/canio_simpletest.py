@@ -1,43 +1,42 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Send a CAN frame to yourself and read it back.
+"""Send a CAN frame and read it back.
 
-The program opens a CAN bus in loopback mode, so it needs no second node and
-no bus wiring. It sends one frame, receives it, and prints it. It uses
-CircuitPython's canio API, so the same file runs on both interpreters. The
-program prints "Received" followed by the frame when it works.
+Opens a CAN bus in loopback mode, where the controller hears what it sends,
+so it needs no transceiver and no second board. It uses CircuitPython's canio
+API and runs unchanged on both interpreters. It prints "Received 0x123
+b'hello'" when it works.
 
-Needs: a board with a CAN controller. No transceiver is needed: with one free
-GPIO as both pins, the controller hears itself. To test a transceiver, set the
-two pins it is wired to. On MicroPython the firmware needs machine.CAN, and canio.py and
-canbus.py must be on the board. CircuitPython has canio built in; copy
-canbus.py onto the board.
+Needs: a board with a CAN (TWAI) controller and one free pin, the canbus
+driver, and firmware with canio (CircuitPython) or machine.CAN (OmniPython's
+MicroPython).
 
 Run it:
+
     mpremote run canio_simpletest.py
+
+Tested on: CircuitPython on a Waveshare ESP32-S3-Touch-LCD-4.3, with GPIO6 as
+both pins.
 """
 
 import canbus
 import canio
 
 # Change these to match your setup.
-TX_PIN = 6  # GPIO number to send on: any free pin, or the transceiver's TXD
-RX_PIN = 6  # GPIO number to receive on: the same pin, or the transceiver's RXD
+TX_PIN = 4  # GPIO number: a free pin, or the one wired to a transceiver
+RX_PIN = 4  # the same free pin, or the transceiver's other one
 BAUDRATE = 500_000  # bits per second
-LOOPBACK = True  # Set to False on a real bus with another node to answer.
 
-# Open the bus. canbus.open turns the GPIO numbers into whatever each
-# interpreter wants.
-with canbus.open(TX_PIN, RX_PIN, baudrate=BAUDRATE, loopback=LOOPBACK) as bus:
-    # Listen for every frame. Nothing is received until you listen.
+# Open the bus. It closes itself when the block ends.
+with canbus.open(TX_PIN, RX_PIN, baudrate=BAUDRATE, loopback=True) as bus:
+    # Start listening first: frames that arrive before that are dropped.
     with bus.listen(timeout=1.0) as listener:
-        # Send a frame with the id 0x123 and three bytes of data.
-        bus.send(canio.Message(id=0x123, data=b"\x01\x02\x03"))
+        bus.send(canio.Message(id=0x123, data=b"hello"))
 
-        # Wait up to a second for a frame to arrive.
+        # Wait up to a second for the frame. None means that nothing came.
         message = listener.receive()
         if message is None:
             print("Nothing received")
         else:
-            print("Received", hex(message.id), bytes(message.data))
+            print("Received", hex(message.id), message.data)

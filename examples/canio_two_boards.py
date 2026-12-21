@@ -3,22 +3,23 @@
 # SPDX-License-Identifier: MIT
 """Send CAN frames from one board and print them on another.
 
-Run this file on two boards joined by a CAN bus. The board whose SENDER
-setting is True sends a counter every half second. The other board listens
-and prints each frame it hears. It uses CircuitPython's canio API, so the same
-file runs on both interpreters, and you can mix them.
+One board sends a counter every half second, and the other prints each number
+it hears. It uses CircuitPython's canio API, so the same file runs on both
+interpreters and the two boards can differ. The listener prints "Received"
+and a rising number when it works, or "Bus is quiet" each second.
 
-Needs: two boards, each with a CAN controller and a transceiver wired to
-TX_PIN and RX_PIN. Join CAN-H to CAN-H and CAN-L to CAN-L, with a 120 ohm
-resistor across the pair at each end. On MicroPython the firmware needs
-machine.CAN, and canio.py and canbus.py must be on the board. CircuitPython
-has canio built in; copy canbus.py onto the board.
+Needs: two boards, each with a CAN (TWAI) controller, a transceiver, the
+canbus driver, and firmware with canio (CircuitPython) or machine.CAN
+(OmniPython's MicroPython). Join CAN-H to CAN-H and CAN-L to CAN-L, with a
+120 ohm resistor across the pair at each end; many boards have one fitted.
 
 Run it:
+
     mpremote run canio_two_boards.py
 
-Edit SENDER on one of the two boards first. The listener prints a line per
-frame, and a line each second when the bus is quiet.
+Start the listener first, with SENDER set to False. Then set it to True and
+run the file on the other board: a sender that nobody answers stops with an
+error.
 """
 
 import time
@@ -43,7 +44,7 @@ with canbus.open(TX_PIN, RX_PIN, baudrate=BAUDRATE) as bus:
             count = (count + 1) % 256
             time.sleep(0.5)
     else:
-        # Only accept frames with our id.
+        # Accept only frames with our id, and wait a second for each.
         with bus.listen([canio.Match(FRAME_ID)], timeout=1.0) as listener:
             while True:
                 message = listener.receive()

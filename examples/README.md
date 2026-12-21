@@ -37,6 +37,8 @@ Each one says in its docstring what it needs and where it has been run.
 | [btdevice_simpletest.py](btdevice_simpletest.py) | Bluetooth input devices the board can act as |
 | [bthid_simpletest.py](bthid_simpletest.py) | Nearby Bluetooth keyboards, mice and gamepads |
 | [camera_sensors_simpletest.py](camera_sensors_simpletest.py) | Whichever camera is fitted, opened, with one frame grabbed |
+| [canio_simpletest.py](canio_simpletest.py) | A CAN frame sent and read back on one board, with no transceiver |
+| [canio_two_boards.py](canio_two_boards.py) | A counter sent over a CAN bus from one board to another |
 | [displaydev_simpletest.py](displaydev_simpletest.py) | Boxes and a label drawn straight on the display |
 | [endpointkit_simpletest.py](endpointkit_simpletest.py) | Listing what a device can connect to, and a choice that would stop another one |
 | [endpointkit_desktop.py](endpointkit_desktop.py) | Your computer's sound devices, MIDI ports and network, as they come and go |
