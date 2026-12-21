@@ -86,3 +86,6 @@ radio: Radio
 
 def sync_time() -> bool:
     """Set the clock from NTP. Returns `True` when it worked."""
+
+def connect_from_secrets(module: str = 'secrets', *, wait: bool = True, ntp: bool = True, timeout: float | None = None) -> bool:
+    """Deprecated: call `wifi_manager.connect()`, which this now does. Another `module` raises `ValueError`."""

@@ -10,8 +10,8 @@ wifi.radio API, so the same code runs on both.
 
 Needs: a board with Wi-Fi, and a settings.toml on it that holds
 CIRCUITPY_WIFI_SSID and CIRCUITPY_WIFI_PASSWORD, read through OmniPython's
-boarddev. On MicroPython, copy wifi.py and boarddev.py onto the board too;
-CircuitPython has wifi built in.
+boarddev, so copy boarddev.py onto the board, on stock CircuitPython too. On
+MicroPython, copy wifi.py as well; CircuitPython has wifi built in.
 
 Run it:
     mpremote run wifi_simpletest.py

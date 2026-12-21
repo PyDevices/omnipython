@@ -82,9 +82,10 @@ omip.install("github:PyDevices/omnipython/board_configs/fbdisplay/esp32-s3-touch
 ```
 
 If the board is offline, `omip` has `wifi_manager` join the network in
-`settings.toml`, and with none it asks at the REPL and only remembers what you type if you say so. To
-skip the question, put `settings.toml` at the top of the board's drive first, as two lines.
-It holds credentials and is per-user, so it's not in any package:
+`settings.toml` or one the board remembers. With none, it asks at the REPL and
+only remembers what you type if you say so. To skip the question, put
+`settings.toml` at the top of the board's drive first, as two lines. It holds
+credentials and is per-user, so it's not in any package:
 
 ```toml
 CIRCUITPY_WIFI_SSID = "..."

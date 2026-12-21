@@ -1894,21 +1894,36 @@ class MicroPythonRun(Indexes):
         self.assertIn("JOIN home", out)
         self.assertIn("ONLINE True", out)
 
-    def test_an_old_secrets_file_is_not_read(self):
+    def _with_old_secrets(self, text, *, env=None, stdin="\n"):
         copy_wifi_manager(self.home)
         (self.home / "network.py").write_text(FAKE_NETWORK.format(connected=False, joins=["home"]), encoding="utf-8")
-        (self.home / "secrets.py").write_text(
-            'WIFI_SSID = "home"\nWIFI_PASSWORD = "fake-pass"\nraise RuntimeError("imported")\n', encoding="utf-8"
-        )
+        (self.home / "secrets.py").write_text(text, encoding="utf-8")
         # A board's drive is "/"; here it is the folder the files are in.
-        out = self.run_mp(
+        return self.run_mp(
             "import boarddev\nboarddev._drive = lambda platform=None: %r\n" % str(self.home) + MP_CONNECT,
-            stdin="\n",
+            stdin=stdin,
+            env=env,
         )
-        self.assertNotIn("imported", out)
-        self.assertNotIn("JOIN", out)
+
+    def test_an_old_secrets_file_alone_still_joins_and_warns_once(self):
+        out = self._with_old_secrets('WIFI_SSID = "home"\nWIFI_PASSWORD = "fake-pass"\n')
+        self.assertIn("JOIN home", out)
+        self.assertIn("ONLINE True", out)
+        self.assertEqual(out.count("only read as a last resort"), 1, out)
+
+    def test_settings_toml_wins_and_the_old_file_is_not_imported(self):
+        out = self._with_old_secrets('raise RuntimeError("imported")\n', env=self.HOME_ENV)
+        self.assertIn("JOIN home", out)
+        self.assertIn("ONLINE True", out)
+        self.assertNotIn("imported", out.replace("not imported", ""))
+        self.assertEqual(out.count("only read as a last resort"), 1, out)
+
+    def test_a_broken_old_file_is_logged_and_asking_still_happens(self):
+        out = self._with_old_secrets('WIFI_SSID = "home"\nraise RuntimeError("fake-pass")\n', stdin="\n")
+        self.assertIn("failed to import: RuntimeError at secrets.py, line 2", out)
+        self.assertNotIn("fake-pass", out)
+        self.assertIn("Wi-Fi network (Enter to skip)", out)
         self.assertIn("ONLINE False", out)
-        self.assertEqual(out.count("isn't read any more"), 1, out)
 
     def test_with_nothing_saved_it_asks_and_saves_nothing_unless_told(self):
         out = self.connect_with(stdin="home\nfake-pass\nn\n")
@@ -2249,6 +2264,18 @@ class CircuitPythonRun(Indexes):
         )
         self.assertIn("JOIN home", out)
         self.assertIn("ONLINE True", out)
+
+    def test_it_joins_from_an_old_secrets_file_as_a_last_resort(self):
+        copy_wifi_manager(self.home)
+        (self.home / "secrets.py").write_text('WIFI_SSID = "home"\nWIFI_PASSWORD = "fake-pass"\n', encoding="utf-8")
+        out = self.run_cp(
+            "import boarddev\nboarddev._drive = lambda platform=None: %r\n" % str(self.home)
+            + 'import omip\nprint("ONLINE", omip.connect())\n',
+            address="None",
+        )
+        self.assertIn("JOIN home", out)
+        self.assertIn("ONLINE True", out)
+        self.assertEqual(out.count("only read as a last resort"), 1, out)
 
     def ask_on_cp(self, serial, stdin):
         copy_wifi_manager(self.home)

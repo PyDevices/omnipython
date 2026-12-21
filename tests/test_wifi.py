@@ -3,15 +3,18 @@
 # SPDX-License-Identifier: MIT
 """``lib/wifi.py`` against a fake ``network.WLAN`` on a fake clock.
 
-Covers a static address (``ifconfig()`` set before ``connect()``). How
+Covers a static address (``ifconfig()`` set before ``connect()``) and the
+deprecated ``connect_from_secrets()``. How
 ``wifi_manager`` treats a static address and a link is in
 ``test_wifi_manager.py``.
 """
 
 import importlib
 import sys
+import tempfile
 import types
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import _env  # noqa: F401
@@ -36,16 +39,52 @@ def _load(wlan):
     return wifi
 
 
-class RetiredCallTests(unittest.TestCase):
-    """``connect_from_secrets()`` is gone: ``wifi_manager.connect()`` does its job."""
+class ConnectFromSecretsTests(unittest.TestCase):
+    """``connect_from_secrets()`` is the old boot.py call, now a deprecated
+    call into ``wifi_manager.connect()``."""
+
+    def setUp(self):
+        _clock[0] = 0
 
     def tearDown(self):
-        for name in ("wifi", "network"):
+        for name in ("wifi", "network", "wifi_manager"):
             sys.modules.pop(name, None)
 
-    def test_connect_from_secrets_is_gone(self):
+    def _manager(self):
+        sys.modules.pop("wifi_manager", None)
+        return importlib.import_module("wifi_manager")
+
+    def test_an_old_boot_py_line_joins_from_secrets_py(self):
         wifi = _load(FakeWLAN())
-        self.assertFalse(hasattr(wifi, "connect_from_secrets"))
+        manager = self._manager()
+        radio = mock.Mock()
+        radio.ip.return_value = None
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(sys.modules):
+            Path(tmp, "secrets.py").write_text("WIFI_SSID = 'sample'\nWIFI_PASSWORD = 'fake-pass'\n")
+            sys.modules.pop("secrets", None)
+            with (
+                mock.patch.object(sys, "path", [tmp] + sys.path),
+                mock.patch.object(manager.boarddev, "_drive", lambda platform=None: tmp),
+                mock.patch.object(manager.boarddev, "_env_raw", lambda name: None),
+                mock.patch.object(manager, "_radio", return_value=radio),
+                mock.patch.object(manager, "_load", return_value=[]),
+                mock.patch.object(manager, "_apply_power_save"),
+            ):
+                self.assertFalse(wifi.connect_from_secrets(wait=False))
+        radio.start.assert_called_once_with("sample", "fake-pass")
+
+    def test_the_old_arguments_pass_through(self):
+        wifi = _load(FakeWLAN())
+        manager = self._manager()
+        with mock.patch.object(manager, "connect", return_value="10.0.0.5") as connect:
+            self.assertTrue(wifi.connect_from_secrets("secrets", wait=False, ntp=False, timeout=9))
+        connect.assert_called_once_with(setup=False, wait=False, ntp=False, timeout=9)
+
+    def test_another_module_is_refused_with_a_clear_message(self):
+        wifi = _load(FakeWLAN())
+        with self.assertRaises(ValueError) as caught:
+            wifi.connect_from_secrets("mine")
+        self.assertIn("settings.toml", str(caught.exception))
 
 
 class StaticAddressTests(unittest.TestCase):

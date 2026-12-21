@@ -66,6 +66,8 @@ with each kind of peripheral described honestly by its role.
 
 ## Wi-Fi
 
+- Stop reading an old `secrets.py` for Wi-Fi: `settings.toml` and remembered
+  networks only, and drop `wifi.connect_from_secrets()`.
 - `wifi_manager`'s setup portal on the board's shared web server at `/setup`,
   so it runs beside the remote display and hmilink on port 80.
 

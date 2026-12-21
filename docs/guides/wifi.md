@@ -110,8 +110,8 @@ and Workbench can reach it without a cable. Each interpreter uses the files it
 already reads, so stock firmware needs nothing from PyDevices.
 
 **MicroPython.** Put a `settings.toml` on the board with `CIRCUITPY_WIFI_SSID`
-and `CIRCUITPY_WIFI_PASSWORD`, then run `mcuctl wifi enable` over USB. It shows you the change
-and writes two files: `/webrepl_cfg.py` with `PASS = "..."` (4 to 9 characters),
+and `CIRCUITPY_WIFI_PASSWORD`, then run `mcuctl wifi enable` over USB. It shows
+you the change and writes two files: `/webrepl_cfg.py` with `PASS = "..."` (4 to 9 characters),
 and a block at the top of `boot.py` that joins the network with `network.WLAN`
 and calls `webrepl.start()`. Set a `hostname` when you connect, and the board
 answers as `NAME.local`:
@@ -228,17 +228,19 @@ same network is also remembered, the password in `settings.toml` wins.
 `connect()` also tries every remembered network. Once a board has joined
 through `connect()`, you can delete the two lines.
 
-A `secrets.py` isn't read any more: a board that has one logs a warning once per
-boot. [Move your Wi-Fi settings out of secrets.py](upgrade-wifi-from-secrets.md)
+A board that still has a `secrets.py` keeps joining for now: it is read only as
+a last resort, after `settings.toml` and the remembered networks, and the board
+logs a warning once per boot. A later release stops reading it.
+[Move your Wi-Fi settings out of secrets.py](upgrade-wifi-from-secrets.md)
 converts it, and lists the arguments and calls that went with it.
 
 To join from the REPL, call `connect_repl()`. It tries `settings.toml`, then
-the networks the board remembers, and asks for a network if none of them
-works. Press Enter to skip. If you type a
-password and the join succeeds, it asks before remembering the network on the
-board. It never writes `settings.toml`.
-On CircuitPython it prompts only when the serial console is connected.
-`omip.connect()` uses this path when the board is offline.
+the networks the board remembers, then an old `secrets.py`, and asks for a
+network if none of them works. Press Enter to skip. If you type a password and
+the join succeeds, it asks before remembering the network on the board. It
+never writes `settings.toml`. On CircuitPython it prompts only when the serial
+console is connected. `omip.connect()` uses this path when the board is
+offline.
 
 When it knows one network, it joins it straight away. When it knows more, it
 scans first and tries the known networks it saw, strongest first, then the
@@ -262,7 +264,9 @@ join after 30 seconds, and shares those seconds among the known networks, so
 one that turns the board away can't use them all. On MicroPython a network
 then goes on joining in the background: the strongest one the deadline left
 untried, or the strongest of all when every one has failed. The board reaches
-`main.py` and gets on the network when an access point lets it in.
+`main.py` and gets on the network when an access point lets it in. A board
+with an old `secrets.py` keeps a share of those seconds for it, enough for one
+join, so the file still gets its turn.
 
 A board with a fixed address (`ifconfig()` set before the join) counts as
 connected only once the station has a link, so it joins at boot and rejoins
@@ -347,7 +351,7 @@ sets another.
 | Call | Does |
 |---|---|
 | `connect(*, setup=True, hostname=None, display_drv=None, timeout=20, wait=True, ntp=False)` | Joins a known network and returns its IPv4 address. With none in range, runs setup mode, or returns `None` when `setup=False`. |
-| `connect_repl(*, prompt=True, timeout=20)` | Tries `settings.toml` and the remembered networks, then offers a REPL prompt. Returns whether the board is online. Pass `prompt=False` to skip the prompt. |
+| `connect_repl(*, prompt=True, timeout=20)` | Tries `settings.toml`, the remembered networks and an old `secrets.py`, then offers a REPL prompt. Returns whether the board is online. Pass `prompt=False` to skip the prompt. |
 | `run(*, hostname=None, display_drv=None, timeout=20)` | Starts setup mode now and returns the address of the network joined, or `None` after `cancel()`. |
 | `cancel()` | Ends a waiting setup mode without a network. Call it from a timer or another app. |
 | `networks()` | The remembered SSIDs. |
@@ -361,7 +365,9 @@ sets another.
 `ntp=True` sets the clock once a network is joined. `wait=False` starts
 joining the first known network and returns `None` at once, for an app that
 can't stall: poll `wifi.radio.connected`, or call it again after a drop (on
-CircuitPython a join can't run in the background, so it waits).
+CircuitPython a join can't run in the background, so it waits). It starts one
+network only, so an old `secrets.py` is read just when nothing is in
+`settings.toml` or remembered.
 
 | Setting | Default | Meaning |
 |---|---|---|

@@ -33,10 +33,10 @@ def connect(
         hostname: Set before joining, so DHCP and mDNS see it. Default: the board's name, `boarddev.name()`.
         display_drv: Display for setup mode. Default: `board_config.display_drv` when there is one.
         timeout: Seconds to wait for each network.
-        wait: `False` starts joining the first known network and returns `None` at once.
+        wait: `False` starts joining the first known network (an old `secrets.py` only when none is known) and returns `None` at once.
         ntp: Set the clock from NTP once a network is joined.
         retry_s: Seconds to keep trying when a network turns away a password that has joined it before. Default `REFUSED_RETRY_S`; 0 gives up after two rounds.
-        deadline_s: Seconds the whole join may take: the scan, every network and the retries. Default: no limit. When it runs out on MicroPython, the strongest known network goes on joining in the background (unless setup mode runs next).
+        deadline_s: Seconds the whole join may take: the scan, every network and the retries. With an old `secrets.py` on the board, it keeps a share of them for one join. Default: no limit. When it runs out on MicroPython, the strongest known network goes on joining in the background (unless setup mode runs next).
 
     Returns:
         The IPv4 address, or `None` when no network was joined (or, with `wait=False`, when one was started).

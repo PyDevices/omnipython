@@ -1,10 +1,10 @@
 # Move your Wi-Fi settings out of secrets.py
 
-A board's Wi-Fi network now comes from `settings.toml`, on MicroPython as on
-CircuitPython. OmniPython no longer reads or imports a `secrets.py`. A board
-that still has one in `/` or `/lib` logs a single warning when it starts, and
-carries on with `settings.toml` and the networks it remembers, so a board that
-has already joined still joins.
+A board's Wi-Fi network comes from `settings.toml`, on MicroPython as on
+CircuitPython, and OmniPython reads it first. A board that still has only a `secrets.py` in `/` or `/lib` keeps joining for now: the file
+is a last resort, imported only when `settings.toml` and the networks the board
+remembers haven't joined. The board logs one warning each time it starts, and a
+later release stops reading the file, so convert it before then.
 
 ## Convert the file
 
@@ -36,8 +36,8 @@ CIRCUITPY_WIFI_PASSWORD = "my-password"
 | Before | After |
 |---|---|
 | `secrets.py` with `WIFI_SSID` and `WIFI_PASSWORD` | `settings.toml` with `CIRCUITPY_WIFI_SSID` and `CIRCUITPY_WIFI_PASSWORD` |
-| `wifi_manager.connect(module="mysecrets")` | `wifi_manager.connect()`; the argument is gone |
-| `wifi.connect_from_secrets()` | `wifi_manager.connect(setup=False)` |
+| `wifi_manager.connect(module="mysecrets")` | `wifi_manager.connect()`; the argument is gone, so only a file named `secrets` is read, and that only for now |
+| `wifi.connect_from_secrets()` | still works, deprecated; call `wifi_manager.connect(setup=False)`. `connect_from_secrets("mysecrets")` raises `ValueError` |
 | `endpointkit.providers.wifi.WifiNet(module=...)` | the argument is gone |
 | "Save them on this board?" appended to `secrets.py` or `settings.toml` | it remembers the network on the board and never writes `settings.toml` |
 
