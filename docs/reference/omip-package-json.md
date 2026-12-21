@@ -15,9 +15,9 @@ An empty package can be used to group dependencies.
 
 | Key | Type and behavior |
 |---|---|
-| `hashes` | Array of `[destination, hash]` string pairs. Each file comes from `<index>/file/<first two hash characters>/<hash>`. The hash is a lowercase SHA-256 hex digest or prefix; an existing matching file is not downloaded again. |
+| `hashes` | Array of `[destination, hash]` string pairs. Each file comes from `<index>/file/<first two hash characters>/<hash>`, where `<index>` is the package's index (or the first index in the search list for a URL-fetched JSON). The hash is a lowercase SHA-256 hex digest or prefix; an existing matching file is not downloaded again. |
 | `urls` | Array of `[destination, URL]` string pairs. For a package JSON fetched by URL, a relative URL is resolved against the JSON's folder, or the `url_base` passed to `install`. URL files are downloaded again unless `url_hashes` supplies a matching hash. |
-| `deps` | Array of `[package, version]` string pairs. Named packages are looked up on the same index as the package; URLs are fetched directly. `latest` selects the latest release. A named dependency can also specify an exact release or a minimum such as `>=1.2.0`; see below. |
+| `deps` | Array of `[package, version]` string pairs. For an indexed package, named dependencies are looked up on that same index; for a package JSON fetched by URL, they are searched across the active indexes in order (by default OmniPython, then Adafruit's bundle on CircuitPython, then micropython-lib, or only `index=` if given). URLs are fetched directly. `latest` selects the latest release. A named dependency can also specify an exact release or a minimum such as `>=1.2.0`; see below. Stock `mip` treats `>=1.2.0` as a literal version string and fails to fetch it. |
 
 `omip` also reads these fields. Stock mip ignores them.
 
@@ -27,9 +27,9 @@ An empty package can be used to group dependencies.
 | `target` | String naming the package's own destination. An absolute path is used as written. A relative path sits beside a destination named `lib`, or inside any other destination. For example, `apps/weather` goes to `/apps/weather` with destination `/lib`, or `/flash/apps/weather` with `/flash`; dependencies go to `/lib` or `/flash/lib` respectively. |
 | `upstream` | Array of `[package, version]` string pairs fetched from the micropython-lib index. On CircuitPython, named entries are skipped; URL entries are still fetched. |
 | `circuitpython` | Array of `[package, version]` string pairs fetched from the Adafruit bundle index on CircuitPython. Ignored on other runtimes. |
-| `micropython` | Array of `[package, version]` string pairs fetched on MicroPython from the package's index, or directly for URLs. Ignored on other runtimes. |
+| `micropython` | Array of `[package, version]` string pairs fetched on MicroPython using the same index lookup rules as `deps` (or directly for URLs). Ignored on other runtimes. |
 | `stands_in_for` | Module name string. If that module is built in, or frozen and ahead of the destination on the import path, omip skips this package's files. `force=True` when installing the package itself overrides the skip. |
-| `native` | Object mapping `.mpy` version strings, such as `6.3`, to architecture names, each mapping to an array of `[destination, hash]` pairs like `hashes`. On MicroPython omip selects the matching architecture and `.mpy` version; ARM architectures can use compatible older ARM builds. The selected files replace both ordinary file lists. Without a match, omip uses those lists; if both are empty, a direct install raises an error and a dependency is skipped. |
+| `native` | Object mapping `.mpy` version strings, such as `6.3`, to architecture names (`x86`, `x64`, `armv6`, `armv6m`, `armv7m`, `armv7em`, `armv7emsp`, `armv7emdp`, `xtensa`, `xtensawin`, `rv32imc`, `rv64imc`), each mapping to an array of `[destination, hash]` pairs like `hashes`. On MicroPython omip selects the matching architecture and `.mpy` version; ARM architectures can use compatible older ARM builds. The selected files replace both ordinary file lists. Without a match, omip uses those lists; if both are empty, a direct install raises an error and a dependency is skipped. |
 | `url_hashes` | Array of `[destination, hash]` string pairs, where the hash is a lowercase SHA-256 hex digest or prefix and the destination matches an entry in `urls`. An existing file with a matching digest is not downloaded again. |
 
 A package with `target` uses its ordinary file lists and bypasses `native` and
@@ -38,7 +38,29 @@ strings can be `latest` or a release; minimum and exact-release enforcement
 below applies to `deps` only.
 
 For a `deps` minimum, omip fetches the latest release and checks that the copy
-which would run meets the minimum before changing files. Versions can contain
-numeric release components, `a`, `b`, or `rc` pre-releases, `.devN`, and
-`.postN`. For an exact version of a named dependency, omip requests that
-release and checks for conflicting pins or an incompatible frozen copy.
+which would run meets the minimum before changing files. Stock `mip` treats a
+`>=` string as a literal version name, so packages that use minimums need
+`omip`. Versions can contain numeric release components, `a`, `b`, or `rc`
+pre-releases, `.devN`, and `.postN`. For an exact version of a named
+dependency, omip requests that release, checks for conflicting pins or an
+incompatible frozen copy (a matching frozen copy satisfies the exact version
+without a download), and holds that pin during `omip.update`.
+
+An example using `stands_in_for`, `native`, `url_hashes`, and a minimum
+dependency:
+
+```json
+{
+  "version": "1.2.0",
+  "stands_in_for": "mycodec",
+  "urls": [["mycodec.py", "https://example.org/mycodec.py"]],
+  "url_hashes": [["mycodec.py", "e3b0c44298fc1c14"]],
+  "native": {
+    "6.3": {
+      "xtensawin": [["mycodec.mpy", "9f86d081884c7d65"]],
+      "rv32imc": [["mycodec.mpy", "4b227777d4dd1fc6"]]
+    }
+  },
+  "deps": [["helper", ">=1.0.0"]]
+}
+```
