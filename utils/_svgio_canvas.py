@@ -798,6 +798,25 @@ def _local(element):
     return "" if tag.startswith("{") else tag
 
 
+def _turned_box(width, height, angle):
+    """The box that holds a width by height picture turned angle degrees; a quarter turn swaps the sides exactly."""
+    r = math.radians(angle)
+    c, s = abs(math.cos(r)), abs(math.sin(r))
+    if angle % 90 == 0:
+        c, s = round(c), round(s)
+    return int(math.ceil(width * c + height * s - 0.001)), int(math.ceil(width * s + height * c - 0.001))
+
+
+def _turn(view, size, box, angle):
+    """*view* followed by a turn of angle degrees counter-clockwise about the middle of the picture, put in the middle of box."""
+    r = math.radians(-angle)
+    c, s = math.cos(r), math.sin(r)
+    cx, cy = size[0] / 2, size[1] / 2
+    bx, by = box[0] / 2, box[1] / 2
+    turn = (c, s, -s, c, bx - c * cx + s * cy, by - s * cx - c * cy)
+    return _mul(turn, view)
+
+
 def _viewport(reader, zoom):
     """The matrix from the SVG's user space to output pixels."""
     width, height = reader.size
@@ -1057,6 +1076,7 @@ class SvgDecoder:
         self._reader = None
         self._size = None
         self._zoom = 1.0
+        self._turn = None
         self._canvas = None  # the picture as drawn last, and the colours it was drawn in
         self._drawn = None
 
@@ -1083,14 +1103,25 @@ class SvgDecoder:
 
     def close(self):
         """Let go of the SVG."""
-        self._reader = self._size = self._canvas = self._drawn = None
+        self._reader = self._size = self._canvas = self._drawn = self._turn = None
         self._memory = 0
 
-    def open(self, source, *, width=None, height=None, scale=None):
-        """``source``: bytes-like, a path, or a binary stream. Returns (width, height)."""
+    def open(self, source, *, width=None, height=None, scale=None, angle=None):
+        """``source``: bytes-like, a path, or a binary stream. Returns (width, height).
+
+        ``angle`` turns the drawing that many degrees counter-clockwise,
+        about its middle, as outlines. ``width``, ``height`` and ``scale``
+        size it before the turn, and the size returned is the box that holds
+        the turned drawing.
+        """
         if sum(v is not None for v in (width, height, scale)) > 1:
             raise ValueError("give one of width, height and scale")
-        self._reader = self._size = self._canvas = self._drawn = None
+        if angle is not None:
+            if not isinstance(angle, (int, float)) or isinstance(angle, bool):
+                raise TypeError("angle is a number of degrees")
+            if not math.isfinite(angle):
+                raise ValueError("svgio: angle must be a finite number of degrees")
+        self._reader = self._size = self._canvas = self._drawn = self._turn = None
         if isinstance(source, str):
             with open(source, "rb") as f:
                 data = f.read()
@@ -1117,6 +1148,12 @@ class SvgDecoder:
         w, h = int(own[0] * zoom + 0.5), int(own[1] * zoom + 0.5)
         if not (zoom > 0 and 1 <= w <= _MAX and 1 <= h <= _MAX):
             raise ValueError("svgio: the size must come to 1..32767 pixels a side")
+        if angle is not None and angle % 360:
+            bw, bh = _turned_box(w, h, angle)
+            if not (1 <= bw <= _MAX and 1 <= bh <= _MAX):
+                raise ValueError("svgio: the size must come to 1..32767 pixels a side")
+            self._turn = ((w, h), float(angle))
+            w, h = bw, bh
         self._reader, self._size, self._zoom = reader, (w, h), zoom
         return w, h
 
@@ -1129,7 +1166,7 @@ class SvgDecoder:
         is one of the keys, however the SVG wrote it, keeping its opacity.
         """
         if self._reader is None:
-            raise RuntimeError("decode() needs a successful open()")
+            raise RuntimeError("decode() without open(): it needs a successful open()")
         if target is None and alpha is None:
             raise ValueError("give a target, an alpha buffer, or both")
         w, h = self._size
@@ -1157,6 +1194,8 @@ class SvgDecoder:
             # drawn once: the same picture goes into every buffer after this,
             # until it is asked for in other colours
             view = _viewport(self._reader, self._zoom)
+            if self._turn is not None:
+                view = _turn(view, self._turn[0], self._size, self._turn[1])
             self._canvas = _Painter(w, h, view).draw(ops)
             self._drawn = drawn
         rows = range(y0, y1)

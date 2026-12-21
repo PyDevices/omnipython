@@ -456,6 +456,56 @@ class Decode(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             d.width
 
+    def test_angle_makes_the_box_that_holds_the_turn(self):
+        d = self.d
+        self.assertEqual(d.open(self.ICON, angle=90), (2, 4))
+        self.assertEqual((d.width, d.height), (2, 4))
+        self.assertEqual(d.open(self.ICON, angle=-270), (2, 4))
+        self.assertEqual(d.open(self.ICON, angle=450), (2, 4))
+        self.assertEqual(d.open(self.ICON, angle=180), (4, 2))
+        self.assertEqual(d.open(self.ICON, width=8, angle=90), (4, 8))
+        self.assertEqual(d.open(self.ICON, scale=10, angle=30), (45, 38))
+        self.assertEqual(d.open(self.ICON), (4, 2))  # the next open() is unturned
+        for bad, error in ((float("nan"), ValueError), (float("inf"), ValueError), ("90", TypeError)):
+            with self.assertRaises(error):
+                d.open(self.ICON, angle=bad)
+        with self.assertRaisesRegex(ValueError, "32767"):
+            d.open(self.ICON, width=32000, angle=45)
+        with self.assertRaises(RuntimeError):
+            d.width
+
+    def test_angle_turns_the_view_about_the_middle_of_the_box(self):
+        # the corner (0, 0) of a 4 by 2 picture, turned 90 degrees counter-clockwise
+        # in a 2 by 4 box, is the box's bottom-left corner (0, 4); (4, 2) is (2, 0)
+        view = canvas._turn((1.0, 0.0, 0.0, 1.0, 0.0, 0.0), (4, 2), (2, 4), 90)
+        for (x, y), want in (((0, 0), (0, 4)), ((4, 2), (2, 0)), ((4, 0), (0, 0))):
+            got = canvas._apply(view, x, y)
+            self.assertAlmostEqual(got[0], want[0])
+            self.assertAlmostEqual(got[1], want[1])
+        # the middle stays the middle, at any angle, in the box the angle makes
+        box = canvas._turned_box(20, 10, 33)
+        view = canvas._turn((1.0, 0.0, 0.0, 1.0, 0.0, 0.0), (20, 10), box, 33)
+        got = canvas._apply(view, 10, 5)
+        self.assertAlmostEqual(got[0], box[0] / 2)
+        self.assertAlmostEqual(got[1], box[1] / 2)
+
+    def test_decode_draws_a_turned_picture_through_the_turned_view(self):
+        log = []
+        real = canvas._Painter
+
+        def painter(width, height, view):
+            log.append((width, height, view))
+            return real(width, height, view)
+
+        with mock.patch.object(canvas, "_Painter", painter):
+            w, h = self.d.open(self.ICON, angle=90)
+            self.d.decode(bytearray(w * h * 2))
+        (width, height, view), = log
+        self.assertEqual((width, height), (2, 4))
+        got = canvas._apply(view, 4, 2)
+        self.assertAlmostEqual(got[0], 2)
+        self.assertAlmostEqual(got[1], 0)
+
     def test_colour_alpha_and_mask(self):
         d = self.d
         w, h = d.open(self.ICON)

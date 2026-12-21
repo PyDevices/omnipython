@@ -10,6 +10,7 @@ svgio (omnipython-builds' modules/svgio), over resvg and Pillow.
     d.decode(pixels, alpha)                      # RGB565 and coverage
     d.decode(fb_buf, x=10, y=10, stride=480)     # blended over what's there
     d.decode(fb_buf, rows=(0, 120))              # a band of the picture
+    d.open("ship.svg", width=48, angle=30)       # turned 30 degrees counter-clockwise, still sharp
     d.open(drawing)                              # or a drawing in the compact form
     d.decode(pixels, alpha, colors={0xFF0000: 0x00A0FF})    # in other colours
 
@@ -20,7 +21,9 @@ the same everywhere keeps to what that module reads: shapes, paths,
 strokes, transforms, opacity and gradients, with text turned into paths.
 """
 
+import base64
 import io
+import math
 import re
 
 from _svgio_colour import colour
@@ -44,6 +47,32 @@ def _render(text, zoom):
     except ValueError:
         raise ValueError("svgio: not an SVG with a size") from None
     return Image.open(io.BytesIO(png)).convert("RGBA")
+
+
+def _turned_box(width, height, angle):
+    """The box that holds a width by height picture turned angle degrees; a quarter turn swaps the sides exactly."""
+    r = math.radians(angle)
+    c, s = abs(math.cos(r)), abs(math.sin(r))
+    if angle % 90 == 0:
+        c, s = round(c), round(s)
+    return int(math.ceil(width * c + height * s - 0.001)), int(math.ceil(width * s + height * c - 0.001))
+
+
+def _turned(text, size, box, angle):
+    """*text* as vectors, size drawn about the middle of box and turned angle degrees counter-clockwise.
+
+    resvg draws the SVG as a nested image, so the turn is made on its
+    outlines and an edge at 30 degrees is as sharp as one at 0.
+    """
+    (w, h), (bw, bh) = size, box
+    data = base64.b64encode(text.encode("utf-8")).decode("ascii")
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+        'width="%d" height="%d" viewBox="0 0 %d %d">'
+        '<g transform="translate(%r %r) rotate(%r) translate(%r %r)">'
+        '<image width="%d" height="%d" preserveAspectRatio="none" '
+        'xlink:href="data:image/svg+xml;base64,%s"/></g></svg>'
+    ) % (bw, bh, bw, bh, bw / 2, bh / 2, -angle, -w / 2, -h / 2, w, h, data)
 
 
 def _to_565(rgb):
@@ -123,6 +152,7 @@ class SvgDecoder:
         self._text = None
         self._size = None
         self._zoom = 1.0
+        self._turn = None
 
     @property
     def memory(self):
@@ -147,14 +177,25 @@ class SvgDecoder:
 
     def close(self):
         """Let go of the SVG."""
-        self._text = self._size = None
+        self._text = self._size = self._turn = None
         self._memory = 0
 
-    def open(self, source, *, width=None, height=None, scale=None):
-        """``source``: bytes-like, a path, or a binary stream. Returns (width, height)."""
+    def open(self, source, *, width=None, height=None, scale=None, angle=None):
+        """``source``: bytes-like, a path, or a binary stream. Returns (width, height).
+
+        ``angle`` turns the drawing that many degrees counter-clockwise,
+        about its middle, as outlines. ``width``, ``height`` and ``scale``
+        size it before the turn, and the size returned is the box that holds
+        the turned drawing.
+        """
         if sum(v is not None for v in (width, height, scale)) > 1:
             raise ValueError("give one of width, height and scale")
-        self._text = self._size = None
+        if angle is not None:
+            if not isinstance(angle, (int, float)) or isinstance(angle, bool):
+                raise TypeError("angle is a number of degrees")
+            if not math.isfinite(angle):
+                raise ValueError("svgio: angle must be a finite number of degrees")
+        self._text = self._size = self._turn = None
         if isinstance(source, str):
             with open(source, "rb") as f:
                 data = f.read()
@@ -178,6 +219,12 @@ class SvgDecoder:
         w, h = int(own[0] * zoom + 0.5), int(own[1] * zoom + 0.5)
         if not (zoom > 0 and 1 <= w <= _MAX and 1 <= h <= _MAX):
             raise ValueError("svgio: the size must come to 1..32767 pixels a side")
+        if angle is not None and angle % 360:
+            bw, bh = _turned_box(w, h, angle)
+            if not (1 <= bw <= _MAX and 1 <= bh <= _MAX):
+                raise ValueError("svgio: the size must come to 1..32767 pixels a side")
+            self._turn = ((w, h), float(angle))
+            w, h = bw, bh
         self._text, self._size, self._zoom = text, (w, h), zoom
         return w, h
 
@@ -190,7 +237,7 @@ class SvgDecoder:
         is one of the keys, however the SVG wrote it, keeping its opacity.
         """
         if self._text is None:
-            raise RuntimeError("decode() needs a successful open()")
+            raise RuntimeError("decode() without open(): it needs a successful open()")
         if target is None and alpha is None:
             raise ValueError("give a target, an alpha buffer, or both")
         w, h = self._size
@@ -213,7 +260,11 @@ class SvgDecoder:
         if y1 == y0:
             return
 
-        image = _render(text, self._zoom)
+        if self._turn is None:
+            image = _render(text, self._zoom)
+        else:
+            unturned, angle = self._turn
+            image = _render(_turned(text, unturned, self._size, angle), 1.0)
         if image.size != (w, h):
             # resvg rounds its canvas up; the C module rounds to nearest
             canvas = Image.new("RGBA", (w, h))
