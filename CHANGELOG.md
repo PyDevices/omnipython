@@ -1,3 +1,9 @@
+## v0.10.0rc15 (2026-12-21)
+
+- docs: specify omip package.json keys (#1417)
+- docs: start install guide from stock MicroPython and mark stack rows (#1416)
+- canio: CircuitPython's CAN bus API on MicroPython (#1410)
+
 ## v0.10.0rc14 (2026-12-21)
 
 - wifi_manager: join from settings.toml on both interpreters (#1408)
