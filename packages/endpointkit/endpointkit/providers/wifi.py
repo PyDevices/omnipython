@@ -6,7 +6,7 @@
 
 Register the provider, and the networks in range appear under ``net`` in
 every picker. The one the board is on is connected; one it knows (from
-``secrets.py``, CircuitPython's ``settings.toml``, or an earlier join) is
+``settings.toml`` or an earlier join) is
 joined when chosen; a new secured one needs its password first::
 
     import endpointkit
@@ -64,8 +64,6 @@ class WifiNet(endpointkit.Provider):
         rescan_ms (int): how often `poll` checks the network the board is on.
             Default: `RESCAN_MS`.
         timeout (int): seconds a join waits for the network.
-        module (str): the module holding ``WIFI_SSID`` and ``WIFI_PASSWORD``,
-            as in `wifi_manager.connect`.
         background (bool): scan on a thread of its own. Default: for the
             board's own station, where MicroPython has threads.
     """
@@ -74,13 +72,12 @@ class WifiNet(endpointkit.Provider):
     name = "wifi"
     resources = ("radio.wifi",)
 
-    def __init__(self, radio=None, rescan_ms=None, timeout=wifi_manager.JOIN_TIMEOUT_S, module="secrets", background=None):
+    def __init__(self, radio=None, rescan_ms=None, timeout=wifi_manager.JOIN_TIMEOUT_S, background=None):
         endpointkit.Provider.__init__(self)
         own = radio is None
         self.radio = wifi_manager._radio() if own else radio
         self.rescan_ms = RESCAN_MS if rescan_ms is None else rescan_ms
         self.timeout = timeout
-        self.module = module
         self.background = (own and _threads()) if background is None else background
         self._seen = {}  # ssid -> (rssi, secured), from the last scan
         self._wanted = False  # a scan was asked for: the next poll does it
@@ -193,8 +190,8 @@ class WifiNet(endpointkit.Provider):
         where the radio can't join in the background."""
         if getattr(self.radio, "start", None) is None:
             return False
-        saved = [n for n in wifi_manager._known(self.module) if n["ssid"] == first]
-        saved += [n for n in wifi_manager._known(self.module) if n["ssid"] != first]
+        saved = [n for n in wifi_manager._known() if n["ssid"] == first]
+        saved += [n for n in wifi_manager._known() if n["ssid"] != first]
         if not saved:
             return False
         self._rejoin = [saved, 0, _ticks_ms()]
@@ -226,7 +223,7 @@ class WifiNet(endpointkit.Provider):
     def _password(self, ssid, known=None):
         """The password a known network was joined with; "" for an open one, None when unknown.
         *known* is `wifi_manager._known`'s list, when the caller has read it already."""
-        for n in wifi_manager._known(self.module) if known is None else known:
+        for n in wifi_manager._known() if known is None else known:
             if n["ssid"] == ssid:
                 return n.get("password") or ""
         seen = self._seen.get(ssid)
@@ -238,7 +235,7 @@ class WifiNet(endpointkit.Provider):
         self._last = _ticks_ms()
         self._on = current, address = self._look()
         # The saved networks are read once for the whole list, not once a network.
-        known = wifi_manager._known(self.module)
+        known = wifi_manager._known()
         names = sorted(self._seen, key=lambda s: -self._seen[s][0])
         if current and current not in self._seen:
             names.insert(0, current)

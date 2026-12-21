@@ -137,7 +137,7 @@ def load_board_config():
         wifi = None
     desktop = sys.platform in ("linux", "darwin", "win32", "webassembly", "emscripten")
     if network is None and wifi is None and not desktop:
-        raise RuntimeError("Connect Wi-Fi first with wifi_manager.connect(), secrets.py or settings.toml, or install a display board_config.")
+        raise RuntimeError("Connect Wi-Fi first with wifi_manager.connect() or settings.toml, or install a display board_config.")
     if (network is not None or wifi is not None) and not _wifi_connected(network, wifi):
         try:
             import wifi_manager
@@ -147,7 +147,7 @@ def load_board_config():
         else:
             wifi_manager.connect(setup=False)
         if not _wifi_connected(network, wifi):
-            raise RuntimeError("Connect Wi-Fi first with wifi_manager.connect(), secrets.py or settings.toml, or install a display board_config.")
+            raise RuntimeError("Connect Wi-Fi first with wifi_manager.connect() or settings.toml, or install a display board_config.")
 
     from displaydev.remotedisplay import RemoteDisplay
 

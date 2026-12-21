@@ -82,13 +82,14 @@ omip.install("github:PyDevices/omnipython/board_configs/fbdisplay/esp32-s3-touch
 ```
 
 If the board is offline, `omip` has `wifi_manager` join the network in
-`secrets.py`, and with no `secrets.py` it asks at the REPL and only saves what you type if you say so. To
-skip the question, put `secrets.py` on the board first, as two plain assignments.
-It holds credentials and is per-user, so it's not in any package:
+`settings.toml` or one the board remembers. With none, it asks at the REPL and
+only remembers what you type if you say so. To skip the question, put
+`settings.toml` at the top of the board's drive first, as two lines. It holds
+credentials and is per-user, so it's not in any package:
 
-```python
-WIFI_SSID = "..."
-WIFI_PASSWORD = "..."
+```toml
+CIRCUITPY_WIFI_SSID = "..."
+CIRCUITPY_WIFI_PASSWORD = "..."
 ```
 
 The same file is all `mcuctl wifi enable` needs to set the board up for
@@ -251,9 +252,9 @@ which forces one — the board comes back with `boot.py` and nothing else, and
 everything in §2 has to run again.
 
 Worth knowing before you reflash rather than after: if the board is on Wi-Fi,
-keep `wifi.py` and `secrets.py` somewhere you can push back in two `mpremote`
+keep `wifi.py` and `settings.toml` somewhere you can push back in two `mpremote`
 commands, because they are the two files that let the board fetch the rest for
-itself. Keep `secrets.py` outside any repository, somewhere only you can read.
+itself. Keep `settings.toml` outside any repository, somewhere only you can read.
 
 ## 5. Iterating without installing
 

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Wi-Fi and BLE coexistence, board side: a TCP source on Wi-Fi beside the nus gate.
 
-Joins Wi-Fi with this board's own ``secrets.py`` (never printed), then serves
+Joins Wi-Fi with this board's own ``settings.toml`` (never printed), then serves
 a TCP stream of zeros on port 5001 to anyone who connects (a laptop measures
 Wi-Fi throughput by reading it, see ``tcp_pull.py``). With ``BLE = True`` it
 then runs ``nus_server.py``'s gate (copy that file to the board's root
@@ -31,10 +31,10 @@ def log(*parts):
 
 
 async def join():
-    import secrets
+    import boarddev
 
-    ssid = getattr(secrets, "WIFI_SSID", None) or getattr(secrets, "ssid", None)
-    password = getattr(secrets, "WIFI_PASSWORD", None) or getattr(secrets, "password", None) or ""
+    ssid = boarddev.env_get("CIRCUITPY_WIFI_SSID")
+    password = boarddev.env_get("CIRCUITPY_WIFI_PASSWORD", "")
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
     if not wlan.isconnected():

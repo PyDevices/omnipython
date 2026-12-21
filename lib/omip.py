@@ -2026,10 +2026,11 @@ _never_ask = False
 def connect(prompt=True, timeout=30):
     """Join Wi-Fi with `wifi_manager`, if the board isn't on it already.
 
-    Already connected, it does nothing. Otherwise `wifi_manager` uses a `secrets`
-    module or `settings.toml`, and failing those asks at the REPL. A typed password
-    is only saved if you say so. Without `wifi_manager` it prints how to get online
-    and returns `False`. A board on Ethernet or USB networking can install anyway.
+    Already connected, it does nothing. Otherwise `wifi_manager` uses the network
+    in `settings.toml` or one the board remembered, then an old `secrets.py`, and
+    failing those asks at the REPL. A typed password is only remembered if you
+    say so. Without `wifi_manager` it prints how to get online and returns
+    `False`. A board on Ethernet or USB networking can install anyway.
 
     Args:
         prompt (bool): Whether it may ask. A program with no one at the REPL

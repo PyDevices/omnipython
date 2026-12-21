@@ -109,15 +109,15 @@ With the board's remote access on, [mcuctl](https://github.com/PyDevices/mcuctl)
 and Workbench can reach it without a cable. Each interpreter uses the files it
 already reads, so stock firmware needs nothing from PyDevices.
 
-**MicroPython.** Put a `secrets.py` on the board with `WIFI_SSID` and
-`WIFI_PASSWORD`, then run `mcuctl wifi enable` over USB. It shows you the change
-and writes two files: `/webrepl_cfg.py` with `PASS = "..."` (4 to 9 characters),
+**MicroPython.** Put a `settings.toml` on the board with `CIRCUITPY_WIFI_SSID`
+and `CIRCUITPY_WIFI_PASSWORD`, then run `mcuctl wifi enable` over USB. It shows
+you the change and writes two files: `/webrepl_cfg.py` with `PASS = "..."` (4 to 9 characters),
 and a block at the top of `boot.py` that joins the network with `network.WLAN`
 and calls `webrepl.start()`. Set a `hostname` when you connect, and the board
 answers as `NAME.local`:
 
 ```bash
-mcuctl put secrets.py /secrets.py
+mcuctl put settings.toml /settings.toml
 mcuctl wifi enable
 mcuctl exec -d ws://kitchen-panel.local "print(1 + 1)"
 ```
@@ -125,14 +125,13 @@ mcuctl exec -d ws://kitchen-panel.local "print(1 + 1)"
 `mcuctl wifi disable` puts both files back as they were. If the board has
 `wifi_manager`, the block tries `wifi_manager.connect(setup=False)` first, so
 it joins any network the board remembers; without it the block joins the one in
-`secrets.py`.
+`settings.toml`.
 
-**CircuitPython.** The same `secrets.py`, or `CIRCUITPY_WIFI_SSID` and
-`CIRCUITPY_WIFI_PASSWORD` already in `settings.toml`. `mcuctl wifi enable` puts
+**CircuitPython.** The same `settings.toml`. `mcuctl wifi enable` puts
 the missing settings, and `CIRCUITPY_WEB_API_PASSWORD`, at the top of
 `settings.toml`; reset the board and it serves CircuitPython's web workflow.
 CircuitPython has no WebREPL, so `webrepl_cfg.py` is MicroPython-only.
-`wifi_manager` reads the same `settings.toml` and `secrets.py`.
+`wifi_manager` reads the same `settings.toml` on both.
 
 WebREPL and the web workflow have no encryption, so treat their passwords as a
 courtesy lock on your own network. mcuctl's
@@ -221,22 +220,27 @@ for the `pygraphics` page.
 
 ## Which networks it knows
 
-Put `WIFI_SSID` and `WIFI_PASSWORD` in `secrets.py` to give the board a
-network to join. You can also use lowercase `ssid` and `password` variables,
-or a dictionary named `secrets` with those lowercase keys. Uppercase
-variables take precedence, then lowercase variables, then the dictionary.
+Put `CIRCUITPY_WIFI_SSID` and `CIRCUITPY_WIFI_PASSWORD` in `settings.toml`
+at the top of the board's drive to give it a network to join. It works the same
+on MicroPython and CircuitPython, and `wifi_manager` reads it through
+`boarddev.env_get`. Quote the password, even when it is all digits. When the
+same network is also remembered, the password in `settings.toml` wins.
+`connect()` also tries every remembered network. Once a board has joined
+through `connect()`, you can delete the two lines.
 
-On CircuitPython you can also put `CIRCUITPY_WIFI_SSID` and
-`CIRCUITPY_WIFI_PASSWORD` in `settings.toml`. When the same network is in
-both files, `secrets.py` takes precedence in `connect()`. `connect()` also
-tries remembered networks. Once a board has joined through `connect()`, you
-can delete `secrets.py`.
+A board that still has a `secrets.py` keeps joining for now: it is read only as
+a last resort, after `settings.toml` and the remembered networks, and the board
+logs a warning once per boot. A later release stops reading it.
+[Move your Wi-Fi settings out of secrets.py](upgrade-wifi-from-secrets.md)
+converts it, and lists the arguments and calls that went with it.
 
-To join from the REPL, call `connect_repl()`. It tries the credential files
-in order and asks for a network if they don't work. Press Enter to skip.
-If you type a password and the join succeeds, it asks before saving it.
-On CircuitPython it prompts only when the serial console is connected.
-`omip.connect()` uses this path when the board is offline.
+To join from the REPL, call `connect_repl()`. It tries `settings.toml`, then
+the networks the board remembers, then an old `secrets.py`, and asks for a
+network if none of them works. Press Enter to skip. If you type a password and
+the join succeeds, it asks before remembering the network on the board. It
+never writes `settings.toml`. On CircuitPython it prompts only when the serial
+console is connected. `omip.connect()` uses this path when the board is
+offline.
 
 When it knows one network, it joins it straight away. When it knows more, it
 scans first and tries the known networks it saw, strongest first, then the
@@ -260,23 +264,21 @@ join after 30 seconds, and shares those seconds among the known networks, so
 one that turns the board away can't use them all. On MicroPython a network
 then goes on joining in the background: the strongest one the deadline left
 untried, or the strongest of all when every one has failed. The board reaches
-`main.py` and gets on the network when an access point lets it in.
+`main.py` and gets on the network when an access point lets it in. A board
+with an old `secrets.py` keeps a share of those seconds for it, enough for one
+join, so the file still gets its turn.
 
 A board with a fixed address (`ifconfig()` set before the join) counts as
 connected only once the station has a link, so it joins at boot and rejoins
 after a drop.
 
-`wifi.connect_from_secrets()` is deprecated. It calls `connect()` with
-`setup=False` and `ntp=True`, and only exists for boards whose `boot.py` still
-calls it. Use `connect()` in new code.
-
 Remembered networks live here, with their passwords in plain text, as in
-`secrets.py`:
+`settings.toml`:
 
 | Where | Store |
 |---|---|
 | MicroPython on ESP32 | NVS namespace `wifi_manager`: survives a filesystem wipe, not `esptool erase_flash` |
-| Other MicroPython ports | `/wifi_networks.json` (`CACHE_FILE`) |
+| Other MicroPython ports | `wifi_networks.json` at the top of the board's writable drive (`CACHE_FILE`): `/flash` where the port has one, otherwise `/` |
 | CircuitPython | `microcontroller.nvm` from `NVM_OFFSET` (first 1024 bytes, or half on smaller NVM, leaving the rest for `nvs`), writable while CIRCUITPY is mounted |
 
 It keeps 16 at most, dropping the oldest if a record exceeds the storage limit.
@@ -299,8 +301,8 @@ endpointkit.pair("wifi:Cafe", "espresso")
 ```
 
 The network the board is on is `connected`, and registering chooses it when
-nothing else is chosen. A network the board knows (from `secrets.py`,
-`settings.toml`, or a join before) is `available`, and choosing it joins it.
+nothing else is chosen. A network the board knows (from `settings.toml`
+or a join before) is `available`, and choosing it joins it.
 A new secured network `needs pairing`: `pair()` with its password joins it,
 or raises `ValueError("Wrong password for Cafe. Back on Home")`. Joining
 leaves the network the board was on, so when the new one fails it goes back
@@ -348,12 +350,12 @@ sets another.
 
 | Call | Does |
 |---|---|
-| `connect(*, setup=True, hostname=None, display_drv=None, timeout=20, wait=True, ntp=False, module="secrets")` | Joins a known network and returns its IPv4 address. With none in range, runs setup mode, or returns `None` when `setup=False`. |
-| `connect_repl(*, prompt=True, timeout=20)` | Tries the credential files, then offers a REPL prompt. Returns whether the board is online. Pass `prompt=False` to skip the prompt. |
+| `connect(*, setup=True, hostname=None, display_drv=None, timeout=20, wait=True, ntp=False)` | Joins a known network and returns its IPv4 address. With none in range, runs setup mode, or returns `None` when `setup=False`. |
+| `connect_repl(*, prompt=True, timeout=20)` | Tries `settings.toml`, the remembered networks and an old `secrets.py`, then offers a REPL prompt. Returns whether the board is online. Pass `prompt=False` to skip the prompt. |
 | `run(*, hostname=None, display_drv=None, timeout=20)` | Starts setup mode now and returns the address of the network joined, or `None` after `cancel()`. |
 | `cancel()` | Ends a waiting setup mode without a network. Call it from a timer or another app. |
 | `networks()` | The remembered SSIDs. |
-| `forget(ssid=None)` | Forgets one remembered network, or all of them. A network still in `secrets.py` comes back the next time it's joined. |
+| `forget(ssid=None)` | Forgets one remembered network, or all of them. A network still in `settings.toml` comes back the next time it's joined. |
 | `power_save()` | Whether the radio may sleep between beacons: the remembered choice, or `True` on a board with a battery fitted. |
 | `set_power_save(on)` | Remembers power saving on (`True`), off (`False`) or back to the default (`None`), and applies it now. |
 
@@ -363,8 +365,9 @@ sets another.
 `ntp=True` sets the clock once a network is joined. `wait=False` starts
 joining the first known network and returns `None` at once, for an app that
 can't stall: poll `wifi.radio.connected`, or call it again after a drop (on
-CircuitPython a join can't run in the background, so it waits). `module` names
-the module that holds `WIFI_SSID` and `WIFI_PASSWORD` when it isn't `secrets`.
+CircuitPython a join can't run in the background, so it waits). It starts one
+network only, so an old `secrets.py` is read just when nothing is in
+`settings.toml` or remembered.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -373,4 +376,4 @@ the module that holds `WIFI_SSID` and `WIFI_PASSWORD` when it isn't `secrets`.
 | `RESCAN_S` | `60` | Seconds between looks for a known network while `connect()`'s setup mode waits |
 | `REFUSED_RETRY_S` | `120` | Seconds to keep trying when a network refuses a password that has joined it before; `0` gives up after two rounds |
 | `NVM_OFFSET` | `0` | CircuitPython: where the record starts in `microcontroller.nvm` |
-| `CACHE_FILE` | `"/wifi_networks.json"` | MicroPython ports without `esp32.NVS` |
+| `CACHE_FILE` | `"/wifi_networks.json"` | MicroPython ports without `esp32.NVS`; on a port with a `/flash` drive the file goes there |

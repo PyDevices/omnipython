@@ -21,6 +21,7 @@ boards, a desktop, a browser and an Android phone.
 - [multimer](guides/timers.md)
 - [Run things in the background](guides/background-tasks.md)
 - [Upgrade multimer from OmniPython 0.5](guides/upgrade-multimer-from-0.5.md)
+- [Move your Wi-Fi settings out of secrets.py](guides/upgrade-wifi-from-secrets.md)
 - [Portable audio](guides/audio.md)
 - [USB, both ways round](guides/usb.md)
 - [bledev: Bluetooth Low Energy](guides/bluetooth-le.md)

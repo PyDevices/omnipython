@@ -126,7 +126,7 @@ It differs from CircuitPython in these ways:
 - `Network.authmode` is the port's integer.
 - There is no `socketpool`: use `socket` or `requests`.
 
-To join from `secrets.py` or a network the board remembered, use
+To join the network in `settings.toml` or a network the board remembered, use
 [`wifi_manager`](../guides/wifi.md), which also runs on CircuitPython.
 
 ## usb_hid

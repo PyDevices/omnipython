@@ -239,10 +239,9 @@ class Hotspot:
 
     Joining leaves whatever network the board was on. ``deinit()`` takes
     the access point down, leaves the hotspot, and rejoins the network the
-    board joins at boot (``secrets.py`` on MicroPython, ``settings.toml`` on
-    CircuitPython) if it was on one. A MicroPython board on a fixed address
-    takes one from the host while it is joined and gets its own back at
-    ``deinit()``.
+    board joins at boot (``settings.toml``, or a remembered network) if it
+    was on one. A MicroPython board on a fixed address takes one from the host
+    while it is joined and gets its own back at ``deinit()``.
 
     ``start()`` and ``join()`` are the two halves on their own, for a
     program that decides the roles itself.

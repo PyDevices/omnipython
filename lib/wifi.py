@@ -11,10 +11,10 @@ Board code written for CircuitPython runs unchanged::
     wifi.radio.connect("ssid", "password")      # raises ConnectionError on failure
     print(wifi.radio.ipv4_address, wifi.radio.ap_info.rssi)
 
-To join a network from ``secrets.py`` or one the board remembered, use
+To join the network in ``settings.toml`` or one the board remembered, use
 ``wifi_manager.connect()`` (``docs/guides/wifi.md``); it runs on CircuitPython
-too.  ``connect_from_secrets()`` here only calls it, for boards whose ``boot.py``
-still does.
+too.  ``connect_from_secrets()`` here only calls it, for boards whose
+``boot.py`` still does.
 
 This file is self-contained on purpose: it is the one you copy onto a board by
 hand so that ``mip`` has a network, with ``radio.connect()``.  On CircuitPython
@@ -449,9 +449,16 @@ def connect_from_secrets(module="secrets", *, wait=True, ntp=True, timeout=None)
     """Deprecated: call ``wifi_manager.connect()``, which this now does.
 
     Boards set up before the move still have this call in their ``boot.py``.
-    ``wifi_manager`` reads the credentials and joins the network with setup mode
-    disabled. The ``wifi_manager`` package includes both files.
+    ``wifi_manager`` joins the network in ``settings.toml``, a remembered one,
+    or, as a last resort for now, the one in ``secrets.py``, with setup mode
+    disabled. ``module`` must stay ``"secrets"``: another module name raises
+    ``ValueError``, because ``wifi_manager`` no longer takes one.
     """
+    if module != "secrets":
+        raise ValueError(
+            "connect_from_secrets(module=%r) is not supported any more: put the network in "
+            "settings.toml (CIRCUITPY_WIFI_SSID, CIRCUITPY_WIFI_PASSWORD) and call wifi_manager.connect()" % (module,)
+        )
     import wifi_manager
 
     return bool(
@@ -459,7 +466,6 @@ def connect_from_secrets(module="secrets", *, wait=True, ntp=True, timeout=None)
             setup=False,
             wait=wait,
             ntp=ntp,
-            module=module,
             timeout=_TIMEOUT_S if timeout is None else timeout,
         )
     )

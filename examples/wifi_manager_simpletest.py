@@ -3,14 +3,15 @@
 # SPDX-License-Identifier: MIT
 """Join a known Wi-Fi network, and choose whether the radio may sleep.
 
-Joins the strongest network the board knows, from secrets.py or an earlier
+Joins the strongest network the board knows, from settings.toml or an earlier
 join, and prints its address and the networks it remembers. Then it
 applies POWER_SAVE: power saving lets the radio sleep between the access
 point's beacons, which saves battery but makes every reply to the board
 wait. By default it's off on a board with no battery, and on with one.
 
-Needs: a board with Wi-Fi and OmniPython's wifi_manager, with a secrets.py
-that holds WIFI_SSID and WIFI_PASSWORD, or a network it joined before.
+Needs: a board with Wi-Fi and OmniPython's wifi_manager, with a settings.toml
+that holds CIRCUITPY_WIFI_SSID and CIRCUITPY_WIFI_PASSWORD, or a network it
+joined before.
 
 Run it:
 
