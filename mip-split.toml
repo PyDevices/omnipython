@@ -113,7 +113,7 @@ top-level = true
 # Index-only dependencies are installed by mip but not frozen into firmware.
 [pdwidgets]
 top-level = true
-index-deps = ["pygraphics"]
+index-deps = ["omnipython-core", "pygraphics", "palettes"]
 
 [midiports]
 top-level = true
