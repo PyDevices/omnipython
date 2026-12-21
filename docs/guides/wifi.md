@@ -232,8 +232,9 @@ A `secrets.py` isn't read any more: a board that has one logs a warning once per
 boot. [Move your Wi-Fi settings out of secrets.py](upgrade-wifi-from-secrets.md)
 converts it, and lists the arguments and calls that went with it.
 
-To join from the REPL, call `connect_repl()`. It tries `settings.toml` and
-asks for a network if that doesn't work. Press Enter to skip. If you type a
+To join from the REPL, call `connect_repl()`. It tries `settings.toml`, then
+the networks the board remembers, and asks for a network if none of them
+works. Press Enter to skip. If you type a
 password and the join succeeds, it asks before remembering the network on the
 board. It never writes `settings.toml`.
 On CircuitPython it prompts only when the serial console is connected.
@@ -346,7 +347,7 @@ sets another.
 | Call | Does |
 |---|---|
 | `connect(*, setup=True, hostname=None, display_drv=None, timeout=20, wait=True, ntp=False)` | Joins a known network and returns its IPv4 address. With none in range, runs setup mode, or returns `None` when `setup=False`. |
-| `connect_repl(*, prompt=True, timeout=20)` | Tries `settings.toml`, then offers a REPL prompt. Returns whether the board is online. Pass `prompt=False` to skip the prompt. |
+| `connect_repl(*, prompt=True, timeout=20)` | Tries `settings.toml` and the remembered networks, then offers a REPL prompt. Returns whether the board is online. Pass `prompt=False` to skip the prompt. |
 | `run(*, hostname=None, display_drv=None, timeout=20)` | Starts setup mode now and returns the address of the network joined, or `None` after `cancel()`. |
 | `cancel()` | Ends a waiting setup mode without a network. Call it from a timer or another app. |
 | `networks()` | The remembered SSIDs. |

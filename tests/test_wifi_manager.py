@@ -207,6 +207,37 @@ class SavingLeavesSettingsAloneTest(unittest.TestCase):
                 self.assertEqual(toml.read_bytes(), original)
                 self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["settings.toml"])
 
+    def test_a_remembered_network_is_joined_the_next_time_without_asking(self):
+        stored = []
+        answers = iter(["sample", "fake-pass2", "y"])
+        radio = mock.Mock()
+        radio.ip.return_value = None
+        radio.join.return_value = None
+
+        def ask(prompt=""):
+            try:
+                return next(answers)
+            except StopIteration:
+                raise AssertionError("asked again: " + prompt)
+
+        def remember(ssid, password, hidden=False):
+            stored.append({"ssid": ssid, "password": password})
+
+        with (
+            mock.patch.object(wm, "_radio", return_value=radio),
+            mock.patch.object(wm, "_CP", False),
+            mock.patch.object(wm, "_remember", remember),
+            mock.patch.object(wm, "_load", lambda: list(stored)),
+            mock.patch("builtins.input", ask),
+            _toml(),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertTrue(wm.connect_repl())
+            self.assertEqual(stored, [{"ssid": "sample", "password": "fake-pass2"}])
+            radio.join.reset_mock()
+            self.assertTrue(wm.connect_repl(), "offline again: joins the remembered network")
+            radio.join.assert_called_once_with("sample", "fake-pass2", wm.JOIN_TIMEOUT_S)
+
 
 class FakeRadio:
     """``scan()`` returns *seen*; ``join()`` takes its result for each SSID

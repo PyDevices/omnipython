@@ -271,13 +271,14 @@ def connect(
 
 
 def connect_repl(*, prompt=True, timeout=JOIN_TIMEOUT_S):
-    """Join from settings.toml or ask for a network at the REPL.
+    """Join from settings.toml or a remembered network, or ask for one at the REPL.
 
     Press Enter at the network prompt to skip Wi-Fi. A typed password is
-    remembered only if you say yes; settings.toml is never written. CircuitPython only asks with a serial console.
+    remembered only if you say yes, and settings.toml is never written.
+    CircuitPython only asks with a serial console.
 
     Args:
-        prompt (bool): Ask at the REPL if settings.toml did not work.
+        prompt (bool): Ask at the REPL if no known network joined.
         timeout (int): Seconds to wait for each network.
 
     Returns:
@@ -286,7 +287,7 @@ def connect_repl(*, prompt=True, timeout=JOIN_TIMEOUT_S):
     radio = _radio()
     if radio.ip():
         return True
-    for net in _from_settings():
+    for net in _known():
         if _join_repl(radio, net["ssid"], net["password"], timeout):
             return True
     if not prompt:
