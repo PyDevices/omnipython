@@ -99,6 +99,63 @@ def _print_trace(exc):
         traceback.print_exception(type(exc), exc, exc.__traceback__)
 
 
+def pin(ident):
+    """Name a pin once for MicroPython and CircuitPython: the board's own pin object.
+
+    Code that takes a pin object, such as ``alarm.pin.PinAlarm``, wants a
+    ``machine.Pin`` on MicroPython and a ``microcontroller.Pin`` on
+    CircuitPython. This returns whichever the running interpreter takes::
+
+        from boarddev import pin
+
+        crown = pin(21)
+
+    Args:
+        ident: A GPIO number, a pin name (a name from ``board`` or
+            ``microcontroller.pin`` on CircuitPython, whichever name the port
+            accepts on MicroPython), or a pin already of the right kind.
+
+    Returns:
+        A ``machine.Pin`` or a ``microcontroller.Pin``.
+
+    Raises:
+        ValueError: There's no such pin on this board.
+        TypeError: *ident* isn't a number, a name or a pin.
+    """
+    import sys
+
+    if sys.implementation.name != "circuitpython":
+        import machine
+
+        if isinstance(ident, machine.Pin):
+            return ident
+        if isinstance(ident, (int, str)):
+            return machine.Pin(ident)
+        raise TypeError("a pin is a number, a name or a machine.Pin, not %r" % (ident,))
+    import board
+    import microcontroller
+
+    if isinstance(ident, microcontroller.Pin):
+        return ident
+    if isinstance(ident, int):
+        # CircuitPython names a GPIO "GPIO11"; Blinka's RP2040 bridges name it "GP11".
+        for name in ("GPIO%d" % ident, "GP%d" % ident):
+            found = getattr(microcontroller.pin, name, None)
+            if found is not None:
+                return found
+        raise ValueError("no pin GPIO%d on this board; pass a name from board or microcontroller.pin" % ident)
+    if isinstance(ident, str):
+        found = getattr(board, ident, None) or getattr(microcontroller.pin, ident, None)
+        if found is None:
+            raise ValueError("no pin named %s in board or microcontroller.pin" % ident)
+        return found
+    # machine.Pin from the CircuitPython shim carries its own pin as .id.
+    inner = getattr(ident, "id", None)
+    if isinstance(inner, microcontroller.Pin):
+        return inner
+    raise TypeError("a pin is a number, a name or a microcontroller.Pin, not %r" % (ident,))
+
+
 def status_light(light):
     """Set the board's light once and return its wiring for ``STATUS_LIGHT``.
 
