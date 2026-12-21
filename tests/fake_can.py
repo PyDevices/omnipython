@@ -9,7 +9,8 @@ of ``[id, memoryview, flags, errors]``, or None.  A remote frame comes back
 with a memoryview of zeros as long as its DLC.  ``set_filters()`` takes None
 (everything), an empty list (nothing) or ``(id, mask, flags)`` tuples whose
 extended flag has to agree, like the controller's own; it ignores the remote
-flag, as the ESP32's single filter does.
+flag, as the ESP32's single filter does.  Each controller number has one
+object: opening it again sets that object up afresh.
 """
 
 clock = [0]
@@ -52,6 +53,10 @@ class FakeCAN:
 
     unsupported_modes = ()
     instances = []
+    controllers = {}
+
+    def __new__(cls, can_id, **kwargs):
+        return FakeCAN.controllers.setdefault(can_id, object.__new__(cls))
 
     def __init__(self, can_id, **kwargs):
         self.can_id = can_id
@@ -69,6 +74,8 @@ class FakeCAN:
         FakeCAN.instances.append(self)
 
     def set_filters(self, filters):
+        if self.bus_state == self.STATE_STOPPED:
+            raise OSError(22, "EINVAL")
         if self.bus_state == self.STATE_BUS_OFF:
             raise OSError(5, "EIO")
         self.filters = filters if filters is None else list(filters)

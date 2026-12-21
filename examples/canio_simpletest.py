@@ -9,8 +9,8 @@ API and runs unchanged on both interpreters. It prints "Received 0x123
 b'hello'" when it works.
 
 Needs: a board with a CAN (TWAI) controller and one free pin, the canbus
-driver, and firmware with canio (CircuitPython) or machine.CAN (OmniPython's
-MicroPython).
+driver, and CircuitPython with canio, or MicroPython with machine.CAN and the
+canio package.
 
 Run it:
 

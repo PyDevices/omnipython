@@ -9,6 +9,6 @@ metadata(
     version="0.0.0",
 )
 
-# Needs firmware that has machine.CAN, as OmniPython builds for the ESP32 family do.
+# Needs firmware that has machine.CAN, which no released OmniPython firmware does yet.
 
 module("canio.py", base_path="../../lib")

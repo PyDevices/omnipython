@@ -40,6 +40,7 @@ class CanioCase(unittest.TestCase):
     def setUp(self):
         clock[0] = 0
         FakeCAN.instances = []
+        FakeCAN.controllers = {}
         FakeCAN.unsupported_modes = ()
         self.canio = _load()
         patcher = mock.patch.object(sys, "platform", "esp32")
@@ -144,6 +145,7 @@ class ConstructionTests(CanioCase):
                 can, fake = self.open(loopback=loopback, silent=silent)
                 self.assertEqual(fake.kwargs["mode"], mode)
                 self.assertEqual((can.loopback, can.silent), (loopback, silent))
+                can.deinit()
 
     def test_a_mode_the_controller_lacks_fails_loudly(self):
         FakeCAN.unsupported_modes = (FakeCAN.MODE_SILENT_LOOPBACK,)
@@ -391,6 +393,19 @@ class ListenerTests(CanioCase):
                     raise RuntimeError("the real failure")
         self.assertTrue(FakeCAN.instances[-1].deinited)
 
+    def test_the_context_managers_close_a_stopped_controller_and_keep_the_error(self):
+        for listens in (False, True):
+            with self.subTest(listens=listens):
+                with self.assertRaisesRegex(RuntimeError, "the real failure"):
+                    with self.open()[0] as can:
+                        listener = can.listen()
+                        can._controller.bus_state = FakeCAN.STATE_STOPPED
+                        if listens:
+                            with listener:
+                                raise RuntimeError("the real failure")
+                        raise RuntimeError("the real failure")
+                self.assertTrue(FakeCAN.instances[-1].deinited)
+
     def test_a_filter_error_on_a_live_controller_still_raises(self):
         can, fake = self.open()
         listener = can.listen()
@@ -417,6 +432,31 @@ class ListenerTests(CanioCase):
 
 
 class CanTests(CanioCase):
+    def test_a_controller_that_is_open_cannot_be_opened_again(self):
+        first, fake = self.open(baudrate=500000)
+        with self.assertRaises(ValueError):
+            self.canio.CAN(6, 6, baudrate=125000)
+        self.assertEqual(fake.kwargs["bitrate"], 500000)
+        first.send(self.canio.Message(0x10, b"a"))
+        self.canio.CAN(6, 6, controller=2).deinit()
+        first.deinit()
+        second, _ = self.open(baudrate=125000)
+        first.deinit()
+        with self.assertRaises(ValueError):
+            self.canio.CAN(6, 6)
+        second.send(self.canio.Message(0x10, b"a"))
+
+    def test_a_failed_open_frees_the_controller(self):
+        FakeCAN.unsupported_modes = (FakeCAN.MODE_LOOPBACK,)
+        with self.assertRaises(ValueError):
+            self.open()
+        FakeCAN.unsupported_modes = ()
+        with mock.patch.object(FakeCAN, "set_filters", side_effect=OSError(5, "EIO")):
+            with self.assertRaises(OSError):
+                self.open()
+        self.assertTrue(FakeCAN.instances[-1].deinited)
+        self.open()
+
     def test_the_state_names_the_buses_state(self):
         can, fake = self.open()
         for number, name in (

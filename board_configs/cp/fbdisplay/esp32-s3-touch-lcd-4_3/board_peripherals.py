@@ -92,7 +92,7 @@ class _ExpanderPin:
 
 
 def can(baudrate=500_000, **kwargs):
-    """The TJA1051 CAN transceiver on GPIO20 (TX) and GPIO19 (RX), as ``canio.CAN``.
+    """The TJA1051 CAN transceiver on GPIO20 (TX) and GPIO19 (RX), as ``canio.CAN``. Unproven.
 
     GPIO19 and GPIO20 are the S3's USB pins. A CircuitPython build with USB
     device support holds them, and then ``canio.CAN`` raises ``ValueError``

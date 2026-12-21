@@ -9,9 +9,9 @@ interpreters and the two boards can differ. The listener prints "Received"
 and a rising number when it works, or "Bus is quiet" each second.
 
 Needs: two boards, each with a CAN (TWAI) controller, a transceiver, the
-canbus driver, and firmware with canio (CircuitPython) or machine.CAN
-(OmniPython's MicroPython). Join CAN-H to CAN-H and CAN-L to CAN-L, with a
-120 ohm resistor across the pair at each end; many boards have one fitted.
+canbus driver, and CircuitPython with canio, or MicroPython with machine.CAN
+and the canio package. Join CAN-H to CAN-H and CAN-L to CAN-L, with a 120 ohm
+resistor across the pair at each end; many boards have one fitted.
 
 Run it:
 

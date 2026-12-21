@@ -62,6 +62,10 @@ from machine import CAN as _CAN
 
 _STANDARD_ID_BITS = 0x7FF
 _EXTENDED_ID_BITS = 0x1FFFFFFF
+# The controller numbers that open CAN objects hold.  machine.CAN gives every
+# caller the same object for a number, so a second CAN would take over the first.
+_in_use = set()
+
 _DEINIT_MESSAGE = "Object has been deinitialized and can no longer be used. Create a new object."
 
 
@@ -315,7 +319,8 @@ class CAN:
 
     Raises:
         ValueError: A pin is given on a port with fixed pins, or none on ESP32,
-            or the controller can't run the mode asked for.
+            or the controller can't run the mode asked for, or another `CAN`
+            has the controller open.
     """
 
     def __init__(self, tx, rx, *, baudrate=250000, loopback=False, silent=False, auto_restart=False, controller=1):
@@ -335,9 +340,18 @@ class CAN:
             mode = _CAN.MODE_SILENT
         else:
             mode = _CAN.MODE_NORMAL
+        if controller in _in_use:
+            raise ValueError("All CAN peripherals are in use")
         self._controller = _CAN(controller, bitrate=baudrate, mode=mode, **pins)
-        # Nothing is received until a Listener asks for it.
-        self._controller.set_filters([])
+        self._number = controller
+        _in_use.add(controller)
+        try:
+            # Nothing is received until a Listener asks for it.
+            self._controller.set_filters([])
+        except Exception:
+            self._listener = None
+            self.deinit()
+            raise
         self._baudrate = baudrate
         self._loopback = bool(loopback)
         self._silent = bool(silent)
@@ -355,7 +369,10 @@ class CAN:
 
     def _clear_filters(self):
         """Accept nothing again.  A bus-off controller refuses (OSError), so
-        the clear waits for the restart instead of hiding the caller's error."""
+        the clear waits for the restart instead of hiding the caller's error.
+        A stopped one has no filters to clear."""
+        if self._controller.state() == _CAN.STATE_STOPPED:
+            return
         try:
             self._controller.set_filters([])
         except OSError:
@@ -500,8 +517,11 @@ class CAN:
         if controller is None:
             return
         if self._listener is not None:
-            self._listener.deinit()
+            # Its filters go with the controller, so there is nothing to clear.
+            self._listener._can = None
+            self._listener = None
         self._controller = None
+        _in_use.discard(self._number)
         controller.deinit()
 
     def __enter__(self):
