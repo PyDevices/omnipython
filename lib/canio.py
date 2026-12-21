@@ -285,7 +285,7 @@ class Listener:
         if can is not None and can._listener is self:
             can._listener = None
             if can._controller is not None:
-                can._controller.set_filters([])
+                can._clear_filters()
 
     def __enter__(self):
         self._check()
@@ -341,6 +341,7 @@ class CAN:
         self._loopback = bool(loopback)
         self._silent = bool(silent)
         self._listener = None
+        self._filters_stale = False
         self._auto_restart = False
         self.auto_restart = auto_restart
 
@@ -350,6 +351,22 @@ class CAN:
 
     def _bus_off(self):
         return self._controller.state() == _CAN.STATE_BUS_OFF
+
+    def _clear_filters(self):
+        """Accept nothing again.  A bus-off controller refuses (OSError), so
+        the clear waits for the restart instead of hiding the caller's error."""
+        try:
+            self._controller.set_filters([])
+        except OSError:
+            if not self._bus_off():
+                raise
+            self._filters_stale = True
+
+    def _restart_controller(self):
+        self._controller.restart()
+        if self._filters_stale:
+            self._filters_stale = False
+            self._controller.set_filters([])
 
     @property
     def auto_restart(self):
@@ -362,7 +379,7 @@ class CAN:
         self._check()
         self._auto_restart = bool(value)
         if self._auto_restart and self._bus_off():
-            self._controller.restart()
+            self._restart_controller()
 
     @property
     def baudrate(self):
@@ -419,7 +436,7 @@ class CAN:
         """Restart the controller if it is in the bus-off state."""
         self._check()
         if self._bus_off():
-            self._controller.restart()
+            self._restart_controller()
 
     def listen(self, matches=None, *, timeout=10):
         """Start receiving the frames that match any of ``matches``.
@@ -468,7 +485,7 @@ class CAN:
         if message.id < 0 or message.id & ~(_EXTENDED_ID_BITS if message.extended else _STANDARD_ID_BITS):
             raise ValueError("id out of range")
         if self._auto_restart and self._bus_off():
-            self._controller.restart()
+            self._restart_controller()
         try:
             slot = self._controller.send(message.id, data, flags)
         except OSError as exc:

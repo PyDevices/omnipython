@@ -69,6 +69,8 @@ class FakeCAN:
         FakeCAN.instances.append(self)
 
     def set_filters(self, filters):
+        if self.bus_state == self.STATE_BUS_OFF:
+            raise OSError(5, "EIO")
         self.filters = filters if filters is None else list(filters)
 
     def _passes(self, can_id, flags):

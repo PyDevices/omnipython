@@ -361,6 +361,32 @@ class ListenerTests(CanioCase):
         self.assertEqual(fake.filters, [])
         can.listen().deinit()
 
+    def test_closing_a_listener_on_a_bus_off_controller_succeeds(self):
+        can, fake = self.open()
+        listener = can.listen([self.canio.Match(0x10)])
+        fake.bus_state = FakeCAN.STATE_BUS_OFF
+        listener.deinit()
+        fake.bus_state = FakeCAN.STATE_ACTIVE
+        self.assertEqual(fake.filters, [(0x10, 0x7FF, 0)])
+        fake.bus_state = FakeCAN.STATE_BUS_OFF
+        can.restart()
+        self.assertEqual(fake.filters, [])
+
+    def test_the_context_managers_close_on_a_bus_off_controller_and_keep_the_error(self):
+        with self.assertRaises(RuntimeError):
+            with self.open()[0] as can:
+                with can.listen() as listener:
+                    can._controller.bus_state = FakeCAN.STATE_BUS_OFF
+                    raise RuntimeError("the real failure")
+        self.assertTrue(FakeCAN.instances[-1].deinited)
+
+    def test_a_filter_error_on_a_live_controller_still_raises(self):
+        can, fake = self.open()
+        listener = can.listen()
+        fake.set_filters = lambda filters: (_ for _ in ()).throw(OSError(5, "EIO"))
+        with self.assertRaises(OSError):
+            listener.deinit()
+
     def test_a_deinitialised_listener_cannot_be_used(self):
         can, _ = self.open()
         listener = can.listen()
