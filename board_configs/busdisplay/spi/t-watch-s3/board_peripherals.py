@@ -380,24 +380,30 @@ def _sleep(ms=None, *, deep=False, wake=("crown",)):
     esp32.wake_on_gpio(pins=(), level=False)
     esp32.wake_on_ext0(pin=None, level=esp32.WAKEUP_ALL_LOW)
     esp32.wake_on_ext1(pins=(), level=esp32.WAKEUP_ALL_LOW)
-    if deep:
-        # Deep sleep wakes through the RTC controller: ext0 on the first line
-        # (which also keeps the RTC pads powered, so their pull-ups hold) and
-        # ext1 on the rest. The PMU's IRQ has no pull-up of its own and the
-        # chip leaves GPIO21's RTC pull-down on, so set each pad's pull-up.
-        for n in nums:
-            reg = _RTC_PAD_REG[n]
-            machine.mem32[reg] = (machine.mem32[reg] | (1 << 27)) & ~(1 << 28)
+    # Whatever raises between arming and waking (a refused sleep, Ctrl-C), the
+    # wakes come off again: the chip refuses touch or ULP wakes beside them.
+    try:
+        if deep:
+            # Deep sleep wakes through the RTC controller: ext0 on the first line
+            # (which also keeps the RTC pads powered, so their pull-ups hold) and
+            # ext1 on the rest. The PMU's IRQ has no pull-up of its own and the
+            # chip leaves GPIO21's RTC pull-down on, so set each pad's pull-up.
+            for n in nums:
+                reg = _RTC_PAD_REG[n]
+                machine.mem32[reg] = (machine.mem32[reg] | (1 << 27)) & ~(1 << 28)
+            if pins:
+                esp32.wake_on_ext0(pin=pins[0], level=esp32.WAKEUP_ALL_LOW)
+            if len(pins) > 1:
+                esp32.wake_on_ext1(pins=tuple(pins[1:]), level=esp32.WAKEUP_ALL_LOW)
+            machine.deepsleep(ms) if ms else machine.deepsleep()
+        # Light sleep wakes on the GPIOs themselves, which keep their pull-ups.
         if pins:
-            esp32.wake_on_ext0(pin=pins[0], level=esp32.WAKEUP_ALL_LOW)
-        if len(pins) > 1:
-            esp32.wake_on_ext1(pins=tuple(pins[1:]), level=esp32.WAKEUP_ALL_LOW)
-        machine.deepsleep(ms) if ms else machine.deepsleep()
-    # Light sleep wakes on the GPIOs themselves, which keep their pull-ups.
-    if pins:
-        esp32.wake_on_gpio(pins=tuple(pins), level=False)
-    machine.lightsleep(ms) if ms else machine.lightsleep()
-    esp32.wake_on_gpio(pins=(), level=False)
+            esp32.wake_on_gpio(pins=tuple(pins), level=False)
+        machine.lightsleep(ms) if ms else machine.lightsleep()
+    finally:
+        esp32.wake_on_gpio(pins=(), level=False)
+        esp32.wake_on_ext0(pin=None, level=esp32.WAKEUP_ALL_LOW)
+        esp32.wake_on_ext1(pins=(), level=esp32.WAKEUP_ALL_LOW)
     if machine.wake_reason() == machine.TIMER_WAKE:
         return "timer"
     # Crown, clock and gesture lines stay low until read; a finger may
