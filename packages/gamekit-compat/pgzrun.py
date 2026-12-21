@@ -3,11 +3,10 @@
 # SPDX-License-Identifier: MIT
 """Let a Pygame Zero script that says `import pgzrun` run on gamekit."""
 
-import sys
-
 import gamekit
 
 __version__ = gamekit.PGZERO_VERSION
+_GAMEKIT_COMPAT = True
 
 
 def _offer_names():
@@ -20,7 +19,7 @@ def _offer_names():
     try:
         import builtins as home
     except ImportError:
-        home = sys.modules["__main__"]
+        import __main__ as home
     for name, obj in gamekit.builtins_for_game().items():
         if not hasattr(home, name):
             try:

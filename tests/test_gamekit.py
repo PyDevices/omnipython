@@ -1588,36 +1588,96 @@ class RunnerFixes(unittest.TestCase):
             gamekit.storage.path = "/stale/path"
             del game
 
-    def test_an_installed_pgzero_is_not_shadowed(self):
+    def test_gamekit_compat_is_kept_while_third_party_pgzrun_is_shadowed(self):
         from gamekit import runner
 
-        real = type(sys)("pgzrun")
-        sys.modules["pgzrun"] = real
+        ours = type(sys)("pgzrun")
+        ours._GAMEKIT_COMPAT = True
+        sys.modules["pgzrun"] = ours
         try:
-            made = runner._install_pgz_modules(lambda: None)
+            saved = runner._install_pgz_modules(lambda: None)
         finally:
             del sys.modules["pgzrun"]
-            for name in made:
-                sys.modules.pop(name, None)
-        self.assertNotIn("pgzrun", made)
+            for name, prev in saved:
+                if prev is None:
+                    sys.modules.pop(name, None)
+                else:
+                    sys.modules[name] = prev
+        self.assertNotIn("pgzrun", [name for name, _ in saved])
+
+        # A real Pygame Zero installed on desktop must NOT hijack gamekit.run("game.py").
+        called = []
+        third_party = type(sys)("pgzrun")
+        third_party.go = lambda: called.append("third-party")
+        sys.modules["pgzrun"] = third_party
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                script = Path(tmp) / "g.py"
+                script.write_text("import pgzrun\nWIDTH = 8\nHEIGHT = 8\ndrawn = 0\ndef draw():\n    global drawn\n    drawn += 1\npgzrun.go()\n")
+                game = gamekit.run(str(script), display=FakeDisplay(8, 8), frames=2)
+                self.assertEqual(game.ns["drawn"], 2)
+                self.assertEqual(called, [])
+            self.assertIs(sys.modules.get("pgzrun"), third_party)
+        finally:
+            sys.modules.pop("pgzrun", None)
 
     def test_a_missing_module_gets_a_stand_in_that_is_taken_out_again(self):
         from gamekit import runner
 
         for name in ("pgzrun", "pgzero"):
             sys.modules.pop(name, None)
-        real_import = runner._importable
-        runner._importable = lambda name: False
+        real_ours = runner._ours
+        runner._ours = lambda name: False
         try:
-            made = runner._install_pgz_modules(lambda: "go")
+            saved = runner._install_pgz_modules(lambda: "go")
         finally:
-            runner._importable = real_import
+            runner._ours = real_ours
         try:
-            self.assertEqual(sorted(made), ["pgzero", "pgzrun"])
+            self.assertEqual(sorted(name for name, _ in saved), ["pgzero", "pgzrun"])
             self.assertEqual(sys.modules["pgzrun"].go(), "go")
         finally:
-            for name in made:
-                sys.modules.pop(name, None)
+            for name, prev in saved:
+                if prev is None:
+                    sys.modules.pop(name, None)
+                else:
+                    sys.modules[name] = prev
+
+    def test_direct_go_keeps_top_level_storage_and_timers(self):
+        from gamekit import runner
+
+        import __main__
+
+        ticks = []
+        gamekit.clock.clear()
+        gamekit.storage.clear()
+        gamekit.storage.path = None
+        gamekit.storage.setdefault("best", 7)
+        gamekit.clock.schedule_interval(lambda: ticks.append(1), 0.01)
+        old_open = runner._open_display
+        saved_attrs = {k: getattr(__main__, k) for k in ("WIDTH", "HEIGHT", "draw", "update") if hasattr(__main__, k)}
+        runner._open_display = lambda w, h, title: FakeDisplay(w, h)
+        try:
+            __main__.WIDTH = 8
+            __main__.HEIGHT = 8
+            __main__.draw = lambda: None
+            count = [0]
+
+            def _upd(dt):
+                count[0] += 1
+                if count[0] >= 5:
+                    gamekit.exit()
+
+            __main__.update = _upd
+            gamekit.go()
+            self.assertEqual(gamekit.storage.get("best"), 7)
+            self.assertGreaterEqual(len(ticks), 1)
+        finally:
+            runner._open_display = old_open
+            for k in ("WIDTH", "HEIGHT", "draw", "update"):
+                if k in saved_attrs:
+                    setattr(__main__, k, saved_attrs[k])
+                elif hasattr(__main__, k):
+                    delattr(__main__, k)
 
     def test_a_board_config_that_fails_inside_is_not_hidden(self):
         from gamekit import runner
@@ -1738,6 +1798,51 @@ box = Rect(1, 2, 3, 4)
 print("EARLY", box.w, type(screen).__name__, type(keyboard).__name__, type(clock).__name__, type(keymods).__name__)
 """
 
+MP_DIRECT_GO = """
+import pgzrun
+from gamekit import runner
+
+
+class Disp:
+    width = 32
+    height = 24
+    shown = 0
+
+    def blit_rect(self, buf, x, y, w, h):
+        self.shown += 1
+
+
+disp = Disp()
+runner._open_display = lambda w, h, title: disp
+
+WIDTH = 32
+HEIGHT = 24
+storage.setdefault("best", 7)
+ticks = [0]
+frames = [0]
+
+
+def tick():
+    ticks[0] += 1
+
+
+clock.schedule_interval(tick, 0.01)
+
+
+def update(dt):
+    frames[0] += 1
+    if frames[0] >= 4:
+        exit()
+
+
+def draw():
+    screen.fill("blue")
+
+
+pgzrun.go()
+print("DIRECT", disp.shown, storage.get("best"), ticks[0])
+"""
+
 
 class MicroPythonGame(unittest.TestCase):
     """A whole Pygame Zero game run headless on the Unix MicroPython port."""
@@ -1771,6 +1876,13 @@ class MicroPythonGame(unittest.TestCase):
     def test_names_are_there_after_importing_pgzrun(self):
         lines = self.run_script({"early.py": MP_EARLY}, "early.py")
         self.assertIn("EARLY 3 Screen Keyboard Clock Keymods", lines)
+
+    def test_direct_script_runs_through_pgzrun_go(self):
+        lines = self.run_script({"direct.py": MP_DIRECT_GO}, "direct.py")
+        line = next(ln for ln in lines if ln.startswith("DIRECT")).split()
+        self.assertEqual(int(line[1]), 3)
+        self.assertEqual(line[2], "7")
+        self.assertGreaterEqual(int(line[3]), 1)
 
 
 if __name__ == "__main__":

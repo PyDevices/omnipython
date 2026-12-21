@@ -62,7 +62,7 @@ class Game:
     frames: int
     loop: bool
     limit: Incomplete
-    def __init__(self, namespace, base: str = '.', display=None, events=None, touch: bool = False, source=None, fps: int = 60) -> None: ...
+    def __init__(self, namespace, base: str = '.', display=None, events=None, touch: bool = False, source=None, fps: int = 60, reset: bool = True) -> None: ...
     def start(self) -> None:
         """Read ``WIDTH``, ``HEIGHT`` and ``TITLE``, open the display and size the canvas."""
     def handle_event(self, e) -> None:

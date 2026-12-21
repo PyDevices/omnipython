@@ -1,9 +1,10 @@
 # gamekit-compat
 
-Run a Pygame Zero game on a board or a desktop without changing it.
-Installing this beside [gamekit](../gamekit/README.md) lets a script say
-`import pgzrun`, `import pgzero` and a small slice of `import pygame`, and
-`from enum import Enum`, and get gamekit's versions.
+Run a Pygame Zero game on a board or a desktop with little or no change
+(enum classes need one decorator on a board). Installing this beside
+[gamekit](../gamekit/README.md) lets a script say `import pgzrun`,
+`import pgzero` and a small slice of `import pygame`, and `from enum import Enum`,
+and get gamekit's versions.
 
 ```python
 import pgzrun
@@ -38,6 +39,10 @@ gamekit.run("game.py")
   nothing), `Rect`, `math.Vector2`, `draw.line`, `draw.rect`,
   `transform.flip`, `transform.rotate`, `transform.scale`, `Surface` and
   `Color`. Nothing else: a game that needs more of pygame needs pygame.
+  `Surface(..., SRCALPHA)` starts transparent and supports opaque drawing and
+  full-surface `fill(color)` with alpha; translucent partial `fill(color, rect)`,
+  `draw.rect`, and soft-edged blits onto an `SRCALPHA` surface darken their
+  translucent pixels rather than compositing full RGBA.
 - `enum`: a light `Enum`, `IntEnum` and `finish` for firmware that has none.
   See "Enum on a board" below.
 
@@ -48,10 +53,18 @@ desktop's `sys.path`, because its `enum.py` would hide Python's own.
 ## Enum on a board
 
 MicroPython and CircuitPython can't build a class from a metaclass, so the
-`Enum` here needs one extra line. Put `@finish` above each enum class:
+`Enum` here needs one extra line. Put `@finish` above each enum class; to keep
+the same script runnable on a desktop (where Python's own `enum` has no
+`finish`), fall back to a no-op decorator:
 
 ```python
-from enum import Enum, finish
+from enum import Enum
+
+try:
+    from enum import finish
+except ImportError:
+    def finish(cls):
+        return cls
 
 
 @finish
@@ -59,9 +72,6 @@ class State(Enum):
     MENU = 1
     PLAY = 2
 ```
-
-Where the interpreter does support metaclasses, `finish` does nothing and the
-class works as usual, so the same script runs on a desktop too.
 
 What works on MicroPython and CircuitPython: `State.MENU`, `.name`, `.value`,
 `State(2)`, `State(1) is State.MENU`, `State.__members__`, comparing and

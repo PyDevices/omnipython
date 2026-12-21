@@ -158,7 +158,7 @@ class Game:
         fps (int): Frames a second to aim for.
     """
 
-    def __init__(self, namespace, base=".", display=None, events=None, touch=False, source=None, fps=60):
+    def __init__(self, namespace, base=".", display=None, events=None, touch=False, source=None, fps=60, reset=True):
         self.ns = namespace
         self.base = base
         self.display = display
@@ -185,14 +185,15 @@ class Game:
         images.set_base(base)
         _audio.sounds.set_base(base)
         _audio.music.set_base(base)
-        # A script schedules timers at the top level too, so forget the last game's now, not in start().
-        clock.clear()
-        animate.clear()
-        keyboard.clear()
-        # And the last game's saved values and file: this game names its own in start().
-        for key in list(storage):
-            del storage[key]
-        storage.path = None
+        if reset:
+            # A script schedules timers at the top level too, so forget the last game's now, not in start().
+            clock.clear()
+            animate.clear()
+            keyboard.clear()
+            # And the last game's saved values and file: this game names its own in start().
+            for key in list(storage):
+                del storage[key]
+            storage.path = None
 
     # -- setup -----------------------------------------------------------------
 
@@ -393,46 +394,48 @@ def _open_display(width, height, title):
     return AutoDisplay(width, height, title=title)
 
 
-def _importable(name):
-    """Say whether ``import name`` finds a module, one already loaded or one on the path."""
-    if name in sys.modules:
-        return True
-    try:
-        __import__(name)
-    except ImportError as exc:
-        if "'%s'" % name not in str(exc):
-            raise  # the module is there but one of its own imports is missing
-        return False
-    return True
+def _ours(name):
+    """Return True if ``name`` resolves to ``gamekit-compat``'s own module."""
+    mod = sys.modules.get(name)
+    if mod is None:
+        try:
+            mod = __import__(name)
+        except ImportError as exc:
+            if "'%s'" % name not in str(exc):
+                raise  # the module is there but one of its own imports is missing
+            return False
+    return bool(getattr(mod, "_GAMEKIT_COMPAT", False))
 
 
 def _install_pgz_modules(game_go):
-    """Make ``import pgzrun`` and ``import pgzero`` work inside a script, when nothing else provides them.
+    """Put gamekit's ``pgzrun`` and ``pgzero`` stand-ins on ``sys.modules`` for this run.
 
-    An installed ``gamekit-compat`` (or a real Pygame Zero) is left to answer; only what can't be
-    imported gets a stand-in. Returns the names it made, to take out again.
+    ``gamekit-compat``'s own modules are left to answer. Any other ``pgzrun`` or ``pgzero``
+    (such as a real Pygame Zero installed on a desktop) is shadowed for the run and restored
+    afterward. Returns ``(name, previous)`` pairs to restore.
     """
-    made = []
-    if not _importable("pgzrun"):
+    saved = []
+    if not _ours("pgzrun"):
+        saved.append(("pgzrun", sys.modules.get("pgzrun")))
         mod = _make_module("pgzrun")
         mod.go = game_go
         mod.__version__ = PGZERO_VERSION
         sys.modules["pgzrun"] = mod
-        made.append("pgzrun")
-    if not _importable("pgzero"):
+    if not _ours("pgzero"):
+        saved.append(("pgzero", sys.modules.get("pgzero")))
         mod = _make_module("pgzero")
         mod.__version__ = PGZERO_VERSION
         sys.modules["pgzero"] = mod
-        made.append("pgzero")
-    return made
+    return saved
 
 
 def go():
     """Start the loop for the running game, or for the ``__main__`` script if none is running."""
     if _current is not None:
         return _current.go()
-    main = sys.modules["__main__"]
-    return run(main)
+    import __main__ as main
+
+    return _run(main, reset=False)
 
 
 def run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None, pygame=None, start_loop=True):
@@ -454,6 +457,13 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
     Returns:
         (Game): The game, after its loop ends (or before it begins, with ``start_loop=False``).
     """
+    return _run(
+        target, display=display, events=events, touch=touch, base=base, fps=fps,
+        frames=frames, pygame=pygame, start_loop=start_loop, reset=True,
+    )
+
+
+def _run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None, pygame=None, start_loop=True, reset=True):
     global _current
     source = None
     if isinstance(target, str):
@@ -476,7 +486,7 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
                 source = f.read()
         except OSError:
             source = None
-    game = Game(namespace, base or folder, display, events, touch, source, fps)
+    game = Game(namespace, base or folder, display, events, touch, source, fps, reset=reset)
     previous = _current
     _current = game
     game.loop = start_loop
@@ -484,7 +494,7 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
     saved_pygame = sys.modules.get("pygame")
     # The names go in first, so an installed pgzrun that offers them too finds them there.
     game._shared = _share_builtins()
-    made = _install_pgz_modules(game.go)
+    saved_pgz = _install_pgz_modules(game.go)
     if pygame is not None:
         sys.modules["pygame"] = pygame
     try:
@@ -499,8 +509,11 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
     finally:
         if start_loop:
             game.close()
-        for name in made:
-            sys.modules.pop(name, None)
+        for name, prev in saved_pgz:
+            if prev is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = prev
         if pygame is not None:
             if saved_pygame is None:
                 sys.modules.pop("pygame", None)
