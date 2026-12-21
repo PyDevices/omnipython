@@ -1,3 +1,7 @@
+## v0.10.0rc13 (2026-12-21)
+
+- appdev: start RemoteDisplay automatically when no board_config is installed (#1411)
+
 ## v0.10.0rc12 (2026-12-21)
 
 - small-io: cross-interpreter machine, onewire, frequencyio and nvs (#1405)
