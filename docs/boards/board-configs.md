@@ -199,13 +199,13 @@ and `omnipython`; its `manifest.py` lists them.
 The config names below are for MicroPython. Add `cp-` when installing on
 CircuitPython. Use the untested index for either interpreter.
 
-| Controller and panel | Config | Verification |
-|---|---|---|
-| Adafruit MatrixPortal M4, 64×32 | `matrixportal_m4_64x32` | Proved on a stand-in |
-| Adafruit MatrixPortal S3, 64×64 | `matrixportal_s3_64x64` | Proved on a stand-in |
-| Adafruit Feather RP2040 and RGB Matrix FeatherWing, 64×32 | `feather_rp2040_rgb_matrix_64x32` | Proved on a stand-in |
-| Adafruit Feather ESP32-S3 and RGB Matrix FeatherWing, 64×32 | `rgb_matrix_featherwing_64x32` | Proved on a stand-in |
-| Teensy 4.1 and RGB Matrix FeatherWing, 64×32 | `rgb_matrix_featherwing_teensy41_64x32` | Framebuffer path proved on a stand-in. The RGB and clock pins span GPIO ports, which the i.MX RT backend rejects. [Teensy pin-map issue](https://github.com/PyDevices/omnipython/issues/1399). |
+| Controller and panel | Config | Verification | Lazy `PERIPHERALS` |
+|---|---|---| --- |
+| Adafruit MatrixPortal M4, 64×32 | `matrixportal_m4_64x32` | Proved on a stand-in | `accelerometer`, `i2c` |
+| Adafruit MatrixPortal S3, 64×64 | `matrixportal_s3_64x64` | Proved on a stand-in | `accelerometer`, `i2c`, `wlan`, `ble` |
+| Adafruit Feather RP2040 and RGB Matrix FeatherWing, 64×32 | `feather_rp2040_rgb_matrix_64x32` | Proved on a stand-in | `i2c` |
+| Adafruit Feather ESP32-S3 and RGB Matrix FeatherWing, 64×32 | `rgb_matrix_featherwing_64x32` | Proved on a stand-in | — |
+| Teensy 4.1 and RGB Matrix FeatherWing, 64×32 | `rgb_matrix_featherwing_teensy41_64x32` | Framebuffer path proved on a stand-in. The RGB and clock pins span GPIO ports, which the i.MX RT backend rejects. [Teensy pin-map issue](https://github.com/PyDevices/omnipython/issues/1399). | *(empty)* |
 
 The stand-in checks config loading, RGB565 drawing and the refresh call through
 `FBDisplay`. The S3 firmware check also exercises native `rgbmatrix` in an
