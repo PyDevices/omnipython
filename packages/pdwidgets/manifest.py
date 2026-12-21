@@ -16,4 +16,7 @@ metadata(
 )
 
 options.defaults(opt=None)
+require("omnipython-core")
+require("pygraphics")
+require("palettes")
 package("pdwidgets", base_path="lib", opt=options.opt)

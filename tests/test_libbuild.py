@@ -1539,5 +1539,18 @@ class SourceVersions(unittest.TestCase):
             libbuild.stamp_version('metadata(\n    version="1.2.3",\n)', "multimer", "9.8.7")
 
 
+class StandaloneDependencies(unittest.TestCase):
+    def test_packages_declare_their_index_dependencies(self):
+        for name, expected in {
+            "vtterm": {"pygraphics"},
+            "pdwidgets": {"omnipython-core", "pygraphics", "palettes"},
+        }.items():
+            with self.subTest(package=name):
+                manifest = libbuild.read_manifest("omnipython-lib", ROOT / "packages", name, None)
+                self.assertTrue(expected <= set(manifest.deps + manifest.left_out))
+        lock = libbuild.read_lock(ROOT)
+        self.assertIn("audiocore", lock.pinned["audioeffects"].deps)
+
+
 if __name__ == "__main__":
     unittest.main()

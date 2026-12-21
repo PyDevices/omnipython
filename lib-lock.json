@@ -46,7 +46,7 @@
       "repository": "PyDevices/audioeffects",
       "ref": "v0.5.4rc6",
       "description": "Studio and guitar-pedal effects on audiodsp (reverbs, delays, compressors, overdrive, EQs); import as audioeffects",
-      "deps": ["audiocomponent"]
+      "deps": ["audiocomponent", "audiocore"]
     },
     "audiovorbis": {
       "repository": "PyDevices/audiodsp",
