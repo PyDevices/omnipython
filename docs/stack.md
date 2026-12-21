@@ -87,7 +87,7 @@ and Android.
 - [`spectrum`](https://github.com/PyDevices/apps/tree/main/lib/spectrum): Show a spectrum analyzer in part of the screen, sharing the panel with LVGL.\
   Get it: `mip spectrum`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop, Web.
 - [`gifio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/gifio): Play and record animated GIFs, with CircuitPython's `OnDiskGif` and `GifWriter`.\
-  Get it: firmware build. Runs on: MP, Web.
+  Get it: firmware build, `mip gifio`. Runs on: MP, Web.
 - [`gifio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/gifio.py): Use the `gifio` API on a desktop, over Pillow.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
 - [`jpegio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/jpegio): Decode and encode JPEG, with CircuitPython's `JpegDecoder` API.\
