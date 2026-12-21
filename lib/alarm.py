@@ -508,7 +508,7 @@ def light_sleep_until_alarms(*alarms):
     level = pins[0].value if pins else None
     ms = _delay_ms(timer)
     if ms == 0:
-        # Already due, as CircuitPython does: return it. machine.lightsleep(0) would sleep for good.
+        # Already due, as CircuitPython does: return it. machine.lightsleep(0) is refused by the chip.
         wake_alarm = timer
         return timer
     if not _ESP32:
@@ -601,7 +601,7 @@ def exit_and_deep_sleep_until_alarms(*alarms, preserve_dios=()):
     if ms is None:
         machine.deepsleep()
     else:
-        # deepsleep(0) would sleep for good.
+        # deepsleep(0) wakes at once; one millisecond keeps the wake reason a timer.
         machine.deepsleep(max(1, ms))
 
 

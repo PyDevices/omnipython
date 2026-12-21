@@ -10,8 +10,9 @@ and stops. It uses CircuitPython's alarm API, so the same code runs on both.
 
 Needs: an ESP32 board with a button wired between WAKE_PIN and ground. The
 pin must be one that can wake deep sleep, and needs no resistor: the
-program turns on the pin's own pull-up. On MicroPython, copy alarm.py and
-boarddev.py onto the board; CircuitPython has alarm built in.
+program turns on the pin's own pull-up. On MicroPython, copy alarm.py onto the
+board; CircuitPython has alarm built in. boarddev.pin() comes with the firmware
+release that carries alarm; on older firmware, use machine.Pin(WAKE_PIN) instead.
 
 Run it: save it on the board as main.py on MicroPython or as code.py on
 CircuitPython, then reset the board. The program reports a deep-sleep wake
