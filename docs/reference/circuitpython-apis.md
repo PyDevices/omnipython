@@ -175,7 +175,8 @@ It differs from CircuitPython in these ways:
 - `loopback=True, silent=True` raises `ValueError` where the controller has no
   such mode, as on ESP32.
 - `send()` raises `ValueError` for an id that doesn't fit its kind, and
-  `RuntimeError` when the controller is bus-off or the frame can't be queued. Receive overruns aren't reported.
+  `RuntimeError` when the controller is bus-off or the frame can't be queued.
+- Receive overruns aren't reported.
 - `transmit_error_count` and `receive_error_count` raise `NotImplementedError`
   on a controller that doesn't count.
 

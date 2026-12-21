@@ -203,6 +203,7 @@ class Listener:
             controller.set_filters([(m.id, m.mask, controller.FLAG_EXT_ID if m.extended else 0) for m in matches])
         else:
             controller.set_filters(None)
+        can._filters_stale = False  # these filters replace the ones a restart would clear
 
     @property
     def timeout(self):

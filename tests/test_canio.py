@@ -372,6 +372,17 @@ class ListenerTests(CanioCase):
         can.restart()
         self.assertEqual(fake.filters, [])
 
+    def test_a_restart_keeps_the_filters_of_a_listener_opened_after_a_bus_off_close(self):
+        can, fake = self.open()
+        first = can.listen([self.canio.Match(0x10)])
+        fake.bus_state = FakeCAN.STATE_BUS_OFF
+        first.deinit()
+        fake.bus_state = FakeCAN.STATE_ACTIVE
+        can.listen([self.canio.Match(0x20)])
+        fake.bus_state = FakeCAN.STATE_BUS_OFF
+        can.restart()
+        self.assertEqual(fake.filters, [(0x20, 0x7FF, 0)])
+
     def test_the_context_managers_close_on_a_bus_off_controller_and_keep_the_error(self):
         with self.assertRaises(RuntimeError):
             with self.open()[0] as can:
