@@ -53,8 +53,8 @@ How it differs from CircuitPython
   ESP32 can't wake on any one of several low pins, so it takes one.
 * ``wake_alarm`` after a deep sleep names the pin that woke the board, and
   knows its ``value`` only for a pin that woke through ``ext0``.
-* A light sleep stops the ESP32-S3's native USB port, and the computer loses
-  the serial console until the board resets. See "Native USB" below.
+* A light sleep stops the ESP32-S3's native USB port; this module starts it
+  again afterwards, so the serial console comes back. See "Native USB" below.
 * `TouchAlarm` raises ``NotImplementedError``: MicroPython's
   ``esp32.wake_on_touch`` sets no touch threshold, so a pad never reports a
   touch, and it can't be combined with a pin wake.
@@ -402,6 +402,12 @@ def _set_rtc_pulls(pins):
         machine.mem32[reg] = value
 
 
+# The longest remaining time at which a refused light sleep still counts as "the time alarm is due":
+# the chip won't enter a sleep of a few milliseconds, and lightsleep(0) never ends.
+_SHORT_SLEEP_MS = 20
+_SLEEP_TOO_SHORT = -258  # ESP_ERR_INVALID_ARG, as the chip reports a sleep it won't start
+
+
 def _delay_ms(timer):
     """Milliseconds until *timer*, never negative; `None` without one."""
     if timer is None:
@@ -501,6 +507,10 @@ def light_sleep_until_alarms(*alarms):
     timer, pins = _plan(alarms, False)
     level = pins[0].value if pins else None
     ms = _delay_ms(timer)
+    if ms == 0:
+        # Already due, as CircuitPython does: return it. machine.lightsleep(0) would sleep for good.
+        wake_alarm = timer
+        return timer
     if not _ESP32:
         if not hasattr(machine, "lightsleep"):
             raise NotImplementedError("light sleep: this port has no machine.lightsleep")
@@ -518,11 +528,19 @@ def light_sleep_until_alarms(*alarms):
         except OSError as error:
             # The chip refuses a sleep when a watched pin is already at its
             # wake level (ESP_ERR_SLEEP_REJECT): that alarm has fired.
-            fired = [each for each in pins if bool(machine.Pin(each._number).value()) == each.value]
-            if not fired or not error.args or error.args[0] != _SLEEP_REJECT:
+            code = error.args[0] if error.args else None
+            if code not in (_SLEEP_REJECT, _SLEEP_TOO_SHORT):
                 raise
-            wake_alarm = fired[0]
-            return fired[0]
+            fired = [each for each in pins if bool(machine.Pin(each._number).value()) == each.value]
+            if fired and code == _SLEEP_REJECT:
+                wake_alarm = fired[0]
+                return fired[0]
+            if timer is None or ms > _SHORT_SLEEP_MS:
+                raise
+            # A sleep too short to start: wait it out, and the time alarm has fired.
+            _time.sleep_ms(ms)
+            wake_alarm = timer
+            return timer
     finally:
         # Left set, this would wake the next sleep too, or a deep sleep.
         _esp32.wake_on_gpio(pins=(), level=False)
@@ -583,7 +601,8 @@ def exit_and_deep_sleep_until_alarms(*alarms, preserve_dios=()):
     if ms is None:
         machine.deepsleep()
     else:
-        machine.deepsleep(ms)
+        # deepsleep(0) would sleep for good.
+        machine.deepsleep(max(1, ms))
 
 
 def _wake_alarm_after_deep_sleep():

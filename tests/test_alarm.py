@@ -178,6 +178,7 @@ def load(chip, now=100.0, epoch=1_000_000):
     clock = types.ModuleType("time")
     clock.monotonic = lambda: now
     clock.time = lambda: epoch
+    clock.sleep_ms = lambda ms: chip.log.append(("sleep_ms", ms))
     modules = {"machine": chip.machine, "time": clock}
     if chip.esp32 is not None:
         modules["esp32"] = chip.esp32
@@ -278,12 +279,42 @@ class LightSleepTests(unittest.TestCase):
         self.assertEqual(chip.calls("lightsleep"), [("lightsleep", 2500)])
         self.assertIs(a.wake_alarm, wake)
 
-    def test_a_time_alarm_already_due_sleeps_zero(self):
-        chip = Chip(wake_reason=TIMER)
+    def test_a_time_alarm_already_due_is_returned_without_sleeping(self):
+        # machine.lightsleep(0) sleeps for good on the ESP32-S3.
+        for now in (100.0, 100.5):
+            chip = Chip(wake_reason=TIMER)
+            a = load(chip)
+            wake = a.time.TimeAlarm(monotonic_time=100.0)
+            a._time.monotonic = lambda now=now: now  # the alarm was made earlier and is reused
+            self.assertIs(a.light_sleep_until_alarms(wake), wake)
+            self.assertIs(a.wake_alarm, wake)
+            self.assertEqual(chip.calls("lightsleep"), [])
+
+    def test_a_sleep_refused_with_the_time_alarm_almost_due_returns_it(self):
+        for code in (-258, -259):
+            for ms in (1, 2, 5, 20):
+                chip = Chip(wake_reason=7)
+                a = load(chip)
+                wake = a.time.TimeAlarm(monotonic_time=100.0 + ms / 1000)
+
+                def refuse(*args, code=code):
+                    raise OSError(code, "refused")
+
+                chip.machine.lightsleep = refuse
+                self.assertIs(a.light_sleep_until_alarms(wake), wake, (code, ms))
+                self.assertIs(a.wake_alarm, wake)
+                self.assertEqual(chip.calls("sleep_ms"), [("sleep_ms", ms)])
+
+    def test_a_sleep_refused_with_a_long_time_left_still_raises(self):
+        chip = Chip(wake_reason=7)
         a = load(chip)
-        wake = a.time.TimeAlarm(monotonic_time=100.0)
-        a.light_sleep_until_alarms(wake)
-        self.assertEqual(chip.calls("lightsleep"), [("lightsleep", 0)])
+
+        def refuse(*args):
+            raise OSError(-259, "refused")
+
+        chip.machine.lightsleep = refuse
+        with self.assertRaises(OSError):
+            a.light_sleep_until_alarms(a.time.TimeAlarm(monotonic_time=130.0))
 
     def test_it_clears_what_an_earlier_sleep_set_before_setting_its_own(self):
         chip = Chip(wake_reason=TIMER)
@@ -524,6 +555,16 @@ class DeepSleepTests(unittest.TestCase):
             a.exit_and_deep_sleep_until_alarms(a.time.TimeAlarm(monotonic_time=130.0))
         self.assertEqual(chip.calls("deepsleep"), [("deepsleep", 30000)])
         self.assertEqual(chip.calls("wake_on_ext1")[-1][2], {"pins": (), "level": "all-low"})  # only the clear
+
+    def test_a_time_alarm_already_due_deep_sleeps_one_millisecond_not_forever(self):
+        # machine.deepsleep(0) would sleep for good.
+        chip = Chip()
+        a = load(chip)
+        wake = a.time.TimeAlarm(monotonic_time=100.0)
+        a._time.monotonic = lambda: 101.0
+        with self.assertRaises(Slept):
+            a.exit_and_deep_sleep_until_alarms(wake)
+        self.assertEqual(chip.calls("deepsleep"), [("deepsleep", 1)])
 
     def test_a_high_pin_wakes_through_ext1_on_any_high(self):
         chip = Chip()
