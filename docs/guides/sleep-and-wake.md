@@ -242,8 +242,10 @@ shows how the crown, motion and clock sources are set up first.
 - Each sleep clears the pin wakes (`esp32.wake_on_gpio`, `wake_on_ext0`,
   `wake_on_ext1`) that your program set earlier. A wake you turned on with
   `esp32.wake_on_touch` or `wake_on_ulp` stays on, and the chip can't wake on a
-  pin beside it, so a pin alarm then raises a `ValueError` that tells you to
-  turn them off first.
+  gpio or ext0 pin beside it. A light sleep on a pin, and a deep sleep that
+  wakes through ext0, then raise a `ValueError` that tells you to turn them off
+  first. A sleep on a time alone, and a deep sleep whose pins all wake through
+  ext1, go ahead.
 - `preserve_dios` must be empty on MicroPython.
 
 [CircuitPython's APIs on MicroPython and CPython](../reference/circuitpython-apis.md#alarm)

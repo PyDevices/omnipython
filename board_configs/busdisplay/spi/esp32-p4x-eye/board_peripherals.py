@@ -359,18 +359,22 @@ def _sleep(ms=None, *, deep=False, wake=WAKE_SOURCES):
     pins = [Pin(_BUTTONS[name], Pin.IN, Pin.PULL_UP, hold=False) for name in wake]
     # Clear what an earlier call set (an empty tuple clears).
     esp32.wake_on_gpio(pins=(), level=False)
-    if pins:
-        # Every button reads low when pressed. On the P4 these are LP GPIOs,
-        # which wake both light and deep sleep.
-        esp32.wake_on_gpio(pins=tuple(pins), level=False)
-    if deep:
-        Pin(_CAM_EN, Pin.OUT, value=0, hold=True)
-        Pin(_C6_EN, Pin.OUT, value=0, hold=True)
-        if hasattr(esp32, "gpio_deep_sleep_hold"):
-            esp32.gpio_deep_sleep_hold(True)
-        machine.deepsleep(ms) if ms else machine.deepsleep()
-    machine.lightsleep(ms) if ms else machine.lightsleep()
-    esp32.wake_on_gpio(pins=(), level=False)
+    # Whatever raises between arming and waking (a refused sleep, Ctrl-C), the
+    # wake comes off again: the chip refuses touch or ULP wakes beside it.
+    try:
+        if pins:
+            # Every button reads low when pressed. On the P4 these are LP GPIOs,
+            # which wake both light and deep sleep.
+            esp32.wake_on_gpio(pins=tuple(pins), level=False)
+        if deep:
+            Pin(_CAM_EN, Pin.OUT, value=0, hold=True)
+            Pin(_C6_EN, Pin.OUT, value=0, hold=True)
+            if hasattr(esp32, "gpio_deep_sleep_hold"):
+                esp32.gpio_deep_sleep_hold(True)
+            machine.deepsleep(ms) if ms else machine.deepsleep()
+        machine.lightsleep(ms) if ms else machine.lightsleep()
+    finally:
+        esp32.wake_on_gpio(pins=(), level=False)
     if machine.wake_reason() == machine.TIMER_WAKE:
         return "timer"
     for name in wake:

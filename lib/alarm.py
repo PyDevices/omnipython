@@ -36,9 +36,11 @@ What each port can do
 * Anything a chip can't do raises. No alarm is ever dropped quietly.
 * Each sleep clears the gpio, ext0 and ext1 wakes an earlier sleep or program
   left set. A touch or ULP wake you turned on yourself stays on, and the chip
-  can't wake on a pin beside it: a pin alarm then raises a ``ValueError``
-  that says to turn them off with ``esp32.wake_on_touch(False)`` and
-  ``esp32.wake_on_ulp(False)``.
+  can't wake on a gpio or ext0 pin beside it. A light sleep on a pin, and a
+  deep sleep that wakes through ext0, then raise a ``ValueError`` that says to
+  turn them off with ``esp32.wake_on_touch(False)`` and
+  ``esp32.wake_on_ulp(False)``. A sleep on a time alone, and a deep sleep whose
+  pins all wake through ext1, go ahead.
 
 How it differs from CircuitPython
 ---------------------------------
