@@ -55,8 +55,6 @@ with each kind of peripheral described honestly by its role.
   installs it compiled (`.mpy`): about half the flash the source takes.
 - A smaller ROMFS image of the stock library with each release, for boards whose
   partition is under 512 KB, stock samd, nrf and most mimxrt boards among them.
-- The install guide starts from stock MicroPython, and the stack page says which
-  parts run on stock firmware and which need OmniPython's.
 
 ## Running code
 
