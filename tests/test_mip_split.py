@@ -59,7 +59,11 @@ class TestTopLevelPackages(unittest.TestCase):
     def test_every_section_is_a_directory_with_a_manifest_and_no_other_keys(self):
         for package, section in top_level_sections(load_split()).items():
             with self.subTest(package=package):
-                self.assertEqual(set(section) - {"pypi-desktop", "host-only"}, {"top-level"}, "the manifest.py says everything else")
+                self.assertEqual(
+                    set(section) - {"pypi-desktop", "host-only", "index-deps"},
+                    {"top-level"},
+                    "only top-level, pypi-desktop, host-only, and index-deps belong here; manifest.py says the rest",
+                )
                 self.assertTrue((package_dir(package) / "manifest.py").is_file(), f"{package}/manifest.py")
                 self.assertFalse((ROOT / "lib" / package).exists(), f"lib/{package} would be ambiguous")
 

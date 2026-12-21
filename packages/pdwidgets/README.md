@@ -15,8 +15,7 @@ pip install omnipython-pdwidgets omnipython-desktop
 
 ```python
 import omip
-for package in ("omnipython", "pygraphics", "palettes", "pdwidgets"):
-    omip.install(package)
+omip.install("pdwidgets")
 ```
 
 `omip` comes with OmniPython firmware. On other MicroPython firmware, run

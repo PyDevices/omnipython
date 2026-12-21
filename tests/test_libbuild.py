@@ -96,7 +96,10 @@ class BuiltRepository(unittest.TestCase):
         mpy_cross.write_text(FAKE_MPY_CROSS, encoding="utf-8")
         mpy_cross.chmod(mpy_cross.stat().st_mode | stat.S_IEXEC)
         lock = json.loads((ROOT / "lib-lock.json").read_text(encoding="utf-8"))
-        lock["pinned"] = {}
+        lock["pinned"] = {"pygraphics": {"repository": "test/pygraphics", "ref": "v1.0.0", "description": "Graphics"}}
+        graphics = cls.scratch / "graphics" / "lib" / "pygraphics"
+        graphics.mkdir(parents=True)
+        (graphics / "__init__.py").write_text("", encoding="utf-8")
         lock_dir = cls.scratch / "lock"
         lock_dir.mkdir()
         (lock_dir / "lib-lock.json").write_text(json.dumps(lock), encoding="utf-8")
@@ -106,7 +109,7 @@ class BuiltRepository(unittest.TestCase):
         cp_crosses = [arg for major in (11, 10) for arg in ("--cp-mpy-cross", str(fake_cp_mpy_cross(cls.scratch, major)))]
         with redirect_stdout(StringIO()) as cls.report:
             status = libbuild.main(
-                ["build", "--out", str(cls.out), "--version", cls.version, "--lock", str(lock_dir), "--mpy-cross", str(mpy_cross), *cp_crosses]
+                ["build", "--out", str(cls.out), "--version", cls.version, "--lock", str(lock_dir), "--source", f"pygraphics={cls.scratch / 'graphics'}", "--mpy-cross", str(mpy_cross), *cp_crosses]
                 + ["--base-url", "http://example.invalid/lib"]
             )
         assert status == 0, cls.report.getvalue()
@@ -125,7 +128,7 @@ class BuiltRepository(unittest.TestCase):
             return self.drivers[name].version
         if name in self.boards:
             return libbuild.read_manifest("omnipython-lib", self.out / "library", name, None)._metadata[0]["version"]
-        return _folder_version(name) if name in INDEPENDENT_PACKAGES else self.version
+        return "1.0.0" if name == "pygraphics" else _folder_version(name) if name in INDEPENDENT_PACKAGES else self.version
 
     def cp_configs(self):
         return {p["name"] for p in self.everything["packages"] if p.get("interpreter") == "circuitpython"}
@@ -141,7 +144,7 @@ class BuiltRepository(unittest.TestCase):
 
     def test_every_package_this_repository_publishes_is_in_the_index(self):
         split = _split()
-        expected = {"omnipython", "omnipython-desktop"}
+        expected = {"omnipython", "omnipython-desktop", "pygraphics"}
         expected.update(libbuild.family_names(ROOT, split))
         expected.update(name for name, section in split.items() if section.get("top-level"))
         expected.update(name + "-desktop" for name, section in split.items() if section.get("top-level") and section.get("host-only"))
@@ -314,6 +317,13 @@ class BuiltRepository(unittest.TestCase):
     def test_desktop_brings_omnipython_with_it(self):
         self.assertEqual(self.deps("omnipython-desktop"), ["omnipython", "midiports-desktop"])
 
+    def test_standalone_index_deps_do_not_freeze_pygraphics(self):
+        for name in ("vtterm", "pdwidgets"):
+            with self.subTest(package=name):
+                self.assertTrue({"pygraphics", "palettes", "omnipython-core"} <= set(self.deps(name)))
+                manifest = libbuild.read_manifest("omnipython-lib", self.out / "library", name, None)
+                self.assertNotIn("pygraphics", manifest.deps + manifest.left_out)
+
     def test_a_top_level_package_ships_its_host_only_modules_beside_it(self):
         # A computer's MIDI ports reach desktop MicroPython from the index; a
         # board installing midiports doesn't carry them.
@@ -396,7 +406,7 @@ class BuiltRepository(unittest.TestCase):
         lock_dir = self.scratch / "lock"
         out = self.scratch / "tree-only"
         with redirect_stdout(StringIO()), mock.patch.dict(os.environ, {"PATH": "", "MPY_CROSS": ""}):
-            status = libbuild.main(["build", "--tree-only", "--out", str(out), "--version", self.version, "--lock", str(lock_dir)])
+            status = libbuild.main(["build", "--tree-only", "--out", str(out), "--version", self.version, "--lock", str(lock_dir), "--source", f"pygraphics={self.scratch / 'graphics'}"])
         self.assertEqual(status, 0)
         self.assertFalse((out / "index").exists())
         self.assertEqual(
@@ -1537,6 +1547,21 @@ class SourceVersions(unittest.TestCase):
         self.assertLess(libbuild.version_key("0.0.0"), libbuild.version_key("0.9.1rc7"))
         with self.assertRaisesRegex(libbuild.BuildError, 'version="0.0.0"'):
             libbuild.stamp_version('metadata(\n    version="1.2.3",\n)', "multimer", "9.8.7")
+
+
+class StandaloneDependencies(unittest.TestCase):
+    def test_packages_declare_their_index_dependencies(self):
+        split = libbuild.read_split(ROOT)
+        for name, expected in {
+            "vtterm": {"omnipython-core", "pygraphics", "palettes"},
+            "pdwidgets": {"omnipython-core", "pygraphics", "palettes"},
+        }.items():
+            with self.subTest(package=name):
+                manifest = libbuild.read_manifest("omnipython-lib", ROOT / "packages", name, None)
+                self.assertNotIn("pygraphics", manifest.deps + manifest.left_out)
+                self.assertTrue(expected <= set(manifest.deps + manifest.left_out + split[name]["index-deps"]))
+        lock = libbuild.read_lock(ROOT)
+        self.assertIn("audiocore", lock.pinned["audioeffects"].deps)
 
 
 if __name__ == "__main__":

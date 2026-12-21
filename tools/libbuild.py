@@ -76,7 +76,7 @@ PYPI_DISTRIBUTIONS = frozenset({"omnipython", "omnipython-desktop"})
 
 #: Every key a mip-split.toml section may use. An unknown key fails the
 #: build, so a misspelt ``host-only`` can't quietly put desktop code on a board.
-MIP_SPLIT_KEYS = frozenset({"host-only", "pypi-extras", "pypi-desktop", "top-level"})
+MIP_SPLIT_KEYS = frozenset({"host-only", "pypi-extras", "pypi-desktop", "top-level", "index-deps"})
 
 #: What the omnipython package itself holds; the families it requires have the rest.
 UMBRELLA_FILE = "omnipython/__init__.py"
@@ -334,11 +334,16 @@ def read_split(root: Path) -> dict[str, dict]:
         return {}
     declared = tomllib.loads(path.read_text(encoding="utf-8"))
     for package, section in declared.items():
+        deps = section.get("index-deps", [])
+        if not isinstance(deps, list) or not all(isinstance(dep, str) and dep for dep in deps) or len(deps) != len(set(deps)):
+            raise BuildError(f"{MIP_SPLIT_FILE} [{package}] index-deps must be a list of distinct package names")
+        if deps and not section.get("top-level"):
+            raise BuildError(f"{MIP_SPLIT_FILE} [{package}] index-deps requires top-level = true")
         unknown = sorted(set(section) - MIP_SPLIT_KEYS)
         if unknown:
             raise BuildError(f"{MIP_SPLIT_FILE} [{package}] has unknown keys: {', '.join(unknown)}")
         if section.get("top-level"):
-            extra = sorted(set(section) - {"top-level", "pypi-desktop", "host-only"})
+            extra = sorted(set(section) - {"top-level", "pypi-desktop", "host-only", "index-deps"})
             if extra:
                 raise BuildError(
                     f"{MIP_SPLIT_FILE} [{package}] is top-level, so it takes no other keys "
@@ -528,7 +533,7 @@ class Tree:
     targets: dict[str, str] = field(default_factory=dict)
     # A pinned repository's native modules, from its release: name -> NativeRelease.
     native: dict[str, "NativeRelease"] = field(default_factory=dict)
-    # Deps a package's JSON lists beside what its manifest requires: lib-lock.json's pinned.<name>.deps.
+    # Index-only dependencies added beside what the firmware manifest requires.
     lock_deps: dict[str, tuple[str, ...]] = field(default_factory=dict)
     # The oldest version of a dep an app or library works with.
     minimums: dict[str, dict[str, str]] = field(default_factory=dict)
@@ -655,6 +660,7 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
                     f"not listed in {MIP_SPLIT_FILE}; add [{required}] with top-level = true"
                 )
         destination = _claim(tree, name, source.relative_to(root).as_posix() + "/")
+        tree.lock_deps[name] = tuple(split[name].get("index-deps", ()))
         version_file = source / "VERSION"
         package_version = version
         if version_file.is_file():

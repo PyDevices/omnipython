@@ -33,21 +33,20 @@ From the board's REPL, with the board online:
 
 ```python
 import omip
-for package in ("omnipython", "pygraphics", "palettes", "pdwidgets"):
-    omip.install(package)
+omip.install("pdwidgets")
 ```
 
 `omip` comes with OmniPython firmware. On other MicroPython firmware, run
 `mip.install("github:PyDevices/omnipython/lib/omip.py")` once to put it on the board.
 
-mip doesn't follow dependencies between these packages, so each is installed by
-name. Your board also needs its board config, which says how its display and
+This also installs `omnipython-core`, `pygraphics` and `palettes`. Your board
+also needs its board config, which says how its display and
 touch are wired; installing it brings OmniPython with it. The
 [OmniPython docs](https://github.com/PyDevices/omnipython/blob/main/docs/index.md) list
 every board config.
 
 The same lines work on the unix port of MicroPython. Pass `target="some/folder"`
-to `mip.install` to choose where the files go.
+to `omip.install` to choose where the files go.
 
 ## On a CircuitPython-compatible board
 
@@ -74,7 +73,7 @@ run widget apps this way.
 
 ## Frozen into firmware
 
-Release firmware images don't include pdwidgets: add it with the `mip` lines
+Release firmware images don't include pdwidgets: add it with the `omip` lines
 above, or build it in. A firmware build can freeze pdwidgets by including
 [`manifest.py`](https://github.com/PyDevices/omnipython/blob/main/packages/pdwidgets/manifest.py)
 from its own freeze manifest. With
