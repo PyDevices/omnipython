@@ -142,7 +142,7 @@ NVM_OFFSET = 0
 
 def _cache_file(platform=None):
     """Where MicroPython ports without esp32.NVS keep the networks: the top
-    of the writable drive, which is ``/flash`` on an STM32."""
+    of the writable drive, ``/flash`` where the port has one."""
     return boarddev._drive(platform) + "/wifi_networks.json"
 
 
