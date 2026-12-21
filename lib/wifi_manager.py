@@ -1458,6 +1458,22 @@ class _Setup:
             while not _cancelled:
                 self._serve_dns(ap_ip)
                 self._serve_http()
+                if not self.pending and self.rescan and _ticks_diff(_ticks_ms(), last_scan) > RESCAN_S * 1000:
+                    ui.status("Looking for a known network...")
+                    # No waits here: the setup page has to keep answering.
+                    ip = _join_known(radio, self.timeout, retry_s=0)
+                    if ip:
+                        ui.status("Connected  %s" % ip, ok=True)
+                        _sleep_ms(2000)
+                        return ip
+                    try:
+                        self.seen = radio.scan() or self.seen
+                    except Exception as exc:
+                        boarddev.log("wifi_manager", "scan failed.", exc, quiet=True)
+                    ui.status(self.message or "Waiting for setup", error=bool(self.message))
+                    last_scan = _ticks_ms()
+                    if _cancelled:
+                        break
                 if decoder is not None and not self.pending and (
                     preview is not None or last_qr is None or _ticks_diff(_ticks_ms(), last_qr) >= 2000
                 ):
@@ -1499,20 +1515,6 @@ class _Setup:
                         return ip
                     self.message = "Couldn't join. Check the password and try again."
                     ui.status(self.message, error=True)
-                elif self.rescan and _ticks_diff(_ticks_ms(), last_scan) > RESCAN_S * 1000:
-                    ui.status("Looking for a known network...")
-                    # No waits here: the setup page has to keep answering.
-                    ip = _join_known(radio, self.timeout, retry_s=0)
-                    if ip:
-                        ui.status("Connected  %s" % ip, ok=True)
-                        _sleep_ms(2000)
-                        return ip
-                    try:
-                        self.seen = radio.scan() or self.seen
-                    except Exception as exc:
-                        boarddev.log("wifi_manager", "scan failed.", exc, quiet=True)
-                    ui.status(self.message or "Waiting for setup", error=bool(self.message))
-                    last_scan = _ticks_ms()
                 _sleep_ms(20)
             boarddev.log("wifi_manager", "setup cancelled")
             return None

@@ -1078,6 +1078,42 @@ class SetupModeTest(_Patched):
         self.assertIn("Looking for a known network...", ui.statuses)
         decoder.deinit.assert_called_once()
 
+    def test_two_failed_visible_qr_codes_do_not_block_known_network_rescans(self):
+        radio = FakeRadio(seen={})
+        setup, ui = self._setup(radio, rescan=True)
+        setup.timeout = 20
+        camera = mock.Mock()
+        camera.frame.return_value = b"unchanged frame"
+        decoder = mock.Mock()
+        decoder.decode.return_value = [
+            types.SimpleNamespace(payload=b"WIFI:S:bad-a;;"),
+            types.SimpleNamespace(payload=b"WIFI:S:bad-b;;"),
+        ]
+        setup.camera_qr = (camera, 1, 1, "policy")
+        starts = []
+        scan_times = []
+        scan = radio.scan
+
+        def record_scan():
+            scan_times.append(_clock[0])
+            return scan()
+
+        radio.scan = record_scan
+
+        def fail_join(ssid, password, timeout):
+            starts.append((ssid, _clock[0]))
+            _clock[0] += timeout * 1000
+            return "failed"
+
+        radio.join = fail_join
+        self.on_sleep = lambda n: _clock[0] >= 80080 and wm.cancel()
+        with mock.patch.dict(sys.modules, {"qrio": types.SimpleNamespace(QRDecoder=lambda *args: decoder)}):
+            self.assertIsNone(setup.run())
+        self.assertEqual(scan_times, [0, 60060])
+        self.assertIn("Looking for a known network...", ui.statuses)
+        self.assertEqual(starts[:3], [("bad-a", 0), ("bad-b", 20020), ("bad-a", 40040)])
+        decoder.deinit.assert_called_once()
+
     def test_new_qr_after_failed_code_joins_and_is_remembered(self):
         radio = FakeRadio(seen={}, script={"good": [None]})
         setup, _ = self._setup(radio, rescan=False)
