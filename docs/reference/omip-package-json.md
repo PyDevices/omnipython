@@ -29,10 +29,11 @@ An empty package can be used to group dependencies.
 | `circuitpython` | Array of `[package, version]` string pairs fetched from the Adafruit bundle index on CircuitPython. Ignored on other runtimes. |
 | `micropython` | Array of `[package, version]` string pairs fetched on MicroPython using the same index lookup rules as `deps` (or directly for URLs). Ignored on other runtimes. |
 | `stands_in_for` | Module name string. If that module is built in, or frozen and ahead of the destination on the import path, omip skips this package's files. `force=True` when installing the package itself overrides the skip. |
-| `native` | Object mapping `.mpy` version strings, such as `6.3`, to architecture names (`x86`, `x64`, `armv6`, `armv6m`, `armv7m`, `armv7em`, `armv7emsp`, `armv7emdp`, `xtensa`, `xtensawin`, `rv32imc`, `rv64imc`), each mapping to an array of `[destination, hash]` pairs like `hashes`. On MicroPython omip selects the matching architecture and `.mpy` version; ARM architectures can use compatible older ARM builds. The selected files replace both ordinary file lists. Without a match, omip uses those lists; if both are empty, a direct install raises an error and a dependency is skipped. |
+| `native` | Legacy native metadata. Omip does not select these files because it does not identify their object representation. Ordinary file lists and the native-only skip or error behavior still apply. |
+| `native_v2` | Object mapping `.mpy` versions to architecture names, then object representations (`A`, `B`, `C`, `D`), then arrays of `[destination, hash]` pairs. On MicroPython omip selects a build only when its version, architecture and known representation match; ARM architectures can use compatible older ARM builds. The selected files replace both ordinary file lists. Without a match, omip uses those lists; if both are empty, a direct install raises an error and a dependency is skipped. The representation probe recognizes MicroPython v1.29.0 and the checked v1.30.0 preview builds at commits `ced2dfa37c` and `2c0bd59892`. Unrecognized builds use the fallback. |
 | `url_hashes` | Array of `[destination, hash]` string pairs, where the hash is a lowercase SHA-256 hex digest or prefix and the destination matches an entry in `urls`. An existing file with a matching digest is not downloaded again. |
 
-A package with `target` uses its ordinary file lists and bypasses `native` and
+A package with `target` uses its ordinary file lists and bypasses `native`, `native_v2` and
 `stands_in_for` selection. Dependency lists default to empty. Their version
 strings can be `latest` or a release; minimum and exact-release enforcement
 below applies to `deps` only.
@@ -46,7 +47,7 @@ dependency, omip requests that release, checks for conflicting pins or an
 incompatible frozen copy (a matching frozen copy satisfies the exact version
 without a download), and holds that pin during `omip.update`.
 
-An example using `stands_in_for`, `native`, `url_hashes`, and a minimum
+An example using `stands_in_for`, `native_v2`, `url_hashes`, and a minimum
 dependency:
 
 ```json
@@ -55,10 +56,10 @@ dependency:
   "stands_in_for": "mycodec",
   "urls": [["mycodec.py", "https://example.org/mycodec.py"]],
   "url_hashes": [["mycodec.py", "e3b0c44298fc1c14"]],
-  "native": {
+  "native_v2": {
     "6.3": {
-      "xtensawin": [["mycodec.mpy", "9f86d081884c7d65"]],
-      "rv32imc": [["mycodec.mpy", "4b227777d4dd1fc6"]]
+      "xtensawin": {"A": [["mycodec.mpy", "9f86d081884c7d65"]]},
+      "rv32imc": {"A": [["mycodec.mpy", "4b227777d4dd1fc6"]]}
     }
   },
   "deps": [["helper", ">=1.0.0"]]

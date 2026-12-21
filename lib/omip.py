@@ -44,9 +44,9 @@ on a firmware that has the module, since the firmware's copy would win the impor
 anyway, and installs it everywhere else. Named with `force=True`, it's installed regardless.
 
 A package with a native module, as pygraphics has, carries one build of it for
-each architecture under `native` in its compiled channel's JSON. On MicroPython
-omip installs the build that fits `sys.implementation._mpy`, the `.mpy` version
-and the architecture, in place of the Python files, and says so. An ARM board
+each architecture and object representation under `native_v2` in its compiled
+channel's JSON. On MicroPython omip installs a matching build in place of the
+Python files and says so. An ARM board
 takes a build for an older ARM architecture when there's none for its own, as
 MicroPython loads it. With no build that fits, it installs the Python files and
 says that instead. A package that is only a native module stops the install
@@ -726,32 +726,83 @@ def _native_here():
     return "%d.%d" % (mpy & 0xFF, (mpy >> 8) & 3), (mpy >> 10) & 0x2F
 
 
+def _object_repr_from_ids(small, qstrs):
+    """Recognize stock MicroPython object tags, or return None."""
+    if len(qstrs) != 2 or qstrs[0] == qstrs[1]:
+        return None
+    if small == (1, 3, 5):
+        if all((value & 7) == 2 for value in qstrs):
+            return "A"
+        if all((value & 15) == 6 and ((value >> 23) & 511) == 0 for value in qstrs):
+            return "C"
+    elif small == (1, 5, 9):
+        if all((value & 7) == 3 for value in qstrs):
+            return "B"
+    else:
+        try:
+            tag = 1 << 48
+            if small == (tag | 1, tag | 3, tag | 5):
+                if all((value >> 48) == 2 and (value & 1) == 1 for value in qstrs):
+                    return "D"
+        except OverflowError:
+            pass
+    return None
+
+
+def _object_repr():
+    """Probe object tags only on MicroPython builds with known encodings."""
+    if not _MP:
+        return None
+    try:
+        version = sys.implementation.version
+        if version == (1, 29, 0, ""):
+            supported = "MicroPython v1.29.0 on " in sys.version
+        elif version == (1, 30, 0, "preview"):
+            # Both commits retain v1.29.0's object tags and id() behavior.
+            supported = ("MicroPython v1.30.0-preview.395.gced2dfa37c on " in sys.version
+                         or "MicroPython v1.30.0-preview.478.g2c0bd59892 on " in sys.version)
+        else:
+            supported = False
+        if supported:
+            return _object_repr_from_ids((id(0), id(1), id(2)), (id("__name__"), id("__main__")))
+    except (AttributeError, NameError, TypeError, ValueError, OverflowError):
+        return None
+
+
 def _pick_native(spec, native, hashes, urls, needed):
     """The files to install of a package that has native builds: the build that fits here, or its Python files.
 
-    native is the package JSON's {".mpy version": {"architecture": hashes}}.
+    native is {".mpy version": {"architecture": {"representation": hashes}}}.
     needed says another package needs spec: one with no build that fits and
     no Python is then skipped, as what needs it works without it.
     """
     version, arch = _native_here()
     builds = native.get(version) or {}
+    representation = _object_repr()
     # ARM loads native code built for armv6m up to its own architecture.
     for n in range(arch, 3, -1) if 4 <= arch <= 8 else (arch,):
-        if n and n < len(_ARCHS) and _ARCHS[n] in builds:
+        if representation and n and n < len(_ARCHS) and representation in builds.get(_ARCHS[n], {}):
             print("Installing %s native, built for %s (.mpy %s)" % (spec, _ARCHS[n], version))
-            return builds[_ARCHS[n]], ()
+            return builds[_ARCHS[n]][representation], ()
     if _MP:
-        here = "this MicroPython (%s, .mpy %s)" % (_ARCHS[arch] if 0 < arch < len(_ARCHS) else "no native code", version)
+        object_tag = ("object representation %s" % representation
+                      if representation else "object representation unknown")
+        here = "this MicroPython (%s, .mpy %s, %s)" % (
+            _ARCHS[arch] if 0 < arch < len(_ARCHS) else "no native code", version, object_tag)
     else:
         here = "CircuitPython"
     if hashes or urls:
         print("No native %s for %s: installing the Python one" % (spec, here))
         return hashes, urls
-    built = sorted(set(a for builds in native.values() for a in builds))
     if needed:
         print("Skipping %s: no native build for %s, and it has no Python version" % (spec, here))
         return (), ()
-    raise OSError("No native %s for %s, and it has no Python version. It's built for %s" % (spec, here, ", ".join(built)))
+    built = sorted("%s (.mpy %s, object representation %s)" % (arch, version, tag)
+                   for version, builds in native.items()
+                   for arch, representations in builds.items()
+                   for tag in representations)
+    available = "Verified builds: %s" % ", ".join(built) if built else "No verified native builds are listed"
+    raise OSError("No native %s for %s, and it has no Python version. %s." % (spec, here, available))
 
 
 # The umbrella package and the complete families carried by omnipython-stock.
@@ -1102,7 +1153,7 @@ def _walk(plan, spec, version, indexes, owner=None):
     plan.versions[spec] = (entry[4], entry[1])
     hashes = body.get("hashes", ())
     urls = body.get("urls", ())
-    empty = not hashes and not urls and "native" not in body
+    empty = not hashes and not urls and "native" not in body and "native_v2" not in body
     folder = body.get("target")
     if folder:
         # Its own folder: what it needs is a root of its own, bound for the library folder.
@@ -1115,8 +1166,8 @@ def _walk(plan, spec, version, indexes, owner=None):
     elif pinned_copy or _skip_stand_in(plan, spec, body.get("stands_in_for")):
         hashes = urls = ()
     else:
-        if "native" in body:
-            hashes, urls = _pick_native(spec, body["native"], hashes, urls, entry is not plan.roots[0])
+        if "native" in body or "native_v2" in body:
+            hashes, urls = _pick_native(spec, body.get("native_v2", {}), hashes, urls, entry is not plan.roots[0])
         drop, whole = _frozen_part(plan, spec, [path for path, _ in hashes] + [path for path, _ in urls])
         if drop or whole:
             plan.frozen.append(spec)
