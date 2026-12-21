@@ -29,6 +29,8 @@ instead.
 
 .. automodule:: usb_hid
 
+.. automodule:: canio
+
 .. automodule:: endpointkit.providers.webserial
 
 .. automodule:: wifi_manager

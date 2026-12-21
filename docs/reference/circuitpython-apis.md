@@ -21,6 +21,7 @@ native modules, so nothing here runs there unless it says so.
 | `mdns` | yes, on ESP32, RP2 with Wi-Fi, unix and Windows | yes, over python-zeroconf | [mdns](#mdns) |
 | `wifi` | yes | no | [wifi](#wifi) |
 | `usb_hid` | yes, on boards that can be a USB device | no | [usb_hid](#usb-hid) |
+| `canio` | yes, on firmware with `machine.CAN` | no | [canio](#canio) |
 | `mipidsi`, `dotclockframebuffer`, `rgbmatrix` | yes, on the chips named [below](#display-hardware) | no | [displayif](#display-hardware) |
 | `picotts` | yes, opt-in, needs PSRAM | no | [picotts](#picotts) |
 | `espcamera` | yes, on the ESP32-P4 | no | [cameraio](#espcamera) |
@@ -30,7 +31,7 @@ native modules, so nothing here runs there unless it says so.
 default `all` set includes each firmware module here except `picotts`, which is
 opt-in, as
 [Modules](https://docs.omnipython.org/en/latest/firmware/reference/modules.html)
-lists. `wifi` and `usb_hid` are Python packages, installed with `mip`.
+lists. `wifi`, `usb_hid` and `canio` are Python packages, installed with `mip`.
 
 Not on this page: CircuitPython's `displayio`, `digitalio`, `busio` and `board`.
 MicroPython has its own `machine` for pins and buses, and OmniPython's
@@ -134,6 +135,44 @@ CircuitPython's `usb_hid` on MicroPython boards that can be a USB device, from
 OmniPython, over `usb-device-hid`. `usb_hid.enable()` takes
 CircuitPython's `Device` objects, including the custom gamepad and absolute
 pointer. See [USB, both ways round](../guides/usb.md).
+
+## canio
+
+CircuitPython's `canio` over `machine.CAN`, so code that opens a CAN bus and
+sends and receives frames runs on both. It needs firmware whose `machine.CAN`
+exists, which on ESP32 means a build that includes it.
+
+```python
+import canio
+
+with canio.CAN(tx=20, rx=19, baudrate=500_000, loopback=True) as can:
+    with can.listen(timeout=1) as listener:
+        can.send(canio.Message(id=0x123, data=b"hello"))
+        print(listener.receive().data)
+```
+
+To open the bus with the same call on both interpreters, use
+`canbus.open(tx, rx, baudrate=...)` from the `canbus` driver. It takes GPIO
+numbers and returns a `canio.CAN` on either one. See `examples/canio_simpletest.py`.
+
+It differs from CircuitPython in these ways:
+
+- `tx` and `rx` are GPIO numbers, not `microcontroller.Pin` objects. They work
+  on ESP32. On a port whose board fixes the CAN pins, pass `None` for both: a
+  pin number raises `ValueError`.
+- `CAN(..., controller=1)` picks the `machine.CAN` controller.
+- There is one `Listener` at a time, as on CircuitPython's ESP32 port. A second
+  `listen()` raises `ValueError` until the first is deinitialised.
+- A `Match` list of any length works. The controller filters what it can and
+  the rest is matched in Python, and a remote frame matches by id like a data
+  frame.
+- `Listener.in_waiting()` is 0 or 1.
+- `loopback=True, silent=True` raises `ValueError` where the controller has no
+  such mode, as on ESP32.
+- `send()` raises `RuntimeError` when the controller is bus-off or the frame
+  can't be queued. Receive overruns aren't reported.
+- `transmit_error_count` and `receive_error_count` raise `NotImplementedError`
+  on a controller that doesn't count.
 
 ## Display hardware
 
