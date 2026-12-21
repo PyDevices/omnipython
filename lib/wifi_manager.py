@@ -2222,7 +2222,7 @@ class _LvUI(_ReplUI):
                     slider.set_size(min(box_w, 220), 15)
                     slider.set_pos(x, controls_y + 70)
                     slider.set_range(0, 100)
-                    slider.set_value(int(level), lv.ANIM.OFF)
+                    slider.set_value(int(level), 0)
                     def bright(event):
                         try:
                             exposure(slider.get_value())

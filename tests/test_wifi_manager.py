@@ -1172,8 +1172,7 @@ class CameraPreviewTest(unittest.TestCase):
             return result
         ui.lv = types.SimpleNamespace(button=button, label=label,
                                       slider=lambda parent: slider,
-                                      EVENT=types.SimpleNamespace(CLICKED=1, VALUE_CHANGED=2),
-                                      ANIM=types.SimpleNamespace(OFF=0))
+                                      EVENT=types.SimpleNamespace(CLICKED=1, VALUE_CHANGED=2))
         camera = mock.Mock()
         camera.flip.return_value = False
         camera.mirror.return_value = True
@@ -1193,6 +1192,7 @@ class CameraPreviewTest(unittest.TestCase):
         display.flush_rect.assert_called_once()
         buttons[0].add_event_cb.call_args.args[0](None)
         buttons[1].add_event_cb.call_args.args[0](None)
+        slider.set_value.assert_called_once_with(50, 0)
         slider.add_event_cb.call_args.args[0](None)
         labels[0].set_text.assert_called_with("Flip: On")
         labels[1].set_text.assert_called_with("Mirror: Off")
