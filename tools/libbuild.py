@@ -2628,6 +2628,7 @@ STOCK_MICROPYTHON = (
     "drivers/bus/gpio_pin.py",
     "lib/canio.py",
     "lib/wifi.py",
+    "lib/alarm.py",
 )
 
 
