@@ -2187,7 +2187,7 @@ class _LvUI(_ReplUI):
             qr.delete()
         self.setup_qr = None
         controls_y = y + h + 8
-        for i, name in enumerate(("flip", "mirror")):
+        for i, (name, caption) in enumerate((("flip", "Flip"), ("mirror", "Mirror"))):
             method = getattr(camera, name, None)
             if not callable(method):
                 continue
@@ -2201,13 +2201,13 @@ class _LvUI(_ReplUI):
             button.set_size(100, 40)
             button.set_pos(x + i * 110, controls_y)
             label = lv.label(button)
-            label.set_text("%s: %s" % (name.capitalize(), "On" if current else "Off"))
+            label.set_text("%s: %s" % (caption, "On" if current else "Off"))
             label.center()
-            def toggle(event, method=method, label=label, name=name):
+            def toggle(event, method=method, label=label, caption=caption):
                 try:
                     value = not method()
                     method(value)
-                    label.set_text("%s: %s" % (name.capitalize(), "On" if value else "Off"))
+                    label.set_text("%s: %s" % (caption, "On" if value else "Off"))
                 except Exception:
                     pass
             button.add_event_cb(toggle, lv.EVENT.CLICKED, None)

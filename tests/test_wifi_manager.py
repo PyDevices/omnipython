@@ -1165,7 +1165,12 @@ class CameraPreviewTest(unittest.TestCase):
             return result
         slider = mock.Mock()
         slider.get_value.return_value = 75
-        ui.lv = types.SimpleNamespace(button=button, label=lambda parent: mock.Mock(),
+        labels = []
+        def label(parent):
+            result = mock.Mock()
+            labels.append(result)
+            return result
+        ui.lv = types.SimpleNamespace(button=button, label=label,
                                       slider=lambda parent: slider,
                                       EVENT=types.SimpleNamespace(CLICKED=1, VALUE_CHANGED=2),
                                       ANIM=types.SimpleNamespace(OFF=0))
@@ -1182,11 +1187,15 @@ class CameraPreviewTest(unittest.TestCase):
             frame = bytearray(800 * 1280 * 2)
             draw(frame)
         qr.delete.assert_called_once()
+        labels[0].set_text.assert_called_with("Flip: Off")
+        labels[1].set_text.assert_called_with("Mirror: On")
         self.assertIs(pixelops.srm.call_args.args[0], frame)
         display.flush_rect.assert_called_once()
         buttons[0].add_event_cb.call_args.args[0](None)
         buttons[1].add_event_cb.call_args.args[0](None)
         slider.add_event_cb.call_args.args[0](None)
+        labels[0].set_text.assert_called_with("Flip: On")
+        labels[1].set_text.assert_called_with("Mirror: Off")
         camera.flip.assert_called_with(True)
         camera.mirror.assert_called_with(False)
         camera.exposure.assert_called_with(75)
