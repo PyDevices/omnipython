@@ -10,8 +10,11 @@ and a join fails once and then works, so the join order and the two rounds
 are what keep a board on its network.
 """
 
+import contextlib
 import importlib
+import io
 import json
+import os
 import sys
 import tempfile
 import types
@@ -31,47 +34,178 @@ from fake_wlan import ticks_ms as _fake_ticks_ms
 _clock = [0]
 
 
-class CredentialsTest(unittest.TestCase):
-    def test_each_secrets_module_shape(self):
-        for attributes in (
-            {"WIFI_SSID": "sample", "WIFI_PASSWORD": "fake-pass"},
-            {"ssid": "sample", "password": "fake-pass"},
-            {"secrets": {"ssid": "sample", "password": "fake-pass"}},
-        ):
-            with self.subTest(attributes=attributes):
-                module = types.SimpleNamespace(**attributes)
-                with mock.patch.dict(sys.modules, {"_test_wifi_credentials": module}), mock.patch.object(wm, "_CP", False):
-                    self.assertEqual(
-                        wm._from_settings("_test_wifi_credentials"),
-                        [{"ssid": "sample", "password": "fake-pass"}],
-                    )
+def _toml(**values):
+    """Stand in for settings.toml: what ``boarddev.env_get`` answers."""
+    return mock.patch.object(wm.boarddev, "_env_raw", lambda name: values.get(name))
 
-    def test_secrets_keys_take_precedence_over_settings_toml(self):
-        module = types.SimpleNamespace(
-            WIFI_SSID="upper", WIFI_PASSWORD="upper-pass",
-            ssid="lower", password="lower-pass",
-            secrets={"ssid": "table", "password": "table-pass"},
-        )
-        config = {"CIRCUITPY_WIFI_SSID": "toml", "CIRCUITPY_WIFI_PASSWORD": "toml-pass"}
-        with (
-            mock.patch.dict(sys.modules, {"_test_wifi_credentials": module}),
-            mock.patch.dict("os.environ", config),
-            mock.patch.object(wm, "_CP", True),
-        ):
-            toml = {"ssid": "toml", "password": "toml-pass"}
-            self.assertEqual(wm._from_settings("_test_wifi_credentials"), [
-                {"ssid": "upper", "password": "upper-pass"}, toml,
-            ])
-            del module.WIFI_SSID, module.WIFI_PASSWORD
-            self.assertEqual(wm._from_settings("_test_wifi_credentials"), [
-                {"ssid": "lower", "password": "lower-pass"}, toml,
-            ])
-            self.assertEqual(wm._from_settings("_test_wifi_no_such_module"), [toml])
+
+class CredentialsTest(unittest.TestCase):
+    """The network comes from settings.toml, through ``boarddev.env_get``."""
+
+    def setUp(self):
+        wm._secrets_warned = False
+        self.addCleanup(setattr, wm, "_secrets_warned", False)
+
+    def test_the_network_comes_from_settings_toml(self):
+        with _toml(CIRCUITPY_WIFI_SSID="sample", CIRCUITPY_WIFI_PASSWORD="fake-pass"):
+            self.assertEqual(wm._from_settings(), [{"ssid": "sample", "password": "fake-pass"}])
 
     def test_an_open_network_needs_no_password(self):
-        module = types.SimpleNamespace(WIFI_SSID="open")
-        with mock.patch.dict(sys.modules, {"_test_wifi_credentials": module}), mock.patch.object(wm, "_CP", False):
-            self.assertEqual(wm._from_settings("_test_wifi_credentials"), [{"ssid": "open", "password": ""}])
+        with _toml(CIRCUITPY_WIFI_SSID="open"):
+            self.assertEqual(wm._from_settings(), [{"ssid": "open", "password": ""}])
+
+    def test_a_number_is_a_password_too(self):
+        with _toml(CIRCUITPY_WIFI_SSID="sample", CIRCUITPY_WIFI_PASSWORD=12345678):
+            self.assertEqual(wm._from_settings(), [{"ssid": "sample", "password": "12345678"}])
+
+    def test_no_ssid_means_no_network(self):
+        with _toml(CIRCUITPY_WIFI_PASSWORD="fake-pass"):
+            self.assertEqual(wm._from_settings(), [])
+
+    def test_settings_toml_beats_a_remembered_password(self):
+        stored = [{"ssid": "sample", "password": "old-pass"}, {"ssid": "kept", "password": "pw2"}]
+        with _toml(CIRCUITPY_WIFI_SSID="sample", CIRCUITPY_WIFI_PASSWORD="fake-pass"), mock.patch.object(wm, "_load", lambda: list(stored)):
+            self.assertEqual(
+                wm._known(),
+                [{"ssid": "sample", "password": "fake-pass"}, {"ssid": "kept", "password": "pw2"}],
+            )
+
+    def test_the_module_argument_is_gone(self):
+        with self.assertRaises(TypeError):
+            wm.connect(module="secrets")
+
+
+class OldSecretsFileTest(unittest.TestCase):
+    """A secrets.py is found by name, warned about once, and never imported."""
+
+    def setUp(self):
+        wm._secrets_warned = False
+        self.addCleanup(setattr, wm, "_secrets_warned", False)
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.root = Path(self.dir.name)
+        self.entries = []
+        previous = wm.boarddev.set_log(lambda source, message, exc: self.entries.append((source, message, exc)))
+        self.addCleanup(wm.boarddev.set_log, previous)
+        # The board's own drive is the temporary folder.
+        patch = mock.patch.object(wm.boarddev, "_drive", lambda platform=None: str(self.root))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def _booby_trapped(self, where):
+        path = self.root / where
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("raise RuntimeError('secrets.py was imported')\n")
+        return path
+
+    def test_it_is_never_imported(self):
+        self._booby_trapped("secrets.py")
+        with mock.patch.object(sys, "path", [self.dir.name] + sys.path), _toml(), mock.patch.object(wm, "_load", lambda: []):
+            sys.modules.pop("secrets", None)
+            self.assertEqual(wm._known(), [])
+            self.assertNotIn("secrets", sys.modules)
+
+    def test_it_is_never_opened(self):
+        path = self._booby_trapped("secrets.py")
+        real_open = open
+        opened = []
+
+        def spy(file, *args, **kwargs):
+            opened.append(str(file))
+            return real_open(file, *args, **kwargs)
+
+        with mock.patch("builtins.open", spy), _toml():
+            wm._from_settings()
+        self.assertNotIn(str(path), opened)
+
+    def test_it_warns_once_and_says_how_to_convert(self):
+        for where in ("secrets.py", "lib/secrets.py"):
+            with self.subTest(where=where):
+                wm._secrets_warned = False
+                del self.entries[:]
+                for stale in self.root.rglob("secrets.py"):
+                    stale.unlink()
+                self._booby_trapped(where)
+                with _toml():
+                    wm._from_settings()
+                    wm._from_settings()
+                warnings = [e for e in self.entries if "isn't read any more" in e[1]]
+                self.assertEqual(len(warnings), 1, self.entries)
+                self.assertIn("mcuctl convert-secrets", warnings[0][1])
+                self.assertIn("connect-over-wifi.md#move-your-old-secrets-file", warnings[0][1])
+                self.assertIn(where, warnings[0][1])
+
+    def test_without_the_file_there_is_no_warning(self):
+        with _toml():
+            wm._from_settings()
+        self.assertEqual(self.entries, [])
+
+    def test_the_network_in_settings_toml_still_joins(self):
+        self._booby_trapped("secrets.py")
+        with _toml(CIRCUITPY_WIFI_SSID="sample", CIRCUITPY_WIFI_PASSWORD="fake-pass"):
+            self.assertEqual(wm._from_settings(), [{"ssid": "sample", "password": "fake-pass"}])
+
+    def test_micropython_never_imports_it_and_reads_settings_toml_itself(self):
+        interpreter = _mprun.need_micropython(self)
+        self._booby_trapped("secrets.py")
+        toml = self.root / "settings.toml"
+        toml.write_text('CIRCUITPY_WIFI_SSID = "sample"\nCIRCUITPY_WIFI_PASSWORD = "fake-pass"\n')
+        # A board's os has no getenv, so boarddev reads the file; the stand-in
+        # has what wifi_manager and boarddev need and nothing else.
+        code = (
+            "import sys; sys.path[:0] = [%r, %r]\n"
+            "import os as real\n"
+            "class Board:\n"
+            "    stat = staticmethod(real.stat)\n"
+            "sys.modules['os'] = Board\n"
+            "import boarddev, wifi_manager\n"
+            "print('FROM', boarddev.__file__, wifi_manager.__file__)\n"
+            "boarddev._drive = lambda platform=None: %r\n"
+            "boarddev.set_log(lambda *entry: print('LOG', entry[1]))\n"
+            "print('NETWORKS', wifi_manager._from_settings())\n"
+            "print('IMPORTED', 'secrets' in sys.modules)\n"
+        ) % (self.dir.name, str(_mprun.LIB), str(self.root))
+        result = _mprun.run([interpreter, "-c", code], timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("NETWORKS [{'ssid': 'sample', 'password': 'fake-pass'}]", result.stdout)
+        self.assertIn("IMPORTED False", result.stdout)
+        self.assertEqual(result.stdout.count("isn't read any more"), 1)
+        self.assertIn(str(_mprun.LIB), result.stdout, "the worktree's modules ran")
+
+
+class SavingLeavesSettingsAloneTest(unittest.TestCase):
+    """"Save them on this board?" remembers the network and never writes settings.toml."""
+
+    def test_saving_at_the_repl_remembers_and_leaves_the_file_alone(self):
+        for cp in (False, True):
+            with self.subTest(circuitpython=cp), tempfile.TemporaryDirectory() as tmp:
+                toml = Path(tmp, "settings.toml")
+                original = b'# my board\nCIRCUITPY_WIFI_SSID = "other"\nCIRCUITPY_WIFI_PASSWORD = "fake-pass"\n'
+                toml.write_bytes(original)
+                remembered = []
+                answers = iter(["sample", "fake-pass2", "y"])
+                radio = mock.Mock()
+                radio.ip.return_value = None
+                radio.join.side_effect = lambda ssid, password, timeout: None if ssid == "sample" else "not in range"
+                supervisor = types.SimpleNamespace(runtime=types.SimpleNamespace(serial_connected=True))
+                before = os.getcwd()
+                os.chdir(tmp)  # where the old code wrote its file
+                try:
+                    with (
+                        mock.patch.object(wm, "_radio", return_value=radio),
+                        mock.patch.object(wm, "_CP", cp),
+                        mock.patch.dict(sys.modules, {"supervisor": supervisor}),
+                        mock.patch.object(wm, "_remember", lambda ssid, password, hidden=False: remembered.append((ssid, password))),
+                        mock.patch("builtins.input", lambda prompt="": next(answers)),
+                        _toml(CIRCUITPY_WIFI_SSID="other", CIRCUITPY_WIFI_PASSWORD="fake-pass"),
+                        contextlib.redirect_stdout(io.StringIO()),
+                    ):
+                        self.assertTrue(wm.connect_repl())
+                finally:
+                    os.chdir(before)
+                self.assertEqual(remembered, [("sample", "fake-pass2")])
+                self.assertEqual(toml.read_bytes(), original)
+                self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["settings.toml"])
 
 
 class FakeRadio:
@@ -149,7 +283,7 @@ class _Patched(unittest.TestCase):
         _clock[0] = 0
         self.sleeps = 0
         self.on_sleep = None
-        wm._known = lambda module="secrets": list(self.known)
+        wm._known = lambda: list(self.known)
         wm._load = lambda: list(self.stored)
         wm._remember = lambda ssid, password, hidden=False: self.remembered.append(ssid)
         wm._ticks_ms = lambda: _clock[0]
@@ -502,7 +636,7 @@ class DeadlineTest(_Patched):
         finally:
             wm._join_known, wm._radio, wm._apply_power_save, wm._set_hostname = saved
         args, kwargs = calls[0]
-        self.assertEqual(args[3:], (0, 30))
+        self.assertEqual(args[2:], (0, 30))
         self.assertEqual(kwargs, {"carry_on": True})
 
 
@@ -587,22 +721,22 @@ class ConnectLinkTest(unittest.TestCase):
         def settime():
             self.ntp_calls += 1
 
-        secrets = types.ModuleType("_wm_test_secrets")
-        secrets.WIFI_SSID = "bench"
-        secrets.WIFI_PASSWORD = "pw"
+        # settings.toml holds the network "bench".
+        toml = _toml(CIRCUITPY_WIFI_SSID="bench", CIRCUITPY_WIFI_PASSWORD="pw")
+        toml.start()
+        self.addCleanup(toml.stop)
         ntp = types.ModuleType("ntptime")
         ntp.settime = settime
-        self._modules = {"_wm_test_secrets": secrets, "ntptime": ntp}
+        self._modules = {"ntptime": ntp}
         self._before = {
             name: sys.modules.get(name)
-            for name in ("network", "secrets", "wifi", *_RADIO_AND_POWER, *self._modules)
+            for name in ("network", "wifi", *_RADIO_AND_POWER, *self._modules)
         }
         # Other tests leave fakes of these behind; here each test brings its
         # own, and None makes the rest fail to import, as on a bare board.
         for name in _RADIO_AND_POWER:
             sys.modules[name] = None
         sys.modules.update(self._modules)
-        sys.modules["secrets"] = types.ModuleType("secrets")  # no network of its own
 
     def tearDown(self):
         for name, value in self._saved.items():
@@ -634,7 +768,6 @@ class ConnectLinkTest(unittest.TestCase):
             importlib.import_module("wifi")
         finally:
             sys.modules["time"] = real_time
-        kwargs.setdefault("module", "_wm_test_secrets")
         kwargs.setdefault("setup", False)
         return wm.connect(**kwargs)
 
@@ -785,10 +918,11 @@ class ConnectLinkTest(unittest.TestCase):
 
     def test_wait_false_with_nothing_known_starts_nothing(self):
         wlan = FakeWLAN()
-        self.assertIsNone(self._connect(wlan, wait=False, module="_wm_no_such_module"))
+        with _toml():
+            self.assertIsNone(self._connect(wlan, wait=False))
         self.assertEqual(wlan.connects, [])
 
-    def test_a_remembered_network_is_tried_when_the_secrets_one_is_out_of_range(self):
+    def test_a_remembered_network_is_tried_when_the_settings_one_is_out_of_range(self):
         wlan = FakeWLAN()
         self.stored = [{"ssid": "kept", "password": "pw2"}]
         joined = []
@@ -1243,25 +1377,6 @@ class LogTest(_Patched):
         self.assertIsNone(s.run())
         self.assertIn(("wifi_manager", "stopping the setup access point failed.", ap_err), entries)
 
-    def test_micropython_reports_a_broken_secrets_file_without_the_password(self):
-        interpreter = _mprun.need_micropython(self)
-        for line, kind in (
-            ("WIFI_PASSWORD = %s" % self.SECRET, "NameError"),
-            ("WIFI_PASSWORD = int('%s')" % self.SECRET, "ValueError"),
-            ("WIFI_PASSWORD = '%s" % self.SECRET, "SyntaxError"),
-        ):
-            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:
-                Path(tmp, "broken.py").write_text("WIFI_SSID = 'home'\n%s\n" % line)
-                code = (
-                    "import sys; sys.path[:0] = [%r, %r]; import boarddev, wifi_manager; "
-                    "boarddev.set_log(lambda *entry: print(entry)); wifi_manager._from_settings('broken')"
-                    % (tmp, str(_mprun.LIB))
-                )
-                result = _mprun.run([interpreter, "-c", code], timeout=60)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("broken failed to import: %s at broken.py, line 2" % kind, result.stdout)
-                self.assertNotIn(self.SECRET, result.stdout + result.stderr)
-
     def test_no_message_or_exception_carries_the_password(self):
         entries = []
         wm.boarddev.set_log(lambda source, message, exc: entries.append((source, message, exc)))
@@ -1284,23 +1399,6 @@ class LogTest(_Patched):
         ):
             with mock.patch.object(wm, "_store_read", return_value=bad_raw):
                 self.assertEqual(real_record(), [])
-
-        # A credentials file that fails with the password in the exception, or
-        # in the source line the exception carries.
-        for number, (line, kind) in enumerate(
-            (
-                ("WIFI_PASSWORD = %s" % self.SECRET, "NameError"),
-                ("WIFI_PASSWORD = int('%s')" % self.SECRET, "ValueError"),
-                ("WIFI_PASSWORD = '%s" % self.SECRET, "SyntaxError"),
-            )
-        ):
-            name = "broken_secrets_%d" % number
-            with tempfile.TemporaryDirectory() as tmp, mock.patch.object(wm, "_CP", False):
-                Path(tmp, name + ".py").write_text("WIFI_SSID = 'home'\n%s\n" % line)
-                with mock.patch.object(sys, "path", [tmp] + sys.path):
-                    self.assertEqual(wm._from_settings(name), [])
-            self.assertEqual(entries[-1][1], "%s failed to import: %s at %s.py, line 2" % (name, kind, name))
-            self.assertIsNone(entries[-1][2])
 
         # A setup form whose password isn't valid UTF-8.
         setup = wm._Setup.__new__(wm._Setup)

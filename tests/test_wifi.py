@@ -3,10 +3,9 @@
 # SPDX-License-Identifier: MIT
 """``lib/wifi.py`` against a fake ``network.WLAN`` on a fake clock.
 
-Covers a static address (``ifconfig()`` set before ``connect()``) and the
-deprecated ``connect_from_secrets()``, which hands over to
-``wifi_manager.connect()``. How ``wifi_manager`` treats a static address
-and a link is in ``test_wifi_manager.py``.
+Covers a static address (``ifconfig()`` set before ``connect()``). How
+``wifi_manager`` treats a static address and a link is in
+``test_wifi_manager.py``.
 """
 
 import importlib
@@ -26,19 +25,7 @@ def _load(wlan):
     fake_time.sleep_ms = _sleep_ms
     fake_time.ticks_ms = _ticks_ms
     fake_time.ticks_diff = _ticks_diff
-    # The deprecated connect_from_secrets() hands over to wifi_manager. The
-    # real one sits beside wifi in lib/; this one records what it was asked.
-    manager = types.ModuleType("wifi_manager")
-    manager.calls = []
-    manager.JOIN_TIMEOUT_S = 20
-
-    def connect(**kwargs):
-        manager.calls.append(kwargs)
-        return "10.0.0.5"
-
-    manager.connect = connect
     real_time = sys.modules["time"]
-    sys.modules["wifi_manager"] = manager
     sys.modules["network"] = net
     sys.modules["time"] = fake_time
     try:
@@ -46,50 +33,19 @@ def _load(wlan):
         wifi = importlib.import_module("wifi")
     finally:
         sys.modules["time"] = real_time
-    return wifi, manager
+    return wifi
 
 
-class ConnectFromSecretsTests(unittest.TestCase):
-    """``connect_from_secrets()`` is ``wifi_manager.connect()`` with the old defaults."""
-
-    def setUp(self):
-        _clock[0] = 0
+class RetiredCallTests(unittest.TestCase):
+    """``connect_from_secrets()`` is gone: ``wifi_manager.connect()`` does its job."""
 
     def tearDown(self):
-        for name in ("wifi", "network", "wifi_manager"):
+        for name in ("wifi", "network"):
             sys.modules.pop(name, None)
 
-    def test_it_asks_wifi_manager_with_the_old_defaults(self):
-        wifi, manager = _load(FakeWLAN())
-        self.assertTrue(wifi.connect_from_secrets())
-        self.assertEqual(
-            manager.calls,
-            [{"setup": False, "wait": True, "ntp": True, "module": "secrets", "timeout": 45}],
-        )
-
-    def test_its_arguments_pass_through(self):
-        wifi, manager = _load(FakeWLAN())
-        wifi.connect_from_secrets("mine", wait=False, ntp=False, timeout=9)
-        self.assertEqual(
-            manager.calls,
-            [{"setup": False, "wait": False, "ntp": False, "module": "mine", "timeout": 9}],
-        )
-
-    def test_a_custom_credentials_module_uses_the_manager_reader(self):
-        wifi, _ = _load(FakeWLAN())
-        sys.modules.pop("wifi_manager")
-        manager = importlib.import_module("wifi_manager")
-        radio = mock.Mock()
-        radio.ip.return_value = None
-        module = types.SimpleNamespace(secrets={"ssid": "sample", "password": "fake-pass"})
-        with (
-            mock.patch.dict(sys.modules, {"_test_wifi_credentials": module}),
-            mock.patch.object(manager, "_radio", return_value=radio),
-            mock.patch.object(manager, "_load", return_value=[]),
-            mock.patch.object(manager, "_apply_power_save"),
-        ):
-            self.assertFalse(wifi.connect_from_secrets("_test_wifi_credentials", wait=False))
-        radio.start.assert_called_once_with("sample", "fake-pass")
+    def test_connect_from_secrets_is_gone(self):
+        wifi = _load(FakeWLAN())
+        self.assertFalse(hasattr(wifi, "connect_from_secrets"))
 
 
 class StaticAddressTests(unittest.TestCase):
@@ -100,24 +56,24 @@ class StaticAddressTests(unittest.TestCase):
         _clock[0] = 0
 
     def tearDown(self):
-        for name in ("wifi", "network", "wifi_manager"):
+        for name in ("wifi", "network"):
             sys.modules.pop(name, None)
 
     def test_a_fixed_address_reads_back(self):
         wlan = FakeWLAN()
         wlan.ifconfig(("10.0.0.42", "255.255.255.0", "10.0.0.1", "10.0.0.1"))
-        wifi, _ = _load(wlan)
+        wifi = _load(wlan)
         self.assertEqual(wifi.radio.ipv4_static, ("10.0.0.42", "255.255.255.0", "10.0.0.1", "10.0.0.1"))
 
     def test_a_dhcp_board_has_no_fixed_address(self):
         wlan = FakeWLAN(ip="10.0.0.77", linked=True)
-        wifi, _ = _load(wlan)
+        wifi = _load(wlan)
         self.assertIsNone(wifi.radio.ipv4_static)
 
     def test_start_dhcp_takes_an_address_from_the_new_network(self):
         wlan = FakeWLAN()
         wlan.ifconfig(("10.0.0.42", "255.255.255.0", "10.0.0.1", "10.0.0.1"))
-        wifi, _ = _load(wlan)
+        wifi = _load(wlan)
         wifi.radio.start_dhcp()
         self.assertIsNone(wifi.radio.ipv4_static)
         wifi.radio.connect("garage", "pw")
@@ -131,7 +87,7 @@ class StaticAddressTests(unittest.TestCase):
         ipconfig = FakeWLAN.ipconfig
         del FakeWLAN.ipconfig
         try:
-            wifi, _ = _load(wlan)
+            wifi = _load(wlan)
             self.assertIsNone(wifi.radio.ipv4_static)  # it can't tell
             wifi.radio.start_dhcp()
             self.assertTrue(wlan.dhcp)
@@ -171,7 +127,7 @@ class SyncTimeLogTests(unittest.TestCase):
         _clock[0] = 0
 
     def tearDown(self):
-        for name in ("wifi", "network", "wifi_manager", "ntptime"):
+        for name in ("wifi", "network", "ntptime"):
             sys.modules.pop(name, None)
 
     def test_sync_time_routes_through_boarddev_log_and_prints_by_default(self):
@@ -179,7 +135,7 @@ class SyncTimeLogTests(unittest.TestCase):
         import contextlib
         import io
 
-        wifi, _ = _load(FakeWLAN())
+        wifi = _load(FakeWLAN())
         ntp = types.ModuleType("ntptime")
         ntp.settime = lambda: None
         sys.modules["ntptime"] = ntp
@@ -212,7 +168,7 @@ class SyncTimeLogTests(unittest.TestCase):
         ntp.settime = lambda: None
         sys.modules["ntptime"] = ntp
         with mock.patch.dict(sys.modules, {"boarddev": None}):
-            wifi, _ = _load(FakeWLAN())
+            wifi = _load(FakeWLAN())
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
                 self.assertTrue(wifi.sync_time())

@@ -865,7 +865,7 @@ def t_eth():
     from endpointkit.providers import wifi as wifinet
 
     saved = wifi_manager._known
-    wifi_manager._known = lambda module="secrets": [{"ssid": "Home", "password": "homepw"}]
+    wifi_manager._known = lambda: [{"ssid": "Home", "password": "homepw"}]
     try:
         routing = FakeRouting()
         radio = RoutedStation(routing, {"Home": (-50, True)}, {"Home": "homepw"}, on="Home")
@@ -924,7 +924,7 @@ def t_wifi():
 
     store = [{"ssid": "Home", "password": "homepw"}]
     saved = (wifi_manager._known, wifi_manager._remember)
-    wifi_manager._known = lambda module="secrets": list(store)
+    wifi_manager._known = lambda: list(store)
 
     def remember(ssid, password, hidden=False):
         store[:] = [n for n in store if n["ssid"] != ssid]
@@ -1045,7 +1045,7 @@ def t_wifi_scan_off_the_poll():
     reads = [0]
     store = [{"ssid": "Home", "password": "homepw"}]
 
-    def known(module="secrets"):
+    def known():
         reads[0] += 1
         return list(store)
 
@@ -1120,7 +1120,7 @@ def t_wifi_rejoin():
     store = [{"ssid": "Home", "password": "homepw"}, {"ssid": "Upstairs", "password": "uppw"}]
     saved = (wifi_manager._known, wifi_manager._remember, wifinet._ticks_ms)
     clock = [0]
-    wifi_manager._known = lambda module="secrets": list(store)
+    wifi_manager._known = lambda: list(store)
     wifi_manager._remember = lambda ssid, password, hidden=False: None
     wifinet._ticks_ms = lambda: clock[0]
     try:
