@@ -1,3 +1,8 @@
+## v0.10.0rc11 (2026-12-21)
+
+- HUB75: use FeatherWing pin maps and verify framebuffer drawing (#1402)
+- Stack page: gifio installs with mip gifio (#1398)
+
 ## v0.10.0rc10 (2026-12-21)
 
 - lib-lock: gifio-v0.1.0 native module for stock MicroPython (#1396)
