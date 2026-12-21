@@ -1871,18 +1871,16 @@ class MicroPythonGame(unittest.TestCase):
             make_game_dir(tmp)
             for name, body in files.items():
                 (Path(tmp) / name).write_text(body)
-            import pygraphics
-
             parts = [str(root / part) for part in ("lib", "packages/gamekit", "packages/gamekit-compat")]
-            pyg_file = getattr(pygraphics, "__file__", None)
-            if pyg_file:
-                parts.append(str(Path(pyg_file).resolve().parent.parent))
+            pyg_dir = os.environ.get("OMNIPYTHON_GAMEKIT_PYGRAPHICS")
+            if pyg_dir:
+                parts.append(pyg_dir)
             path = ":".join(parts)
             done = subprocess.run(
                 [exe, main], cwd=tmp, env={**os.environ, "MICROPYPATH": path},
                 capture_output=True, text=True, timeout=120, check=False,
             )
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.returncode, 0, (done.stdout + "\n" + done.stderr).strip())
         return done.stdout.splitlines()
 
     def test_game_runs_on_micropython(self):

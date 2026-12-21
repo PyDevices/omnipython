@@ -287,9 +287,11 @@ jobs:
           OMNIPYTHON_MICROPYTHON: >-
             ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
           OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
+          OMNIPYTHON_GAMEKIT_PYGRAPHICS: ${{ github.workspace }}/pygraphics/lib
         timeout-minutes: 5
         run: |
           python -m pip install "omnipython-pygraphics>=0.1.7.dev0"
+          git clone --depth 1 https://github.com/PyDevices/pygraphics.git "${{ github.workspace }}/pygraphics"
           python -m unittest discover -s tests -p 'test_gamekit.py' -k MicroPythonGame -v
 
       - name: hmilink on MicroPython
