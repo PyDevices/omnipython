@@ -323,7 +323,7 @@ for name in names:
                 for kind in ("py", "6", *CP_CHANNELS):
                     for stem in ("latest", version):
                         body = json.loads((self.untested / "package" / kind / name / f"{stem}.json").read_text())
-                        self.assertLessEqual(set(body), {"v", "hashes", "version", "deps", "upstream", "circuitpython", "micropython", "stands_in_for", "native"})
+                        self.assertLessEqual(set(body), {"v", "hashes", "version", "deps", "upstream", "circuitpython", "micropython", "stands_in_for", "native", "native_v2"})
                         self.assertEqual(body["version"], version)
                 py = self.paths(name)
                 self.assertTrue(py or self.deps(name))
@@ -1450,9 +1450,15 @@ class NativeRelease(unittest.TestCase):
         self.assets.mkdir()
         for arch, number in (("xtensawin", 10), ("armv6m", 4)):
             (self.assets / f"gfx-{arch}.mpy").write_bytes(b"M\x06" + bytes([number << 2 | 3, 31]) + arch.encode())
+        for asset in self.assets.glob("*.mpy"):
+            self.write_metadata(asset)
         self.tree = libbuild.Tree(self.scratch / "library")
         self.tree.path.mkdir()
         self.pinned = libbuild.Pinned("gfx", "Org/gfx", "v1.0.0", "Gfx", None)
+
+    def write_metadata(self, asset, representation="A"):
+        metadata = {"asset": asset.name, "sha256": hashlib.sha256(asset.read_bytes()).hexdigest(), "object_repr": representation}
+        asset.with_name(asset.name + ".json").write_text(json.dumps(metadata), encoding="utf-8")
 
     def write_spec(self):
         (self.source / "package.json").write_text(json.dumps({"stands_in_for": "gfx", "native_release": self.spec}), encoding="utf-8")
@@ -1478,13 +1484,52 @@ class NativeRelease(unittest.TestCase):
     def body(self, out, kind):
         return json.loads((out / "package" / kind / "gfx" / "latest.json").read_text())
 
+    def test_metadata_controls_native_eligibility_and_preserves_fallback(self):
+        asset = self.assets / "gfx-xtensawin.mpy"
+        sidecar = asset.with_name(asset.name + ".json")
+        sidecar.write_text(json.dumps({"asset": asset.name, "sha256": hashlib.sha256(asset.read_bytes()).hexdigest(), "object_repr": "C"}))
+        (self.assets / "gfx-armv6m.mpy.json").unlink()
+        out = self.build()
+        body = self.body(out, "6")
+        self.assertFalse(body.get("native"))
+        self.assertEqual(set(body["native_v2"]["6.3"]), {"xtensawin"})
+        self.assertIn("C", body["native_v2"]["6.3"]["xtensawin"])
+        self.assertTrue(body["hashes"])
+
+    def test_invalid_sidecars_never_publish_an_entry(self):
+        asset = self.assets / "gfx-xtensawin.mpy"
+        sidecar = asset.with_name(asset.name + ".json")
+        valid = {"asset": asset.name, "sha256": hashlib.sha256(asset.read_bytes()).hexdigest(), "object_repr": "A"}
+        cases = ["{", "[]", json.dumps({**valid, "asset": "other.mpy"}),
+                 json.dumps({**valid, "sha256": "0" * 64}), json.dumps({**valid, "object_repr": "E"}),
+                 json.dumps({**valid, "object_repr": None}), json.dumps({"asset": asset.name})]
+        for content in cases:
+            with self.subTest(content=content):
+                sidecar.write_text(content)
+                release = libbuild._native_release(self.pinned, "gfx", self.spec, "fixture", self.scratch / "cache", self.assets)
+                self.assertNotIn("xtensawin", release.files)
+                self.assertIn("armv6m", release.files)
+
+    def test_missing_release_sidecar_is_optional_but_network_failure_is_not(self):
+        def urlopen(url, timeout):
+            if url.endswith(".json"):
+                raise libbuild.urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+            return io.BytesIO((self.assets / url.rsplit("/", 1)[1]).read_bytes())
+
+        with mock.patch.object(libbuild.urllib.request, "urlopen", side_effect=urlopen):
+            release = libbuild._native_release(self.pinned, "gfx", self.spec, "fixture", self.scratch / "cache", None)
+        self.assertEqual(release.files, {})
+        with mock.patch.object(libbuild.urllib.request, "urlopen", side_effect=libbuild.urllib.error.URLError("offline")):
+            with self.assertRaisesRegex(libbuild.BuildError, "can't get .*json.*offline"):
+                libbuild._native_release(self.pinned, "gfx", self.spec, "fixture", self.scratch / "cache", None)
+
     def test_each_architecture_gets_its_module_and_the_files_named_beside_it(self):
         out = self.build()
         body = self.body(out, "6")
-        self.assertEqual(sorted(body["native"]), ["6.3"])
+        self.assertEqual(sorted(body["native_v2"]), ["6.3"])
         compiled = dict(body["hashes"])
         for arch in ("xtensawin", "armv6m"):
-            files = dict(body["native"]["6.3"][arch])
+            files = dict(body["native_v2"]["6.3"][arch]["A"])
             self.assertEqual(sorted(files), ["gfx/__init__.mpy", "gfx/_font_a.mpy"])
             self.assertEqual(files["gfx/_font_a.mpy"], compiled["gfx/_font_a.mpy"])
             short = files["gfx/__init__.mpy"]
@@ -1492,14 +1537,14 @@ class NativeRelease(unittest.TestCase):
         # mip still reads hashes: the Python package, as before.
         self.assertEqual(sorted(compiled), ["gfx/__init__.mpy", "gfx/_draw.mpy", "gfx/_font_a.mpy"])
         # CircuitPython's channel says they exist; .py, which mpy=False asks for, doesn't.
-        self.assertEqual(self.body(out, "10.x")["native"], body["native"])
+        self.assertEqual(self.body(out, "10.x")["native_v2"], body["native_v2"])
         self.assertNotIn("native", self.body(out, "py"))
 
     def test_the_main_index_copies_the_native_files_too(self):
         out = self.build()
         files = libbuild._package_files(out, "gfx")
         for arch in ("xtensawin", "armv6m"):
-            self.assertIn(dict(self.body(out, "6")["native"]["6.3"][arch])["gfx/__init__.mpy"], files)
+            self.assertIn(dict(self.body(out, "6")["native_v2"]["6.3"][arch]["A"])["gfx/__init__.mpy"], files)
 
     def test_a_file_built_for_another_architecture_fails(self):
         (self.assets / "gfx-armv6m.mpy").write_bytes(b"M\x06" + bytes([10 << 2 | 3, 31]))
@@ -1552,7 +1597,9 @@ class NativeRelease(unittest.TestCase):
             urls,
             [
                 "https://github.com/Org/gfx/releases/download/v1.0.0/gfx-xtensawin.mpy",
+                "https://github.com/Org/gfx/releases/download/v1.0.0/gfx-xtensawin.mpy.json",
                 "https://github.com/Org/gfx/releases/download/v1.0.0/gfx-armv6m.mpy",
+                "https://github.com/Org/gfx/releases/download/v1.0.0/gfx-armv6m.mpy.json",
             ],
         )
 
@@ -1563,13 +1610,29 @@ class NativeRelease(unittest.TestCase):
         del spec["with"]
         (folder / "package.json").write_text(json.dumps({"stands_in_for": "pngcodec", "native_release": spec}), encoding="utf-8")
         (self.assets / "pngcodec-xtensawin.mpy").write_bytes(b"M\x06" + bytes([10 << 2 | 3, 31]))
+        self.write_metadata(self.assets / "pngcodec-xtensawin.mpy")
         self.pinned = libbuild.Pinned("pngcodec", "Org/builds", "v2.0.0", "PNG", None, native="modules/pngcodec")
         out = self.build_pinned()
         self.assertEqual(self.tree.stands_in_for, {"pngcodec": "pngcodec"})
         for kind in ("6", "10.x", "py"):
             body = json.loads((out / "package" / kind / "pngcodec" / "latest.json").read_text())
             self.assertEqual(body["hashes"], [])
-            self.assertEqual([path for path, _ in body["native"]["6.3"]["xtensawin"]], ["pngcodec.mpy"])
+            self.assertEqual([path for path, _ in body["native_v2"]["6.3"]["xtensawin"]["A"]], ["pngcodec.mpy"])
+
+    def test_native_only_without_metadata_has_no_eligible_artifacts(self):
+        folder = self.source / "modules" / "pngcodec"
+        folder.mkdir(parents=True)
+        spec = dict(self.spec, asset="pngcodec-{arch}.mpy", module="pngcodec.mpy", archs=["xtensawin"])
+        del spec["with"]
+        (folder / "package.json").write_text(json.dumps({"stands_in_for": "pngcodec", "native_release": spec}))
+        (self.assets / "pngcodec-xtensawin.mpy").write_bytes(b"M\x06" + bytes([10 << 2 | 3, 31]))
+        self.pinned = libbuild.Pinned("pngcodec", "Org/builds", "v2.0.0", "PNG", None, native="modules/pngcodec")
+        out = self.build_pinned()
+        for kind in ("6", "10.x", "py"):
+            body = json.loads((out / "package" / kind / "pngcodec" / "latest.json").read_text())
+            self.assertEqual(body["hashes"], [])
+            self.assertEqual(body["native"], {})
+            self.assertEqual(body["native_v2"], {"6.3": {}})
 
     def test_a_tag_named_for_its_package_gives_the_plain_version(self):
         self.assertEqual(libbuild.Pinned("pngcodec", "Org/builds", "pngcodec-v2.1.0", "PNG", None, native="modules/pngcodec").version, "2.1.0")
@@ -1583,12 +1646,14 @@ class NativeRelease(unittest.TestCase):
         (folder / "package.json").write_text(json.dumps(body), encoding="utf-8")
         for arch, number in (("x64", 2), ("xtensawin", 10), ("rv32imc", 11)):
             (self.assets / f"{name}-{arch}.mpy").write_bytes(b"M\x06" + bytes([number << 2 | 3, 31]) + arch.encode())
+            self.write_metadata(self.assets / f"{name}-{arch}.mpy")
 
     def test_native_siblings_share_a_pin_and_keep_distinct_risc_v_builds(self):
         modules = {"audiocore": (), "audiovorbis": ("audiocore",), "synthio": ("audiocore",), "audiovoices": ("audiocore", "synthio")}
         for name, deps in modules.items():
             self.native_audio_manifest(name, deps)
             (self.assets / f"{name}-rv32imafc.mpy").write_bytes(b"M\x06\x2f\x1fFPU")
+            self.write_metadata(self.assets / f"{name}-rv32imafc.mpy")
         other = self.source / "natmod" / "other"
         other.mkdir()
         (other / "package.json").write_text('{"description": "Source only"}', encoding="utf-8")
@@ -1603,10 +1668,10 @@ class NativeRelease(unittest.TestCase):
                 self.assertEqual(body, json.loads((published / name / "2.0.0.json").read_text()))
                 self.assertEqual(body["stands_in_for"], name)
                 self.assertEqual(body.get("deps", []), [[dep, "2.0.0"] for dep in deps])
-                builds = body["native"]["6.3"]
+                builds = body["native_v2"]["6.3"]
                 self.assertCountEqual(builds, ("x64", "xtensawin", "rv32imc", "rv32imafc"))
-                for arch, hashes in builds.items():
-                    [(target, short)] = hashes
+                for arch, representations in builds.items():
+                    [(target, short)] = representations["A"]
                     self.assertEqual(target, f"{name}.mpy")
                     self.assertEqual((out / "file" / short[:2] / short).read_bytes(), (self.assets / f"{name}-{arch}.mpy").read_bytes())
 

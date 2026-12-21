@@ -61,6 +61,54 @@ class PackageJsonSpec(unittest.TestCase):
         self.assertEqual(sorted(key for key in keys if f"`{key}`" not in spec), [])
 
 
+class NativeRepresentation(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("omip_native_test", LIB / "omip.py")
+        cls.omip = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.omip)
+
+    def test_stock_tag_fixtures_and_unknowns(self):
+        probe = self.omip._object_repr_from_ids
+        for small, qstrs, expected in (
+            ((1, 3, 5), (186, 170), "A"),
+            ((1, 5, 9), (19, 27), "B"),
+            ((1, 3, 5), (0x16, 0x26), "C"),
+            ((0x1000000000001, 0x1000000000003, 0x1000000000005),
+             (0x2000000000001, 0x2000000000003), "D"),
+            ((1, 3, 5), (186, 186), None),
+            ((1, 3, 5), (186, 171), None),
+            ((1, 3, 5), (1, 3), None),
+            ((1, 3, 5), (0x2000000000001, 0x2000000000003), None),
+        ):
+            self.assertEqual(probe(small, qstrs), expected)
+
+    def test_unsupported_identity_is_unknown(self):
+        with mock.patch.object(self.omip, "_MP", False):
+            self.assertIsNone(self.omip._object_repr())
+        identity = type("Identity", (), {"version": (1, 30, 0)})()
+        with mock.patch.object(self.omip, "_MP", True), mock.patch.object(self.omip.sys, "implementation", identity):
+            self.assertIsNone(self.omip._object_repr())
+
+    def test_matching_representation_is_required_for_each_arm_candidate(self):
+        builds = {"6.3": {"armv7emsp": {"A": [["exact.mpy", "1"]]},
+                           "armv6m": {"A": [["fallback.mpy", "2"]]}}}
+        with mock.patch.object(self.omip, "_MP", True), mock.patch.object(self.omip, "_native_here", return_value=("6.3", 7)):
+            with mock.patch.object(self.omip, "_object_repr", return_value="C"):
+                self.assertEqual(self.omip._pick_native("gfx", builds, [["gfx.py", "3"]], (), False)[0], [["gfx.py", "3"]])
+                self.assertEqual(self.omip._pick_native("gfx", builds, (), (), True), ((), ()))
+                with self.assertRaises(OSError):
+                    self.omip._pick_native("gfx", builds, (), (), False)
+            with mock.patch.object(self.omip, "_object_repr", return_value="A"):
+                self.assertEqual(self.omip._pick_native("gfx", builds, (), (), False)[0], [["exact.mpy", "1"]])
+                del builds["6.3"]["armv7emsp"]
+                self.assertEqual(self.omip._pick_native("gfx", builds, (), (), False)[0], [["fallback.mpy", "2"]])
+        with mock.patch.object(self.omip, "_MP", True), mock.patch.object(self.omip, "_native_here", return_value=("6.3", 4)), mock.patch.object(self.omip, "_object_repr", return_value="A"):
+            self.assertEqual(self.omip._pick_native("gfx", builds, (), (), False)[0], [["fallback.mpy", "2"]])
+        with mock.patch.object(self.omip, "_MP", True), mock.patch.object(self.omip, "_native_here", return_value=("6.3", 4)), mock.patch.object(self.omip, "_object_repr", return_value=None):
+            self.assertEqual(self.omip._pick_native("gfx", builds, [["gfx.py", "3"]], (), False)[0], [["gfx.py", "3"]])
+
+
 def write_package(root, name, files, channels=("py", MPY_CHANNEL) + CP_CHANNELS, **keys):
     """Add a package to an index tree, on the py and bytecode channels unless told others."""
     hashes = []
@@ -93,8 +141,8 @@ def write_native(root, name, python_files, builds, channels=(MPY_CHANNEL,) + CP_
                 out.parent.mkdir(parents=True, exist_ok=True)
                 out.write_bytes(data)
                 listed.append([path, short])
-            native[version][arch] = listed
-    write_package(root, name, python_files, channels=channels, native=native)
+            native[version][arch] = {"A": listed}
+    write_package(root, name, python_files, channels=channels, native_v2=native)
 
 
 # MicroPython's native architectures, by the number sys.implementation._mpy carries.
@@ -1830,6 +1878,14 @@ class MicroPythonRun(Indexes):
         self.assertIn("RESULT True", out, out)
         self.assertIn("Skipping pngcodec: no native build for this MicroPython (%s, .mpy %s), and it has no Python version" % (arch, version), out)
         self.assertEqual(self.landed(), ["draws.py"])
+
+    def test_legacy_native_metadata_uses_python_even_when_architecture_matches(self):
+        version, arch = self.native_here()
+        write_package(self.ours_dir, "gfx", {"gfx/__init__.py": "python"},
+                      channels=(MPY_CHANNEL,), native={version: {arch: [["gfx/__init__.mpy", "bad"]]}})
+        out = self.install_gfx()
+        self.assertIn("installing the Python one", out)
+        self.assertEqual(self.landed(), ["gfx/__init__.py"])
 
     def test_mpy_false_takes_the_python_of_a_native_package(self):
         version, arch = self.native_here()

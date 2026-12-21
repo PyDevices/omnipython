@@ -1254,7 +1254,7 @@ class NativeRelease:
     the release asset's name (``"pygraphics-{arch}.mpy"``), where the module
     installs (``"pygraphics/__init__.mpy"``), and the files of the Python
     package that go beside it (``with``), by their source path. The index
-    serves each architecture's set under ``native`` in the package JSON of
+    serves each architecture's set under ``native_v2`` in the package JSON of
     the channel for that ``.mpy`` version, and omip installs the set that
     fits the board in place of ``hashes``.
     """
@@ -1262,7 +1262,7 @@ class NativeRelease:
     mpy: str
     module: str
     keep: tuple[str, ...]
-    files: dict[str, Path]  # architecture -> the module built for it
+    files: dict[str, tuple[bytes, str]]  # architecture -> module and object representation
 
 
 def native_header(data: bytes) -> tuple[str, str]:
@@ -1352,13 +1352,35 @@ def _native_release(pinned: Pinned, name: str, spec: dict, where: str, cache: Pa
                     raise BuildError(f"{name}: can't get {asset} from the {pinned.ref} release: {exc}") from None
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
+        data = path.read_bytes()
         try:
-            found = native_header(path.read_bytes())
+            found = native_header(data)
         except BuildError as exc:
             raise BuildError(f"{name}: {asset}: {exc}") from None
         if found != (spec["mpy"], loads_as):
             raise BuildError(f"{name}: {asset} is .mpy {found[0]} for {found[1]}, and package.json says {spec['mpy']} for {loads_as}")
-        files[arch] = path
+        sidecar = path.with_name(path.name + ".json")
+        if assets is None and not sidecar.is_file():
+            url = f"https://github.com/{pinned.repository}/releases/download/{pinned.ref}/{asset}.json"
+            print(f"fetch {name}: {url}", flush=True)
+            try:
+                with urllib.request.urlopen(url, timeout=60) as response:
+                    metadata_bytes = response.read()
+            except OSError as exc:
+                if isinstance(exc, urllib.error.HTTPError) and exc.code == 404:
+                    continue
+                raise BuildError(f"{name}: can't get {asset}.json from the {pinned.ref} release: {exc}") from None
+            sidecar.write_bytes(metadata_bytes)
+        try:
+            metadata = json.loads(sidecar.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            continue
+        if not isinstance(metadata, dict) or metadata.get("asset") != asset:
+            continue
+        representation = metadata.get("object_repr")
+        if representation not in ("A", "B", "C", "D") or metadata.get("sha256") != hashlib.sha256(data).hexdigest():
+            continue
+        files[arch] = (data, representation)
     return NativeRelease(spec["mpy"], spec["module"], tuple(spec.get("with", ())), files)
 
 
@@ -2123,7 +2145,8 @@ def compile_index(
                     body["micropython"] = [[f"github:{GITHUB_REPO}/{source}", f"v{version}"] for source in STOCK_MICROPYTHON]
                 if kind in native:
                     # Only omip reads this key: mip and mpremote take hashes.
-                    body["native"] = native[kind]
+                    body["native"] = {}
+                    body["native_v2"] = native[kind]
                 if tree.urls.get(name):
                     body["urls"] = tree.urls[name]
                 if tree.url_hashes.get(name):
@@ -2230,8 +2253,8 @@ def index_needs(name: str, deps: dict[str, list[str]], floors_of: dict[str, dict
 
 def _native_hashes(
     name: str, release: NativeRelease | None, compiled_hashes: dict[str, list[list[str]]], mpy_crosses: list[MpyCross], file_dir: Path, prefix: int
-) -> dict[str, dict[str, dict[str, list[list[str]]]]]:
-    """{channel: {.mpy version: {architecture: hashes}}} for a package with a native release.
+) -> dict[str, dict[str, dict[str, dict[str, list[list[str]]]]]]:
+    """{channel: {.mpy version: {architecture: {object representation: hashes}}}} for a package with a native release.
 
     Each architecture's set is its module, then the files of the Python
     package named under ``with``, compiled for that channel. The MicroPython
@@ -2242,7 +2265,7 @@ def _native_hashes(
     if release is None:
         return {}
     major = release.mpy.split(".")[0]
-    out: dict[str, dict[str, dict[str, list[list[str]]]]] = {}
+    out: dict[str, dict[str, dict[str, dict[str, list[list[str]]]]]] = {}
     for cross in mpy_crosses:
         if cross.channel != cross.mpy_version or cross.mpy_version != major:
             continue
@@ -2255,8 +2278,8 @@ def _native_hashes(
             beside.append([target, compiled[target]])
         out[cross.channel] = {
             release.mpy: {
-                arch: [[release.module, _write_hashed(path.read_bytes(), file_dir, prefix, f"{name}: {arch}")], *beside]
-                for arch, path in release.files.items()
+                arch: {representation: [[release.module, _write_hashed(data, file_dir, prefix, f"{name}: {arch}")], *beside]}
+                for arch, (data, representation) in release.files.items()
             }
         }
     if not out:
@@ -2309,6 +2332,10 @@ def _package_files(index: Path, name: str) -> set[str]:
         if path.is_file():
             body = json.loads(path.read_text(encoding="utf-8"))
             hashes.update(short for _target, short in body["hashes"])
+            for builds in body.get("native_v2", {}).values():
+                for representations in builds.values():
+                    for files in representations.values():
+                        hashes.update(short for _target, short in files)
             for builds in body.get("native", {}).values():
                 for files in builds.values():
                     hashes.update(short for _target, short in files)
