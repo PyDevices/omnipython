@@ -64,6 +64,7 @@
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/board_configs/desktop/board_config.py" = "/lib/board_config.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/board_configs/desktop/board_peripherals.py" = "/lib/board_peripherals.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/boarddev.py" = "/lib/boarddev.py"
+"https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/canio.py" = "/lib/canio.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/__init__.py" = "/lib/displaydev/__init__.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/_desktop.py" = "/lib/displaydev/_desktop.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/_domkeys.py" = "/lib/displaydev/_domkeys.py"
