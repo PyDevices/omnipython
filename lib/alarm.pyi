@@ -44,6 +44,7 @@ class SleepMemory:
     def __setitem__(self, index: Union[int, slice], value: Union[int, bytes, bytearray]) -> None: ...
 
 sleep_memory: SleepMemory
+restore_usb: bool
 wake_alarm: Union[TimeAlarm, PinAlarm, None]
 
 def light_sleep_until_alarms(*alarms: Union[TimeAlarm, PinAlarm]) -> Union[TimeAlarm, PinAlarm, None]:

@@ -25,10 +25,10 @@ nothing here runs there.
 
 What each port can do
 ---------------------
-* **ESP32 family:** a `TimeAlarm` and any number of `PinAlarm` objects that wake
-  on the same level, in light sleep and deep sleep. Deep sleep wakes through
-  ``esp32.wake_on_ext1`` (a chip without it uses ``esp32.wake_on_gpio``), so
-  the pin is an RTC pin and ``wake_alarm`` can say which pin fired.
+* **ESP32 family:** a `TimeAlarm` and any number of `PinAlarm` objects, in light
+  sleep and deep sleep. Light sleep wakes on one level at a time. Deep sleep
+  wakes through ``esp32.wake_on_ext1`` and ``wake_on_ext0``, so a pin must be
+  an RTC pin and ``wake_alarm`` says which pin fired.
 * **Other ports:** a `TimeAlarm` through ``machine.lightsleep`` and
   ``machine.deepsleep``. A `PinAlarm` raises ``NotImplementedError``, because
   ``machine`` has no portable pin wake.
@@ -39,12 +39,22 @@ How it differs from CircuitPython
 * ``PinAlarm`` takes a ``machine.Pin`` or a GPIO number, as well as the
   ``microcontroller.Pin`` that ``boarddev.pin()`` returns on CircuitPython.
   ``value`` is keyword-only, as there.
-* ``PinAlarm(pull=True)`` works in light sleep. In deep sleep it raises
-  ``NotImplementedError``: the pull of an RTC pad isn't set through
-  ``machine``, so wire an external pull or set the pad's register yourself.
+* ``PinAlarm(pull=True)`` pulls the pin up for a low level and down for a high
+  one. In deep sleep it sets the RTC pad's own pull, which the chip keeps
+  while asleep: through the pad registers on the ESP32-S2 and ESP32-S3, and
+  through ``machine.Pin`` on the original ESP32. Other chips raise
+  ``NotImplementedError``. With ``pull=False`` the pads of a deep sleep are
+  set to no pull, so a pull left on by an earlier program can't hold the pin.
 * Light sleep wakes on one level at a time: every `PinAlarm` in a call has the
-  same ``value``. Deep sleep on the ESP32 wakes on one low pin or several high
-  ones.
+  same ``value``.
+* Deep sleep takes pins of both levels on the original ESP32 (one low pin and
+  any number of high ones) and on the ESP32-S2 and ESP32-S3 (any number at one
+  level, and one at the other). Other chips take one level. The original
+  ESP32 can't wake on any one of several low pins, so it takes one.
+* ``wake_alarm`` after a deep sleep names the pin that woke the board, and
+  knows its ``value`` only for a pin that woke through ``ext0``.
+* A light sleep stops the ESP32-S3's native USB port, and the computer loses
+  the serial console until the board resets. See "Native USB" below.
 * `TouchAlarm` raises ``NotImplementedError``: MicroPython's
   ``esp32.wake_on_touch`` sets no touch threshold, so a pad never reports a
   touch, and it can't be combined with a pin wake.
@@ -58,8 +68,27 @@ How it differs from CircuitPython
   as it is on CircuitPython. Import ``alarm`` at the top of ``main.py``:
   ``wake_alarm`` is read once, at import, and a light sleep before that
   overwrites what the port remembers.
-* ``sleep_memory`` is the RTC's 2048 bytes, the same storage as
+* ``sleep_memory`` is the RTC's 2048 bytes less one, which this module keeps
+  for the pin that woke the board. It is the same storage as
   ``machine.RTC().memory()``, so the two don't mix.
+
+Native USB
+----------
+A light sleep on an ESP32-S3 stops its native USB port (TinyUSB). The computer
+closes the serial console, and the board's side doesn't come back by itself:
+the console stays silent until the board resets. Starting USB again from
+Python does bring it back, so after a light sleep this module sets
+``machine.USBDevice().builtin_driver`` to ``BUILTIN_DEFAULT`` and calls
+``active(True)``, as long as nothing configured USB before the sleep. A
+program already holding the connection must open the port again, because the
+old connection is gone. Set ``alarm.restore_usb = False`` to leave USB alone.
+This was tried on a TinyUSB console only. A board that uses the chip's
+USB-Serial-JTAG port as its console has no ``machine.USBDevice``; ESP-IDF's
+source turns that port's pads off for a light sleep and back on after it,
+so it should reconnect without help, but it will disappear from the computer
+for the length of the sleep. That case hasn't been run. A 20 s light sleep
+left Wi-Fi associated with its address. Deep sleep restarts the board, which
+starts USB again as it does at any reset.
 """
 
 import sys
@@ -80,7 +109,17 @@ except ImportError:  # any port that isn't an ESP32
 
 _ESP32 = _esp32 is not None and hasattr(machine, "wake_reason")
 _GPIO_WAKE = 7  # ESP-IDF's cause for a light-sleep pin wake; machine has no name for it
-_SLEEP_MEMORY_LENGTH = 2048  # what RTC().memory() holds on an ESP32
+_RTC_MEMORY_LENGTH = 2048  # what RTC().memory() holds on an ESP32
+_SLEEP_MEMORY_LENGTH = _RTC_MEMORY_LENGTH - 1  # the last byte remembers the ext0 pin
+_EXT0_KNOWN = 0x80  # in that byte: this module wrote it
+_EXT0_HIGH = 0x40  # in that byte: the pin wakes on high; the low six bits are the GPIO number plus one
+_RTC_PAD_BASE = 0x84  # offset of the first RTC pad register from the RTC IO base
+# RTC IO base address by chip. On the ESP32-S2 and ESP32-S3 the register for
+# GPIO n, 0 to 21, is base + 0x84 + 4 * n; bit 27 is its pull-up, bit 28 its pull-down.
+_RTC_IO_BASE = {"ESP32-S2": 0x3F408400, "ESP32-S3": 0x60008400}
+_RTC_PAD_COUNT = 22
+_PULL_UP_BIT = 1 << 27
+_PULL_DOWN_BIT = 1 << 28
 
 
 def _monotonic():
@@ -109,9 +148,14 @@ def _gpio_number(pin):
     raise TypeError("a pin is a GPIO number or a machine.Pin, not %r" % (pin,))
 
 
+def _chip():
+    """The chip name from the board's description: ``"ESP32"``, ``"ESP32-S3"``, or ``""``."""
+    return getattr(sys.implementation, "_machine", "").split(" with ")[-1].strip()
+
+
 def _input_only(number):
     """Whether GPIO *number* can only be an input: 34 to 39 on the original ESP32."""
-    return getattr(sys.implementation, "_machine", "").endswith("ESP32") and 34 <= number <= 39
+    return _chip() == "ESP32" and 34 <= number <= 39
 
 
 class TimeAlarm:
@@ -153,7 +197,8 @@ class PinAlarm:
         value: The level that wakes the board, `True` for high.
         edge: Must be `False`: a wake is always on a level.
         pull: Turn on a pull-up for a low level, or a pull-down for a high
-            one, while asleep. Light sleep only.
+            one, while asleep. On a chip this module doesn't know, deep sleep
+            raises ``NotImplementedError`` for it.
 
     Raises:
         ValueError: ``edge`` is true, or ``pull`` is set on an input-only pin.
@@ -232,6 +277,15 @@ def _span(index, length):
     return start, stop
 
 
+def _checked(index):
+    """*index* as a position in ``sleep_memory``, counting from the end if negative."""
+    if index < 0:
+        index += _SLEEP_MEMORY_LENGTH
+    if not 0 <= index < _SLEEP_MEMORY_LENGTH:
+        raise IndexError("sleep_memory index out of range")
+    return index
+
+
 class SleepMemory:
     """Bytes that survive deep sleep: index it, slice it, take its ``len()``.
 
@@ -247,12 +301,12 @@ class SleepMemory:
                 raise NotImplementedError("sleep_memory: this port has no memory that survives deep sleep")
             data = bytearray(machine.RTC().memory())
             # A fresh chip holds nothing: pad to the full size.
-            data.extend(bytes(max(0, _SLEEP_MEMORY_LENGTH - len(data))))
+            data.extend(bytes(max(0, _RTC_MEMORY_LENGTH - len(data))))
             self._data = data
         return self._data
 
     def __len__(self):
-        return len(self._load()) if _ESP32 else 0
+        return _SLEEP_MEMORY_LENGTH if _ESP32 else 0
 
     def __bool__(self):
         return len(self) != 0
@@ -260,14 +314,14 @@ class SleepMemory:
     def __getitem__(self, index):
         data = self._load()
         if isinstance(index, slice):
-            start, stop = _span(index, len(data))
+            start, stop = _span(index, _SLEEP_MEMORY_LENGTH)
             return bytearray(data[start:stop])
-        return data[index]
+        return data[_checked(index)]
 
     def __setitem__(self, index, value):
         data = self._load()
         if isinstance(index, slice):
-            start, stop = _span(index, len(data))
+            start, stop = _span(index, _SLEEP_MEMORY_LENGTH)
             if not isinstance(value, (bytes, bytearray)):
                 raise NotImplementedError("array/bytes required on right side")
             if len(value) != stop - start:
@@ -276,7 +330,7 @@ class SleepMemory:
         else:
             if not 0 <= value <= 255:
                 raise ValueError("bytes must be in range(0, 256)")
-            data[index] = value
+            data[_checked(index)] = value
         machine.RTC().memory(bytes(data))
 
 
@@ -284,7 +338,7 @@ sleep_memory = SleepMemory()
 
 
 def _plan(alarms, deep):
-    """Check *alarms* and sort them: ``(time alarm or None, pin alarms, level)``."""
+    """Check *alarms* and sort them: ``(time alarm or None, pin alarms)``."""
     timer = None
     pins = []
     for each in alarms:
@@ -296,18 +350,56 @@ def _plan(alarms, deep):
             pins.append(each)
         else:
             raise TypeError("Expected a kind of Alarm")
-    levels = {each.value for each in pins}
-    if len(levels) > 1:
-        raise ValueError("Every alarm.pin alarm in one sleep must have the same value: the chip wakes on one level at a time")
-    level = levels.pop() if levels else None
     if pins and not _ESP32:
         raise NotImplementedError("PinAlarm: this port has no pin wake through machine; only TimeAlarm works")
-    if pins and deep:
-        if any(each._pull for each in pins):
-            raise NotImplementedError("PinAlarm(pull=True) in deep sleep: machine can't set an RTC pad's pull; use an external pull")
-        if level is False and len(pins) > 1:
+    if not deep and len({each.value for each in pins}) > 1:
+        raise ValueError("Every alarm.pin alarm in one sleep must have the same value: the chip wakes on one level at a time")
+    if deep and any(each._pull for each in pins) and _chip() not in _RTC_IO_BASE and _chip() != "ESP32":
+        raise NotImplementedError("PinAlarm(pull=True) in deep sleep: this chip's RTC pad pull isn't known to this module")
+    return timer, pins
+
+
+def _split_deep(pins):
+    """Which pins wake through ext1 and which one through ext0: ``(ext1 pins, ext1 level, ext0 pin)``."""
+    highs = [each for each in pins if each.value]
+    lows = [each for each in pins if not each.value]
+    chip = _chip()
+    if chip == "ESP32":
+        # ext1 here wakes only when ALL its pins are low, so a low pin goes to ext0.
+        if len(lows) > 1:
             raise ValueError("Can only alarm on one low pin from deep sleep.")
-    return timer, pins, level
+        return highs, True, (lows[0] if lows else None)
+    if not highs or not lows:
+        return pins, bool(highs), None
+    if chip not in _RTC_IO_BASE or not hasattr(_esp32, "wake_on_ext0"):
+        raise ValueError("Every alarm.pin alarm in one deep sleep must have the same value on this chip")
+    # ext1 wakes on any of its pins: give it the bigger group, and ext0 the one left over.
+    if len(highs) >= len(lows):
+        ext1, level, rest = highs, True, lows
+    else:
+        ext1, level, rest = lows, False, highs
+    if len(rest) > 1:
+        raise ValueError("Can only alarm on one pin at the opposite value from deep sleep.")
+    return ext1, level, rest[0]
+
+
+def _set_rtc_pulls(pins):
+    """Set each RTC pad's own pull to what its alarm asked for, none if it asked for none.
+
+    The chip keeps these through deep sleep; the pull ``machine.Pin`` sets on
+    an ESP32-S2 or ESP32-S3 isn't one of them.
+    """
+    base = _RTC_IO_BASE.get(_chip())
+    if base is None:
+        return
+    for each in pins:
+        if each._number >= _RTC_PAD_COUNT:
+            raise ValueError("GPIO%d is not an RTC pin, so it can't wake deep sleep" % each._number)
+        reg = base + _RTC_PAD_BASE + 4 * each._number
+        value = machine.mem32[reg] & ~(_PULL_UP_BIT | _PULL_DOWN_BIT)
+        if each._pull:
+            value |= _PULL_DOWN_BIT if each.value else _PULL_UP_BIT
+        machine.mem32[reg] = value
 
 
 def _delay_ms(timer):
@@ -315,6 +407,24 @@ def _delay_ms(timer):
     if timer is None:
         return None
     return max(0, int((timer.monotonic_time - _monotonic()) * 1000 + 0.5))
+
+
+restore_usb = True
+"""Whether a light sleep brings back the native USB console it stopped. See "Native USB"."""
+
+
+def _light_sleep(ms):
+    """``machine.lightsleep``, then the USB console back if the sleep took it."""
+    device = machine.USBDevice() if restore_usb and hasattr(machine, "USBDevice") else None
+    # Only a port nothing configured is restored: a program that set USB up itself keeps it.
+    untouched = device is not None and not device.active() and hasattr(machine.USBDevice, "BUILTIN_DEFAULT")
+    if ms is None:
+        machine.lightsleep()
+    else:
+        machine.lightsleep(ms)
+    if untouched:
+        device.builtin_driver = machine.USBDevice.BUILTIN_DEFAULT
+        device.active(True)
 
 
 def _clear_wake_sources():
@@ -328,7 +438,7 @@ def _clear_wake_sources():
         _esp32.wake_on_ext1(pins=(), level=_esp32.WAKEUP_ALL_LOW)
 
 
-def _watch_pins(pins, level):
+def _watch_pins(pins, deep=False):
     """The ``machine.Pin`` for each alarm, with a pull where one was asked for.
 
     ``hold=False`` lets go of a pad an earlier sleep left held, or the pad
@@ -337,8 +447,11 @@ def _watch_pins(pins, level):
     watched = []
     for each in pins:
         if each._pull:
-            pull = machine.Pin.PULL_DOWN if level else machine.Pin.PULL_UP
+            pull = machine.Pin.PULL_DOWN if each.value else machine.Pin.PULL_UP
             watched.append(machine.Pin(each._number, machine.Pin.IN, pull, hold=False))
+        elif deep:
+            # No pull asked for: clear one an earlier program left on.
+            watched.append(machine.Pin(each._number, machine.Pin.IN, None, hold=False))
         else:
             watched.append(machine.Pin(each._number, machine.Pin.IN, hold=False))
     return watched
@@ -379,23 +492,21 @@ def light_sleep_until_alarms(*alarms):
     global wake_alarm
     if not alarms:
         return None
-    timer, pins, level = _plan(alarms, False)
+    timer, pins = _plan(alarms, False)
+    level = pins[0].value if pins else None
     ms = _delay_ms(timer)
     if not _ESP32:
         if not hasattr(machine, "lightsleep"):
             raise NotImplementedError("light sleep: this port has no machine.lightsleep")
-        machine.lightsleep(ms)
+        _light_sleep(ms)
         wake_alarm = timer
         return timer
     _clear_wake_sources()
-    watched = _watch_pins(pins, level)
+    watched = _watch_pins(pins)
     try:
         if watched:
             _esp32.wake_on_gpio(pins=tuple(watched), level=level)
-        if ms is None:
-            machine.lightsleep()
-        else:
-            machine.lightsleep(ms)
+        _light_sleep(ms)
         reason = machine.wake_reason()
     finally:
         # Left set, this would wake the next sleep too, or a deep sleep.
@@ -423,26 +534,37 @@ def exit_and_deep_sleep_until_alarms(*alarms, preserve_dios=()):
 
     Raises:
         TypeError: An argument isn't an alarm.
-        ValueError: Two `TimeAlarm` objects, `PinAlarm` objects with different
-            values, more than one low pin, or a pin that can't wake the board.
-        NotImplementedError: ``preserve_dios``, ``pull=True``, or a pin alarm on
-            a port or chip that can't wake on one.
+        ValueError: Two `TimeAlarm` objects, pin values this chip can't mix (see
+            the module notes), or a pin that can't wake the board.
+        NotImplementedError: ``preserve_dios``, ``pull=True`` on a chip whose
+            RTC pull isn't known, or a pin alarm on a port that can't wake on one.
     """
     if len(preserve_dios) > 0:
         raise NotImplementedError("preserve_dios: MicroPython doesn't hold a pin's level through deep sleep")
-    timer, pins, level = _plan(alarms, True)
+    timer, pins = _plan(alarms, True)
     ms = _delay_ms(timer)
     if _ESP32:
+        ext1, level, ext0 = _split_deep(pins) if pins else ((), False, None)
         _clear_wake_sources()
+        remembered = 0
         if pins:
-            watched = _watch_pins(pins, level)
+            watched = dict(zip([each._number for each in pins], _watch_pins(pins, True)))
+            _set_rtc_pulls(pins)
             try:
-                if hasattr(_esp32, "wake_on_ext1"):
-                    _esp32.wake_on_ext1(pins=tuple(watched), level=_esp32.WAKEUP_ANY_HIGH if level else _esp32.WAKEUP_ALL_LOW)
-                else:
-                    _esp32.wake_on_gpio(pins=tuple(watched), level=level)
+                if ext0 is not None:
+                    _esp32.wake_on_ext0(pin=watched[ext0._number], level=_esp32.WAKEUP_ANY_HIGH if ext0.value else _esp32.WAKEUP_ALL_LOW)
+                    remembered = _EXT0_KNOWN | (_EXT0_HIGH if ext0.value else 0) | (ext0._number + 1)
+                if ext1 and hasattr(_esp32, "wake_on_ext1"):
+                    mode = _esp32.WAKEUP_ANY_HIGH if level else _esp32.WAKEUP_ALL_LOW
+                    _esp32.wake_on_ext1(pins=tuple(watched[each._number] for each in ext1), level=mode)
+                elif ext1:
+                    _esp32.wake_on_gpio(pins=tuple(watched[each._number] for each in ext1), level=level)
             except ValueError as error:
                 raise ValueError("a pin that wakes deep sleep must be an RTC pin: %s" % (error,)) from error
+        # ext0 doesn't say which pin woke the board, so leave a note for the next boot.
+        data = sleep_memory._load()
+        data[_SLEEP_MEMORY_LENGTH] = remembered
+        machine.RTC().memory(bytes(data))
     if ms is None:
         machine.deepsleep()
     else:
@@ -459,11 +581,18 @@ def _wake_alarm_after_deep_sleep():
         woke._monotonic_time = 0.0
         return woke
     if reason in (machine.EXT0_WAKE, machine.EXT1_WAKE, _GPIO_WAKE):
-        numbers = machine.wake_pins()
-        # ext0 doesn't say which pin; leave it unset rather than guess.
         woke = PinAlarm(0, value=False)
-        woke._pin = woke._number = numbers[0] if numbers else None
+        woke._pin = woke._number = None
         woke._value = None
+        numbers = machine.wake_pins()
+        if numbers:
+            woke._pin = woke._number = numbers[0]
+        elif reason == machine.EXT0_WAKE:
+            # ext0 doesn't say which pin; ``exit_and_deep_sleep_until_alarms`` left a note.
+            note = bytes(machine.RTC().memory())[_SLEEP_MEMORY_LENGTH:]
+            if note and note[0] & _EXT0_KNOWN and note[0] & 0x3F:
+                woke._pin = woke._number = (note[0] & 0x3F) - 1
+                woke._value = bool(note[0] & _EXT0_HIGH)
         return woke
     return None
 
