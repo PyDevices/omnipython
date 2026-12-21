@@ -10,6 +10,9 @@ read the browser's clicks and keys as they would a panel and its touch. It
 names no pins, so one copy suits any board with a network and the RAM for
 the frame (``width * height * 2`` bytes, 300 KB at 480x320).
 
+Home and appdev apps start a browser display automatically when no board config
+is installed. Install this package for scripts that import ``board_config`` directly.
+
 Install it beside your board's own ``board_peripherals`` package, which
 brings the audio, buttons, LEDs and radios. When you fit a real display
 later, install that display's board config instead: it replaces this
@@ -76,6 +79,10 @@ if hasattr(board_peripherals, "keypad"):
 
 display_drv.fill(0)
 
-from board_peripherals import PERIPHERALS, load_peripherals  # noqa: E402, F401  (re-exported for apps)
+if hasattr(board_peripherals, "PERIPHERALS"):
+    PERIPHERALS = board_peripherals.PERIPHERALS
+    from boarddev import bind_lazy
 
-load_peripherals(globals())
+    bind_lazy(globals(), board_peripherals)
+if hasattr(board_peripherals, "load_peripherals"):
+    load_peripherals = board_peripherals.load_peripherals

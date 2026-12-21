@@ -34,6 +34,12 @@ script body. See [Application lifecycle](../../docs/guides/the-app-loop.md#appli
 
 ## Constructor
 
+### `appdev.load_board_config()`
+
+Loads the installed board config. On a board without one, it starts a
+password-protected browser display; see the [browser display guide](../../docs/guides/show-a-display-in-a-browser.md).
+`App()` without a config remains displayless.
+
 ### `appdev.App(board_config=None, *, displays=None, host_read=None, touch_read=None, touch_rotation_table=None, refresh_period=None)`
 
 Instantiates the application coordinator.

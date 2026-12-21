@@ -20,8 +20,8 @@ GPIO2 (``NEOPIXEL_I2C_POWER``) switches the regulator for both the
 NeoPixel and the STEMMA QT connector's 3V3, so ``pixels`` and ``i2c`` each
 drive it high. GPIO12 is a boot strap that must be low at reset.
 
-It has no display. Install the ``remote-display`` board config beside this
-package for a screen in a web browser, or a display's own board config
+It has no display. Home and appdev apps can use a browser display
+automatically, or install a display's own board config
 when one is fitted: the 3.5" TFT FeatherWing has
 ``pitft_hx8357_featherwing_on_feather_esp32_v2`` in place of this
 package.

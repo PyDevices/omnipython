@@ -14,23 +14,31 @@ With a password set, the page asks for it before it shows anything.
 
 ## A board with no screen
 
-Install the `remote-display` board config beside your board's own package.
-It is the same for every board, a 480x320 `RemoteDisplay` that asks for your
-WebREPL password, so a board with no screen of its own needs nothing else:
+Home and apps using `appdev.load_board_config()` start a 480x320 browser
+display automatically when no `board_config` is installed. The automatic
+fallback requires Wi-Fi: connect Wi-Fi first (or configure `wifi_manager` so
+it can join), then set `OMNIPYTHON_REMOTE_PASSWORD` in `settings.toml` on
+CircuitPython, or run `webrepl_setup` or set that variable on MicroPython. The
+browser asks for the password before showing the display. When the fallback
+starts, it prints one line naming where to look:
+
+```text
+No board_config: RemoteDisplay at http://192.168.1.150/display/
+```
+
+Set `OMNIPYTHON_WIDTH`, `OMNIPYTHON_HEIGHT` or `OMNIPYTHON_REMOTE_PORT` to
+change the size or port. [Boards with no display](../boards/board-configs.md#headless-boards)
+list the boards' peripheral packages. When you fit a display, install its
+board config instead.
+
+Scripts that import `board_config` directly (or boards online only by wired
+Ethernet) can install the optional `nodisplay/remote-display` package beside
+the board's peripheral package:
 
 ```python
 import mip
-
 mip.install("github:PyDevices/omnipython/board_configs/nodisplay/remote-display")
-mip.install("github:PyDevices/omnipython/board_configs/nodisplay/esp32-s31-zero")
 ```
-
-[Boards with no display](../boards/board-configs.md#headless-boards) lists the
-boards' own packages. To change the size, the port or the password, set
-`OMNIPYTHON_WIDTH`, `OMNIPYTHON_HEIGHT`, `OMNIPYTHON_REMOTE_PORT` or
-`OMNIPYTHON_REMOTE_PASSWORD` before the first `import board_config`. When you
-fit a real display, install its board config: it replaces this one, and your
-apps stay.
 
 To write your own instead, in the board's `board_config.py`:
 
@@ -50,8 +58,8 @@ displaydev.remotedisplay: Display at http://192.168.1.150/display/
 Open that address in a browser. The display lives at `/display` on the
 board's web server, port 80, beside the board's other services, and the
 board's own address opens it when it's the only one. The clicks, the wheel and the keys you use on
-the page reach the app as the board's own input. The board needs Wi-Fi (or
-another network) up before the display opens, and the frame takes
+the page reach the app as the board's own input. A manual `RemoteDisplay`
+needs Wi-Fi or another network up before the display opens, and the frame takes
 width x height x 2 bytes of RAM: 750 KB at 800x480.
 
 ## A board that has a screen

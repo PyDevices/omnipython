@@ -17,8 +17,8 @@ a USB-C port. Pins are from Pimoroni's pinout and the firmware's pin table:
     VSYS monitor      GP43 (ADC), through a divider
     RESET button      the chip's RUN line; no GPIO
 
-It has no display and no audio. Install the ``remote-display`` board config
-beside this package for a screen in a web browser.
+It has no display and no audio. Home and appdev apps can use a browser
+display automatically.
 
 Checked on a board with nothing attached: the LED takes writes, GP45 reads
 high with the internal pull-down on (so the board's resistor holds it up),

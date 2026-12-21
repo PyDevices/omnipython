@@ -14,6 +14,7 @@ that wants to block.
 """
 
 import boarddev
+import sys
 
 from omnipython import events
 from omnipython import keys
@@ -37,6 +38,140 @@ from .devices import (
 
 DEFAULT_REFRESH_MS = 33
 SERVICE_TICK_MS = 10
+
+
+def _missing_module(exc, name):
+    missing = getattr(exc, "name", None)
+    return missing == name if missing is not None else "no module named '%s'" % name in str(exc).lower()
+
+
+class _FallbackConfig:
+    def __init__(self):
+        self._lazy_ns = {}
+
+    def _bind_peripherals(self, bp):
+        if bp is not None and hasattr(bp, "PERIPHERALS"):
+            self.PERIPHERALS = bp.PERIPHERALS
+            boarddev.bind_lazy(self._lazy_ns, bp)
+
+    def __getattr__(self, name):
+        ns = self._lazy_ns
+        if name in ns:
+            return ns[name]
+        getter = ns.get("__getattr__")
+        if getter is None:
+            raise AttributeError(name)
+        value = getter(name)
+        setattr(self, name, value)
+        return value
+
+    def __dir__(self):
+        names = [n for n in self.__dict__ if n != "_lazy_ns"]
+        getter = self._lazy_ns.get("__dir__")
+        if getter is not None:
+            for name in getter():
+                if name not in names:
+                    names.append(name)
+        return sorted(names)
+
+
+def _wifi_connected(network, wifi):
+    if network is not None:
+        for interface in (network.STA_IF, network.AP_IF):
+            try:
+                wlan = network.WLAN(interface)
+                active = wlan.isconnected() if interface == network.STA_IF else wlan.active()
+                if active and wlan.ifconfig()[0] not in ("", "0.0.0.0"):
+                    return True
+            except (OSError, AttributeError):
+                pass
+    if wifi is not None:
+        address = wifi.radio.ipv4_address
+        if address and str(address) != "0.0.0.0":
+            return True
+    return False
+
+
+def load_board_config():
+    """Load the board config, or start a password-protected browser display."""
+    try:
+        import board_config as cfg
+        return cfg
+    except ImportError as exc:
+        if not _missing_module(exc, "board_config"):
+            raise
+        original = exc
+
+    try:
+        import board_peripherals as bp
+    except ImportError as exc:
+        if not _missing_module(exc, "board_peripherals"):
+            raise
+        if sys.platform in ("linux", "darwin", "win32", "webassembly", "emscripten"):
+            raise original
+        bp = None
+
+    password = boarddev.env_get("OMNIPYTHON_REMOTE_PASSWORD")
+    if not password:
+        try:
+            import webrepl_cfg
+        except ImportError as exc:
+            if not _missing_module(exc, "webrepl_cfg"):
+                raise
+        else:
+            password = getattr(webrepl_cfg, "PASS", None)
+    if not password:
+        raise RuntimeError("Set OMNIPYTHON_REMOTE_PASSWORD in settings.toml on CircuitPython, or run webrepl_setup or set OMNIPYTHON_REMOTE_PASSWORD on MicroPython.")
+
+    try:
+        import network
+    except ImportError as exc:
+        if not _missing_module(exc, "network"):
+            raise
+        network = None
+    try:
+        import wifi
+    except ImportError as exc:
+        if not _missing_module(exc, "wifi"):
+            raise
+        wifi = None
+    desktop = sys.platform in ("linux", "darwin", "win32", "webassembly", "emscripten")
+    if network is None and wifi is None and not desktop:
+        raise RuntimeError("Connect Wi-Fi first with wifi_manager.connect(), secrets.py or settings.toml, or install a display board_config.")
+    if (network is not None or wifi is not None) and not _wifi_connected(network, wifi):
+        try:
+            import wifi_manager
+        except ImportError as exc:
+            if not _missing_module(exc, "wifi_manager"):
+                raise
+        else:
+            wifi_manager.connect(setup=False)
+        if not _wifi_connected(network, wifi):
+            raise RuntimeError("Connect Wi-Fi first with wifi_manager.connect(), secrets.py or settings.toml, or install a display board_config.")
+
+    from displaydev.remotedisplay import RemoteDisplay
+
+    display = RemoteDisplay(boarddev.env_int("OMNIPYTHON_WIDTH", 480), boarddev.env_int("OMNIPYTHON_HEIGHT", 320), port=boarddev.env_int("OMNIPYTHON_REMOTE_PORT", 80), password=password, quiet=True)
+    try:
+        display.fill(0)
+        cfg = _FallbackConfig()
+        cfg.display_drv = display
+        cfg.host_read = display.get_events
+        if bp is not None:
+            if hasattr(bp, "keypad"):
+                cfg.keypad = bp.keypad()
+                cfg.keypad_read = cfg.keypad.read
+            cfg._bind_peripherals(bp)
+            if hasattr(bp, "load_peripherals"):
+                cfg.load_peripherals = bp.load_peripherals
+        url = display.server.url
+        name_url = display.server.name_url
+        print("No board_config: RemoteDisplay at %s%s" % (url, " (%s)" % name_url if name_url else ""))
+        sys.modules["board_config"] = cfg
+    except BaseException:
+        display.deinit()
+        raise
+    return cfg
 
 
 class _RefreshClaim:

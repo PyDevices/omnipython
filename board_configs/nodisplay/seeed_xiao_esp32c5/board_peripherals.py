@@ -15,9 +15,8 @@ and a LiPo charger. Pins are from Seeed's pin table and the firmware's:
     antenna           Wi-Fi and Bluetooth through the U.FL connector; fit
                       the antenna before using either
 
-It has no display and no audio. Install the ``remote-display`` board config
-beside this package for a screen in a web browser, or a display's own board
-config when one is fitted.
+It has no display and no audio. Home and appdev apps can use a browser
+display automatically, or install a display's own config when one is fitted.
 
 Checked on a board with nothing attached: every role opens, BOOT reads high
 when not pressed, the battery role reads the charger's 4.0 V with no battery

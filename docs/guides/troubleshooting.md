@@ -50,13 +50,20 @@ The packages are not on `sys.path`.
 
 ### `ModuleNotFoundError: No module named 'board_config'`
 
-There is no `board_config.py` for your hardware. Install a
+Direct imports need a `board_config.py` for your hardware. Home and apps using
+`appdev.load_board_config()` can instead start a [browser display](show-a-display-in-a-browser.md) on a board without one. Install a
 [board config package](../boards/board-configs.md) or copy one into `lib/`:
 
 ```python
 import mip
 mip.install("github:PyDevices/omnipython/board_configs/sdldisplay")  # desktop SDL2
 ```
+
+### Browser display cannot start
+
+Set a password and connect Wi-Fi before starting the app. If the frame does
+not fit in memory, reduce `OMNIPYTHON_WIDTH` and `OMNIPYTHON_HEIGHT`, or use
+a board with PSRAM. See the [browser display guide](show-a-display-in-a-browser.md).
 
 ## Install failures
 

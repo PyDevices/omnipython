@@ -16,8 +16,8 @@ Adafruit's pinout:
 The pads' own I2C (SDA GPIO4, SCL GPIO33), SPI and UART are left to
 whatever is wired to them.
 
-It has no display. Install the ``remote-display`` board config beside this
-package for a screen in a web browser, or a display's own board config when
+It has no display. Home and appdev apps can use a browser display
+automatically, or install a display's own board config when
 one is fitted, such as ``ili9341_eyespi_qtpy_esp32``. With an Audio BFF on
 its pads, install ``qtpy_esp32_pico_audio_bff`` instead of this package.
 

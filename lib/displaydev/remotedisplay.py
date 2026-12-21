@@ -47,6 +47,7 @@ that is smaller. The board needs Wi-Fi (or another network) up first.
 
 import boarddev
 
+import gc
 import json
 
 from omnipython import events
@@ -189,6 +190,7 @@ class RemoteServer:
             board's page and so the display. Default True. Where that can't
             start (a port that can't join a multicast group, or UDP port 1900
             taken), it says why and the display works without it.
+        quiet (bool): Suppress the startup URL log message. Default False.
 
     Attributes:
         url (str): Where to point a browser, as best the board knows its
@@ -203,7 +205,7 @@ class RemoteServer:
             None when it isn't advertised. The board's web server owns it.
     """
 
-    def __init__(self, display, port=None, period_ms=40, sweep_ms=2000, path="/display", password=None, advertise=True):
+    def __init__(self, display, port=None, period_ms=40, sweep_ms=2000, path="/display", password=None, advertise=True, quiet=False):
         self.display = display
         self._password = password
         self._unwatch = None
@@ -245,21 +247,27 @@ class RemoteServer:
         self.sent = 0
         self.frames = 0
 
-        self._route = webserver.start(port).add(path, self._request, "Display")
-        self.port = webserver.server().port
-        self.path = self._route.path
-        at = ("" if self.port == 80 else ":%d" % self.port) + self.path + "/"
-        self.url = "http://%s%s" % (_own_address(), at)
-        name = _own_name()
-        self.name_url = "http://%s.local%s" % (name, at) if name else None
-        self._page = _titled(PAGE, _board_name())
-        self._retry_ms = min(period_ms, _SEND_RETRY_MS)
-        self._timer = every(period_ms, self.poll, name="remotedisplay")
-        self.entry = webserver.announce() if advertise else None
-        if self.name_url:
-            boarddev.log("displaydev.remotedisplay", "Display at %s and %s" % (self.url, self.name_url))
-        else:
-            boarddev.log("displaydev.remotedisplay", "Display at %s" % self.url)
+        self._route = None
+        self._timer = None
+        try:
+            self._route = webserver.start(port).add(path, self._request, "Display")
+            self.port = webserver.server().port
+            self.path = self._route.path
+            at = ("" if self.port == 80 else ":%d" % self.port) + self.path + "/"
+            self.url = "http://%s%s" % (_own_address(), at)
+            name = _own_name()
+            self.name_url = "http://%s.local%s" % (name, at) if name else None
+            self._page = _titled(PAGE, _board_name())
+            self._retry_ms = min(period_ms, _SEND_RETRY_MS)
+            self._timer = every(period_ms, self.poll, name="remotedisplay")
+            self.entry = webserver.announce() if advertise else None
+            if not quiet and self.name_url:
+                boarddev.log("displaydev.remotedisplay", "Display at %s and %s" % (self.url, self.name_url))
+            elif not quiet:
+                boarddev.log("displaydev.remotedisplay", "Display at %s" % self.url)
+        except BaseException:
+            self.close()
+            raise
 
     # -- the frame --
 
@@ -941,7 +949,12 @@ def _own_address():
     try:
         import network
 
-        return network.WLAN(network.STA_IF).ifconfig()[0]
+        for interface in (network.STA_IF, network.AP_IF):
+            wlan = network.WLAN(interface)
+            if wlan.isconnected() if interface == network.STA_IF else wlan.active():
+                address = wlan.ifconfig()[0]
+                if address and address != "0.0.0.0":
+                    return address
     except (ImportError, AttributeError, OSError):
         pass
     try:
@@ -1064,8 +1077,13 @@ class RemoteDisplay(FBDisplay):
     server = None
 
     def __init__(self, width=480, height=320, port=None, period_ms=40, sweep_ms=2000, *, path="/display", password=None, quiet=False, advertise=True):
-        super().__init__(alloc_buffer(width * height * 2), width, height, quiet=quiet)
-        self.server = RemoteServer(self, port=port, period_ms=period_ms, sweep_ms=sweep_ms, path=path, password=password, advertise=advertise)
+        size = width * height * 2
+        gc.collect()
+        try:
+            super().__init__(alloc_buffer(size), width, height, quiet=quiet)
+            self.server = RemoteServer(self, port=port, period_ms=period_ms, sweep_ms=sweep_ms, path=path, password=password, advertise=advertise, quiet=quiet)
+        except MemoryError:
+            raise RuntimeError("RemoteDisplay needs %d bytes for %d x %d; reduce OMNIPYTHON_WIDTH or OMNIPYTHON_HEIGHT, or use a board with PSRAM." % (size, width, height)) from None
 
     def get_events(self):
         """The browser's input since the last call: give it to the app as ``host_read``."""
