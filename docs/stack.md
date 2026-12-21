@@ -68,7 +68,7 @@ the chip or board it talks to.
 - [`boarddev`](https://github.com/PyDevices/omnipython/blob/main/docs/boards/board-contract.md): Bring up a board's extra devices, such as its camera or sensors, only when you ask for them.\
   Get it: `mip boarddev`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web, Android.
 - [`alarm`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/sleep-and-wake.md): Put the board to sleep, light or deep, until a time or a pin wakes it, with CircuitPython's `alarm` on MicroPython.\
-  Get it: `mip alarm`, firmware build. Runs on: MP.
+  Get it: `mip alarm`, firmware build. Runs on: Stock MP.
 
 ## Draw on a screen
 
