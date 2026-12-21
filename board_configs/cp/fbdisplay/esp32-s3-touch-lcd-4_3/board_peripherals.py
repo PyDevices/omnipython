@@ -103,7 +103,11 @@ def can(baudrate=500_000, **kwargs):
     import canbus
 
     bus = canbus.open(_CAN_TX, _CAN_RX, baudrate=baudrate, **kwargs)
-    expander().digital_write(_EXIO_USB_SEL, 1)
+    try:
+        expander().digital_write(_EXIO_USB_SEL, 1)
+    except BaseException:
+        bus.deinit()
+        raise
     return bus
 
 

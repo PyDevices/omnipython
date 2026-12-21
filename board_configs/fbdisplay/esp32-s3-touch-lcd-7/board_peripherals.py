@@ -59,7 +59,11 @@ def can(baudrate=500_000, **kwargs):
     import canbus
 
     bus = canbus.open(_CAN_TX, _CAN_RX, baudrate=baudrate, **kwargs)
-    bc.io_expander.digital_write(_CAN_SEL_EXIO, 1)
+    try:
+        bc.io_expander.digital_write(_CAN_SEL_EXIO, 1)
+    except BaseException:
+        bus.deinit()
+        raise
     return bus
 
 
