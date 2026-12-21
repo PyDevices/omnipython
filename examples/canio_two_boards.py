@@ -20,6 +20,14 @@ Run it:
 Start the listener first, with SENDER set to False. Then set it to True and
 run the file on the other board: a sender that nobody answers stops with an
 error.
+
+Some boards share the transceiver with a USB connector and need a switch
+thrown first. On the Waveshare Touch LCD-4.3 and LCD-7, open the bus with
+board_peripherals.can(baudrate=BAUDRATE) in place of canbus.open(...).
+
+Tested on: MicroPython 1.30.0-preview.395 on a Waveshare
+ESP32-S3-Touch-LCD-4.3 and ESP32-S3-Touch-LCD-7, each sending to the other,
+with the CAN switch thrown first.
 """
 
 import time
