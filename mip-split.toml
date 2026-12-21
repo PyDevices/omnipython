@@ -132,11 +132,12 @@ top-level = true
 pypi-desktop = true
 
 # The game engine. A desktop gets it from pip; gamekit-compat adds pgzrun, pgzero,
-# a small pygame and enum for a board or a browser page, so it stays off the
-# desktop wheel, where it would hide Python's own enum.
+# a small pygame and enum for a board, so it stays off the desktop wheel, where
+# it would hide Python's own enum.
 [gamekit]
 top-level = true
 index-deps = ["omnipython-core", "pygraphics"]
+pypi-desktop = true
 
 [gamekit-compat]
 top-level = true

@@ -7,21 +7,39 @@
 """Give a board the `enum.Enum` and `enum.IntEnum` that Code the Classics uses."""
 
 
+def _plain_names(ns):
+    """Return the names in a class body that are members: not underscored, not methods."""
+    names = []
+    for key in list(ns):
+        value = ns[key]
+        if key.startswith("_") or callable(value) or isinstance(value, (classmethod, staticmethod, property)):
+            continue
+        names.append(key)
+    return names
+
+
+def _fill(cls, ns):
+    """Replace each plain value in ``ns`` with a member of ``cls``, and record the members on it."""
+    members = []
+    by_value = {}
+    for key in _plain_names(ns):
+        member = object.__new__(cls)
+        member._name_ = key
+        member._value_ = ns[key]
+        setattr(cls, key, member)
+        members.append(member)
+        by_value.setdefault(member._value_, member)
+    cls._members_ = members
+    cls._by_value_ = by_value
+    cls.__members__ = {member._name_: member for member in members}
+
+
 class _EnumType(type):
+    """Builds members when a class is made: this is what lets ``list(State)`` and ``State["MENU"]`` work."""
+
     def __new__(mcs, name, bases, ns):
-        members = []
-        for key in list(ns):
-            if key.startswith("_") or callable(ns[key]) or isinstance(ns[key], (classmethod, staticmethod, property)):
-                continue
-            members.append(key)
         cls = type.__new__(mcs, name, bases, dict(ns))
-        cls._members_ = []
-        cls._by_value_ = {}
-        for key in members:
-            member = cls._make(key, ns[key])
-            type.__setattr__(cls, key, member)
-            cls._members_.append(member)
-            cls._by_value_.setdefault(member._value_, member)
+        _fill(cls, ns)
         return cls
 
     def __iter__(cls):
@@ -53,14 +71,23 @@ class _EnumType(type):
 
 
 class Enum:
-    """A fixed set of named values; `Color.RED.name` and `.value` work."""
+    """A fixed set of named values; `Color.RED.name` and `.value` work.
 
-    @classmethod
-    def _make(cls, key, value):
-        member = object.__new__(cls)
-        member._name_ = key
-        member._value_ = value
-        return member
+    On a port with no metaclasses (MicroPython, CircuitPython) a subclass needs `finish` above it
+    to turn its values into members; the README lists what else differs there.
+    """
+
+    def __new__(cls, value):
+        # Only reached where there are no metaclasses: a metaclass answers ``State(1)`` itself.
+        members = getattr(cls, "_members_", None)
+        if members is None:
+            raise TypeError("put @enum.finish above class %s: this port has no metaclasses" % cls.__name__)
+        if isinstance(value, cls):
+            return value
+        try:
+            return cls._by_value_[value]
+        except (KeyError, TypeError):
+            raise ValueError("%r is not a valid %s" % (value, cls.__name__))
 
     @property
     def name(self):
@@ -80,13 +107,39 @@ class Enum:
         return hash(self._name_)
 
 
-try:
+def _has_metaclasses():
+    """Say whether this port can subclass a class made by a metaclass."""
+    try:
+        class _Meta(type):
+            pass
+
+        base = _Meta("_Base", (), {})
+
+        class _Sub(base):
+            pass
+    except TypeError:
+        return False
+    return True
+
+
+if _has_metaclasses():
     Enum = _EnumType("Enum", (Enum,), {})
-except (AttributeError, TypeError):
-    # MicroPython has no metaclasses: a subclass keeps its plain class
-    # attributes, so State.MENU stays the value it was given, which compares
-    # and hashes as a token does.
-    pass
+
+    def finish(cls):
+        """Do nothing: here a class's members are made as it is written."""
+        return cls
+
+else:
+
+    def finish(cls):
+        """Turn the values in a class body into members, for a port with no metaclasses.
+
+        Put it above each ``Enum`` or ``IntEnum`` subclass: ``State.MENU.name``, ``State.MENU.value``,
+        ``State(1)`` and ``State.__members__`` then work. ``list(State)``, ``len(State)``,
+        ``member in State`` and ``State["MENU"]`` need a metaclass, so they don't.
+        """
+        _fill(cls, {key: cls.__dict__[key] for key in _plain_names(cls.__dict__)})
+        return cls
 
 
 class IntEnum(Enum):

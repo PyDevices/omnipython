@@ -15,7 +15,7 @@ from gamekit.rect import Rect
 from gamekit.screen import Surface as _Surface
 from gamekit.screen import screen as _screen
 
-globals()["__version__"] = "2.0.0-gamekit"
+__version__ = "2.0.0-gamekit"
 
 
 class _Mixer:
@@ -262,10 +262,15 @@ FULLSCREEN = constants.FULLSCREEN
 
 
 class Surface(_Surface):
-    """An off-screen picture you can draw on and `blit` to the screen. Flags are accepted and ignored."""
+    """An off-screen picture you can draw on and `blit` to the screen.
 
-    def __init__(self, size, *args, **kwargs):
-        _Surface.__init__(self, (int(size[0]), int(size[1])))
+    ``SRCALPHA`` in the flags gives it a transparency of its own: it starts clear, and what you
+    draw on it, or `blit` onto it, becomes opaque. Other flags are accepted and ignored.
+    """
+
+    def __init__(self, size, flags=0, *args, **kwargs):
+        flags = flags if isinstance(flags, int) else 0
+        _Surface.__init__(self, (int(size[0]), int(size[1])), bool(flags & SRCALPHA))
 
 
 def _target(surface):
@@ -275,12 +280,31 @@ def _target(surface):
     return surface.canvas
 
 
+def _mark(surface, x, y, w, h):
+    """Make a rectangle of an alpha surface opaque, after drawing on it."""
+    if surface is not None and surface is not _screen:
+        surface.mark(x, y, w, h)
+
+
+def _mark_line(surface, start, end, width):
+    """Make the pixels a line covers on an alpha surface opaque."""
+    if surface is None or surface is _screen or getattr(surface, "alpha", None) is None:
+        return
+    width = max(1, int(width))
+    steps = max(abs(end[0] - start[0]), abs(end[1] - start[1]), 1)
+    for i in range(int(steps) + 1):
+        x = start[0] + (end[0] - start[0]) * i / steps
+        y = start[1] + (end[1] - start[1]) * i / steps
+        surface.mark(x - width // 2, y - width // 2, width, width)
+
+
 class _Draw:
     """`pygame.draw`: lines and rectangles."""
 
     def line(self, surface, color, start, end, width=1):
         canvas = _target(surface)
         canvas.line(start[0], start[1], end[0], end[1], rgba(color), width)
+        _mark_line(surface, start, end, width)
         return Rect(min(start[0], end[0]), min(start[1], end[1]), abs(end[0] - start[0]), abs(end[1] - start[1]))
 
     def rect(self, surface, color, rect, width=0):
@@ -288,8 +312,13 @@ class _Draw:
         rect = Rect(rect)
         if width == 0:
             canvas.fill_rect(rect.x, rect.y, rect.width, rect.height, rgba(color))
+            _mark(surface, rect.x, rect.y, rect.width, rect.height)
         else:
             canvas.rect_outline(rect.x, rect.y, rect.width, rect.height, rgba(color), width)
+            _mark(surface, rect.x, rect.y, rect.width, width)
+            _mark(surface, rect.x, rect.y + rect.height - width, rect.width, width)
+            _mark(surface, rect.x, rect.y, width, rect.height)
+            _mark(surface, rect.x + rect.width - width, rect.y, width, rect.height)
         return rect
 
 
@@ -297,10 +326,12 @@ draw = _Draw()
 _sys.modules["pygame.draw"] = draw
 
 
-def _as_surface(canvas_bitmap):
-    out = Surface((canvas_bitmap.w, canvas_bitmap.h))
-    out.canvas.clear((0, 0, 0))
-    out.canvas.blit(canvas_bitmap, 0, 0)
+def _as_surface(bitmap):
+    """Make a `Surface` of a `Bitmap`, keeping the bitmap's transparency."""
+    out = Surface((bitmap.w, bitmap.h), SRCALPHA if bitmap.alpha is not None else 0)
+    out.canvas.buf[:] = bitmap.pix
+    if bitmap.alpha is not None:
+        out.alpha[:] = bitmap.alpha
     return out
 
 
@@ -309,7 +340,8 @@ def _bitmap_from(surface):
     if not hasattr(surface, "canvas"):
         return surface.bitmap(1)
     inner = surface.canvas
-    return Bitmap(inner.width, inner.height, bytearray(inner.buf), None)
+    alpha = None if surface.alpha is None else bytearray(surface.alpha)
+    return Bitmap(inner.width, inner.height, bytearray(inner.buf), alpha)
 
 
 class _Transform:

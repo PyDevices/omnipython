@@ -117,7 +117,7 @@ def get_font(base, name, px):
                     path = candidate
                     break
             if path is None:
-                raise FileNotFoundError("No font found named %r in %s/fonts" % (name, base))
+                raise OSError("No font found named %r in %s/fonts" % (name, base))
             font = TTFont(read_bytes(path), px)
         _font_cache[key] = font
     return font

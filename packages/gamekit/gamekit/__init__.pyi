@@ -20,8 +20,10 @@ from .hooks import call_hook as call_hook
 from .hooks import params_of as params_of
 from .hooks import parse_defs as parse_defs
 from .inputs import GamepadMap as GamepadMap
+from .inputs import Keymods as Keymods
 from .inputs import TouchMap as TouchMap
 from .inputs import keyboard as keyboard
+from .inputs import keymods as keymods
 from .inputs import keys as keys
 from .inputs import mouse as mouse
 from .rect import Rect as Rect
@@ -39,4 +41,4 @@ from .screen import screen as screen
 from .storage import Storage as Storage
 from .storage import storage as storage
 
-__all__ = ['PGZERO_VERSION', 'ROTATION_STEP', 'Actor', 'Animation', 'Art', 'Bitmap', 'Canvas', 'Clock', 'Game', 'GamepadMap', 'Quit', 'Rect', 'Screen', 'Sound', 'Storage', 'Surface', 'TouchMap', 'ZRect', 'animate', 'builtins_for_game', 'call_hook', 'clock', 'exit', 'go', 'images', 'keyboard', 'keys', 'mouse', 'music', 'params_of', 'parse_defs', 'rgba', 'run', 'screen', 'sounds', 'storage', 'tone']
+__all__ = ['PGZERO_VERSION', 'ROTATION_STEP', 'Actor', 'Animation', 'Art', 'Bitmap', 'Canvas', 'Clock', 'Game', 'GamepadMap', 'Keymods', 'Quit', 'Rect', 'Screen', 'Sound', 'Storage', 'Surface', 'TouchMap', 'ZRect', 'animate', 'builtins_for_game', 'call_hook', 'clock', 'exit', 'go', 'images', 'keyboard', 'keymods', 'keys', 'mouse', 'music', 'params_of', 'parse_defs', 'rgba', 'run', 'screen', 'sounds', 'storage', 'tone']

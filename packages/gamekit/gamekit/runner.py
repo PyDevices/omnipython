@@ -2,6 +2,9 @@
 #
 # SPDX-License-Identifier: MIT
 
+# Board code formats with %, as the other board libraries do.
+# ruff: noqa: UP031
+
 """Run a Pygame Zero script: build the screen, feed it input, call its hooks every frame."""
 
 import sys
@@ -16,7 +19,7 @@ from .art import images
 from .canvas import Canvas
 from .clock import clock
 from .hooks import call_hook, params_of, parse_defs
-from .inputs import GamepadMap, TouchMap, keyboard, keys, mouse
+from .inputs import GamepadMap, TouchMap, keyboard, keymods, keys, mouse
 from .rect import Rect, ZRect
 from .screen import screen
 from .storage import storage
@@ -47,6 +50,7 @@ def builtins_for_game():
         "screen": screen,
         "keyboard": keyboard,
         "keys": keys,
+        "keymods": keymods,
         "mouse": mouse,
         "clock": clock,
         "animate": animate,
@@ -119,6 +123,14 @@ def _sleep_ms(ms):
         time.sleep(ms / 1000)
 
 
+def _folder_of(path):
+    """Return the folder part of a script path, splitting on ``/`` and ``\\``; ``.`` if it has none."""
+    cut = max(path.rfind("/"), path.rfind("\\"))
+    if cut < 0:
+        return "."
+    return path[:cut] if cut else path[:1]
+
+
 def _make_module(name):
     try:
         return type(sys)(name)
@@ -156,6 +168,8 @@ class Game:
         self.table = parse_defs(source) if source else None
         self.running = False
         self.started = False
+        self.loop = True
+        self.limit = None
         self._shared = None
         self.canvas = None
         self.frames = 0
@@ -175,6 +189,10 @@ class Game:
         clock.clear()
         animate.clear()
         keyboard.clear()
+        # And the last game's saved values and file: this game names its own in start().
+        for key in list(storage):
+            del storage[key]
+        storage.path = None
 
     # -- setup -----------------------------------------------------------------
 
@@ -329,6 +347,12 @@ class Game:
         self._shared = None
         _unshare_builtins(shared)
 
+    def go(self):
+        """What ``pgzrun.go()`` does: run the loop, or just open the display if ``run`` was told not to loop."""
+        if self.loop:
+            return self.mainloop(self.limit)
+        return self.start()
+
     def mainloop(self, frames=None):
         """Run until the window closes, ``exit()`` is called or ``frames`` frames have been drawn."""
         self.start()
@@ -355,30 +379,49 @@ class Game:
 def _open_display(width, height, title):
     try:
         import board_config
-
+    except ImportError as exc:
+        # No board_config means a desktop. One that is there but fails to import is a real fault.
+        if "'board_config'" not in str(exc):
+            raise
+        board_config = None
+    if board_config is not None:
         display = getattr(board_config, "display_drv", None)
         if display is not None:
             return display
-    except ImportError:
-        pass
     from displaydev.auto import AutoDisplay
 
     return AutoDisplay(width, height, title=title)
 
 
+def _importable(name):
+    """Say whether ``import name`` finds a module, one already loaded or one on the path."""
+    if name in sys.modules:
+        return True
+    try:
+        __import__(name)
+    except ImportError as exc:
+        if "'%s'" % name not in str(exc):
+            raise  # the module is there but one of its own imports is missing
+        return False
+    return True
+
+
 def _install_pgz_modules(game_go):
-    """Make ``import pgzrun`` and ``import pgzero`` work inside a script, when real ones aren't installed."""
-    ver_attr = "__version__"
+    """Make ``import pgzrun`` and ``import pgzero`` work inside a script, when nothing else provides them.
+
+    An installed ``gamekit-compat`` (or a real Pygame Zero) is left to answer; only what can't be
+    imported gets a stand-in. Returns the names it made, to take out again.
+    """
     made = []
-    if "pgzrun" not in sys.modules:
+    if not _importable("pgzrun"):
         mod = _make_module("pgzrun")
         mod.go = game_go
-        setattr(mod, ver_attr, PGZERO_VERSION)
+        mod.__version__ = PGZERO_VERSION
         sys.modules["pgzrun"] = mod
         made.append("pgzrun")
-    if "pgzero" not in sys.modules:
+    if not _importable("pgzero"):
         mod = _make_module("pgzero")
-        setattr(mod, ver_attr, PGZERO_VERSION)
+        mod.__version__ = PGZERO_VERSION
         sys.modules["pgzero"] = mod
         made.append("pgzero")
     return made
@@ -387,7 +430,7 @@ def _install_pgz_modules(game_go):
 def go():
     """Start the loop for the running game, or for the ``__main__`` script if none is running."""
     if _current is not None:
-        return _current.mainloop()
+        return _current.go()
     main = sys.modules["__main__"]
     return run(main)
 
@@ -418,15 +461,15 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
         with open(path) as f:
             source = f.read()
         namespace = {"__name__": "__main__", "__file__": path}
-        folder = path.rsplit("/", 1)[0] if "/" in path else "."
+        folder = _folder_of(path)
     elif isinstance(target, dict):
         namespace = target
         path = namespace.get("__file__")
-        folder = path.rsplit("/", 1)[0] if path and "/" in path else "."
+        folder = _folder_of(path) if path else "."
     else:
         namespace = target.__dict__
         path = getattr(target, "__file__", None)
-        folder = path.rsplit("/", 1)[0] if path and "/" in path else "."
+        folder = _folder_of(path) if path else "."
     if path is not None and source is None:
         try:
             with open(path) as f:
@@ -436,9 +479,12 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
     game = Game(namespace, base or folder, display, events, touch, source, fps)
     previous = _current
     _current = game
-    made = _install_pgz_modules(lambda: game.mainloop(frames) if start_loop else game.start())
+    game.loop = start_loop
+    game.limit = frames
     saved_pygame = sys.modules.get("pygame")
+    # The names go in first, so an installed pgzrun that offers them too finds them there.
     game._shared = _share_builtins()
+    made = _install_pgz_modules(game.go)
     if pygame is not None:
         sys.modules["pygame"] = pygame
     try:

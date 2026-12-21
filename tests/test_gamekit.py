@@ -8,7 +8,6 @@ Run ``SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python -m unittest tests.test_
 
 import json
 import os
-import shutil
 import struct
 import subprocess
 import sys
@@ -19,6 +18,7 @@ import zlib
 from pathlib import Path
 
 import _env
+import _mprun
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "packages" / "gamekit"))
@@ -1345,12 +1345,335 @@ class SvgAngle(unittest.TestCase):
         self.assertEqual((bm.w, bm.h), (4, 8))
 
 
+def palette_png(width, height, depth, indexes, palette, trns=None):
+    """A palette PNG: ``indexes`` is a list of rows of palette numbers; ``trns`` is the alpha table."""
+    raw = b""
+    for row in indexes:
+        bits = "".join(format(i, f"0{depth}b") for i in row)
+        bits += "0" * (-len(bits) % 8)
+        raw += b"\x00" + bytes(int(bits[n:n + 8], 2) for n in range(0, len(bits), 8))
+
+    def chunk(tag, data):
+        body = tag + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    out = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, depth, 3, 0, 0, 0))
+    out += chunk(b"PLTE", b"".join(bytes(c) for c in palette))
+    if trns is not None:
+        out += chunk(b"tRNS", bytes(trns))
+    return out + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
+def rgb_key_png(width, height, rows, key):
+    """An RGB PNG with a ``tRNS`` colour key."""
+    raw = b"".join(b"\x00" + b"".join(bytes(p) for p in row) for row in rows)
+
+    def chunk(tag, data):
+        body = tag + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    out = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+    out += chunk(b"tRNS", struct.pack(">HHH", *key))
+    return out + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
+class PortableCode(unittest.TestCase):
+    """What MicroPython and CircuitPython can't do stays out of both packages."""
+
+    def sources(self):
+        root = Path(_env.ROOT) / "packages"
+        return [p for part in ("gamekit", "gamekit-compat") for p in sorted((root / part).rglob("*.py"))]
+
+    def test_no_slice_has_a_step(self):
+        import ast
+
+        found = []
+        for path in self.sources():
+            for node in ast.walk(ast.parse(path.read_text())):
+                if isinstance(node, ast.Slice) and node.step is not None:
+                    found.append(f"{path.name}:{node.lineno}")
+        self.assertEqual(found, [])
+
+    def test_no_name_the_boards_lack(self):
+        text = {p.name: p.read_text() for p in self.sources()}
+        for needle in ("FileNotFoundError", "frombytes", "metaclass="):
+            hits = [name for name, body in text.items() if needle in body and name != "enum.py"]
+            self.assertEqual(hits, [], needle)
+
+    def test_a_missing_font_is_an_oserror(self):
+        from gamekit import text
+
+        with self.assertRaises(OSError):
+            text.get_font(".", "no_such_font", 12)
+
+
+class AlphaPng(unittest.TestCase):
+    def test_palette_pngs_keep_their_transparency_at_every_depth(self):
+        for depth, count in ((1, 2), (2, 4), (4, 16), (8, 16)):
+            palette = [(i * 10, 200, 0) for i in range(count)]
+            trns = [0 if i == 0 else 255 for i in range(count)]
+            rows = [[(x + y) % count for x in range(5)] for y in range(3)]
+            bm = gamekit.art.load_png(palette_png(5, 3, depth, rows, palette, trns))
+            for y in range(3):
+                for x in range(5):
+                    want = 0 if rows[y][x] == 0 else 255
+                    self.assertEqual(bm.alpha[y * 5 + x], want, (depth, x, y))
+
+    def test_a_palette_png_without_a_trns_chunk_is_opaque(self):
+        bm = gamekit.art.load_png(palette_png(2, 2, 8, [[0, 1], [1, 0]], [(1, 2, 3), (4, 5, 6)]))
+        self.assertTrue(bm.alpha is None or set(bm.alpha) == {255})
+
+    def test_an_rgb_png_colour_key_is_transparent(self):
+        rows = [[(10, 20, 30), (200, 0, 0)], [(200, 0, 0), (10, 20, 30)]]
+        bm = gamekit.art.load_png(rgb_key_png(2, 2, rows, (10, 20, 30)))
+        self.assertEqual(list(bm.alpha), [0, 255, 255, 0])
+
+    def test_a_32_bit_bmp_with_all_zero_alpha_is_opaque(self):
+        bm = gamekit.art.load_bmp(bmp_bytes(3, 3, 32, lambda x, y: (200, 10, 10, 0)))
+        self.assertTrue(bm.alpha is None or set(bm.alpha) == {255})
+        bm = gamekit.art.load_bmp(bmp_bytes(3, 3, 32, lambda x, y: (200, 10, 10, 255 if x else 0)))
+        self.assertEqual(bm.alpha[0], 0)
+        self.assertEqual(bm.alpha[1], 255)
+
+
+class FakeVoice:
+    def __init__(self):
+        self.sample = None
+        self.loop = False
+        self.playing = False
+        self.level = 1.0
+        self.starts = 0
+
+    def play(self, sample, loop=False):
+        self.sample, self.loop, self.playing = sample, loop, True
+        self.starts += 1
+
+    def stop(self):
+        self.playing = False
+
+
+class FakeMixer:
+    def __init__(self):
+        self.voice = [FakeVoice() for _ in range(8)]
+
+
+class SoundControl(unittest.TestCase):
+    def setUp(self):
+        from gamekit import audio
+
+        self.audio = audio
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = make_game_dir(self.tmp.name)
+        gamekit.sounds.set_base(str(self.dir))
+        gamekit.music.set_base(str(self.dir))
+        self.saved = (audio.engine.mixer, audio.engine._tried, audio.engine._owner, audio.engine._again,
+                      audio._sample_from_pcm)
+        audio.engine.mixer = FakeMixer()
+        audio.engine._owner = [0] * audio.VOICES
+        audio.engine._again = {}
+        audio._sample_from_pcm = lambda pcm: pcm
+        gamekit.music.stop()
+
+    def tearDown(self):
+        gamekit.music.stop()
+        a = self.audio
+        a.engine.mixer, a.engine._tried, a.engine._owner, a.engine._again, a._sample_from_pcm = self.saved
+        self.tmp.cleanup()
+
+    def test_stopping_one_sound_leaves_another_playing(self):
+        a, b = gamekit.sounds.beep, self.audio.Sound("other", pcm=bytearray(8))
+        a.play()
+        b.play()
+        a.stop()
+        playing = [v.playing for v in self.audio.engine.mixer.voice]
+        self.assertEqual(playing.count(True), 1)
+        self.assertTrue(self.audio.engine.mixer.voice[b._voice[0]].playing)
+
+    def test_a_stale_stop_does_not_silence_the_voice_s_new_owner(self):
+        a = self.audio.Sound("a", pcm=bytearray(8))
+        a.play()
+        old = a._voice
+        # Fill every voice so the next sound is handed a voice that is still busy.
+        others = [self.audio.Sound(f"o{i}", pcm=bytearray(8)) for i in range(8)]
+        for s in others:
+            s.play()
+        a.stop()  # a's voice was taken over; this must not stop whoever has it now
+        self.audio.engine.stop(old)
+        self.assertGreaterEqual([v.playing for v in self.audio.engine.mixer.voice].count(True), 7)
+
+    def test_loops_counts(self):
+        one = len(gamekit.sounds.beep._wav())
+        for loops, times in ((0, 1), (1, 2), (2, 3)):
+            gamekit.sounds.beep.play(loops)
+            voice = self.audio.engine.mixer.voice[gamekit.sounds.beep._voice[0]]
+            self.assertEqual(len(voice.sample), one * times, loops)
+            self.assertFalse(voice.loop)
+            gamekit.sounds.beep.stop()
+        gamekit.sounds.beep.play(-1)
+        voice = self.audio.engine.mixer.voice[gamekit.sounds.beep._voice[0]]
+        self.assertTrue(voice.loop)
+        self.assertEqual(len(voice.sample), one)
+
+    def test_a_compressed_sound_is_started_again_for_each_loop(self):
+        a = self.audio
+        made = []
+        a.open_stream = lambda path: made.append(path) or bytearray(8)
+        try:
+            s = a.Sound("tune", path="x/tune.ogg")
+            s.play(2)
+            index = s._voice[0]
+            voice = a.engine.mixer.voice[index]
+            for _ in range(5):
+                voice.playing = False
+                a.engine.service()
+        finally:
+            del a.open_stream
+        self.assertEqual(len(made), 3)  # the first play and two more
+
+    def test_pcm_for_mixer_converts_every_layout_without_slices_or_frombytes(self):
+        a = self.audio
+        out = a.pcm_for_mixer(44100, 1, 16, struct.pack("<4h", 1000, -1000, 2000, -2000))
+        self.assertEqual(list(out), [1000, 1000, -1000, -1000, 2000, 2000, -2000, -2000])
+        out = a.pcm_for_mixer(44100, 2, 16, struct.pack("<4h", 1, 2, 3, 4))
+        self.assertEqual(list(out), [1, 2, 3, 4])
+        out = list(a.pcm_for_mixer(44100, 1, 8, bytes([128, 255])))
+        self.assertEqual(out[0], out[1])
+        self.assertEqual(out[0], 0)
+        self.assertGreater(out[2], 30000)
+        out = a.pcm_for_mixer(22050, 1, 16, struct.pack("<2h", 500, 500))
+        self.assertEqual(len(out), 8)
+
+    def test_music_pause_really_stops_the_voice_and_resumes_from_the_same_place(self):
+        (self.dir / "music").mkdir()
+        write_wav(self.dir / "music" / "theme.wav", ms=1000)
+        voice = self.audio.engine.mixer.voice[self.audio.MUSIC_VOICE]
+        gamekit.music.play("theme")
+        self.assertTrue(voice.playing)
+        full = len(voice.sample)
+        gamekit.music.tick(0.25)
+        gamekit.music.pause()
+        self.assertFalse(voice.playing)
+        gamekit.music.tick(5.0)  # time does not pass while paused
+        gamekit.music.unpause()
+        self.assertTrue(voice.playing)
+        self.assertAlmostEqual(len(voice.sample) / full, 0.75, places=2)
+
+    def test_fadeout_while_paused_stops_and_does_not_unmute(self):
+        (self.dir / "music").mkdir()
+        write_wav(self.dir / "music" / "theme.wav", ms=500)
+        voice = self.audio.engine.mixer.voice[self.audio.MUSIC_VOICE]
+        gamekit.music.play("theme")
+        gamekit.music.pause()
+        gamekit.music.fadeout(0.5)
+        gamekit.music.tick(0.1)
+        self.assertFalse(voice.playing)
+        self.assertFalse(gamekit.music.is_playing())
+
+
+class RunnerFixes(unittest.TestCase):
+    def test_script_paths_split_on_either_slash(self):
+        from gamekit import runner
+
+        self.assertEqual(runner._folder_of("a/b/game.py"), "a/b")
+        self.assertEqual(runner._folder_of("C:\\games\\z\\game.py"), "C:\\games\\z")
+        self.assertEqual(runner._folder_of("game.py"), ".")
+        self.assertEqual(runner._folder_of("/game.py"), "/")
+
+    def test_storage_path_resets_for_each_game(self):
+        for name in ("one.py", "two.py"):
+            game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "__file__": name}, display=FakeDisplay(8, 8), start_loop=False)
+            self.assertNotIn("score", gamekit.storage)
+            self.assertNotEqual(gamekit.storage.path, "/stale/path")
+            gamekit.storage["score"] = 1
+            gamekit.storage.path = "/stale/path"
+            del game
+
+    def test_an_installed_pgzero_is_not_shadowed(self):
+        from gamekit import runner
+
+        real = type(sys)("pgzrun")
+        sys.modules["pgzrun"] = real
+        try:
+            made = runner._install_pgz_modules(lambda: None)
+        finally:
+            del sys.modules["pgzrun"]
+            for name in made:
+                sys.modules.pop(name, None)
+        self.assertNotIn("pgzrun", made)
+
+    def test_a_missing_module_gets_a_stand_in_that_is_taken_out_again(self):
+        from gamekit import runner
+
+        for name in ("pgzrun", "pgzero"):
+            sys.modules.pop(name, None)
+        real_import = runner._importable
+        runner._importable = lambda name: False
+        try:
+            made = runner._install_pgz_modules(lambda: "go")
+        finally:
+            runner._importable = real_import
+        try:
+            self.assertEqual(sorted(made), ["pgzero", "pgzrun"])
+            self.assertEqual(sys.modules["pgzrun"].go(), "go")
+        finally:
+            for name in made:
+                sys.modules.pop(name, None)
+
+    def test_a_board_config_that_fails_inside_is_not_hidden(self):
+        from gamekit import runner
+
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "board_config.py").write_text("import module_that_is_not_there\n")
+            sys.path.insert(0, tmp)
+            sys.modules.pop("board_config", None)
+            try:
+                with self.assertRaises(ImportError) as caught:
+                    runner._open_display(8, 8, "t")
+            finally:
+                sys.path.remove(tmp)
+                sys.modules.pop("board_config", None)
+        self.assertIn("module_that_is_not_there", str(caught.exception))
+
+    def test_actor_anchor_can_be_read_and_changed(self):
+        gamekit.screen.canvas = Canvas(40, 40)
+        with tempfile.TemporaryDirectory() as tmp:
+            gamekit.images.set_base(str(make_game_dir(tmp)))
+            actor = gamekit.Actor("block", pos=(20, 20))
+            self.assertEqual(actor.anchor, ("center", "center"))
+            actor.anchor = ("left", "top")
+            self.assertEqual(actor.anchor, ("left", "top"))
+            self.assertEqual(actor.pos, (20, 20))
+            self.assertEqual(actor.topleft, (20, 20))
+            with self.assertRaises(ValueError):
+                actor.anchor = ("nowhere", "top")
+
+    def test_key_hooks_get_the_modifier_keys(self):
+        seen = []
+        ns = {"WIDTH": 8, "HEIGHT": 8, "on_key_down": lambda key, mod: seen.append(mod)}
+        game = gamekit.run(ns, display=FakeDisplay(8, 8), start_loop=False)
+        game.handle_event(ev.Key(ev.KEYDOWN, "a", 97, gamekit.keymods.SHIFT, 4, None))
+        self.assertEqual(seen, [gamekit.keymods.SHIFT])
+        self.assertTrue(hasattr(gamekit.keymods, "SHIFT"))
+        self.assertTrue(hasattr(gamekit.keymods, "CTRL"))
+        self.assertIs(ns["keymods"], gamekit.keymods)
+
+
 MP_GAME = """
 import pgzrun
+from enum import Enum, finish
+
+
+@finish
+class Mode(Enum):
+    MENU = 1
+    PLAY = 2
+
 
 WIDTH = 160
 HEIGHT = 120
-state = {"ticks": 0, "keys": 0, "t": 0.0}
+state = {"ticks": 0, "keys": 0, "t": 0.0, "mode": Mode.MENU}
+ship = Actor("ghost", pos=(100, 80))
+box = Rect(10, 10, 40, 20)
 
 
 def tick():
@@ -1362,6 +1685,8 @@ clock.schedule_interval(tick, 0.25)
 
 def on_key_down(key):
     state["keys"] += 1
+    state["mode"] = Mode(2)
+    sounds.beep.play()
 
 
 def update(dt):
@@ -1370,7 +1695,8 @@ def update(dt):
 
 def draw():
     screen.fill("navy")
-    screen.draw.filled_rect(Rect(10, 10, 40, 20), "red")
+    screen.draw.filled_rect(box, "red")
+    ship.draw()
     screen.draw.text("Hi %d" % state["ticks"], topleft=(10, 50), fontsize=16, color="white")
 
 
@@ -1399,31 +1725,52 @@ g.handle_event(ev.Key(ev.KEYDOWN, "space", gamekit.keys.SPACE, 0, 0, None))
 for _ in range(90):
     g.step()
 white = sum(1 for i in range(0, len(first), 2) if first[i] == 255 and first[i + 1] == 255)
+alpha = gamekit.images.ghost.bitmap(1, 0).alpha
+mode = g.ns["state"]["mode"]
 print("RESULT", len(first), len(set(first)) > 3, d.frame != first, g.ns["state"]["ticks"], g.ns["state"]["keys"], white)
+print("EXTRA", alpha[0], alpha[1], int(gamekit.sounds.beep.get_length() * 1000), mode.name, mode.value, mode is g.ns["Mode"].PLAY)
+"""
+
+MP_EARLY = """
+import pgzrun
+
+box = Rect(1, 2, 3, 4)
+print("EARLY", box.w, type(screen).__name__, type(keyboard).__name__, type(clock).__name__, type(keymods).__name__)
 """
 
 
-@unittest.skipUnless(os.environ.get("MICROPYTHON") or shutil.which("micropython"), "no micropython on PATH or in $MICROPYTHON")
 class MicroPythonGame(unittest.TestCase):
     """A whole Pygame Zero game run headless on the Unix MicroPython port."""
 
-    def test_game_runs_on_micropython(self):
-        exe = os.environ.get("MICROPYTHON") or shutil.which("micropython")
+    def run_script(self, files, main):
+        exe = _mprun.need_micropython(self)
         root = Path(_env.ROOT)
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "game.py").write_text(MP_GAME)
-            (Path(tmp) / "run.py").write_text(MP_DRIVER)
+            make_game_dir(tmp)
+            for name, body in files.items():
+                (Path(tmp) / name).write_text(body)
             path = ":".join(str(root / part) for part in ("lib", "packages/gamekit", "packages/gamekit-compat"))
             done = subprocess.run(
-                [exe, "run.py"], cwd=tmp, env={**os.environ, "MICROPYPATH": path},
+                [exe, main], cwd=tmp, env={**os.environ, "MICROPYPATH": path},
                 capture_output=True, text=True, timeout=120, check=False,
             )
         self.assertEqual(done.returncode, 0, done.stderr)
-        line = next(ln for ln in done.stdout.splitlines() if ln.startswith("RESULT")).split()
+        return done.stdout.splitlines()
+
+    def test_game_runs_on_micropython(self):
+        lines = self.run_script({"game.py": MP_GAME, "run.py": MP_DRIVER}, "run.py")
+        line = next(ln for ln in lines if ln.startswith("RESULT")).split()
         self.assertEqual(line[1], str(160 * 120 * 2))
         self.assertEqual(line[2:5], ["True", "True", "6"])
         self.assertEqual(line[5], "1")
         self.assertGreater(int(line[6]), 0)
+        extra = next(ln for ln in lines if ln.startswith("EXTRA")).split()
+        # The PNG's second pixel column is transparent, the WAV is 100 ms, and the Enum works unmetaclassed.
+        self.assertEqual(extra[1:], ["255", "0", "100", "PLAY", "2", "True"])
+
+    def test_names_are_there_after_importing_pgzrun(self):
+        lines = self.run_script({"early.py": MP_EARLY}, "early.py")
+        self.assertIn("EARLY 3 Screen Keyboard Clock Keymods", lines)
 
 
 if __name__ == "__main__":

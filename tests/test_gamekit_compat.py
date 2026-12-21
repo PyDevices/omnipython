@@ -6,6 +6,7 @@
 Run ``SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python -m unittest tests.test_gamekit_compat -v``.
 """
 
+import builtins
 import importlib.util
 import os
 import sys
@@ -36,7 +37,12 @@ def load(name, relative, package=False):
     return module
 
 
+_names_before = set(vars(builtins))
 pgzrun = load("pgzrun_compat", "pgzrun.py")
+# Importing pgzrun offers Pygame Zero's names to the whole interpreter; keep them from leaking into other tests.
+_offered = set(vars(builtins)) - _names_before
+for _name in _offered:
+    delattr(builtins, _name)
 pgzero = load("pgzero_compat", "pgzero/__init__.py", package=True)
 pygame = load("pygame_compat", "pygame/__init__.py", package=True)
 enum = load("enum_compat", "enum.py")
@@ -69,6 +75,7 @@ class Pgz(unittest.TestCase):
         gamekit.runner._current = game
         calls = []
         game.mainloop = lambda frames=None: calls.append("loop")
+        game.loop = True
         try:
             pgzrun.go()
         finally:
@@ -84,6 +91,29 @@ class Pgz(unittest.TestCase):
             self.assertIs(ns["pgzrun"], pgzrun)
         finally:
             del sys.modules["pgzrun"]
+
+
+class PgzrunNames(unittest.TestCase):
+    def test_importing_pgzrun_offers_the_names_a_script_uses_before_go(self):
+        self.assertTrue(_offered >= {"Rect", "Actor", "screen", "keymods"}, sorted(_offered))
+        for name in ("Rect", "Actor", "screen", "keyboard", "clock", "keymods"):
+            self.assertIn(name, _offered)
+
+    def test_a_name_a_script_already_has_is_left_alone(self):
+        builtins.Rect = "mine"
+        try:
+            again = load("pgzrun_compat_again", "pgzrun.py")
+            self.assertEqual(builtins.Rect, "mine")
+            self.assertIn("Actor", vars(builtins), again.__name__)
+        finally:
+            for name in _offered | {"Rect"}:
+                if hasattr(builtins, name):
+                    delattr(builtins, name)
+
+    def test_the_stand_in_carries_a_plain_version(self):
+        self.assertEqual(pgzrun.__version__, gamekit.PGZERO_VERSION)
+        self.assertEqual(pgzero.__version__, gamekit.PGZERO_VERSION)
+        self.assertIs(pgzero.keymods, gamekit.keymods)
 
 
 class Mixer(unittest.TestCase):
@@ -182,6 +212,33 @@ class TransformItems(unittest.TestCase):
         out = pygame.transform.flip(src, True, True)
         self.assertIsNot(out, src)
         self.assertGreater(src.get_at((0, 0))[0], 240)
+
+
+class AlphaSurfaces(unittest.TestCase):
+    def blitted(self, surface):
+        """What a surface leaves on a blue canvas when blitted onto it: one RGB triple per pixel."""
+        target = pygame.Surface((8, 8))
+        target.fill((0, 0, 255))
+        target.blit(surface, (0, 0))
+        return [target.get_at((x, y))[:3] for y in range(surface.get_height()) for x in range(surface.get_width())]
+
+    def test_a_blank_srcalpha_surface_blits_as_nothing(self):
+        clear = pygame.Surface((4, 4), pygame.SRCALPHA)
+        self.assertTrue(all(px[2] > 240 and px[0] < 10 for px in self.blitted(clear)))
+
+    def test_flip_rotate_and_scale_keep_what_was_transparent(self):
+        base = pygame.Surface((4, 2), pygame.SRCALPHA)
+        base.set_at((0, 0), (255, 0, 0, 255))
+        for out in (
+            pygame.transform.flip(base, True, False),
+            pygame.transform.rotate(base, 90),
+            pygame.transform.scale(base, (8, 4)),
+        ):
+            seen = self.blitted(out)
+            reds = [px for px in seen if px[0] > 200]
+            blues = [px for px in seen if px[2] > 200 and px[0] < 10]
+            self.assertTrue(reds)
+            self.assertGreater(len(blues), len(reds))  # most of it is still clear, not black
 
 
 class SurfaceItem(unittest.TestCase):
@@ -331,6 +388,29 @@ class VectorMethods(unittest.TestCase):
         b.x = 7
         self.assertEqual(a.x, 1.0)
         self.assertFalse(pygame.math.Vector2())
+
+
+class EnumPorts(unittest.TestCase):
+    """The board port: ``finish`` fills a class's members in where metaclasses aren't there."""
+
+    def test_finish_is_exported_and_returns_the_class(self):
+        class Mode(enum.Enum):
+            A = 1
+            B = 2
+
+        self.assertIs(enum.finish(Mode), Mode)
+        self.assertEqual(Mode.A.value, 1)
+        self.assertIs(Mode(2), Mode.B)
+        self.assertEqual(Mode.B.name, "B")
+        self.assertEqual(sorted(Mode.__members__), ["A", "B"])
+
+    def test_finishing_twice_changes_nothing(self):
+        class Mode(enum.Enum):
+            A = 1
+
+        member = Mode.A
+        enum.finish(enum.finish(Mode))
+        self.assertIs(Mode.A, member)
 
 
 class DesktopEnum(unittest.TestCase):

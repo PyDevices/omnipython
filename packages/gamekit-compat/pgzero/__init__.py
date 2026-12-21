@@ -4,6 +4,7 @@
 """Import the names a Pygame Zero script expects from `pgzero`, served by gamekit."""
 
 from gamekit import (
+    PGZERO_VERSION,
     Actor,
     Rect,
     ZRect,
@@ -11,6 +12,7 @@ from gamekit import (
     clock,
     images,
     keyboard,
+    keymods,
     keys,
     mouse,
     music,
@@ -20,9 +22,9 @@ from gamekit import (
     tone,
 )
 
-globals()["__version__"] = "1.2.1"
+__version__ = PGZERO_VERSION
 
 __all__ = [
-    "Actor", "Rect", "ZRect", "animate", "clock", "images", "keyboard", "keys", "mouse", "music", "screen",
+    "Actor", "Rect", "ZRect", "animate", "clock", "images", "keyboard", "keymods", "keys", "mouse", "music", "screen",
     "sounds", "storage", "tone",
 ]

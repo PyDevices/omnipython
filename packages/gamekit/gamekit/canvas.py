@@ -70,11 +70,13 @@ class Bitmap:
             sy = h - 1 - y if vertical else y
             row = _unpack_from("<%dH" % w, self.pix, sy * w * 2)
             if horizontal:
-                row = row[::-1]
+                row = tuple([row[w - 1 - i] for i in range(w)])
             _pack_into("<%dH" % w, pix, y * w * 2, *row)
             if alpha is not None:
                 a = self.alpha[sy * w:(sy + 1) * w]
-                alpha[y * w:(y + 1) * w] = a[::-1] if horizontal else a
+                if horizontal:
+                    a = bytes([a[w - 1 - i] for i in range(w)])
+                alpha[y * w:(y + 1) * w] = a
         return Bitmap(w, h, pix, alpha)
 
     def rotated(self, degrees):
@@ -331,19 +333,25 @@ class Canvas:
         sx, sy, cw, ch = clipped
         if self._blend is None:
             self._blend = self._probe_blend()
-        if self._blend and (bitmap.alpha is not None or opacity < 255):
+        full = sx == 0 and sy == 0 and cw == w and ch == h
+        if self._blend and (not self.letterboxed or full):
             self.fb.blit_blend(bitmap.pix, bitmap.alpha, x, y, w, h, 1.0, None, 0.0, opacity)
             return
         pix = bitmap.pix
         alpha = bitmap.alpha
-        buf = self.buf
-        fmt = "<%dH" % cw
         opaque = alpha is None and opacity >= 255
+        if opaque and full:
+            self.fb.blit_rect(pix, x, y, w, h)
+            return
+        buf = self.buf
+        mv_buf = memoryview(buf)
+        mv_pix = memoryview(pix)
+        fmt = "<%dH" % cw
         for j in range(ch):
             at = ((y + sy + j) * self.screen_w + x + sx) * 2
             so = ((sy + j) * w + sx) * 2
             if opaque:
-                buf[at:at + cw * 2] = pix[so:so + cw * 2]
+                mv_buf[at:at + cw * 2] = mv_pix[so:so + cw * 2]
                 continue
             if alpha is None:
                 arow = bytes([opacity]) * cw
@@ -354,7 +362,7 @@ class Canvas:
             if not any(arow):
                 continue
             if arow.count(b"\xff") == cw:
-                buf[at:at + cw * 2] = pix[so:so + cw * 2]
+                mv_buf[at:at + cw * 2] = mv_pix[so:so + cw * 2]
                 continue
             src = _unpack_from(fmt, pix, so)
             dst = list(_unpack_from(fmt, buf, at))

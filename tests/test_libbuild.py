@@ -429,6 +429,11 @@ for name in names:
                     continue
                 with self.subTest(package=name, module=path):
                     text = (self.untested / "file" / short[:2] / short).read_text(encoding="utf-8")
+                    if f"packages/{name}/{path}".endswith(libbuild.VERSION_STAND_INS):
+                        # A stand-in states another project's version, and the install leaves it be.
+                        self.assertIn("__version__ =", text, path)
+                        self.assertFalse(text.endswith(f"\n\n__version__ = {self.version_of(name)!r}\n"), path)
+                        continue
                     self.assertTrue(text.endswith(f"\n\n__version__ = {self.version_of(name)!r}\n"))
 
     def test_host_only_modules_ship_in_the_desktop_package_not_the_device_one(self):
@@ -1688,6 +1693,19 @@ class SourceVersions(unittest.TestCase):
                     source.write_text(f"{original}\n{assignment}\n", encoding="utf-8")
                     with self.assertRaisesRegex(libbuild.BuildError, r"multimer/__init__\.py: remove the __version__"):
                         libbuild.check_shape(root, None)
+
+    def test_a_stand_in_may_state_the_version_of_what_it_stands_in_for(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            for relative in libbuild.VERSION_STAND_INS:
+                stand_in = Path(scratch) / relative
+                stand_in.parent.mkdir(parents=True, exist_ok=True)
+                stand_in.write_text('__version__ = "1.2.1"\n', encoding="utf-8")
+                libbuild.check_source_version(stand_in)
+            other = Path(scratch) / "packages" / "other" / "mod.py"
+            other.parent.mkdir(parents=True)
+            other.write_text('__version__ = "1.2.1"\n', encoding="utf-8")
+            with self.assertRaisesRegex(libbuild.BuildError, "remove the __version__"):
+                libbuild.check_source_version(other)
 
     def test_a_checkout_version_is_valid_and_below_a_release_floor(self):
         self.assertEqual(libbuild.minimum_of("multimer", ">=0.0.0"), "0.0.0")

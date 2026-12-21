@@ -279,6 +279,17 @@ jobs:
         timeout-minutes: 5
         run: python -m unittest discover -s tests -p 'test_endpointkit.py' -k EndpointkitOnMicroPython -v
 
+      - name: gamekit games on MicroPython
+        working-directory: omnipython
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+          OMNIPYTHON_MICROPYTHON: >-
+            ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
+          OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
+        timeout-minutes: 5
+        run: python -m unittest discover -s tests -p 'test_gamekit.py' -k MicroPythonGame -v
+
       - name: hmilink on MicroPython
         working-directory: omnipython
         timeout-minutes: 5

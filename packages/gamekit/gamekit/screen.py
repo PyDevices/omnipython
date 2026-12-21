@@ -23,13 +23,52 @@ class Surface:
 
     Args:
         size (tuple | Canvas): ``(w, h)`` for a new off-screen surface, or a canvas to wrap.
+        alpha (bool): Give an off-screen surface a transparency of its own. It starts fully
+            transparent, and each `fill`, `set_at` and `blit` makes what it covers opaque.
+
+    Attributes:
+        alpha (bytearray | None): One opacity byte a pixel for a surface made with ``alpha``.
     """
 
-    def __init__(self, size):
+    def __init__(self, size, alpha=False):
+        self.alpha = None
         if isinstance(size, Canvas):
             self.canvas = size
         else:
             self.canvas = Canvas(int(size[0]), int(size[1]))
+            if alpha:
+                self.alpha = bytearray(self.canvas.width * self.canvas.height)
+
+    def mark(self, x, y, w, h, opacity=255):
+        """Set the opacity of a rectangle of pixels, if this surface has transparency."""
+        if self.alpha is None:
+            return
+        width = self.canvas.width
+        x0 = max(0, int(x))
+        y0 = max(0, int(y))
+        x1 = min(width, int(x + w))
+        y1 = min(self.canvas.height, int(y + h))
+        if x1 <= x0:
+            return
+        row = bytes([opacity]) * (x1 - x0)
+        for j in range(y0, y1):
+            self.alpha[j * width + x0:j * width + x1] = row
+
+    def _mark_bitmap(self, bm, x, y):
+        """Add a bitmap's opacity over what is already there."""
+        width = self.canvas.width
+        for j in range(bm.h):
+            py = y + j
+            if not 0 <= py < self.canvas.height:
+                continue
+            for i in range(bm.w):
+                px = x + i
+                if not 0 <= px < width:
+                    continue
+                a = 255 if bm.alpha is None else bm.alpha[j * bm.w + i]
+                if a:
+                    old = self.alpha[py * width + px]
+                    self.alpha[py * width + px] = a + old * (255 - a) // 255
 
     def get_width(self):
         return self.canvas.width
@@ -49,6 +88,7 @@ class Surface:
     def set_at(self, pos, color):
         """Set one pixel."""
         self.canvas.pixel(pos[0], pos[1], color)
+        self.mark(pos[0], pos[1], 1, 1, rgba(color)[3])
 
     def get_at(self, pos):
         """Return the ``(r, g, b)`` of one pixel."""
@@ -58,20 +98,24 @@ class Surface:
         """Fill the whole surface, or just ``rect``; a colour with an alpha below 255 blends."""
         if rect is None:
             self.canvas.clear(color)
+            self.mark(0, 0, self.canvas.width, self.canvas.height, rgba(color)[3])
             return
         x, y, w, h = _as_rect(rect)
         self.canvas.fill_rect(x, y, w, h, color)
+        self.mark(x, y, w, h, rgba(color)[3])
 
     def blit(self, source, pos):
         """Draw a picture, another surface or a name from ``images`` with its top-left at ``pos``."""
-        _blit(self.canvas, source, pos)
+        bm, x, y = _blit(self.canvas, source, pos)
+        if self.alpha is not None:
+            self._mark_bitmap(bm, x, y)
 
 
 def _bitmap_of(canvas, source):
     """Return ``(bitmap, logical_w, logical_h)`` for a name, `Art` or `Surface`."""
     if isinstance(source, Surface):
         inner = source.canvas
-        raw = Bitmap(inner.screen_w, inner.screen_h, bytearray(inner.buf), None)
+        raw = Bitmap(inner.screen_w, inner.screen_h, bytearray(inner.buf), source.alpha)
         return raw.scaled(inner.screen_w * canvas.scale, inner.screen_h * canvas.scale), inner.width, inner.height
     art = _images().get(source) if isinstance(source, str) else source
     return art.bitmap(canvas.scale), art.w, art.h
@@ -81,7 +125,10 @@ def _blit(canvas, source, pos):
     if not isinstance(pos, (tuple, list)):
         pos = (pos.x, pos.y)
     bm, _, _ = _bitmap_of(canvas, source)
-    canvas.blit(bm, canvas.dx(pos[0]), canvas.dy(pos[1]))
+    x = canvas.dx(pos[0])
+    y = canvas.dy(pos[1])
+    canvas.blit(bm, x, y)
+    return bm, x, y
 
 
 class ScreenDraw:

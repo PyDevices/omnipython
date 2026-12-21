@@ -27,9 +27,11 @@ class _Engine:
     def reset(self) -> None:
         """Close the speaker and forget it, so the next sound opens it again."""
     def service(self) -> None:
-        """Keep the speaker fed. The game loop calls this once a frame."""
-    def play(self, sample, loop: bool = False, level: float = 1.0):
-        """Play a sample on the next sound voice and return its index, or None with no speaker."""
+        """Keep the speaker fed, and start the next round of a compressed sound with loops left."""
+    def play(self, sample, loop: bool = False, level: float = 1.0, again: Incomplete | None = None):
+        """Play a sample on the next sound voice; return a token for `stop`, or None with no speaker."""
+    def stop(self, token) -> None:
+        """Stop the sound a `play` token names, unless its voice has since been given to another sound."""
 
 engine: Incomplete
 

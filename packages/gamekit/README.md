@@ -3,7 +3,7 @@
 Write `draw()` and `update()`, and get a game. gamekit follows the shape of
 Pygame Zero: your script gets `Actor`, `screen`, `keyboard`, `clock`, `sounds`
 and the rest without importing them, and it runs on a board with a framebuffer
-screen, on a desktop and in a browser page. Your game's `WIDTH` and `HEIGHT`
+screen and on a desktop. Your game's `WIDTH` and `HEIGHT`
 are scaled to the screen it finds and centred with black bars, so one script
 fits a 320x240 panel and a 1280x800 one.
 
@@ -53,10 +53,19 @@ interlaced, and BMP files can have 8, 24 or 32 bits a pixel. JPEG needs the
 - `keyboard`, `keys`, `mouse`, with a gamepad's buttons, hat and sticks mapped
   to the arrows and space. Pass `touch=True` to `gamekit.run` and touches work
   as arrows and space too.
+- `keymods` (`keymods.SHIFT`, `keymods.CTRL`, ...), and `on_key_down(key, mod)`
+  and `on_key_up(key, mod)` receive the modifier keys held.
+- `Actor.anchor` reads or changes the point `pos` names; the picture moves
+  around it.
 - `clock`, `animate` and its tweens, `sounds`, `music`, `tone`, `storage`.
 - Hooks `draw`, `update`, `on_key_down`, `on_key_up`, `on_mouse_down`,
   `on_mouse_up`, `on_mouse_move` and `on_music_end`. Arguments are matched by
   name, so `on_mouse_down(pos)` and `on_mouse_down(button, pos)` both work.
+
+`sound.play(loops)` plays a sound once for `0`, three times for `2`, and
+until you call `stop()` for `-1`. Stopping one sound never silences another.
+`music.pause()` stops the track where it is and `music.unpause()` carries on
+from there; an Ogg or MP3 can't seek, so it starts over.
 
 `update()` with no argument is called in fixed 1/60 second steps; `update(dt)`
 gets the seconds since the last frame.

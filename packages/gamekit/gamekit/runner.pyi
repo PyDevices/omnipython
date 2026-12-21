@@ -14,6 +14,7 @@ from .hooks import parse_defs as parse_defs
 from .inputs import GamepadMap as GamepadMap
 from .inputs import TouchMap as TouchMap
 from .inputs import keyboard as keyboard
+from .inputs import keymods as keymods
 from .inputs import keys as keys
 from .inputs import mouse as mouse
 from .rect import Rect as Rect
@@ -59,6 +60,8 @@ class Game:
     started: bool
     canvas: Incomplete
     frames: int
+    loop: bool
+    limit: Incomplete
     def __init__(self, namespace, base: str = '.', display=None, events=None, touch: bool = False, source=None, fps: int = 60) -> None: ...
     def start(self) -> None:
         """Read ``WIDTH``, ``HEIGHT`` and ``TITLE``, open the display and size the canvas."""
@@ -76,6 +79,8 @@ class Game:
         """Do one update and one draw. For tests, and for a host that owns the loop."""
     def close(self) -> None:
         """Take the game names back out of ``builtins``. A host that stepped the game itself calls this."""
+    def go(self):
+        """What ``pgzrun.go()`` does: run the loop, or just open the display if ``run`` was told not to loop."""
     def mainloop(self, frames=None):
         """Run until the window closes, ``exit()`` is called or ``frames`` frames have been drawn."""
 

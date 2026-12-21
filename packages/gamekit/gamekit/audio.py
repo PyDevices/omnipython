@@ -33,6 +33,9 @@ class _Engine:
         self.out = None
         self.mixer = None
         self._next = 1
+        self._serial = 0
+        self._owner = [0] * VOICES
+        self._again = {}
 
     def ensure(self):
         """Open the speaker the first time a sound is played; return True if there is one."""
@@ -52,7 +55,8 @@ class _Engine:
                 bits_per_sample=16, samples_signed=True,
             )
             self.out.play(self.mixer)
-        except Exception as exc:  # noqa: BLE001 - any failure to open the speaker means no sound
+        except (ImportError, OSError) as exc:
+            # No audio library, no backend for this machine, or no device to open: play silently.
             self.error = exc
             self.out = None
             self.mixer = None
@@ -65,21 +69,39 @@ class _Engine:
             try:
                 self.out.stop()
                 self.out.close()
-            except Exception:  # noqa: BLE001, S110 - a speaker that won't close is dropped anyway
-                pass
+            except OSError:
+                pass  # a speaker that won't close is dropped anyway
         self.out = None
         self.mixer = None
         self._tried = False
         self.error = None
         self._next = 1
+        self._owner = [0] * VOICES
+        self._again = {}
 
     def service(self):
-        """Keep the speaker fed. The game loop calls this once a frame."""
+        """Keep the speaker fed, and start the next round of a compressed sound with loops left."""
         if self.out is not None:
             self.out.service()
+        if self._again and self.mixer is not None:
+            voices = self.mixer.voice
+            for index in list(self._again):
+                serial, make, left, level = self._again[index]
+                if self._owner[index] != serial:
+                    del self._again[index]
+                elif not voices[index].playing:
+                    if left <= 0:
+                        del self._again[index]
+                    else:
+                        self._again[index] = (serial, make, left - 1, level)
+                        voices[index].level = level
+                        voices[index].play(make(), loop=False)
 
-    def play(self, sample, loop=False, level=1.0):
-        """Play a sample on the next sound voice and return its index, or None with no speaker."""
+    def play(self, sample, loop=False, level=1.0, again=None):
+        """Play a sample on the next sound voice; return a token for `stop`, or None with no speaker.
+
+        ``again`` is ``(make, times)``: after the sample ends, play ``make()`` that many more times.
+        """
         if not self.ensure():
             return None
         voices = self.mixer.voice
@@ -94,7 +116,22 @@ class _Engine:
         voice = voices[index]
         voice.level = level
         voice.play(sample, loop=loop)
-        return index
+        self._serial += 1
+        self._owner[index] = self._serial
+        self._again.pop(index, None)
+        if again is not None and again[1] > 0:
+            self._again[index] = (self._serial, again[0], again[1], level)
+        return (index, self._serial)
+
+    def stop(self, token):
+        """Stop the sound a `play` token names, unless its voice has since been given to another sound."""
+        if token is None or self.mixer is None:
+            return
+        index, serial = token
+        if self._owner[index] == serial:
+            self._owner[index] = 0
+            self._again.pop(index, None)
+            self.mixer.voice[index].stop()
 
 
 engine = _Engine()
@@ -123,34 +160,44 @@ def _parse_wav(data):
     return fmt[0], fmt[1], fmt[2], body
 
 
+def _zeros(count):
+    """Return an ``array('h')`` of ``count`` zeros."""
+    return array.array("h", bytes(count * 2))
+
+
 def pcm_for_mixer(rate, channels, bits, body):
     """Convert PCM bytes to 16-bit stereo at the mixer's rate; returns an ``array('h')``."""
+    if channels not in (1, 2):
+        raise ValueError("only mono and stereo WAV files are supported")
     if bits == 8:
         samples = array.array("h", [(b - 128) << 8 for b in body])
     elif bits == 16:
+        # Raw bytes in, native 16-bit samples out: the WAV format is little-endian.
         usable = len(body) - len(body) % 2
-        samples = array.array("h")
-        samples.frombytes(bytes(body[:usable]))
+        samples = array.array("h", bytes(body[:usable]))
     else:
         raise ValueError("only 8 and 16 bit WAV files are supported")
     frames = len(samples) // channels
-    if channels == 1:
-        left = samples
-        right = samples
-    elif channels == 2:
-        left = samples[0::2]
-        right = samples[1::2]
-    else:
-        raise ValueError("only mono and stereo WAV files are supported")
-    if rate != RATE:
-        count = frames * RATE // rate
-        picks = [min(frames - 1, i * rate // RATE) for i in range(count)]
-        left = array.array("h", [left[i] for i in picks])
-        right = array.array("h", [right[i] for i in picks])
-        frames = count
-    out = array.array("h", bytes(frames * 4))
-    out[0::2] = left[:frames]
-    out[1::2] = right[:frames]
+    if rate == RATE and channels == 2:
+        return samples[:frames * 2]
+    count = frames if rate == RATE else frames * RATE // rate
+    out = _zeros(count * 2)
+    for i in range(count):
+        at = i if rate == RATE else min(frames - 1, i * rate // RATE)
+        if channels == 1:
+            out[2 * i] = out[2 * i + 1] = samples[at]
+        else:
+            out[2 * i] = samples[2 * at]
+            out[2 * i + 1] = samples[2 * at + 1]
+    return out
+
+
+def _repeat(pcm, times):
+    """Return ``pcm`` end to end ``times`` times."""
+    size = len(pcm)
+    out = _zeros(size * times)
+    for i in range(times):
+        out[i * size:(i + 1) * size] = pcm
     return out
 
 
@@ -201,15 +248,28 @@ class Sound:
         return _sample_from_pcm(self._wav())
 
     def play(self, loops=0):
-        """Play the sound; ``loops=-1`` repeats it until `stop`."""
+        """Play the sound ``loops`` more times after the first: ``0`` once, ``2`` three times.
+
+        ``loops=-1`` repeats it until `stop`. A WAV with ``loops`` above 0 is made longer in memory
+        so the repeats join without a gap; an Ogg or MP3 starts its next round on the frame after
+        it ends.
+        """
         if not engine.ensure():
             return
-        self._voice = engine.play(self._sample(), loop=bool(loops), level=self._volume)
+        if loops < 0:
+            self._voice = engine.play(self._sample(), loop=True, level=self._volume)
+        elif self._stream:
+            again = (self._sample, loops) if loops else None
+            self._voice = engine.play(self._sample(), level=self._volume, again=again)
+        else:
+            pcm = self._wav()
+            if loops:
+                pcm = _repeat(pcm, loops + 1)
+            self._voice = engine.play(_sample_from_pcm(pcm), level=self._volume)
 
     def stop(self):
-        """Stop it if it is playing."""
-        if self._voice is not None and engine.mixer is not None:
-            engine.mixer.voice[self._voice].stop()
+        """Stop it if it is playing. Another sound that took its voice is left alone."""
+        engine.stop(self._voice)
         self._voice = None
 
 
@@ -280,7 +340,7 @@ class Tone:
             hz = note_hz(pitch)
             frames = max(1, int(RATE * duration))
             fade = min(frames // 2, RATE // 200)
-            pcm = array.array("h", bytes(frames * 4))
+            pcm = _zeros(frames * 2)
             two_pi_over = 2 * math.pi * hz / RATE
             for i in range(frames):
                 level = 12000
@@ -317,6 +377,9 @@ class Music:
         self._started = False
         self._length = None
         self._elapsed = 0.0
+        self._path = None
+        self._pcm = None
+        self._tail = False
 
     def set_base(self, base):
         """Look for tracks in ``base/music``."""
@@ -331,28 +394,43 @@ class Music:
                 return path
         raise KeyError("No music found named %r in %s/music" % (name, self._base))
 
+    def _launch(self, offset=0.0):
+        """Start the voice from ``offset`` seconds in. A compressed track can't seek, so it starts over."""
+        if not engine.ensure():
+            return
+        voice = engine.mixer.voice[MUSIC_VOICE]
+        voice.level = self._volume
+        self._tail = False
+        if self._pcm is None:
+            voice.play(open_stream(self._path), loop=self._loop)
+            return
+        pcm = self._pcm
+        loop = self._loop
+        if offset > 0:
+            frame = int(offset * RATE) % (len(pcm) // 2)
+            pcm = pcm[frame * 2:]
+            if loop:
+                # The rest of this round plays once, then `tick` starts the whole track looping.
+                loop = False
+                self._tail = True
+        voice.play(_sample_from_pcm(pcm), loop=loop)
+
     def _start(self, name, loop):
         path = self._find(name)
         self.stop()
         self._name = name
         self._loop = loop
+        self._path = path
         self._paused = False
         self._fade = None
         self._elapsed = 0.0
         self._length = None
+        self._pcm = None
         if path.lower().endswith(".wav"):
             rate, channels, bits, body = _parse_wav(read_bytes(path))
-            pcm = pcm_for_mixer(rate, channels, bits, body)
-            self._length = len(pcm) / (RATE * CHANNELS)
-            sample = None
-            if engine.ensure():
-                sample = _sample_from_pcm(pcm)
-        else:
-            sample = open_stream(path) if engine.ensure() else None
-        if sample is not None:
-            voice = engine.mixer.voice[MUSIC_VOICE]
-            voice.level = self._volume
-            voice.play(sample, loop=loop)
+            self._pcm = pcm_for_mixer(rate, channels, bits, body)
+            self._length = len(self._pcm) / (RATE * CHANNELS)
+        self._launch()
         self._started = True
 
     def play(self, name):
@@ -371,24 +449,31 @@ class Music:
         self._started = False
         self._paused = False
         self._fade = None
+        self._pcm = None
+        self._tail = False
 
     def pause(self):
-        """Hold the track where it is."""
+        """Hold the track where it is: it stops sounding and its position stops moving."""
         if self._name is not None and not self._paused:
             self._paused = True
             if engine.mixer is not None:
-                engine.mixer.voice[MUSIC_VOICE].level = 0.0
+                engine.mixer.voice[MUSIC_VOICE].stop()
 
     def unpause(self):
-        """Carry on after `pause`."""
+        """Carry on after `pause`. A WAV carries on from where it was; an Ogg or MP3 starts over."""
         if self._paused:
             self._paused = False
-            if engine.mixer is not None:
-                engine.mixer.voice[MUSIC_VOICE].level = self._volume
+            if self._pcm is None:
+                self._elapsed = 0.0
+            self._launch(self._elapsed)
 
     def fadeout(self, seconds):
-        """Fade the track to nothing over ``seconds``, then stop it."""
-        if self._name is not None:
+        """Fade the track to nothing over ``seconds``, then stop it. A paused track just stops."""
+        if self._name is None:
+            return
+        if self._paused:
+            self.stop()
+        else:
             self._fade = [float(seconds), float(seconds)]
 
     def set_volume(self, volume):
@@ -408,7 +493,7 @@ class Music:
 
     def tick(self, dt):
         """Step fades and notice a track ending. Returns True once when a track has just finished."""
-        if self._name is None:
+        if self._name is None or self._paused:
             return False
         if self._fade is not None:
             self._fade[0] -= dt
@@ -418,9 +503,12 @@ class Music:
             level = self._volume * self._fade[0] / self._fade[1]
             if engine.mixer is not None:
                 engine.mixer.voice[MUSIC_VOICE].level = level
-        if self._loop or self._paused:
-            return False
         self._elapsed += dt
+        if self._tail and engine.mixer is not None and not engine.mixer.voice[MUSIC_VOICE].playing:
+            self._elapsed %= self._length
+            self._launch()
+        if self._loop:
+            return False
         if engine.mixer is not None:
             finished = not engine.mixer.voice[MUSIC_VOICE].playing
         else:
@@ -428,6 +516,7 @@ class Music:
         if finished:
             self._name = None
             self._started = False
+            self._pcm = None
             return True
         return False
 

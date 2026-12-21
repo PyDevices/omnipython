@@ -46,6 +46,29 @@ class Keys:
 keys = Keys()
 
 
+class Keymods:
+    """``keymods.SHIFT``, ``keymods.LCTRL``: the modifier bits a key hook's ``mod`` is tested against.
+
+    Example::
+
+        def on_key_down(key, mod):
+            if key == keys.S and mod & keymods.CTRL:
+                storage.save()
+    """
+
+    def __init__(self):
+        for name in dir(_k):
+            if name.startswith("KMOD_") and isinstance(getattr(_k, name), int):
+                setattr(self, name[5:], getattr(_k, name))
+        # Pygame Zero calls the Windows or Command key META.
+        for side in ("", "L", "R"):
+            if hasattr(self, side + "GUI"):
+                setattr(self, side + "META", getattr(self, side + "GUI"))
+
+
+keymods = Keymods()
+
+
 class Keyboard:
     """``keyboard.left``, ``keyboard.space`` or ``keyboard[keys.SPACE]``: True while that key is held."""
 

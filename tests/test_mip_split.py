@@ -67,6 +67,11 @@ class TestTopLevelPackages(unittest.TestCase):
                 self.assertTrue((package_dir(package) / "manifest.py").is_file(), f"{package}/manifest.py")
                 self.assertFalse((ROOT / "lib" / package).exists(), f"lib/{package} would be ambiguous")
 
+    def test_gamekit_goes_in_the_desktop_wheel_and_its_stand_ins_do_not(self):
+        sections = top_level_sections(load_split())
+        self.assertTrue(sections["gamekit"].get("pypi-desktop"))
+        self.assertFalse(sections["gamekit-compat"].get("pypi-desktop"))
+
     def test_a_package_for_the_desktop_wheel_lists_its_files(self):
         for package, section in top_level_sections(load_split()).items():
             if section.get("pypi-desktop"):

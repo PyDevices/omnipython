@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Run a Pygame Zero game on a board, a desktop or a browser page.
+"""Run a Pygame Zero game on a board or a desktop.
 
 Write ``draw()``, ``update()`` and ``on_*`` functions the way Pygame Zero describes, with
 ``Actor``, ``screen``, ``keyboard``, ``clock``, ``sounds`` and the rest supplied, then
@@ -24,7 +24,7 @@ from .canvas import Bitmap, Canvas
 from .clock import Clock, clock
 from .colors import rgba
 from .hooks import call_hook, params_of, parse_defs
-from .inputs import GamepadMap, TouchMap, keyboard, keys, mouse
+from .inputs import GamepadMap, Keymods, TouchMap, keyboard, keymods, keys, mouse
 from .rect import Rect, ZRect
 from .runner import PGZERO_VERSION, Game, Quit, builtins_for_game, exit, go, run
 from .screen import Screen, Surface, screen
@@ -41,6 +41,7 @@ __all__ = [
     "Clock",
     "Game",
     "GamepadMap",
+    "Keymods",
     "Quit",
     "Rect",
     "Screen",
@@ -57,6 +58,7 @@ __all__ = [
     "go",
     "images",
     "keyboard",
+    "keymods",
     "keys",
     "mouse",
     "music",

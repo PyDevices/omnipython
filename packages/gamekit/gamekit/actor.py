@@ -2,6 +2,9 @@
 #
 # SPDX-License-Identifier: MIT
 
+# Board code formats with %, as the other board libraries do.
+# ruff: noqa: UP031
+
 """`Actor`: a picture with a position, an anchor and an angle."""
 
 import math
@@ -88,6 +91,22 @@ class Actor:
     @scale.setter
     def scale(self, value):
         self._scale = float(value)
+        self._refit(keep=self._pos)
+
+    @property
+    def anchor(self):
+        """The point ``pos`` names: ``("center", "bottom")`` or a pixel offset from the top-left."""
+        return self._anchor_spec
+
+    @anchor.setter
+    def anchor(self, value):
+        ax, ay = value
+        if isinstance(ax, str) and ax not in _X_ANCHORS:
+            raise ValueError("anchor x must be one of %s or a number, not %r" % (sorted(_X_ANCHORS), ax))
+        if isinstance(ay, str) and ay not in _Y_ANCHORS:
+            raise ValueError("anchor y must be one of %s or a number, not %r" % (sorted(_Y_ANCHORS), ay))
+        self._anchor_spec = (ax, ay)
+        # The anchor point stays where it is and the picture moves around it.
         self._refit(keep=self._pos)
 
     def _anchor_px(self):

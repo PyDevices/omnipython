@@ -48,11 +48,53 @@ def _inflate(data):
     return deflate.DeflateIO(io.BytesIO(data), deflate.ZLIB).read()
 
 
+_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
+
+
+def _png_chunks(data):
+    """Return ``(width, height, depth, colour_type, interlace, palette, trns, idat)`` of a PNG file."""
+    pos = 8
+    idat = []
+    palette = trns = None
+    width = height = depth = colour_type = interlace = None
+    while pos + 8 <= len(data):
+        length = int.from_bytes(data[pos:pos + 4], "big")
+        kind = data[pos + 4:pos + 8]
+        body = data[pos + 8:pos + 8 + length]
+        if kind == b"IHDR":
+            width = int.from_bytes(body[0:4], "big")
+            height = int.from_bytes(body[4:8], "big")
+            depth, colour_type, interlace = body[8], body[9], body[12]
+        elif kind == b"PLTE":
+            palette = body
+        elif kind == b"tRNS":
+            trns = body
+        elif kind == b"IDAT":
+            idat.append(body)
+        elif kind == b"IEND":
+            break
+        pos += 12 + length
+    return width, height, depth, colour_type, interlace, palette, trns, idat
+
+
+def _row_values(row, width, depth, channels):
+    """Return a row's samples as a list of ints, ``channels`` for each of ``width`` pixels."""
+    count = width * channels
+    if depth == 8:
+        return list(row[:count])
+    if depth == 16:
+        return [(row[2 * i] << 8) | row[2 * i + 1] for i in range(count)]
+    mask = (1 << depth) - 1
+    per_byte = 8 // depth
+    return [(row[i // per_byte] >> (8 - depth * (i % per_byte + 1))) & mask for i in range(count)]
+
+
 def png_alpha(data, width, height):
     """Read a PNG's transparency, one byte a pixel, or None if it has none.
 
     ``pngio`` gives colour only. This walks the file's own chunks for the alpha channel of an
-    8-bit RGBA, grey-with-alpha or palette-with-``tRNS`` picture.
+    RGBA or grey-with-alpha picture, the ``tRNS`` table of a palette picture of any depth, and
+    the ``tRNS`` colour key of an RGB or grey picture.
 
     Args:
         data (bytes): The whole PNG file.
@@ -64,40 +106,47 @@ def png_alpha(data, width, height):
     """
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         return None
-    pos = 8
-    idat = []
-    palette_alpha = None
-    colour_type = depth = interlace = None
-    while pos + 8 <= len(data):
-        length = int.from_bytes(data[pos:pos + 4], "big")
-        kind = data[pos + 4:pos + 8]
-        body = data[pos + 8:pos + 8 + length]
-        if kind == b"IHDR":
-            depth = body[8]
-            colour_type = body[9]
-            interlace = body[12]
-        elif kind == b"tRNS":
-            palette_alpha = body
-        elif kind == b"IDAT":
-            idat.append(body)
-        elif kind == b"IEND":
-            break
-        pos += 12 + length
-    if colour_type not in (3, 4, 6) or interlace or depth != 8:
+    _w, _h, depth, colour_type, interlace, _palette, trns, idat = _png_chunks(data)
+    channels = _CHANNELS.get(colour_type)
+    if channels is None or interlace:
         return None
-    if colour_type == 3 and palette_alpha is None:
+    if colour_type in (0, 3):
+        if depth not in (1, 2, 4, 8, 16) or (colour_type == 3 and depth == 16):
+            return None
+    elif depth not in (8, 16):
         return None
-    channels = {3: 1, 4: 2, 6: 4}[colour_type]
+    if colour_type in (0, 2, 3) and not trns:
+        return None
     raw = _inflate(b"".join(idat))
+    bits = channels * depth
+    stride = (width * bits + 7) // 8
     out = bytearray(width * height)
-    for y, row in enumerate(_unfilter_rows(raw, 0, height, width * channels, channels)):
-        if colour_type == 6:
-            out[y * width:(y + 1) * width] = row[3::4]
-        elif colour_type == 4:
-            out[y * width:(y + 1) * width] = row[1::2]
+    table = None
+    key = None
+    if colour_type == 3:
+        table = bytes(trns) + bytes([255]) * (256 - len(trns))
+    elif colour_type == 0:
+        key = (int.from_bytes(trns[0:2], "big"),)
+    elif colour_type == 2:
+        key = tuple(int.from_bytes(trns[i:i + 2], "big") for i in (0, 2, 4))
+    for y, row in enumerate(_unfilter_rows(raw, 0, height, stride, max(1, bits // 8))):
+        values = _row_values(row, width, depth, channels)
+        if colour_type in (4, 6):
+            shift = 8 if depth == 16 else 0
+            line = [values[i] >> shift for i in range(channels - 1, len(values), channels)]
+        elif colour_type == 3:
+            line = [table[v] for v in values]
         else:
-            table = bytes(palette_alpha) + bytes([255]) * (256 - len(palette_alpha))
-            out[y * width:(y + 1) * width] = bytes([table[v] for v in row])
+            line = []
+            for i in range(0, len(values), channels):
+                same = True
+                for j in range(channels):
+                    if values[i + j] != key[j]:
+                        same = False
+                line.append(0 if same else 255)
+        base = y * width
+        for x in range(width):
+            out[base + x] = line[x]
     return out
 
 
@@ -170,7 +219,12 @@ def load_interlaced_png(data):
     raw = _inflate(b"".join(idat))
     pix = bytearray(width * height * 2)
     alpha = bytearray(b"\xff" * (width * height))
-    has_alpha = colour_type in (4, 6) or (colour_type == 3 and bool(trns))
+    has_alpha = colour_type in (4, 6) or bool(trns)
+    key = None
+    if trns and colour_type == 0:
+        key = (trns[1],)
+    elif trns and colour_type == 2:
+        key = (trns[1], trns[3], trns[5])
     at = 0
     for x0, y0, dx, dy in _ADAM7:
         pw = (width - x0 + dx - 1) // dx
@@ -186,13 +240,13 @@ def load_interlaced_png(data):
                     r, g, b, a = px
                 elif colour_type == 2:
                     r, g, b = px
-                    a = 255
+                    a = 0 if key == (r, g, b) else 255
                 elif colour_type == 4:
                     r = g = b = px[0]
                     a = px[1]
                 elif colour_type == 0:
                     r = g = b = px[0]
-                    a = 255
+                    a = 0 if key == (r,) else 255
                 else:
                     r, g, b = palette[px[0] * 3:px[0] * 3 + 3]
                     a = trns[px[0]] if px[0] < len(trns) else 255
@@ -228,6 +282,7 @@ def load_bmp(data):
     alpha = bytearray(b"\xff" * (width * height))
     stride = ((width * bits + 31) // 32) * 4
     seen_alpha = False
+    seen_opaque = False
     for row in range(height):
         y = row if top_down else height - 1 - row
         base = offset + row * stride
@@ -242,12 +297,15 @@ def load_bmp(data):
                 a = data[base + x * step + 3] if bits == 32 else 255
             if a != 255:
                 seen_alpha = True
+            if a:
+                seen_opaque = True
             at = y * width + x
             value = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
             pix[at * 2] = value & 255
             pix[at * 2 + 1] = value >> 8
             alpha[at] = a
-    return Bitmap(width, height, pix, alpha if seen_alpha else None)
+    # A 32-bit BMP with every alpha byte 0 has a spare byte there, not a see-through picture.
+    return Bitmap(width, height, pix, alpha if seen_alpha and seen_opaque else None)
 
 
 def _svg_wrapper(data, w, h, degrees):
