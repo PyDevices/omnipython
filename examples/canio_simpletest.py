@@ -16,8 +16,8 @@ Run it:
 
     mpremote run canio_simpletest.py
 
-Tested on: CircuitPython on a Waveshare ESP32-S3-Touch-LCD-4.3, with GPIO6 as
-both pins.
+Tested on: CircuitPython on a Waveshare ESP32-S3-Touch-LCD-4.3 and MicroPython
+on a Waveshare ESP32-S3-Touch-LCD-7, with GPIO6 as both pins.
 """
 
 import canbus
