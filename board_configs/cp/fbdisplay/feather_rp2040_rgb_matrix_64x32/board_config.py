@@ -16,9 +16,9 @@ matrix = rgbmatrix.RGBMatrix(
     width=64,
     height=32,
     bit_depth=4,
-    rgb_pins=[board.A0, board.A1, board.A2, board.A3, board.A4, board.A5],
-    addr_pins=[board.D6, board.D9, board.D10, board.D11],
-    clock_pin=board.D12,
+    rgb_pins=[board.D6, board.D5, board.D9, board.D11, board.D10, board.D12],
+    addr_pins=[board.D25, board.D24, board.A3, board.A2],
+    clock_pin=board.D13,
     latch_pin=board.D0,
     output_enable_pin=board.D1,
 )

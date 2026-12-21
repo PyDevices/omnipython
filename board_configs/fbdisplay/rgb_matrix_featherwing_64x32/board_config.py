@@ -13,11 +13,11 @@ matrix = rgbmatrix.RGBMatrix(
     width=64,
     height=32,
     bit_depth=4,
-    rgb_pins=(Pin(18), Pin(17), Pin(16), Pin(15), Pin(14), Pin(8)),
-    addr_pins=(Pin(6), Pin(9), Pin(10), Pin(11)),
-    clock_pin=Pin(12),
-    latch_pin=Pin(0),
-    output_enable_pin=Pin(1),
+    rgb_pins=(Pin(6), Pin(5), Pin(9), Pin(11), Pin(10), Pin(12)),
+    addr_pins=(Pin(8), Pin(14), Pin(15), Pin(16)),
+    clock_pin=Pin(13),
+    latch_pin=Pin(38),
+    output_enable_pin=Pin(39),
 )
 
 display_drv = FBDisplay(matrix, width=64, height=32)

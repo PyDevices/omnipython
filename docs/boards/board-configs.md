@@ -189,14 +189,29 @@ and `omnipython`; its `manifest.py` lists them.
 | Waveshare ESP32-S3-Touch-LCD-4.3 | `fbdisplay/esp32-s3-touch-lcd-4_3` | yes | 800×480, ST7262 RGB DotClock; touch GT911 @ `0x5D`; CH422G | `touch`, `io_expander` | `sdcard`, `can`, `rs485`, `usb_device`, `wlan`, `ble` |
 | Waveshare ESP32-S3-Touch-LCD-7 | `fbdisplay/esp32-s3-touch-lcd-7` | yes | 800×480, ST7262 RGB DotClock; touch GT911 @ `0x5D`; CH422G | `touch`, `io_expander` | `sdcard`, `can`, `rs485`, `usb_device`, `wlan`, `ble` |
 | Waveshare ESP32-S31-Touch-LCD-4.3C | `fbdisplay/esp32-s31-touch-lcd-4_3c` |  | 800×480 RGB DotClock; touch GT911 @ `0x5D` | `touch` | `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `audio_in_power`, `sdcard`, `accelerometer`, `gyroscope`, `rtc`, `battery`, `i2c`, `led`, `boot_button`, `can`, `rs485`, `wlan`, `ble` |
-| Adafruit Feather RP2040 + RGB matrix wing (matrix is `display_drv`) | `fbdisplay/feather_rp2040_rgb_matrix_64x32` |  |  | — | `i2c` |
 | M5Stack Tab5 (ILI9881C) (ES8388/ES7210 wired; camera stub) | `fbdisplay/m5stack_tab5_ili9881c` |  |  | `touch` | `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `sdcard`, `camera`, `i2c`, `wlan`, `ble` |
 | M5Stack Tab5 (ST7123) (same) | `fbdisplay/m5stack_tab5_st7123` |  |  | `touch` | `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `sdcard`, `camera`, `i2c`, `wlan`, `ble` |
-| Adafruit MatrixPortal M4 (HUB75 is `display_drv`) | `fbdisplay/matrixportal_m4_64x32` | yes |  | — | `accelerometer`, `i2c` |
-| Adafruit MatrixPortal S3 | `fbdisplay/matrixportal_s3_64x64` | yes |  | — | `accelerometer`, `i2c`, `wlan`, `ble` |
 | Adafruit Qualia S3 + TL040HDS20 | `fbdisplay/qualia_tl040hds20` | yes | 720×720, RGB-666→565 DotClock; touch FT6x36 @ `0x48`; PCA9554 @ `0x3f` | `touch`, `keypad`, `io_expander` | `wlan`, `ble` |
-| Teensy 4.1 + RGB matrix featherwing | `fbdisplay/rgb_matrix_featherwing_teensy41_64x32` |  |  | — | *(empty)* |
 | LILYGO T-RGB 2.1″ | `fbdisplay/t-rgb_480` |  | 480×480, ST7701 RGB DotClock; touch CST820 (`cst8xx`); XL9535 | `touch` | `sdcard`, `battery`, `wlan`, `ble` |
+
+### HUB75 LED matrix panels
+
+The config names below are for MicroPython. Add `cp-` when installing on
+CircuitPython. Use the untested index for either interpreter.
+
+| Controller and panel | Config | Verification | Lazy `PERIPHERALS` |
+|---|---|---| --- |
+| Adafruit MatrixPortal M4, 64×32 | `matrixportal_m4_64x32` | Proved on a stand-in | `accelerometer`, `i2c` |
+| Adafruit MatrixPortal S3, 64×64 | `matrixportal_s3_64x64` | Proved on a stand-in | `accelerometer`, `i2c`, `wlan`, `ble` |
+| Adafruit Feather RP2040 and RGB Matrix FeatherWing, 64×32 | `feather_rp2040_rgb_matrix_64x32` | Proved on a stand-in | `i2c` |
+| Adafruit Feather ESP32-S3 and RGB Matrix FeatherWing, 64×32 | `rgb_matrix_featherwing_64x32` | Proved on a stand-in | — |
+| Teensy 4.1 and RGB Matrix FeatherWing, 64×32 | `rgb_matrix_featherwing_teensy41_64x32` | Framebuffer path proved on a stand-in. The RGB and clock pins span GPIO ports, which the i.MX RT backend rejects. [Teensy pin-map issue](https://github.com/PyDevices/omnipython/issues/1399). | *(empty)* |
+
+The stand-in checks config loading, RGB565 drawing and the refresh call through
+`FBDisplay`. The S3 firmware check also exercises native `rgbmatrix` in an
+ESP32-S3 emulator. Physical panel output, scan timing and brightness are unverified
+for all five configs. See [HUB75 panels](../guides/displays.md#hub75-panels) for
+firmware and wiring requirements.
 
 ### Pixel and LED grids
 

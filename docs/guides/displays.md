@@ -14,7 +14,7 @@ See [Architecture](../how-it-works/architecture.md) for how drivers connect to `
 | CPython / MicroPython Unix desktop | `SDLDisplay` | [`board_configs/sdldisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/sdldisplay) |
 | Windows CPython (native Win32) | `WinDisplay` | [`board_configs/windisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/windisplay) |
 | Windows / Chromebook (PyGame easier) | `PGDisplay` | [`board_configs/pygamedisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/pygamedisplay) |
-| CircuitPython RGB / USB video | `FBDisplay` | varies |
+| RGB framebuffers, USB video and HUB75 | `FBDisplay` | [Board configs](../boards/board-configs.md#hub75-led-matrix-panels) |
 | Jupyter notebook | `JNDisplay` | [`board_configs/jupyterdisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/jupyterdisplay) |
 | PyScript browser | `PSDisplay` | [`board_configs/pyscriptdisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/pyscriptdisplay) |
 | A board with no screen, shown in a browser | `RemoteDisplay` | [Show a display in a browser](show-a-display-in-a-browser.md) |
@@ -67,7 +67,10 @@ PyGame desktop backend. `displaydev.auto.AutoDisplay` (used by [`board_configs/d
 
 ### FBDisplay
 
-Works with CircuitPython `framebufferio.FramebufferDisplay` — dotclock (RGB), USB Video, RGB Matrix.
+Wraps hardware framebuffers, including CircuitPython `framebufferio.FramebufferDisplay`,
+`dotclockframebuffer`, USB Video and `rgbmatrix`.
+
+For RGB matrices, see [HUB75 panels](#hub75-panels).
 
 USB Video lets a board stream the framebuffer as a USB webcam (RP2040; host support varies).
 
@@ -181,6 +184,21 @@ display_drv.quit_chord = (keys.K_c, keys.KMOD_CTRL)  # e.g. CTRL+C on Jupyter
 > Rotation on these backends only reshapes the surface (e.g. 320×480 ↔ 480×320);
 > it does not physically rotate, so pointer coordinates need no rotation
 > remapping.
+
+## HUB75 panels
+
+Pick the config for your controller and panel size from [HUB75 LED matrix
+panels](../boards/board-configs.md#hub75-led-matrix-panels). CircuitPython uses
+the board's built-in `rgbmatrix`. MicroPython requires OmniPython firmware
+built with `displayif` and a Protomatter backend for your MCU. If `import
+rgbmatrix` fails, check which firmware you installed before loading the config.
+
+The config exposes a 16-bit RGB565 `board_config.display_drv`. Draw through
+that object and call `show()` to refresh the matrix. Check the panel's input
+connector, power and scan layout against the controller manufacturer's guide.
+On MatrixPortal S3, set the address-E jumper for your 64×64 panel. FeatherWing
+configs expect the default wiring for the named host. [MatrixPortal S3 pinout](https://learn.adafruit.com/adafruit-matrixportal-s3/pinouts)
+and [RGB Matrix FeatherWing pinout](https://learn.adafruit.com/rgb-matrix-featherwing/pinouts).
 
 ## Canvases
 
