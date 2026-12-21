@@ -1,3 +1,9 @@
+## v0.10.0rc16 (2026-12-21)
+
+- lib-lock: bump applibs to v0.2.1rc25 (#1423)
+- mip index: declare missing deps for vtterm, pdwidgets, and audioeffects (#1422)
+- Touch LCD 7 and 4.3: can() closes the bus when the USB-to-CAN switch fails (#1421)
+
 ## v0.10.0rc15 (2026-12-21)
 
 - docs: specify omip package.json keys (#1417)
