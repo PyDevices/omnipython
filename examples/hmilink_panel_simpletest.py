@@ -11,8 +11,8 @@ change, so you can watch a second panel or a browser move the volume.
 The device can be another board or a laptop running
 hmilink_device_simpletest.py, or anything else that speaks hmilink.
 
-Needs: a board with Wi-Fi and hmilink. On MicroPython, a secrets.py
-holding WIFI_SSID and WIFI_PASSWORD; on CircuitPython, settings.toml.
+Needs: a board with Wi-Fi and hmilink, and a settings.toml on it holding
+CIRCUITPY_WIFI_SSID and CIRCUITPY_WIFI_PASSWORD.
 hmilink comes with OmniPython. On CircuitPython, copy OmniPython's
 lib/hmilink folder into the board's lib folder.
 It runs on a laptop too, without the Wi-Fi step.

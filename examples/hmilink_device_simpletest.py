@@ -14,8 +14,8 @@ http://<the device's address>/hmi/ for a slider. The device answers on
 the board's web server, port 80, beside the board's other services; on a
 computer, where port 80 needs an administrator, it uses port 8080.
 
-Needs: a board with Wi-Fi and hmilink. On MicroPython, a secrets.py
-holding WIFI_SSID and WIFI_PASSWORD; on CircuitPython, settings.toml.
+Needs: a board with Wi-Fi and hmilink, and a settings.toml on it holding
+CIRCUITPY_WIFI_SSID and CIRCUITPY_WIFI_PASSWORD.
 hmilink comes with OmniPython. On CircuitPython, copy OmniPython's
 lib/hmilink folder into the board's lib folder.
 It runs on a laptop too, without the Wi-Fi step.

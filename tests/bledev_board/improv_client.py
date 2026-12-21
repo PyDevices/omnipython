@@ -9,11 +9,11 @@ Needs ``improv_server.py`` on a board.
 exist, and passes only if the board answers "unable to connect" and goes back
 to "authorized".
 
-Without it, the network comes from this board's own ``secrets.py``
-(``WIFI_SSID``/``WIFI_PASSWORD``, as ``wifi_manager.connect()`` reads
-it), imported here and never printed, and it passes when the board reports
-"provisioned" with a redirect URL. That mode is for a board: on a laptop there
-is no ``secrets`` module to read.
+Without it, the network comes from this board's own ``settings.toml``
+(``CIRCUITPY_WIFI_SSID``/``CIRCUITPY_WIFI_PASSWORD``, as
+``wifi_manager.connect()`` reads it), never printed, and it passes when the
+board reports "provisioned" with a redirect URL. That mode is for a board: a
+laptop has no ``settings.toml`` to read.
 """
 import asyncio
 import sys
@@ -61,10 +61,10 @@ async def main():
             state = await client.state()
             check(state == improv.STATE_AUTHORIZED, "and the board is back to authorized", state)
         else:
-            import secrets
+            import boarddev
 
-            ssid = getattr(secrets, "WIFI_SSID", None) or getattr(secrets, "ssid", None)
-            password = getattr(secrets, "WIFI_PASSWORD", None) or getattr(secrets, "password", None) or ""
+            ssid = boarddev.env_get("CIRCUITPY_WIFI_SSID")
+            password = boarddev.env_get("CIRCUITPY_WIFI_PASSWORD", "")
             url = await client.send_wifi(ssid, password, timeout_ms=60000)
             del ssid, password
             check(url.startswith("http://"), "the board joined and sent a redirect", url)

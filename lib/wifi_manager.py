@@ -11,11 +11,16 @@ Call it once near the top of ``main.py``, before the app touches the network::
 
 ``connect()`` joins the strongest network it already knows, scanning first
 when it knows more than one.  It
-knows the network in ``secrets.py`` (``WIFI_SSID`` / ``WIFI_PASSWORD``), the
-one in CircuitPython's ``settings.toml`` (``CIRCUITPY_WIFI_SSID`` /
-``CIRCUITPY_WIFI_PASSWORD``), and every network it has joined before.  Every
-network that works is remembered, so once a board has joined, ``secrets.py``
-can be deleted.
+knows the network in ``settings.toml`` (``CIRCUITPY_WIFI_SSID`` /
+``CIRCUITPY_WIFI_PASSWORD``), on MicroPython as on CircuitPython, and every
+network it has joined before.  The one in ``settings.toml`` wins over a
+remembered password.  Every network that works is remembered, so once a board
+has joined, the lines can be deleted.
+
+A ``secrets.py`` on the board is not read any more.  ``connect()`` logs one
+warning when it finds one; ``mcuctl convert-secrets`` turns it into
+``settings.toml`` (see
+https://github.com/PyDevices/mcuctl/blob/main/docs/guides/connect-over-wifi.md#move-your-old-secrets-file).
 
 When none of those is in range, the board starts its own access point and
 says how to reach it, on the display from ``board_config.display_drv`` when
@@ -54,12 +59,11 @@ whether Wi-Fi may sleep or not.
 can't stall: poll ``wifi.radio.connected``, or call it again after the link
 drops.  A board with a fixed address (``ifconfig()`` set before the join) counts
 as connected only once the station has a link, so it joins at boot and rejoins
-after a drop.  ``connect(module="mysecrets")`` reads the credentials from
-another module than ``secrets``.
+after a drop.
 
 ``networks()`` lists the remembered SSIDs, ``forget(ssid)`` drops one and
 ``forget()`` drops them all.  ``remember(ssid, password)`` adds one that
-another setup path joined, such as Improv over Bluetooth (``bledev.improv``).  A network that is still in ``secrets.py`` comes
+another setup path joined, such as Improv over Bluetooth (``bledev.improv``).  A network that is still in ``settings.toml`` comes
 back the next time it is joined.
 
 The board can share a hotspot of its own too: ``start_hotspot()`` starts an
@@ -116,7 +120,7 @@ MicroPython ports use ``wifi_networks.json`` on the board's writable drive:
 ``/wifi_networks.json``, or ``/flash/wifi_networks.json`` on an STM32 board
 such as the Arduino GIGA, whose ``/`` only holds the mounts.
 
-Passwords are stored in plain text, as they are in ``secrets.py``, and the
+Passwords are stored in plain text, as they are in ``settings.toml``, and the
 hotspot's is kept the same way.
 """
 
@@ -137,8 +141,7 @@ NVM_OFFSET = 0
 def _cache_file(platform=None):
     """Where MicroPython ports without esp32.NVS keep the networks: the top
     of the writable drive, which is ``/flash`` on an STM32."""
-    root = "/flash" if (platform or sys.platform) == "pyboard" else ""
-    return root + "/wifi_networks.json"
+    return boarddev._drive(platform) + "/wifi_networks.json"
 
 
 # MicroPython ports without esp32.NVS.
@@ -210,7 +213,6 @@ def connect(
     timeout=JOIN_TIMEOUT_S,
     wait=True,
     ntp=False,
-    module="secrets",
     retry_s=None,
     deadline_s=None,
 ):
@@ -231,9 +233,6 @@ def connect(
             background, so it waits as usual.
         ntp (bool): Set the clock from NTP once a network is joined. Skipped
             when the board was already connected.
-        module (str): The module holding ``WIFI_SSID`` and ``WIFI_PASSWORD``
-            (or ``ssid`` and ``password``, as variables or in a dictionary
-            named ``secrets``).  Default ``secrets``.
         retry_s (int): Seconds to keep trying when a network turns away a
             password that has joined it before.  Default
             ``REFUSED_RETRY_S``; 0 gives up after two rounds.
@@ -259,9 +258,9 @@ def connect(
         boarddev.log("wifi_manager", "already connected, %s" % ip)
         return ip
     if not wait and not _CP:
-        _start_join(radio, module)
+        _start_join(radio)
         return None
-    ip = _join_known(radio, timeout, module, retry_s, deadline_s, carry_on=not setup)
+    ip = _join_known(radio, timeout, retry_s, deadline_s, carry_on=not setup)
     if not ip and setup and wait:
         ip = _Setup(radio, display_drv, timeout, rescan=True).run()
     elif not ip:
@@ -272,13 +271,13 @@ def connect(
 
 
 def connect_repl(*, prompt=True, timeout=JOIN_TIMEOUT_S):
-    """Join from the credential files or ask for a network at the REPL.
+    """Join from settings.toml or ask for a network at the REPL.
 
     Press Enter at the network prompt to skip Wi-Fi. A typed password is
-    saved only if you say yes. CircuitPython only asks with a serial console.
+    remembered only if you say yes; settings.toml is never written. CircuitPython only asks with a serial console.
 
     Args:
-        prompt (bool): Ask at the REPL if the credential files did not work.
+        prompt (bool): Ask at the REPL if settings.toml did not work.
         timeout (int): Seconds to wait for each network.
 
     Returns:
@@ -304,8 +303,8 @@ def connect_repl(*, prompt=True, timeout=JOIN_TIMEOUT_S):
         password = input("Password: ")
         if not _join_repl(radio, ssid, password, timeout):
             return False
-        if input("Save them on this board for next time? [y/N] ").strip().lower() == "y":
-            _save_credentials(ssid, password)
+        if input("Remember them on this board for next time? [y/N] ").strip().lower() == "y":
+            _remember(ssid, password)
         return True
     except EOFError:
         return False
@@ -513,74 +512,47 @@ def hotspot_status():
 # ------------------------------------------------------------ known networks
 
 
-def _from_settings(module="secrets"):
-    """Networks from secrets.py and CircuitPython's settings.toml."""
-    found = []
-    try:
-        s = __import__(module)
-    except ImportError:
-        s = None
-    except Exception as exc:
-        # Not the exception itself: its message, or the source line it carries,
-        # can hold the password, as with one typed without its quotes.
-        boarddev.log("wifi_manager", "%s failed to import: %s" % (module, _kind_and_line(exc)))
-        s = None
-    if s is not None:
-        table = getattr(s, "secrets", {})
-        ssid = getattr(s, "WIFI_SSID", None) or getattr(s, "ssid", None) or table.get("ssid")
-        password = getattr(s, "WIFI_PASSWORD", None) or getattr(s, "password", None) or table.get("password")
-        if ssid:
-            found.append({"ssid": ssid, "password": password or ""})
-    if _CP:
-        import os
-
-        ssid = os.getenv("CIRCUITPY_WIFI_SSID")
-        if ssid:
-            found.append({"ssid": ssid, "password": os.getenv("CIRCUITPY_WIFI_PASSWORD") or ""})
-    return found
+def _from_settings():
+    """The network in settings.toml, as a list of zero or one."""
+    _warn_old_secrets()
+    ssid = boarddev.env_get("CIRCUITPY_WIFI_SSID")
+    if not ssid:
+        return []
+    password = boarddev.env_get("CIRCUITPY_WIFI_PASSWORD")
+    return [{"ssid": str(ssid), "password": "" if password is None else str(password)}]
 
 
-def _kind_and_line(exc):
-    """An exception's type and the file and line it came from, not its message."""
-    import io
-
-    out = io.StringIO()
-    if hasattr(sys, "print_exception"):  # MicroPython and CircuitPython
-        sys.print_exception(exc, out)
-    else:
-        import traceback
-
-        traceback.print_exception(type(exc), exc, exc.__traceback__, file=out)
-    where = ""
-    for line in out.getvalue().split("\n"):
-        parts = line.strip().split('"')
-        if len(parts) == 3 and parts[0] == "File " and parts[2].startswith(", line "):
-            number = parts[2][7:].split(",")[0].strip()
-            if number.isdigit():
-                where = " at %s, line %s" % (parts[1].replace("\\", "/").split("/")[-1], number)
-    return type(exc).__name__ + where
+_secrets_warned = False
 
 
-def _save_credentials(ssid, password):
-    """Keep a typed password, only because its owner just said to."""
-    try:
-        if _CP:
-            # settings.toml uses double-quoted strings.
-            quoted = [s.replace("\\", "\\\\").replace('"', '\\"') for s in (ssid, password)]
-            with open("settings.toml", "a") as f:
-                f.write('CIRCUITPY_WIFI_SSID = "%s"\nCIRCUITPY_WIFI_PASSWORD = "%s"\n' % tuple(quoted))
-        else:
-            with open("secrets.py", "a") as f:
-                f.write("WIFI_SSID = %r\nWIFI_PASSWORD = %r\n" % (ssid, password))
-    except OSError as exc:
-        print("Couldn't save them:", exc)
+def _warn_old_secrets():
+    """Say once per boot that a secrets.py is there and isn't read.  It is
+    found by name and never opened or imported."""
+    global _secrets_warned
+    if _secrets_warned:
+        return
+    import os
+
+    drive = boarddev._drive()
+    for path in (drive + "/secrets.py", drive + "/lib/secrets.py"):
+        try:
+            os.stat(path)
+        except OSError:
+            continue
+        _secrets_warned = True
+        boarddev.log(
+            "wifi_manager",
+            "%s isn't read any more. Run `mcuctl convert-secrets` to move it into settings.toml: "
+            "https://github.com/PyDevices/mcuctl/blob/main/docs/guides/connect-over-wifi.md#move-your-old-secrets-file" % path,
+        )
+        return
 
 
-def _known(module="secrets"):
-    """Every network we may join.  secrets.py wins over a remembered password."""
+def _known():
+    """Every network we may join.  settings.toml wins over a remembered password."""
     nets = []
     seen = set()
-    for n in _from_settings(module) + _load():
+    for n in _from_settings() + _load():
         if n["ssid"] not in seen:
             seen.add(n["ssid"])
             nets.append(n)
@@ -791,9 +763,9 @@ def _has_battery():
         return False
 
 
-def _start_join(radio, module):
+def _start_join(radio):
     """Begin joining the first known network and return without waiting."""
-    known = _known(module)
+    known = _known()
     if not known:
         boarddev.log("wifi_manager", "no networks known yet")
         return
@@ -815,7 +787,7 @@ def _sync_time():
         return False
 
 
-def _join_known(radio, timeout, module="secrets", retry_s=None, deadline_s=None, carry_on=False):
+def _join_known(radio, timeout, retry_s=None, deadline_s=None, carry_on=False):
     """Join the first known network that lets the board in.  Returns its
     address, or None.
 
@@ -833,7 +805,7 @@ def _join_known(radio, timeout, module="secrets", retry_s=None, deadline_s=None,
     """
     if retry_s is None:
         retry_s = REFUSED_RETRY_S
-    known = _known(module)
+    known = _known()
     if not known:
         boarddev.log("wifi_manager", "no networks known yet")
         return None
@@ -929,8 +901,8 @@ def _join_round(radio, order, timeout, seen, proven, absent, end=None, failed=No
         known_good = (ssid, password) in proven
         ip, err = _attempt(radio, ssid, password, wait_s, seen, known_good)
         if ip:
-            # A network from secrets.py lands in the cache here, which is what
-            # lets secrets.py be deleted afterwards.
+            # A network from settings.toml lands in the cache here, which is
+            # what lets its lines be deleted afterwards.
             _remember(ssid, password, bool(n.get("hidden")))
             return ip, []
         if failed is not None:

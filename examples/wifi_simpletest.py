@@ -4,21 +4,19 @@
 """List the Wi-Fi networks in range, then join yours.
 
 The program scans and prints each network's name, signal strength and
-channel, strongest first. Then it joins the network named in secrets.py
+channel, strongest first. Then it joins the network named in settings.toml
 and prints the address the board was given. It uses CircuitPython's
 wifi.radio API, so the same code runs on both.
 
-Needs: a board with Wi-Fi, and a secrets.py on it that holds
-WIFI_SSID and WIFI_PASSWORD. On MicroPython, copy wifi.py onto the board
-too; CircuitPython has wifi built in.
+Needs: a board with Wi-Fi, and a settings.toml on it that holds
+CIRCUITPY_WIFI_SSID and CIRCUITPY_WIFI_PASSWORD, read through OmniPython's
+boarddev. On MicroPython, copy wifi.py and boarddev.py onto the board too;
+CircuitPython has wifi built in.
 
 Run it:
     mpremote run wifi_simpletest.py
 
 Tested on: an ESP32-S3 board on MicroPython 1.30 preview.
-
-Also on stock firmware: MicroPython 1.29.0 on an Ai-Thinker
-ESP32-Audio-Kit, and CircuitPython 10.3.2 on an Adafruit Qualia ESP32-S3.
 
 Also on OmniPython 0.8.2.dev9: its MicroPython firmware on a Waveshare
 ESP32-P4-WIFI6-DEV-KIT.
@@ -26,7 +24,11 @@ ESP32-P4-WIFI6-DEV-KIT.
 
 import wifi
 
-from secrets import WIFI_PASSWORD, WIFI_SSID
+from boarddev import env_get
+
+# Read the network from settings.toml.
+WIFI_SSID = env_get("CIRCUITPY_WIFI_SSID")
+WIFI_PASSWORD = env_get("CIRCUITPY_WIFI_PASSWORD")
 
 # List every network in range, strongest first.
 print("Networks in range:")
