@@ -1871,7 +1871,13 @@ class MicroPythonGame(unittest.TestCase):
             make_game_dir(tmp)
             for name, body in files.items():
                 (Path(tmp) / name).write_text(body)
-            path = ":".join(str(root / part) for part in ("lib", "packages/gamekit", "packages/gamekit-compat"))
+            import pygraphics
+
+            parts = [str(root / part) for part in ("lib", "packages/gamekit", "packages/gamekit-compat")]
+            pyg_file = getattr(pygraphics, "__file__", None)
+            if pyg_file:
+                parts.append(str(Path(pyg_file).resolve().parent.parent))
+            path = ":".join(parts)
             done = subprocess.run(
                 [exe, main], cwd=tmp, env={**os.environ, "MICROPYPATH": path},
                 capture_output=True, text=True, timeout=120, check=False,
