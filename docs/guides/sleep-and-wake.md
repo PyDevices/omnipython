@@ -16,15 +16,35 @@ print("ten seconds later")
 ```
 
 On MicroPython, copy [`alarm.py`](https://github.com/PyDevices/omnipython/blob/main/lib/alarm.py)
-to the board; it's one self-contained file. To name pins the same way on both
-interpreters, copy [`boarddev.py`](https://github.com/PyDevices/omnipython/blob/main/lib/boarddev.py)
-too. Both install with `mip`:
+to the board; it's one self-contained file, and `mip` installs it:
 
 ```python
 import mip
 mip.install("github:PyDevices/omnipython/lib/alarm.py")
-mip.install("github:PyDevices/omnipython/lib/boarddev.py")
 ```
+
+To name pins the same way on both interpreters you also need `boarddev.pin()`,
+which [`boarddev.py`](https://github.com/PyDevices/omnipython/blob/main/lib/boarddev.py)
+provides. Check whether your firmware has it:
+
+```python
+import boarddev
+print(hasattr(boarddev, "pin"))
+```
+
+If that prints `True`, you need nothing more. If it prints `False`, your
+firmware has an older `boarddev` built in, and a built-in module wins over a
+copy in `/lib`, where `mip` installs by default. Put the new copy at the top of
+the filesystem instead, which is searched first:
+
+```python
+import mip
+mip.install("github:PyDevices/omnipython/lib/boarddev.py", target="/")
+```
+
+On CircuitPython, copy `boarddev.py` to the top of the `CIRCUITPY` drive. A
+copy at `/boarddev.py` keeps overriding the built-in one after you update the
+firmware, so delete it once your firmware has `pin()`.
 
 This isn't the Alarms app, which rings at a time of day: [`alarm`](../reference/circuitpython-apis.md#alarm)
 wakes the board itself.
@@ -89,7 +109,14 @@ Use it when the board sleeps for minutes or longer and can start over.
 alarm.exit_and_deep_sleep_until_alarms(wake, button)
 ```
 
-POWER-FIGURES-PENDING
+How much a sleep saves depends on the interpreter. On a T-Watch S3 running
+MicroPython from its battery, with Wi-Fi and the screen off, either sleep
+drained the battery about a fifth as fast as staying awake, or less: staying
+awake dropped it 79 to 95 mV an hour, and 45 minutes asleep dropped it 11 mV
+for a light sleep and 4 to 6 mV for a deep one, at most 15 mV an hour. At that
+size a light sleep and a deep sleep can't be told apart. On CircuitPython a
+light sleep saved nothing measurable. These are battery volts, not
+current, so they show the order of the saving, not a figure in mA.
 
 Because a deep sleep restarts the program, save it as `main.py` on MicroPython
 and as `code.py` on CircuitPython, or nothing runs after the restart.
@@ -98,6 +125,19 @@ CircuitPython on Espressif chips doesn't enter the chip's light sleep: it idles
 until an alarm, which saves less. While USB is connected, it only simulates a
 deep sleep, so the board keeps running and the console stays up. Unplug USB to
 see a real deep sleep.
+
+On CircuitPython, `exit_and_deep_sleep_until_alarms()` ends the program by
+raising a `DeepSleepRequest` exception. A
+broad `except` around it catches the request, and the board never sleeps:
+
+```python
+try:
+    alarm.exit_and_deep_sleep_until_alarms(wake)
+except Exception:  # catches the request too: the board stays awake
+    pass
+```
+
+Leave the call outside any `try`, or catch only the errors you expect.
 
 ## What woke me
 
@@ -158,8 +198,10 @@ amplifier, a sensor, a status light.
 
 The LILYGO T-Watch S3's board config has a `sleep()` that wakes on the crown, a
 touch, a wrist tilt or double tap, the clock chip, or USB being plugged in or
-pulled out. It runs on MicroPython and CircuitPython alike, and is built on
-`alarm`:
+pulled out. It runs on MicroPython and CircuitPython alike. On CircuitPython it's built on
+`alarm`. On MicroPython it calls `machine` and `esp32` directly, so only on
+CircuitPython does `alarm.wake_alarm` tell you why the watch woke after a deep
+sleep:
 
 ```python
 import board_config
@@ -171,9 +213,9 @@ print("woke on", woke)
 ```
 
 `sleep(ms, wake=(...))` returns `"timer"` when the time ran out, or the name of
-the source that fired, here `"crown"`. The sources a board takes are in its
-`WAKE_SOURCES`. Pass `deep=True` for a deep sleep, which never returns and
-restarts the watch, and `alarm.wake_alarm` then says why it woke:
+the source that fired, here `"crown"`. The sources a board takes are in
+`board_peripherals.WAKE_SOURCES`. Pass `deep=True` for a deep sleep, which never
+returns and restarts the watch:
 
 ```python
 board_config.sleep(3_600_000, deep=True, wake=("crown",))
