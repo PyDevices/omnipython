@@ -140,7 +140,7 @@ pointer. See [USB, both ways round](../guides/usb.md).
 
 CircuitPython's `canio` over `machine.CAN`, so code that opens a CAN bus and
 sends and receives frames runs on both. It needs firmware whose `machine.CAN`
-exists, which on ESP32 means a build that includes it.
+exists: OmniPython's own builds for ESP32 chips with a CAN (TWAI) controller do.
 
 ```python
 import canio
@@ -154,6 +154,10 @@ with canio.CAN(tx=20, rx=19, baudrate=500_000, loopback=True) as can:
 To open the bus with the same call on both interpreters, use
 `canbus.open(tx, rx, baudrate=...)` from the `canbus` driver. It takes GPIO
 numbers and returns a `canio.CAN` on either one. See `examples/canio_simpletest.py`.
+
+You can try it with no transceiver. With `loopback=True` on ESP32, give one free
+GPIO as both `tx` and `rx`, on either interpreter: the controller has to see its
+own signal, and two separate unconnected pins take it bus-off.
 
 It differs from CircuitPython in these ways:
 

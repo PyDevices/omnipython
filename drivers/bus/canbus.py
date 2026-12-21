@@ -18,7 +18,8 @@ def open(tx, rx, *, baudrate=500_000, loopback=False, silent=False, auto_restart
         tx (int): The GPIO number the transceiver's TXD pin is on.
         rx (int): The GPIO number the transceiver's RXD pin is on.
         baudrate (int): The bus bit rate in Hz.
-        loopback (bool): Receive the frames sent, ignoring the ``rx`` pin.
+        loopback (bool): Receive the frames sent, with no other node on the bus. On
+            ESP32 use a transceiver's two pins, or one free GPIO for both.
         silent (bool): Listen without driving the bus.
         auto_restart (bool): Restart communications after a bus-off.
 

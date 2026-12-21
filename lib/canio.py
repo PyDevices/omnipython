@@ -304,7 +304,9 @@ class CAN:
             fixes the pins.
         baudrate (int): The bit rate of the bus in Hz.  Every device on the
             bus must agree.
-        loopback (bool): Ignore the ``rx`` pin and receive the frames sent.
+        loopback (bool): Receive the frames sent, with no other node on the
+            bus.  On ESP32 ``rx`` still has to see ``tx``: use a transceiver's
+            two pins, or one free GPIO for both.
         silent (bool): Receive without driving the bus, to sniff it.
         auto_restart (bool): Restart communications after a bus-off.
         controller (int): The ``machine.CAN`` controller number.

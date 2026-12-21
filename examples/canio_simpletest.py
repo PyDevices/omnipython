@@ -8,8 +8,9 @@ no bus wiring. It sends one frame, receives it, and prints it. It uses
 CircuitPython's canio API, so the same file runs on both interpreters. The
 program prints "Received" followed by the frame when it works.
 
-Needs: a board with a CAN controller and a transceiver wired to TX_PIN and
-RX_PIN. On MicroPython the firmware needs machine.CAN, and canio.py and
+Needs: a board with a CAN controller. No transceiver is needed: with one free
+GPIO as both pins, the controller hears itself. To test a transceiver, set the
+two pins it is wired to. On MicroPython the firmware needs machine.CAN, and canio.py and
 canbus.py must be on the board. CircuitPython has canio built in; copy
 canbus.py onto the board.
 
@@ -21,10 +22,10 @@ import canbus
 import canio
 
 # Change these to match your setup.
-TX_PIN = 20  # GPIO number of the transceiver's TXD pin
-RX_PIN = 19  # GPIO number of the transceiver's RXD pin
+TX_PIN = 6  # GPIO number to send on: any free pin, or the transceiver's TXD
+RX_PIN = 6  # GPIO number to receive on: the same pin, or the transceiver's RXD
 BAUDRATE = 500_000  # bits per second
-LOOPBACK = True  # Set to False to use a real bus.
+LOOPBACK = True  # Set to False on a real bus with another node to answer.
 
 # Open the bus. canbus.open turns the GPIO numbers into whatever each
 # interpreter wants.
