@@ -403,7 +403,7 @@ def _set_rtc_pulls(pins):
 
 
 # The longest remaining time at which a refused light sleep still counts as "the time alarm is due":
-# the chip won't enter a sleep of a few milliseconds, and lightsleep(0) never ends.
+# the ESP32-S3 won't start a light sleep shorter than about 10 ms, and says so with -258 or -259.
 _SHORT_SLEEP_MS = 20
 _SLEEP_TOO_SHORT = -258  # ESP_ERR_INVALID_ARG, as the chip reports a sleep it won't start
 
