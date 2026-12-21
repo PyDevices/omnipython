@@ -523,6 +523,8 @@ class Tree:
     needs: dict[str, dict[str, list[str]]] = field(default_factory=dict)
     # Files a package installs as they are, beside its Python: (path, source).
     data: dict[str, list[tuple[str, Path]]] = field(default_factory=dict)
+    # MicroPython-only source files: (installation path, source).
+    micropython_files: dict[str, list[tuple[str, Path]]] = field(default_factory=dict)
     # Files a package fetches from elsewhere: [path, url].
     urls: dict[str, list[list[str]]] = field(default_factory=dict)
     # The sha256 of those whose content is known: [path, sha256]. omip
@@ -2060,6 +2062,27 @@ def compile_index(
                     compiled_hashes[cross.channel].append(
                         [item.target_path[:-2] + "mpy", _write_hashed(compiled.read_bytes(), file_dir, prefix, where)]
                     )
+            for target_path, full_path in tree.micropython_files.get(name, ()):
+                if target_path in seen:
+                    raise BuildError(f"{name}: {target_path} comes from both {seen[target_path]} and {full_path}")
+                seen[target_path] = full_path
+                data = tagged_source(full_path, version)
+                where = f"{name}: {target_path}"
+                if _NATIVE_EMITTER.search(data.decode("utf-8")):
+                    short = _write_hashed(data, file_dir, prefix, where)
+                    for cross in mpy_crosses:
+                        if not cross.channel.endswith(".x"):
+                            compiled_hashes[cross.channel].append([target_path, short])
+                    continue
+                tagged = scratch_dir / "tagged.py"
+                tagged.write_bytes(data)
+                compiled = scratch_dir / "tagged.mpy"
+                for cross in mpy_crosses:
+                    if not cross.channel.endswith(".x"):
+                        cross.compile(tagged, target_path, compiled, 0)
+                        compiled_hashes[cross.channel].append(
+                            [target_path[:-2] + "mpy", _write_hashed(compiled.read_bytes(), file_dir, prefix, where)]
+                        )
             for target_path, full_path in tree.data.get(name, ()):
                 # Not Python: the same file in every channel.
                 if target_path in seen:
@@ -2096,6 +2119,8 @@ def compile_index(
                 native["py"] = next(iter(native.values()))
             for kind, hashes in (*compiled_hashes.items(), ("py", py_hashes)):
                 body = {"v": PACKAGE_JSON_VERSION, "hashes": hashes, "version": version}
+                if kind == "py" and name == "omnipython-stock":
+                    body["micropython"] = [[f"github:{GITHUB_REPO}/{source}", f"v{version}"] for source in STOCK_MICROPYTHON]
                 if kind in native:
                     # Only omip reads this key: mip and mpremote take hashes.
                     body["native"] = native[kind]
@@ -2655,6 +2680,32 @@ def render_stock_package(root: Path) -> dict[Path, str]:
     return {root / STOCK_DIR / "package.json": json.dumps(body, indent=2, ensure_ascii=False) + "\n"}
 
 
+def assemble_stock(root: Path, tree: Tree, version: str, library: str, local: frozenset[str]) -> None:
+    """Stage the curated stock payload and its MicroPython-only source files."""
+    name = "omnipython-stock"
+    files = _stock_files(root, read_split(root))
+    files += [(str(tree.path / "chatclient" / target), target) for _, _, target in STOCK_OTHER_FILES]
+    destination = _claim(tree, name, STOCK_DIR)
+    tree.micropython_files[name] = [(Path(source).name, root / source) for source in STOCK_MICROPYTHON]
+    for _, source in tree.micropython_files[name]:
+        if not source.is_file():
+            raise BuildError(f"{STOCK_DIR}: {source} is gone; take it out of STOCK_MICROPYTHON in tools/libbuild.py")
+    groups: dict[str, list[str]] = {}
+    payloads = []
+    for source, target in files:
+        _copy(root / source, destination / target)
+        parent, _, leaf = target.partition("/")
+        if leaf:
+            groups.setdefault(parent, []).append(leaf)
+        else:
+            payloads.append(_payload(destination / target))
+    payloads.extend(_files_payload(parent, names) for parent, names in groups.items())
+    (destination / "manifest.py").write_text(render_manifest(
+        description="Stock firmware libraries", version=version, pypi=None,
+        requires=STOCK_DEPS, payloads=tuple(payloads), library=library, local=local,
+    ), encoding="utf-8")
+
+
 # The GitHub installer also serves boards with small writable filesystems.
 # ROMFS carries whole index packages so an install can safely skip them.
 _STOCK_ROMFS_PACKAGES = (
@@ -3076,6 +3127,7 @@ def cmd_build(args) -> int:
         assemble_pinned(pinned, source, tree, library, local)
         if not args.tree_only:
             assemble_native(pinned, source, tree, cache, native_assets.get(pinned.name))
+    assemble_stock(root, tree, version, library, local)
     boards = find_boards(root)
     drivers = read_drivers(root)
     assemble_boards(root, boards, version, tree, library, local)

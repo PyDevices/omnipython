@@ -9,6 +9,7 @@ the .py ones are real), and without the pinned packages from other
 repositories, which a pull request shouldn't have to fetch.
 """
 
+import hashlib
 import importlib.util
 import io
 import json
@@ -97,9 +98,14 @@ class BuiltRepository(unittest.TestCase):
         mpy_cross.chmod(mpy_cross.stat().st_mode | stat.S_IEXEC)
         lock = json.loads((ROOT / "lib-lock.json").read_text(encoding="utf-8"))
         lock["pinned"] = {"pygraphics": {"repository": "test/pygraphics", "ref": "v1.0.0", "description": "Graphics"}}
+        lock["pinned"]["applibs"] = {"repository": "test/apps", "ref": "v1.0.0", "description": "Apps libraries", "bundle": True}
         graphics = cls.scratch / "graphics" / "lib" / "pygraphics"
         graphics.mkdir(parents=True)
         (graphics / "__init__.py").write_text("", encoding="utf-8")
+        chat = cls.scratch / "apps" / "lib" / "chatclient"
+        chat.mkdir(parents=True)
+        (chat / "__init__.py").write_text('"""Chat client."""\n', encoding="utf-8")
+        (chat / "web.py").write_text("# Web client.\n", encoding="utf-8")
         lock_dir = cls.scratch / "lock"
         lock_dir.mkdir()
         (lock_dir / "lib-lock.json").write_text(json.dumps(lock), encoding="utf-8")
@@ -109,7 +115,7 @@ class BuiltRepository(unittest.TestCase):
         cp_crosses = [arg for major in (11, 10) for arg in ("--cp-mpy-cross", str(fake_cp_mpy_cross(cls.scratch, major)))]
         with redirect_stdout(StringIO()) as cls.report:
             status = libbuild.main(
-                ["build", "--out", str(cls.out), "--version", cls.version, "--lock", str(lock_dir), "--source", f"pygraphics={cls.scratch / 'graphics'}", "--mpy-cross", str(mpy_cross), *cp_crosses]
+                ["build", "--out", str(cls.out), "--version", cls.version, "--lock", str(lock_dir), "--source", f"pygraphics={cls.scratch / 'graphics'}", "--source", f"applibs={cls.scratch / 'apps'}", "--mpy-cross", str(mpy_cross), *cp_crosses]
                 + ["--base-url", "http://example.invalid/lib"]
             )
         assert status == 0, cls.report.getvalue()
@@ -128,7 +134,7 @@ class BuiltRepository(unittest.TestCase):
             return self.drivers[name].version
         if name in self.boards:
             return libbuild.read_manifest("omnipython-lib", self.out / "library", name, None)._metadata[0]["version"]
-        return "1.0.0" if name == "pygraphics" else _folder_version(name) if name in INDEPENDENT_PACKAGES else self.version
+        return "1.0.0" if name in ("pygraphics", "applibs", "chatclient") else _folder_version(name) if name in INDEPENDENT_PACKAGES else self.version
 
     def cp_configs(self):
         return {p["name"] for p in self.everything["packages"] if p.get("interpreter") == "circuitpython"}
@@ -142,9 +148,130 @@ class BuiltRepository(unittest.TestCase):
     def paths(self, name, kind="py"):
         return [path for path, _ in self.package(name, kind)["hashes"]]
 
+    def test_stock_channels_include_only_their_interpreter_files(self):
+        name = "omnipython-stock"
+        source = set(self.paths(name))
+        self.assertEqual(self.package(name)["deps"], [["pygraphics", "latest"]])
+        self.assertEqual(self.package(name)["micropython"], [[f"github:PyDevices/omnipython/{path}", f"v{self.version}"] for path in libbuild.STOCK_MICROPYTHON])
+        self.assertIn(name, {entry["name"] for entry in self.everything["packages"]})
+        self.assertNotIn("omnipython-stock-micropython", {entry["name"] for entry in self.everything["packages"]})
+        for channel in ("py", "6", *CP_CHANNELS):
+            self.assertFalse((self.untested / "package" / channel / "omnipython-stock-micropython").exists())
+        self.assertIn("chatclient/web.py", source)
+        for path in libbuild.STOCK_MICROPYTHON:
+            stem = Path(path).stem
+            self.assertNotIn(stem + ".py", source)
+            self.assertTrue({stem + ".mpy", stem + ".py"} & set(self.paths(name, "6")))
+            for channel in CP_CHANNELS:
+                self.assertFalse({stem + ".mpy", stem + ".py"} & set(self.paths(name, channel)))
+                self.assertNotIn("micropython", self.package(name, channel))
+
+    def test_omip_installs_stock_from_micropython_bytecode_channel(self):
+        interpreter = _mprun.micropython()
+        if not interpreter:
+            self.skipTest("MicroPython is not available")
+        server, url = serve(self.out / "index")
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        target = self.scratch / "stock-mpy"
+        target.mkdir()
+        runtime = """
+import os, sys, omip
+omip.INDEX = {url!r}
+target = {target!r}
+sys.path.insert(0, target)
+assert omip.install("omnipython-stock", target=target, mpy=True, prompt=False)
+assert omip.versions()["omnipython-stock"] == {version!r}
+assert "spibus.mpy" in os.listdir(target)
+assert "wifi.mpy" in os.listdir(target)
+""".format(url=url, target=str(target), version=self.version)
+        env = dict(os.environ, MICROPYPATH=str(ROOT / "lib") + ":.frozen")
+        result = subprocess.run([interpreter, "-c", runtime], env=env, text=True, capture_output=True, timeout=45)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        target = self.scratch / "stock-mip"
+        target.mkdir()
+        script = """
+import mip, os
+mip.install("omnipython-stock", index={url!r}, target={target!r})
+assert "spibus.mpy" in os.listdir({target!r})
+assert "wifi.mpy" in os.listdir({target!r})
+""".format(url=url, target=str(target))
+        result = subprocess.run([interpreter, "-c", script], text=True, capture_output=True, timeout=45)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_stock_source_to_bytecode_replaces_modules_and_records(self):
+        interpreter = _mprun.micropython()
+        compiler = os.environ.get("MPY_CROSS") or shutil.which("mpy-cross")
+        if not compiler:
+            candidate = ROOT.parent / "micropython" / "mpy-cross" / "build" / "mpy-cross"
+            compiler = str(candidate) if candidate.is_file() else None
+        if not interpreter:
+            self.skipTest("MicroPython is not available")
+        index = self.scratch / "transition-index"
+        shutil.copytree(self.out / "index", index)
+        source_dir = index / "source"
+        source_dir.mkdir()
+        names = [Path(path).stem for path in libbuild.STOCK_MICROPYTHON]
+        compiled = json.loads((index / "package/6/omnipython-stock/latest.json").read_text())
+        for name in names:
+            source = source_dir / (name + ".py")
+            source.write_text('ORIGIN = "source"\n')
+            bytecode_source = source_dir / (name + "_compiled.py")
+            bytecode_source.write_text('ORIGIN = "bytecode"\n')
+            output = source_dir / (name + ".mpy")
+            if compiler:
+                subprocess.run([compiler, "-o", str(output), str(bytecode_source)], check=True, timeout=15)
+                data = output.read_bytes()
+            else:
+                data = bytecode_source.read_bytes()
+            short = hashlib.sha256(data).hexdigest()[:8]
+            dest = index / "file" / short[:2] / short
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+            for item in compiled["hashes"]:
+                if item[0] in (name + ".mpy", name + ".py"):
+                    item[0] = name + ".mpy"
+                    item[1] = short
+                    break
+            else:
+                self.fail("missing compiled module " + name)
+        (index / "package/6/omnipython-stock/latest.json").write_text(json.dumps(compiled))
+        server, url = serve(index)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        py_path = index / "package/py/omnipython-stock/latest.json"
+        body = json.loads(py_path.read_text())
+        body["micropython"] = [[url + "/source/" + name + ".py", "latest"] for name in names]
+        py_path.write_text(json.dumps(body))
+        target = self.scratch / "stock-transition"
+        target.mkdir()
+        script = """
+import os, sys, omip
+omip.INDEX = {url!r}
+target = {target!r}
+sys.path.insert(0, target)
+names = {names!r}
+assert omip.install("omnipython-stock", target=target, mpy=False, prompt=False)
+assert all(name in omip.versions() for name in names), omip.versions()
+assert omip.install("omnipython-stock", target=target, mpy=True, prompt=False)
+for name in names:
+    assert name + ".py" not in os.listdir(target), name + ".py remains"
+    assert name + ".mpy" in os.listdir(target), name + ".mpy missing"
+    assert name not in omip.versions(), name + " record remains"
+    if {has_compiler}:
+        assert __import__(name).ORIGIN == "bytecode", name
+assert omip.install("omnipython-stock", target=target, mpy=False, prompt=False)
+for name in names:
+    assert name + ".py" in os.listdir(target), name + ".py missing"
+    assert name + ".mpy" not in os.listdir(target), name + ".mpy remains"
+""".format(url=url, target=str(target), names=names, has_compiler=bool(compiler))
+        env = dict(os.environ, MICROPYPATH=str(ROOT / "lib") + ":.frozen")
+        result = subprocess.run([interpreter, "-c", script], env=env, text=True, capture_output=True, timeout=90)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_every_package_this_repository_publishes_is_in_the_index(self):
         split = _split()
-        expected = {"omnipython", "omnipython-desktop", "pygraphics"}
+        expected = {"omnipython", "omnipython-desktop", "pygraphics", "applibs", "chatclient", "omnipython-stock"}
         expected.update(libbuild.family_names(ROOT, split))
         expected.update(name for name, section in split.items() if section.get("top-level"))
         expected.update(name + "-desktop" for name, section in split.items() if section.get("top-level") and section.get("host-only"))
@@ -196,11 +323,14 @@ class BuiltRepository(unittest.TestCase):
                 for kind in ("py", "6", *CP_CHANNELS):
                     for stem in ("latest", version):
                         body = json.loads((self.untested / "package" / kind / name / f"{stem}.json").read_text())
-                        self.assertLessEqual(set(body), {"v", "hashes", "version", "deps", "upstream", "circuitpython", "stands_in_for", "native"})
+                        self.assertLessEqual(set(body), {"v", "hashes", "version", "deps", "upstream", "circuitpython", "micropython", "stands_in_for", "native"})
                         self.assertEqual(body["version"], version)
                 py = self.paths(name)
                 self.assertTrue(py or self.deps(name))
-                for source, compiled in zip(py, self.paths(name, "6"), strict=True):
+                compiled_paths = self.paths(name, "6")
+                if name == "omnipython-stock":
+                    compiled_paths = compiled_paths[:len(py)]
+                for source, compiled in zip(py, compiled_paths, strict=True):
                     self.assertIn(compiled, (source[:-2] + "mpy", source))
                 for path, short in self.package(name)["hashes"]:
                     stored = self.untested / "file" / short[:2] / short
@@ -406,7 +536,7 @@ class BuiltRepository(unittest.TestCase):
         lock_dir = self.scratch / "lock"
         out = self.scratch / "tree-only"
         with redirect_stdout(StringIO()), mock.patch.dict(os.environ, {"PATH": "", "MPY_CROSS": ""}):
-            status = libbuild.main(["build", "--tree-only", "--out", str(out), "--version", self.version, "--lock", str(lock_dir), "--source", f"pygraphics={self.scratch / 'graphics'}"])
+            status = libbuild.main(["build", "--tree-only", "--out", str(out), "--version", self.version, "--lock", str(lock_dir), "--source", f"pygraphics={self.scratch / 'graphics'}", "--source", f"applibs={self.scratch / 'apps'}"])
         self.assertEqual(status, 0)
         self.assertFalse((out / "index").exists())
         self.assertEqual(
@@ -508,6 +638,23 @@ class CircuitPythonInstallers(unittest.TestCase):
 
 
 class StockPackage(unittest.TestCase):
+    def test_stock_index_stages_the_curated_files(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            tree = libbuild.Tree(Path(scratch) / "library")
+            tree.path.mkdir()
+            chat = tree.path / "chatclient" / "chatclient"
+            chat.mkdir(parents=True)
+            for _, _, target in libbuild.STOCK_OTHER_FILES:
+                (chat / Path(target).name).write_text("# pinned\n", encoding="utf-8")
+            libbuild.assemble_stock(ROOT, tree, "1.0", "omnipython-lib", frozenset())
+            for _, target in libbuild._stock_files(ROOT, libbuild.read_split(ROOT)):
+                self.assertTrue((tree.path / "omnipython-stock" / target).is_file(), target)
+            for _, _, target in libbuild.STOCK_OTHER_FILES:
+                self.assertEqual((tree.path / "omnipython-stock" / target).read_text(), "# pinned\n")
+            for source in libbuild.STOCK_MICROPYTHON:
+                self.assertIn((Path(source).name, ROOT / source), tree.micropython_files["omnipython-stock"])
+            self.assertEqual(set(tree.packages), {"omnipython-stock"})
+
     def body(self):
         rendered = libbuild.render_installers(ROOT)
         return json.loads(rendered[ROOT / libbuild.STOCK_DIR / "package.json"])

@@ -144,10 +144,10 @@ omip.install("github:PyDevices/omnipython/board_configs/fbdisplay/esp32-s3-touch
              version="v0.7.0")
 ```
 
-Note that this does **not** replace files a release already put in `/lib`
-with different names — an install adds and overwrites, it never removes — and that a
-`.py` beside a `.mpy` is the one that loads, so a source install over a
-bytecode one takes effect without deleting anything first.
+When an update or replacement package changes files, `omip` removes the old
+files it recorded, including a `.py` replaced by a `.mpy` or the reverse.
+It leaves files it did not install alone. A hand-written `.py` beside a newly
+installed `.mpy` still loads first; `omip` warns you when it finds one.
 
 When it finishes, reset the board (`machine.reset()`, or the button) before you
 `import board_config`. On a panel like this one the display will not start

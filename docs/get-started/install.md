@@ -24,6 +24,14 @@ import omip
 omip.install("omnipython-core")
 ```
 
+To install the curated stock libraries compiled as `.mpy` from the package
+index, run `omip.install("omnipython-stock")`. This uses about half the flash
+of the GitHub source install: approximately 1.08 MB versus 1.97 MB on a
+filesystem with 4 KB blocks. You can also install with
+`mip.install("omnipython-stock", index="https://lib.omnipython.org", target="lib")`
+or run `mcuctl omip omnipython-stock` from your computer. For source from
+`main`, use `omip.install("github:PyDevices/omnipython/packages/omnipython-stock")`.
+
 For a board's network connection, see the [Wi-Fi guide](../guides/wifi.md).
 The [stack](../stack.md) marks each library "Stock MP" if it installs with
 `omip` and imports on stock MicroPython and "OmniPython MP" if it needs
