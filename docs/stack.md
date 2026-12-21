@@ -86,6 +86,10 @@ and Android.
   Get it: `pip omnipython-applibs`, from source. Runs on: MP, CP, Desktop, Web.
 - [`spectrum`](https://github.com/PyDevices/apps/tree/main/lib/spectrum): Show a spectrum analyzer in part of the screen, sharing the panel with LVGL.\
   Get it: `mip spectrum`, `pip omnipython-applibs`. Runs on: MP, CP, Desktop, Web.
+- [`gifio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/gifio): Play and record animated GIFs, with CircuitPython's `OnDiskGif` and `GifWriter`.\
+  Get it: firmware build. Runs on: MP, Web.
+- [`gifio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/gifio.py): Use the `gifio` API on a desktop, over Pillow.\
+  Get it: `pip omnipython-desktop`. Runs on: Desktop.
 - [`jpegio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/jpegio): Decode and encode JPEG, with CircuitPython's `JpegDecoder` API.\
   Get it: firmware build. Runs on: MP, CP, Web.
 - [`jpegio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/jpegio.py): Use the `jpegio` API on a desktop.\
@@ -521,7 +525,7 @@ and Android.
 - **D:** [`Display drivers`](#drive-a-chip), [`displaydev`](#draw-on-a-screen), [`displayif`](#draw-on-a-screen)
 - **E:** [`endpointkit`](#connect-devices), [`endpointkit.providers.boardserial`](#connect-devices), [`endpointkit.providers.bt`](#connect-devices), [`endpointkit.providers.btdevice`](#connect-devices), [`endpointkit.providers.bthid`](#connect-devices), [`endpointkit.providers.espnow`](#connect-devices), [`endpointkit.providers.eth`](#connect-devices), [`endpointkit.providers.lora`](#connect-devices), [`endpointkit.providers.thread`](#connect-devices), [`endpointkit.providers.webserial`](#connect-devices), [`endpointkit.providers.wifi`](#connect-devices), [`Environment sensors`](#drive-a-chip), [`Eye Camera`](#run-a-finished-app)
 - **F:** [`Files`](#run-a-finished-app), [`FM Synth`](#run-a-finished-app), [`frame_recorder`](#draw-on-a-screen), [`fs_driver`](#draw-on-a-screen)
-- **G:** [`Gallery`](#run-a-finished-app), [`Gamepad`](#run-a-finished-app)
+- **G:** [`Gallery`](#run-a-finished-app), [`Gamepad`](#run-a-finished-app), [`gifio`](#draw-on-a-screen), [`gifio for CPython`](#draw-on-a-screen)
 - **H:** [`h264enc`](#use-cameras-video-and-ai-on-a-board), [`Haptics`](#drive-a-chip), [`hmilink`](#connect-devices), [`Home`](#run-a-finished-app), [`Home Assistant`](#run-a-finished-app), [`hostcamera`](#connect-devices), [`hostnet`](#connect-devices), [`Huey`](#run-a-finished-app), [`Huey's Perch`](#run-a-finished-app)
 - **I:** [`I/O expanders`](#drive-a-chip), [`icons`](#draw-on-a-screen), [`IMUs`](#drive-a-chip), [`Info`](#run-a-finished-app), [`Infrared`](#drive-a-chip), [`Internet radio`](#run-a-finished-app)
 - **J:** [`Joysticks`](#drive-a-chip), [`jpegio`](#draw-on-a-screen), [`jpegio for CPython`](#draw-on-a-screen), [`jupyter.py`](#run-somewhere-other-than-a-board)
