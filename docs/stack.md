@@ -238,7 +238,7 @@ the chip or board it talks to.
   Get it: from source. Runs on: Desktop.
 - [`wifi`](https://github.com/PyDevices/omnipython/blob/main/lib/wifi.py): Use CircuitPython's `wifi.radio` API on MicroPython.\
   Get it: `mip wifi_manager`, `pip omnipython`, firmware build. Runs on: Stock MP.
-- [`wifi_manager`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/wifi.md): Join a known Wi-Fi network, or ask for a new one on the screen.\
+- [`wifi_manager`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/wifi.md): Join a known Wi-Fi network, set one up on the screen, or scan its QR code with a camera.\
   Get it: `mip wifi_manager`, `pip omnipython`, firmware build. Runs on: Stock MP, CP.
 - [`endpointkit.providers.thread`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/thread.py): Form or join Thread networks from a picker, as `endpointkit` endpoints.\
   Get it: `mip endpointkit`, `pip omnipython`, firmware build. Runs on: OmniPython MP on the ESP32-S31.

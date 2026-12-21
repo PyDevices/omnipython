@@ -239,6 +239,16 @@ mode, alongside the access point and page, and is skipped if `qrio` is not
 installed. WPA and open-network QR codes are supported. A decoder and camera
 with compatible frame formats are required; firmware support varies.
 
+Open the camera yourself and choose a mode that produces a compatible frame.
+On the ESP32-P4 DevKit, the Camera app selects the binned mode by passing
+`format="MIPI_2lane_24Minput_RAW10_1280x960_binning_45fps"` to
+`board_peripherals.camera()`. For that mode, pass 1280, 960 and
+`qrio.PixelPolicy.RGB565` in `camera_qr`.
+
+When the setup screen offers a camera preview, use its Flip, Mirror and
+Brightness controls as needed. Aim for a sharp QR code that is fully visible
+with its white border.
+
 ## Which networks it knows
 
 Put `CIRCUITPY_WIFI_SSID` and `CIRCUITPY_WIFI_PASSWORD` in `settings.toml`
