@@ -2588,13 +2588,14 @@ STOCK_DEPS = ("pygraphics",)
 #: on `machine` (i80bus drives the pins through gpio_pin's register writes),
 #: which CircuitPython does with its own `fourwire`, `i2cdisplaybus` and
 #: `paralleldisplaybus` (a CircuitPython config that needs i2cbus installs it
-#: itself), and CircuitPython's `wifi` API, which wifi_manager uses for power
-#: saving.
+#: itself), and CircuitPython's `canio` and `wifi` APIs (wifi_manager uses wifi for power
+#: saving).
 STOCK_MICROPYTHON = (
     "drivers/bus/spibus.py",
     "drivers/bus/i2cbus.py",
     "drivers/bus/i80bus.py",
     "drivers/bus/gpio_pin.py",
+    "lib/canio.py",
     "lib/wifi.py",
 )
 

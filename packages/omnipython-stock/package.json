@@ -529,6 +529,10 @@
       "main"
     ],
     [
+      "github:PyDevices/omnipython/lib/canio.py",
+      "main"
+    ],
+    [
       "github:PyDevices/omnipython/lib/wifi.py",
       "main"
     ]

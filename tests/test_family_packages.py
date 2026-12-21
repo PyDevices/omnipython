@@ -18,7 +18,7 @@ from test_libbuild import ROOT, libbuild
 FAMILIES = {
     "appdev", "audiodev", "bledev", "boarddev", "displaydev", "hmilink",
     "medialink", "multimer", "omip", "omnipython-core", "omnipython-mp4mux",
-    "omnipython-web", "usb_hid", "wifi_manager",
+    "omnipython-web", "usb_hid", "wifi_manager", "canio",
 }
 
 # These backends need native modules, an optional package, or a different
@@ -33,6 +33,7 @@ UNIX_IMPORT_ERRORS = {
     "multimer._src_asyncio": "asyncio source is CPython only",
     "multimer._src_machine": "can't import name Timer",
     "wifi": "no module named 'network'",
+    "canio": "can't import name CAN",
 }
 
 
