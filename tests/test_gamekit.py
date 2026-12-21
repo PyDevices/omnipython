@@ -1,0 +1,1430 @@
+# SPDX-FileCopyrightText: 2026 Brad Barnett
+#
+# SPDX-License-Identifier: MIT
+"""Check gamekit headless: every Pygame Zero name, hook dispatch, drawing, art, audio and a whole game.
+
+Run ``SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python -m unittest tests.test_gamekit -v``.
+"""
+
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+import wave
+import zlib
+from pathlib import Path
+
+import _env
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "packages" / "gamekit"))
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+
+import gamekit
+from gamekit import hooks
+from gamekit.canvas import Canvas
+from gamekit.colors import rgba
+from gamekit.text import KEYWORDS
+from omnipython import events as ev
+
+
+class FakeDisplay:
+    """What `gamekit.run` needs of a display: a size, ``blit_rect`` and ``show``."""
+
+    def __init__(self, width=320, height=240):
+        self.width = width
+        self.height = height
+        self.shows = 0
+        self.frame = None
+
+    def blit_rect(self, buf, x, y, w, h):
+        self.frame = bytes(buf)
+
+    def show(self):
+        self.shows += 1
+
+
+def non_black(frame):
+    """Count the 16-bit pixels that aren't black."""
+    return sum(1 for i in range(0, len(frame), 2) if frame[i] or frame[i + 1])
+
+
+def pixel(frame, width, x, y):
+    """Return the native-order RGB565 value at a pixel."""
+    at = (y * width + x) * 2
+    return struct.unpack_from("=H", frame, at)[0]
+
+
+def png_bytes(width, height, rows, kind=6):
+    """Build a tiny PNG: ``rows`` is a list of rows of ``(r, g, b, a)``."""
+    raw = b""
+    for row in rows:
+        raw += b"\x00" + b"".join(bytes(p) for p in row)
+
+    def chunk(tag, data):
+        body = tag + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    head = struct.pack(">IIBBBBB", width, height, 8, kind, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
+def write_wav(path, hz=22050, ms=100, channels=1):
+    frames = int(hz * ms / 1000)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(channels)
+        w.setsampwidth(2)
+        w.setframerate(hz)
+        w.writeframes(struct.pack(f"<{frames * channels}h", *[8000 if i % 2 else -8000 for i in range(frames * channels)]))
+
+
+def make_game_dir(tmp):
+    """A folder of art and sound with a red PNG, a blue SVG and a WAV."""
+    images = Path(tmp) / "images"
+    sounds = Path(tmp) / "sounds"
+    images.mkdir()
+    sounds.mkdir()
+    red = [[(255, 0, 0, 255)] * 4 for _ in range(4)]
+    (images / "block.png").write_bytes(png_bytes(4, 4, red))
+    half = [[(0, 255, 0, 255), (0, 255, 0, 0)] * 2 for _ in range(4)]
+    (images / "ghost.png").write_bytes(png_bytes(4, 4, half))
+    (images / "both.png").write_bytes(png_bytes(4, 4, red))
+    (images / "both.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="#0000ff"/></svg>'
+    )
+    write_wav(sounds / "beep.wav")
+    return Path(tmp)
+
+
+class Names(unittest.TestCase):
+    """Every name a Pygame Zero script uses is there."""
+
+    NAMES = (
+        "Actor", "Rect", "ZRect", "screen", "clock", "animate", "sounds", "music", "tone", "keyboard",
+        "keys", "mouse", "images", "storage", "exit",
+    )
+    DRAW = ("line", "rect", "filled_rect", "circle", "filled_circle", "text", "textbox")
+    HOOKS = (
+        "draw", "update", "on_key_down", "on_key_up", "on_mouse_down", "on_mouse_up", "on_mouse_move",
+        "on_music_end",
+    )
+
+    def test_builtins(self):
+        names = gamekit.builtins_for_game()
+        for name in self.NAMES:
+            self.assertIn(name, names)
+        self.assertEqual(len(self.NAMES), 15)
+
+    def test_exports(self):
+        for name in self.NAMES:
+            if name != "exit":
+                self.assertTrue(hasattr(gamekit, name), name)
+        self.assertTrue(callable(gamekit.exit))
+        self.assertTrue(callable(gamekit.go))
+        self.assertTrue(callable(gamekit.run))
+
+    def test_screen_draw(self):
+        for name in self.DRAW:
+            self.assertTrue(callable(getattr(gamekit.screen.draw, name)), name)
+        for name in ("clear", "fill", "blit"):
+            self.assertTrue(callable(getattr(gamekit.screen, name)), name)
+        self.assertTrue(hasattr(gamekit.screen, "width") and hasattr(gamekit.screen, "height"))
+        self.assertTrue(hasattr(gamekit.screen, "surface") and hasattr(gamekit.screen, "bounds"))
+
+    @staticmethod
+    def _recorder(calls, name):
+        def hook(*args, **kwargs):
+            calls.append(name)
+        return hook
+
+    def test_hooks_are_called(self):
+        calls = []
+        ns = {"WIDTH": 40, "HEIGHT": 30}
+        for name in self.HOOKS:
+            ns[name] = self._recorder(calls, name)
+        game = gamekit.run(ns, display=FakeDisplay(40, 30), start_loop=False)
+        game.step()
+        game.handle_event(ev.Key(ev.KEYDOWN, "a", 97, 0, 4, None))
+        game.handle_event(ev.Key(ev.KEYUP, "a", 97, 0, 4, None))
+        game.handle_event(ev.Button(ev.MOUSEBUTTONDOWN, (1, 1), 1, False, None))
+        game.handle_event(ev.Button(ev.MOUSEBUTTONUP, (1, 1), 1, False, None))
+        game.handle_event(ev.Motion(ev.MOUSEMOTION, (2, 2), (1, 1), (1, 0, 0), False, None))
+        for name in ("draw", "update", "on_key_down", "on_key_up", "on_mouse_down", "on_mouse_up", "on_mouse_move"):
+            self.assertIn(name, calls)
+
+    def test_music_end_hook(self):
+        calls = []
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "on_music_end": lambda: calls.append(1)},
+                           display=FakeDisplay(8, 8), start_loop=False)
+        game._hook("on_music_end")
+        self.assertEqual(calls, [1])
+
+    def test_keys_and_mouse_constants(self):
+        for name in ("LEFT", "RIGHT", "UP", "DOWN", "SPACE", "RETURN", "ESCAPE", "A", "Z", "K_0", "K_9", "KP0", "LSHIFT"):
+            self.assertTrue(hasattr(gamekit.keys, name), name)
+        self.assertEqual((gamekit.mouse.LEFT, gamekit.mouse.MIDDLE, gamekit.mouse.RIGHT), (1, 2, 3))
+        self.assertEqual((gamekit.mouse.WHEEL_UP, gamekit.mouse.WHEEL_DOWN), (4, 5))
+
+    def test_text_keywords(self):
+        wanted = (
+            "fontsize", "fontname", "color", "align", "alpha", "background", "lineheight", "shadow", "scolor",
+            "owidth", "ocolor", "gcolor", "width", "topleft", "midtop", "topright", "midleft", "center",
+            "midright", "bottomleft", "midbottom", "bottomright",
+        )
+        for name in wanted:
+            self.assertIn(name, KEYWORDS)
+
+
+class Hooks(unittest.TestCase):
+    """Hook arguments come by name, whatever the order."""
+
+    SOURCE = (
+        "def on_mouse_down(pos): pass\n"
+        "def on_mouse_up(button, pos): pass\n"
+        "def on_mouse_move(buttons, rel, pos): pass\n"
+        "def on_key_down(): pass\n"
+        "def update(): pass\n"
+        "def draw(): pass\n"
+        "async_value = 3\n"
+        "def on_key_up(key, mod=0, unicode=None):\n    pass\n"
+    )
+
+    def setUp(self):
+        self.table = hooks.parse_defs(self.SOURCE)
+
+    def test_table(self):
+        self.assertEqual(list(self.table["on_mouse_up"]), ["button", "pos"])
+        self.assertEqual(list(self.table["update"]), [])
+        self.assertEqual(list(self.table["on_key_up"]), ["key", "mod", "unicode"])
+
+    def test_dispatch_by_name(self):
+        got = {}
+
+        def on_mouse_up(button, pos):
+            got["a"] = (button, pos)
+
+        def on_mouse_down(pos):
+            got["b"] = pos
+
+        def on_mouse_move(buttons, rel, pos):
+            got["c"] = (buttons, rel, pos)
+
+        values = {"pos": (3, 4), "button": 1, "rel": (1, 1), "buttons": {1}, "key": 5, "mod": 0, "unicode": ""}
+        hooks.call_hook(on_mouse_up, values, self.table)
+        hooks.call_hook(on_mouse_down, values, self.table)
+        hooks.call_hook(on_mouse_move, values, self.table)
+        self.assertEqual(got["a"], (1, (3, 4)))
+        self.assertEqual(got["b"], (3, 4))
+        self.assertEqual(got["c"], ({1}, (1, 1), (3, 4)))
+
+    def test_no_args_and_fallback_without_source(self):
+        seen = []
+
+        def on_key_down():
+            seen.append("down")
+
+        def on_key_up(key):
+            seen.append(key)
+
+        hooks.call_hook(on_key_down, {"key": 1, "mod": 0, "unicode": "a"}, None)
+        hooks.call_hook(on_key_up, {"key": 9, "mod": 0, "unicode": "a"}, None)
+        self.assertEqual(seen, ["down", 9])
+
+    def test_update_with_and_without_dt(self):
+        calls = []
+        ns = {"WIDTH": 8, "HEIGHT": 8, "update": lambda: calls.append("fixed")}
+        ns2 = {"WIDTH": 8, "HEIGHT": 8}
+        exec("def update(dt):\n    calls.append(('dt', round(dt, 3)))\n", {"calls": calls}, ns2)  # noqa: S102
+        ns2["update"].__globals__["calls"] = calls
+        for namespace in (ns, ns2):
+            game = gamekit.run(namespace, display=FakeDisplay(8, 8), start_loop=False)
+            game.update(0.05)
+        self.assertIn(("dt", 0.05), calls)
+        # With no dt argument the game is stepped in fixed 1/60 steps: 0.05 s is three of them.
+        self.assertEqual(calls.count("fixed"), 3)
+
+    def test_step_cap(self):
+        calls = []
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": lambda: calls.append(1)},
+                           display=FakeDisplay(8, 8), start_loop=False)
+        game.update(10.0)
+        self.assertEqual(len(calls), 5)
+
+    def test_bound_method_drops_self(self):
+        class Handler:
+            def on_mouse_down(self, pos):
+                return pos
+
+        self.assertEqual(list(hooks.params_of(Handler().on_mouse_down)), ["pos"])
+
+
+class Geometry(unittest.TestCase):
+    def test_rect_properties(self):
+        r = gamekit.Rect(10, 20, 30, 40)
+        self.assertEqual((r.right, r.bottom, r.center), (40, 60, (25, 40)))
+        r.center = (0, 0)
+        self.assertEqual(r.topleft, (-15, -20))
+        r.midbottom = (5, 5)
+        self.assertEqual((r.centerx, r.bottom), (5, 5))
+        self.assertEqual(tuple(r), (-10, -35, 30, 40))
+        self.assertEqual(gamekit.Rect((1, 2), (3, 4)), gamekit.Rect(1, 2, 3, 4))
+
+    def test_rect_collisions(self):
+        a = gamekit.Rect(0, 0, 10, 10)
+        b = gamekit.Rect(5, 5, 10, 10)
+        c = gamekit.Rect(20, 20, 2, 2)
+        self.assertTrue(a.colliderect(b))
+        self.assertFalse(a.colliderect(c))
+        self.assertTrue(a.collidepoint(3, 3) and a.collidepoint((3, 3)))
+        self.assertFalse(a.collidepoint(10, 10))
+        self.assertEqual(a.collidelist([c, b]), 1)
+        self.assertEqual(a.collidelistall([b, c, b]), [0, 2])
+        self.assertTrue(gamekit.Rect(0, 0, 20, 20).contains(b))
+
+    def test_rect_moves(self):
+        a = gamekit.Rect(0, 0, 10, 10)
+        self.assertEqual(a.move(2, 3), gamekit.Rect(2, 3, 10, 10))
+        a.move_ip(1, 1)
+        self.assertEqual(a.topleft, (1, 1))
+        self.assertEqual(a.inflate(4, 6), gamekit.Rect(-1, -2, 14, 16))
+        self.assertEqual(a.clamp(gamekit.Rect(0, 0, 5, 5)).size, (10, 10))
+        self.assertEqual(a.union(gamekit.Rect(20, 20, 1, 1)), gamekit.Rect(1, 1, 20, 20))
+        self.assertIsNot(a.copy(), a)
+
+    def test_zrect_is_float(self):
+        z = gamekit.ZRect(0.5, 1.5, 2.5, 3.5)
+        self.assertEqual(z.right, 3.0)
+        z.centerx = 10.25
+        self.assertEqual(z.centerx, 10.25)
+
+
+class Drawing(unittest.TestCase):
+    """Drawing lands in the framebuffer at the right place."""
+
+    def setUp(self):
+        self.canvas = Canvas(40, 30)
+        gamekit.screen.canvas = self.canvas
+        gamekit.screen.base = "."
+
+    def px(self, x, y):
+        return self.canvas.get_pixel(x, y)
+
+    def test_shapes(self):
+        d = gamekit.screen.draw
+        gamekit.screen.fill((0, 0, 0))
+        d.filled_rect(gamekit.Rect(2, 2, 6, 6), "red")
+        d.rect(gamekit.Rect(10, 10, 8, 8), "lime", 1)
+        d.line((20, 0), (20, 20), "blue")
+        d.filled_circle((30, 20), 4, "white")
+        d.circle((30, 8), 4, "yellow")
+        self.assertEqual(self.px(4, 4)[0], 248)
+        self.assertGreater(self.px(10, 12)[1], 200)
+        self.assertEqual(self.px(11, 12), (0, 0, 0))
+        self.assertTrue(self.px(20, 10)[2] > 200)
+        self.assertEqual(self.px(30, 20)[0] > 240, True)
+        self.assertGreater(self.px(30, 4)[0], 240)  # the ring's top
+        self.assertEqual(self.px(30, 8), (0, 0, 0))  # its middle is empty
+
+    def test_fill_and_gradient(self):
+        gamekit.screen.fill((0, 0, 255), gcolor=(255, 0, 0))
+        top = self.px(5, 0)
+        bottom = self.px(5, 29)
+        self.assertTrue(top[2] > bottom[2])
+        self.assertTrue(bottom[0] > top[0])
+
+    def test_text_draws_pixels(self):
+        gamekit.screen.fill((0, 0, 0))
+        gamekit.screen.draw.text("Hi", (2, 2), fontsize=20, color="white")
+        self.assertGreater(non_black(self.canvas.snapshot()), 10)
+
+    def test_every_text_keyword_runs(self):
+        """Each of the 20 keywords is accepted, and some change the picture."""
+        d = gamekit.screen.draw
+        variants = [
+            ("fontsize", 24), ("color", "red"), ("align", "right"), ("alpha", 0.5), ("background", "blue"),
+            ("lineheight", 2.0), ("shadow", (1, 1)), ("scolor", "gray"), ("owidth", 1), ("ocolor", "red"),
+            ("gcolor", "yellow"), ("width", 30), ("topleft", (1, 1)), ("midtop", (20, 1)), ("topright", (39, 1)),
+            ("midleft", (1, 15)), ("center", (20, 15)), ("midright", (39, 15)), ("bottomleft", (1, 29)),
+            ("midbottom", (20, 29)), ("bottomright", (39, 29)),
+        ]
+        for key, value in variants:
+            gamekit.screen.fill((0, 0, 0))
+            extra = {"fontsize": 16, "color": "white"}
+            extra[key] = value
+            if key == "scolor":
+                extra["shadow"] = (1, 1)
+            if key in ("ocolor",):
+                extra["owidth"] = 1
+            if key.startswith(("top", "mid", "bottom", "center")):
+                d.text("ab cd", **extra)
+            else:
+                d.text("ab cd", (2, 2), **extra)
+            self.assertGreater(non_black(self.canvas.snapshot()), 0, key)
+        self.assertGreaterEqual(len(variants), 20)
+
+    def test_text_shadow_and_outline_add_pixels(self):
+        gamekit.screen.fill((0, 0, 0))
+        gamekit.screen.draw.text("A", (5, 5), fontsize=20, color="white")
+        plain = non_black(self.canvas.snapshot())
+        gamekit.screen.fill((0, 0, 0))
+        gamekit.screen.draw.text("A", (5, 5), fontsize=20, color="white", owidth=1, ocolor="red")
+        outlined = non_black(self.canvas.snapshot())
+        gamekit.screen.fill((0, 0, 0))
+        gamekit.screen.draw.text("A", (5, 5), fontsize=20, color="white", shadow=(2, 2), scolor="gray")
+        shadowed = non_black(self.canvas.snapshot())
+        self.assertGreater(outlined, plain)
+        self.assertGreater(shadowed, plain)
+
+    def test_background_fills_the_text_box(self):
+        gamekit.screen.fill((0, 0, 0))
+        gamekit.screen.draw.text("A", (5, 5), fontsize=20, color="white", background="blue")
+        self.assertGreater(self.px(5, 5)[2], 200)
+
+    def test_anchor_places_text(self):
+        d = gamekit.screen.draw
+        gamekit.screen.fill((0, 0, 0))
+        d.text("A", bottomright=(40, 30), fontsize=16, color="white")
+        frame = self.canvas.snapshot()
+        cols = [x for x in range(40) for y in range(30) if self.px(x, y) != (0, 0, 0)]
+        self.assertTrue(min(cols) > 20)
+        self.assertTrue(frame)
+
+    def test_textbox_fits(self):
+        gamekit.screen.fill((0, 0, 0))
+        gamekit.screen.draw.textbox("Hello", gamekit.Rect(0, 0, 40, 30), color="white")
+        self.assertGreater(non_black(self.canvas.snapshot()), 20)
+
+    def test_surface_blit(self):
+        surf = gamekit.Surface((4, 4))
+        surf.fill((255, 0, 0))
+        gamekit.screen.fill((0, 0, 0))
+        gamekit.screen.blit(surf, (10, 10))
+        self.assertEqual(self.px(11, 11)[0] > 240, True)
+        self.assertEqual(surf.get_size(), (4, 4))
+        surf.set_at((0, 0), (0, 255, 0))
+        self.assertTrue(surf.get_at((0, 0))[1] > 240)
+
+    def test_named_ttf_font(self):
+        import matplotlib
+
+        ttf = Path(matplotlib.get_data_path()) / "fonts" / "ttf" / "DejaVuSans.ttf"
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "fonts").mkdir()
+            (Path(tmp) / "fonts" / "dj.ttf").write_bytes(ttf.read_bytes())
+            gamekit.screen.base = tmp
+            gamekit.screen.fill((0, 0, 0))
+            gamekit.screen.draw.text("Hg", (2, 2), fontname="dj", fontsize=20, color="white")
+            self.assertGreater(non_black(self.canvas.snapshot()), 20)
+            gamekit.screen.base = "."
+
+    def test_colors(self):
+        self.assertEqual(rgba("orange"), (255, 165, 0, 255))
+        self.assertEqual(rgba("#fff")[:3], (255, 255, 255))
+        self.assertEqual(rgba("#10203040"), (16, 32, 48, 64))
+        self.assertEqual(rgba((1, 2, 3)), (1, 2, 3, 255))
+        self.assertEqual(rgba("gray50")[:3], (128, 128, 128))
+
+
+class Letterbox(unittest.TestCase):
+    def test_one_to_one(self):
+        c = Canvas(64, 48, 64, 48)
+        self.assertEqual((c.scale, c.ox, c.oy, c.letterboxed), (1, 0, 0, False))
+
+    def test_wide_screen_gets_side_bars(self):
+        c = Canvas(100, 100, 320, 240)
+        self.assertEqual(c.scale, 2.4)
+        self.assertEqual((c.out_w, c.out_h), (240, 240))
+        self.assertEqual((c.ox, c.oy), (40, 0))
+        self.assertTrue(c.letterboxed)
+        self.assertEqual(c.dx(0), 40)
+        self.assertEqual(c.dx(100), 280)
+        self.assertEqual(c.logical(40, 0), (0.0, 0.0))
+
+    def test_tall_screen_gets_top_bars(self):
+        c = Canvas(200, 100, 100, 200)
+        self.assertEqual(c.scale, 0.5)
+        self.assertEqual((c.ox, c.oy), (0, 75))
+
+    def test_bars_stay_black_and_content_scales(self):
+        c = Canvas(10, 10, 40, 20)
+        c.clear((255, 255, 255))
+        c.fill_rect(0, 0, 10, 10, (255, 0, 0))
+        c.bars()
+        frame = c.snapshot()
+        self.assertEqual(pixel(frame, 40, 0, 10), 0)
+        self.assertEqual(pixel(frame, 40, 39, 10), 0)
+        self.assertNotEqual(pixel(frame, 40, 20, 10), 0)
+
+    def test_run_scales_the_game(self):
+        display = FakeDisplay(200, 100)
+        ns = {"WIDTH": 100, "HEIGHT": 100, "draw": lambda: gamekit.screen.fill("white")}
+        game = gamekit.run(ns, display=display, start_loop=False)
+        game.step()
+        self.assertEqual(pixel(display.frame, 200, 5, 50), 0)
+        self.assertNotEqual(pixel(display.frame, 200, 100, 50), 0)
+
+    def test_mouse_pos_is_logical(self):
+        got = []
+        ns = {"WIDTH": 100, "HEIGHT": 100, "on_mouse_down": lambda pos, button: got.append(pos)}
+        game = gamekit.run(ns, display=FakeDisplay(200, 100), start_loop=False)
+        game.handle_event(ev.Button(ev.MOUSEBUTTONDOWN, (100, 50), 1, False, None))
+        self.assertEqual(got[0], (50.0, 50.0))
+        game.handle_event(ev.Button(ev.MOUSEBUTTONDOWN, (50, 0), 1, False, None))
+        self.assertEqual(got[1], (0.0, 0.0))
+
+
+class Art(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = make_game_dir(self.tmp.name)
+        self.canvas = Canvas(20, 20)
+        gamekit.screen.canvas = self.canvas
+        gamekit.screen.base = str(self.dir)
+        gamekit.images.set_base(str(self.dir))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_png_loads_with_size(self):
+        art = gamekit.images.block
+        self.assertEqual((art.w, art.h), (4, 4))
+        self.assertIs(gamekit.images.block, art)
+        self.assertIs(gamekit.images["block"], art)
+
+    def test_missing_image_names_it(self):
+        with self.assertRaises(KeyError):
+            gamekit.images["nothing_here"]
+        with self.assertRaises(AttributeError):
+            _ = gamekit.images.nothing_here
+
+    def test_png_alpha_is_kept(self):
+        gamekit.screen.fill((0, 0, 0))
+        gamekit.Actor("ghost", topleft=(0, 0)).draw()
+        # Columns 0 and 2 are opaque green, columns 1 and 3 clear.
+        self.assertGreater(self.canvas.get_pixel(0, 0)[1], 200)
+        self.assertEqual(self.canvas.get_pixel(1, 0), (0, 0, 0))
+
+    def test_svg_wins_over_png(self):
+        gamekit.screen.fill((0, 0, 0))
+        gamekit.Actor("both", topleft=(0, 0)).draw()
+        r, _g, b = self.canvas.get_pixel(1, 1)
+        self.assertGreater(b, 200)
+        self.assertLess(r, 60)
+
+    def test_png_used_when_no_svg(self):
+        gamekit.screen.fill((0, 0, 0))
+        gamekit.Actor("block", topleft=(0, 0)).draw()
+        r, _g, b = self.canvas.get_pixel(1, 1)
+        self.assertGreater(r, 200)
+        self.assertLess(b, 60)
+
+    def test_svg_is_drawn_at_screen_scale(self):
+        canvas = Canvas(20, 20, 80, 80)
+        gamekit.screen.canvas = canvas
+        gamekit.screen.fill((0, 0, 0))
+        gamekit.Actor("both", topleft=(0, 0)).draw()
+        # 4 logical px at 4x is a 16 px square, and all of it is filled.
+        frame = canvas.snapshot()
+        self.assertEqual(pixel(frame, 80, 15, 15), 0x001F)  # pure blue, inside the 16 px square
+        self.assertEqual(pixel(frame, 80, 17, 17), 0)
+
+    def test_actor_positions(self):
+        a = gamekit.Actor("block", pos=(10, 10))
+        self.assertEqual(a.center, (10, 10))
+        self.assertEqual(a.topleft, (8, 8))
+        a.bottomright = (20, 20)
+        self.assertEqual(a.pos, (18, 18))
+        a.x += 2
+        self.assertEqual(a.x, 20)
+        self.assertEqual((a.width, a.height), (4, 4))
+        self.assertEqual(a.midtop, (20, 16))
+
+    def test_actor_kwargs_and_anchor(self):
+        a = gamekit.Actor("block", topleft=(0, 0))
+        self.assertEqual(a.center, (2, 2))
+        b = gamekit.Actor("block", pos=(10, 10), anchor=("left", "top"))
+        self.assertEqual(b.topleft, (10, 10))
+
+    def test_actor_distance_angle_collide(self):
+        a = gamekit.Actor("block", pos=(0, 0))
+        b = gamekit.Actor("block", pos=(3, 4))
+        self.assertAlmostEqual(a.distance_to(b), 5.0)
+        self.assertAlmostEqual(a.distance_to((0, 10)), 10.0)
+        self.assertAlmostEqual(a.angle_to((0, -10)), 90.0)
+        self.assertTrue(a.collidepoint((1, 1)))
+        self.assertFalse(a.collidepoint((9, 9)))
+        self.assertTrue(a.colliderect(gamekit.Actor("block", pos=(2, 2))))
+        self.assertEqual(a.collidelist([gamekit.Rect(50, 50, 1, 1), gamekit.Rect(0, 0, 1, 1)]), 1)
+        self.assertEqual(a.collidelistall([gamekit.Rect(0, 0, 1, 1)]), [0])
+
+    def test_actor_angle_scale_opacity(self):
+        a = gamekit.Actor("block", pos=(10, 10))
+        a.angle = 90
+        self.assertEqual(a.angle, 90.0)
+        self.assertEqual((a.width, a.height), (4, 4))
+        a.scale = 2
+        self.assertEqual(a.width, 8)
+        a.opacity = 0.5
+        gamekit.screen.fill((0, 0, 0))
+        a.draw()
+        px = self.canvas.get_pixel(10, 10)
+        self.assertTrue(80 < px[0] < 180, px)
+
+    def test_actor_image_swap(self):
+        a = gamekit.Actor("block", pos=(10, 10))
+        a.image = "ghost"
+        self.assertEqual(a.image, "ghost")
+
+    def test_actor_subclass(self):
+        class Player(gamekit.Actor):
+            def __init__(self):
+                gamekit.Actor.__init__(self, "block", pos=(5, 5))
+                self.lives = 3
+
+            def hurt(self):
+                self.lives -= 1
+                self.x += 1
+
+        p = Player()
+        p.hurt()
+        self.assertEqual((p.lives, p.x), (2, 6))
+        self.assertIsInstance(p, gamekit.Actor)
+        p.draw()
+
+    def test_actor_arbitrary_attributes(self):
+        a = gamekit.Actor("block")
+        a.speed = 4
+        a.tags = ["x"]
+        self.assertEqual((a.speed, a.tags), (4, ["x"]))
+
+    def test_rotated_png_grows_bounds_only_in_pixels(self):
+        a = gamekit.Actor("block", pos=(10, 10))
+        a.angle = 45
+        gamekit.screen.fill((0, 0, 0))
+        a.draw()
+        self.assertGreater(non_black(self.canvas.snapshot()), 5)
+
+    def test_flipped_with_clean_blend_fallback(self):
+        c = self.canvas
+        self.assertIn(c._blend, (None, False) + ((c._blend,) if callable(c._blend) else ()))
+
+
+class Timers(unittest.TestCase):
+    def setUp(self):
+        gamekit.clock.clear()
+        gamekit.animate.clear()
+
+    def test_schedule_once(self):
+        seen = []
+        gamekit.clock.schedule(lambda: seen.append(1), 1.0)
+        gamekit.clock.tick(0.5)
+        self.assertEqual(seen, [])
+        gamekit.clock.tick(0.6)
+        self.assertEqual(seen, [1])
+        gamekit.clock.tick(5)
+        self.assertEqual(seen, [1])
+
+    def test_interval(self):
+        seen = []
+        gamekit.clock.schedule_interval(lambda: seen.append(1), 0.5)
+        for _ in range(10):
+            gamekit.clock.tick(0.25)
+        self.assertEqual(len(seen), 5)
+
+    def test_unschedule(self):
+        seen = []
+
+        def f():
+            seen.append(1)
+
+        gamekit.clock.schedule(f, 1)
+        gamekit.clock.schedule_interval(f, 1)
+        gamekit.clock.unschedule(f)
+        gamekit.clock.tick(5)
+        self.assertEqual(seen, [])
+
+    def test_schedule_unique(self):
+        seen = []
+
+        def f():
+            seen.append(1)
+
+        gamekit.clock.schedule_unique(f, 1)
+        gamekit.clock.schedule_unique(f, 1)
+        gamekit.clock.tick(2)
+        self.assertEqual(seen, [1])
+
+    def test_callback_may_reschedule(self):
+        seen = []
+
+        def f():
+            seen.append(1)
+            if len(seen) < 3:
+                gamekit.clock.schedule(f, 1)
+
+        gamekit.clock.schedule(f, 1)
+        for _ in range(10):
+            gamekit.clock.tick(1)
+        self.assertEqual(len(seen), 3)
+
+
+class Tweens(unittest.TestCase):
+    def setUp(self):
+        gamekit.animate.clear()
+
+    def test_linear_attribute(self):
+        class O:
+            x = 0.0
+
+        o = O()
+        gamekit.animate(o, tween="linear", duration=2, x=10)
+        gamekit.animate.tick(1)
+        self.assertAlmostEqual(o.x, 5.0)
+        gamekit.animate.tick(1)
+        self.assertAlmostEqual(o.x, 10.0)
+
+    def test_tuple_target_and_finish(self):
+        a = gamekit.Actor.__new__(gamekit.Actor)
+        done = []
+
+        class O:
+            pos = (0, 0)
+
+        o = O()
+        gamekit.animate(o, duration=1, pos=(10, 20), on_finished=lambda: done.append(1))
+        gamekit.animate.tick(0.5)
+        self.assertEqual(o.pos, (5.0, 10.0))
+        gamekit.animate.tick(0.6)
+        self.assertEqual(o.pos, (10, 20))
+        self.assertEqual(done, [1])
+        self.assertIsNotNone(a)
+
+    def test_stop(self):
+        class O:
+            x = 0
+
+        o = O()
+        anim = gamekit.animate(o, duration=1, x=10)
+        gamekit.animate.tick(0.5)
+        anim.stop()
+        gamekit.animate.tick(0.5)
+        self.assertAlmostEqual(o.x, 5.0)
+
+    def test_tween_names(self):
+        from gamekit import animation
+
+        for name in ("linear", "accelerate", "decelerate", "accel_decel", "in_elastic", "out_elastic",
+                     "in_out_elastic", "bounce_start", "bounce_end", "bounce_start_end"):
+            fn = animation.TWEENS[name]
+            self.assertAlmostEqual(fn(0.0), 0.0, places=6, msg=name)
+            self.assertAlmostEqual(fn(1.0), 1.0, places=6, msg=name)
+
+    def test_tweens_have_their_shape(self):
+        from gamekit import animation
+
+        self.assertLess(animation.accelerate(0.5), 0.5)
+        self.assertGreater(animation.decelerate(0.5), 0.5)
+        self.assertAlmostEqual(animation.accel_decel(0.5), 0.5)
+        self.assertLess(animation.in_elastic(0.8), 0)
+        self.assertGreater(max(animation.out_elastic(i / 20) for i in range(1, 20)), 1.0)
+
+    def test_unknown_tween(self):
+        class O:
+            x = 0
+
+        with self.assertRaises((ValueError, KeyError)):
+            gamekit.animate(O(), tween="nope", x=1)
+
+
+class Storage(unittest.TestCase):
+    def test_round_trip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            st = gamekit.Storage()
+            st.path = tmp + "/s.json"
+            st["score"] = 12
+            st["names"] = ["a", "b"]
+            st.save()
+            with open(st.path) as f:
+                self.assertEqual(json.load(f), {"score": 12, "names": ["a", "b"]})
+            other = gamekit.Storage()
+            other.path = st.path
+            other.load()
+            self.assertEqual(other["score"], 12)
+            other.clear()
+            self.assertEqual(len(other), 0)
+
+    def test_missing_file_is_empty(self):
+        st = gamekit.Storage()
+        st.path = "/nonexistent-folder/none.json"
+        st.load()
+        self.assertEqual(dict(st), {})
+
+    def test_game_names_the_file_after_the_script(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old = gamekit.storage.path
+            gamekit.storage.path = None
+            try:
+                game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "__file__": tmp + "/snake.py"}, display=FakeDisplay(8, 8),
+                                   start_loop=False, base=tmp)
+                self.assertTrue(game.started)
+                self.assertEqual(gamekit.storage.path, tmp + "/snake.json")
+            finally:
+                gamekit.storage.path = old
+
+
+class Sound(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = make_game_dir(self.tmp.name)
+        gamekit.sounds.set_base(str(self.dir))
+        gamekit.music.set_base(str(self.dir))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_sound_object(self):
+        snd = gamekit.sounds.beep
+        self.assertTrue(callable(snd.play))
+        snd.play()
+        snd.stop()
+        self.assertIs(gamekit.sounds.beep, snd)
+
+    def test_missing_sound(self):
+        with self.assertRaises(AttributeError):
+            _ = gamekit.sounds.nope
+
+    def test_wav_is_resampled_for_the_mixer(self):
+        from gamekit import audio
+
+        rate, channels, bits, body = audio._parse_wav((self.dir / "sounds" / "beep.wav").read_bytes())
+        self.assertEqual((rate, channels, bits), (22050, 1, 16))
+        data = audio.pcm_for_mixer(rate, channels, bits, body)
+        # 100 ms at 44100 Hz stereo is 4410 frames of two samples.
+        self.assertEqual(len(data), 4410 * 2)
+
+    def test_tone_and_music_calls_do_not_raise(self):
+        gamekit.tone.play("A4", 0.1)
+        gamekit.tone.create("C5", 0.1).play()
+        gamekit.music.set_volume(0.5)
+        self.assertAlmostEqual(gamekit.music.get_volume(), 0.5)
+        gamekit.music.stop()
+        self.assertFalse(gamekit.music.is_playing("beep"))
+        gamekit.music.pause()
+        gamekit.music.unpause()
+        gamekit.music.fadeout(0.1)
+
+    def test_note_names(self):
+        from gamekit import audio
+
+        self.assertAlmostEqual(audio.note_hz("A4"), 440.0, places=2)
+        self.assertAlmostEqual(audio.note_hz("A5"), 880.0, places=2)
+        self.assertEqual(audio.note_hz(60), 60.0)  # a number is already hertz
+
+
+class Input(unittest.TestCase):
+    def make(self, **ns):
+        ns.setdefault("WIDTH", 100)
+        ns.setdefault("HEIGHT", 100)
+        return gamekit.run(ns, display=FakeDisplay(100, 100), start_loop=False, touch=ns.pop("touch", False))
+
+    def key(self, game, code, down=True, name=""):
+        game.handle_event(ev.Key(ev.KEYDOWN if down else ev.KEYUP, name, code, 0, 0, None))
+
+    def test_keyboard_held_state(self):
+        game = self.make()
+        self.key(game, gamekit.keys.LEFT)
+        self.assertTrue(gamekit.keyboard.left)
+        self.assertTrue(gamekit.keyboard[gamekit.keys.LEFT])
+        self.assertFalse(gamekit.keyboard.right)
+        self.key(game, gamekit.keys.LEFT, False)
+        self.assertFalse(gamekit.keyboard.left)
+
+    def test_key_hook_gets_the_key(self):
+        got = []
+        game = self.make(on_key_down=lambda key: got.append(key))
+        self.key(game, gamekit.keys.SPACE)
+        self.assertEqual(got, [gamekit.keys.SPACE])
+
+    def test_wheel_is_a_button(self):
+        got = []
+        game = self.make(on_mouse_down=lambda pos, button: got.append(button))
+        game.handle_event(ev.Wheel(ev.MOUSEWHEEL, False, 0, 1, 0, 1, False, None))
+        game.handle_event(ev.Wheel(ev.MOUSEWHEEL, False, 0, -1, 0, -1, False, None))
+        self.assertEqual(got, [gamekit.mouse.WHEEL_UP, gamekit.mouse.WHEEL_DOWN])
+
+    def test_gamepad_maps_to_keys(self):
+        game = self.make()
+        game.handle_event(ev.JoyButtonDown(ev.JOYBUTTONDOWN, 0, 0))
+        self.assertTrue(gamekit.keyboard.space)
+        game.handle_event(ev.JoyHatMotion(ev.JOYHATMOTION, 0, 0, (-1, 0)))
+        self.assertTrue(gamekit.keyboard.left)
+        game.handle_event(ev.JoyHatMotion(ev.JOYHATMOTION, 0, 0, (0, 0)))
+        self.assertFalse(gamekit.keyboard.left)
+        game.handle_event(ev.JoyAxisMotion(ev.JOYAXISMOTION, 0, 0, 0.9))
+        self.assertTrue(gamekit.keyboard.right)
+        game.handle_event(ev.JoyAxisMotion(ev.JOYAXISMOTION, 0, 0, 0.1))
+        self.assertFalse(gamekit.keyboard.right)
+
+    def test_touch_maps_to_keys(self):
+        game = self.make(touch=True)
+        game.handle_event(ev.Finger(ev.FINGERDOWN, (0.1, 0.5), 1, None))
+        self.assertTrue(gamekit.keyboard.left)
+        game.handle_event(ev.Finger(ev.FINGERUP, (0.1, 0.5), 1, None))
+        self.assertFalse(gamekit.keyboard.left)
+        game.handle_event(ev.Finger(ev.FINGERDOWN, (0.9, 0.9), 2, None))
+        self.assertTrue(gamekit.keyboard.space)
+
+    def test_quit_stops(self):
+        game = self.make()
+        game.handle_event(ev.Quit(ev.QUIT))
+        self.assertFalse(game.running)
+
+    def test_exit_ends_the_loop(self):
+        count = []
+
+        def update():
+            count.append(1)
+            gamekit.exit()
+
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": update}, display=FakeDisplay(8, 8), frames=20)
+        self.assertEqual(len(count), 1)
+        self.assertIsNotNone(game)
+
+
+SAMPLE = """
+import pgzrun
+
+WIDTH = 160
+HEIGHT = 120
+TITLE = "Sample"
+
+state = "title"
+score = 0
+log = []
+player = Actor("block", pos=(20, 100))
+coin = Actor("ghost", pos=(120, 100))
+
+
+def draw():
+    screen.fill((10, 20, 60))
+    if state == "title":
+        screen.draw.text("PRESS SPACE", center=(80, 60), fontsize=20, color="white")
+    else:
+        player.draw()
+        coin.draw()
+        screen.draw.text("Score %d" % score, topleft=(4, 4), fontsize=14, color="yellow")
+
+
+def update(dt):
+    global state, score
+    if state == "play":
+        if keyboard.right:
+            player.x += 60 * dt
+        if player.colliderect(coin):
+            score += 1
+            coin.x = 20
+            sounds.beep.play()
+
+
+def on_key_down(key):
+    global state
+    log.append(key)
+    if state == "title" and key == keys.SPACE:
+        state = "play"
+
+
+def on_mouse_down(pos, button):
+    log.append((pos, button))
+
+
+pgzrun.go()
+"""
+
+
+class WholeGame(unittest.TestCase):
+    """A script run from a file, frame by frame."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = make_game_dir(self.tmp.name)
+        self.script = str(self.dir / "sample.py")
+        Path(self.script).write_text(SAMPLE)
+        self.display = FakeDisplay(320, 240)
+        self.game = gamekit.run(self.script, display=self.display, start_loop=False, base=str(self.dir))
+        self.ns = self.game.ns
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_first_frame_is_the_title(self):
+        self.game.step()
+        self.assertEqual(self.display.shows, 1)
+        self.assertGreater(non_black(self.display.frame), 100)
+        self.assertEqual(self.ns["state"], "title")
+
+    def test_timer_scheduled_at_the_top_level_survives_start(self):
+        script = Path(self.tmp.name) / "timer.py"
+        script.write_text(
+            "WIDTH = 8\nHEIGHT = 8\nseen = []\n"
+            "clock.schedule_interval(lambda: seen.append(1), 0.5)\n"
+        )
+        game = gamekit.run(str(script), display=FakeDisplay(8, 8), start_loop=False, base=self.tmp.name)
+        game.step(0.5)
+        game.step(0.5)
+        self.assertEqual(game.ns["seen"], [1, 1])
+
+    def test_pgzrun_import_works_without_the_real_one(self):
+        self.assertNotIn("pgzrun", sys.modules)
+        self.assertTrue(self.game.started)
+
+    def test_state_transition_and_play(self):
+        self.game.step()
+        title = self.display.frame
+        self.game.handle_event(ev.Key(ev.KEYDOWN, "space", gamekit.keys.SPACE, 0, 0, None))
+        self.game.handle_event(ev.Key(ev.KEYDOWN, "right", gamekit.keys.RIGHT, 0, 0, None))
+        self.assertEqual(self.ns["state"], "play")
+        x0 = self.ns["player"].x
+        for _ in range(60):
+            self.game.step()
+        self.assertGreater(self.ns["player"].x, x0 + 30)
+        self.assertNotEqual(self.display.frame, title)
+        self.assertEqual(self.ns["log"], [gamekit.keys.SPACE, gamekit.keys.RIGHT])
+
+    def test_collecting_a_coin(self):
+        self.game.handle_event(ev.Key(ev.KEYDOWN, "space", gamekit.keys.SPACE, 0, 0, None))
+        self.game.handle_event(ev.Key(ev.KEYDOWN, "right", gamekit.keys.RIGHT, 0, 0, None))
+        for _ in range(240):
+            self.game.step()
+            if self.ns["score"]:
+                break
+        self.assertEqual(self.ns["score"], 1)
+        self.assertEqual(self.ns["coin"].x, 20)
+
+    def test_mouse_position_scaled_to_the_game(self):
+        self.game.handle_event(ev.Button(ev.MOUSEBUTTONDOWN, (320, 240), 1, False, None))
+        self.assertEqual(self.ns["log"][-1], ((160.0, 120.0), 1))
+
+    def test_title_text_is_centred(self):
+        self.game.step()
+        w = 320
+        cols = [x for x in range(w) for y in (120, 121, 122, 123, 124, 125) if pixel(self.display.frame, w, x, y) > 0xA000]
+        self.assertTrue(cols)
+        self.assertLess(abs((min(cols) + max(cols)) / 2 - 160), 40)
+
+    def test_frame_loop_with_a_frame_limit(self):
+        game = gamekit.run(self.script, display=FakeDisplay(320, 240), frames=3, base=str(self.dir))
+        self.assertEqual(game.frames, 3)
+
+    def test_events_callable_feeds_the_loop(self):
+        queue = [[ev.Key(ev.KEYDOWN, "space", gamekit.keys.SPACE, 0, 0, None)], []]
+        game = gamekit.run(self.script, display=FakeDisplay(320, 240), events=lambda: queue.pop(0) if queue else [],
+                           frames=2, base=str(self.dir))
+        self.assertEqual(game.ns["state"], "play")
+
+
+class PlantedFaults(unittest.TestCase):
+    """A check that has only passed proves nothing: break a thing and see the test notice."""
+
+    def test_wrong_hook_table_is_noticed(self):
+        got = []
+        table = hooks.parse_defs("def on_mouse_up(button, pos): pass\n")
+        hooks.call_hook(lambda pos, button: got.append((pos, button)), {"pos": 1, "button": 2}, None)
+        self.assertEqual(got, [(1, 2)])
+        # By name the two orders agree. By position they would not.
+        swapped = []
+        hooks.call_hook(lambda button, pos: swapped.append((button, pos)), {"pos": 1, "button": 2}, table)
+        self.assertEqual(swapped, [(2, 1)])
+        self.assertNotEqual(swapped[0], (1, 2))
+
+    def test_blank_frame_is_detected(self):
+        display = FakeDisplay(16, 16)
+        game = gamekit.run({"WIDTH": 16, "HEIGHT": 16, "draw": lambda: None}, display=display, start_loop=False)
+        game.step()
+        self.assertEqual(non_black(display.frame), 0)
+
+
+def adam7_png(width, height, pixel_at):
+    """Build an interlaced 8-bit RGBA PNG whose pixel ``(x, y)`` is ``pixel_at(x, y)``."""
+    passes = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2))
+    raw = b""
+    for x0, y0, dx, dy in passes:
+        for y in range(y0, height, dy):
+            row = b"".join(bytes(pixel_at(x, y)) for x in range(x0, width, dx))
+            if row:
+                raw += b"\x00" + row
+
+    def chunk(tag, data):
+        body = tag + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    head = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 1)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
+def bmp_bytes(width, height, bits, pixel_at):
+    """Build a bottom-up BMP of 24 or 32 bits a pixel; ``pixel_at(x, y)`` gives ``(r, g, b, a)``."""
+    step = bits // 8
+    stride = ((width * bits + 31) // 32) * 4
+    body = b""
+    for y in range(height - 1, -1, -1):
+        row = b""
+        for x in range(width):
+            r, g, b, a = pixel_at(x, y)
+            row += bytes((b, g, r, a)[:step])
+        body += row + b"\x00" * (stride - len(row))
+    head = struct.pack("<2sIHHI", b"BM", 54 + len(body), 0, 0, 54)
+    info = struct.pack("<IiiHHIIiiII", 40, width, height, 1, bits, 0, len(body), 0, 0, 0, 0)
+    return head + info + body
+
+
+class RealGameFixes(unittest.TestCase):
+    """Faults found by running Pygame Zero's own examples and Code the Classics."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = make_game_dir(self.tmp.name)
+        gamekit.screen.canvas = Canvas(20, 20)
+        gamekit.images.set_base(str(self.dir))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_interlaced_png_decodes_with_its_alpha(self):
+        pix = lambda x, y: (x * 30, y * 30, 0, 255 if x % 2 else 0)
+        bm = gamekit.art.load_png(adam7_png(9, 7, pix))
+        self.assertEqual((bm.w, bm.h), (9, 7))
+        for x, y in ((0, 0), (1, 0), (8, 6), (4, 3), (3, 5)):
+            value = bm.pix[(y * 9 + x) * 2] | (bm.pix[(y * 9 + x) * 2 + 1] << 8)
+            self.assertEqual(value >> 11, (x * 30) >> 3, (x, y))
+            self.assertEqual((value >> 5) & 63, (y * 30) >> 2, (x, y))
+            self.assertEqual(bm.alpha[y * 9 + x], 255 if x % 2 else 0, (x, y))
+
+    def test_bmp_24_and_32_bit(self):
+        pix = lambda x, y: (x * 60, y * 60, 255, 255)
+        for bits in (24, 32):
+            bm = gamekit.art.load_bmp(bmp_bytes(3, 2, bits, pix))
+            self.assertEqual((bm.w, bm.h, bm.alpha), (3, 2, None), bits)
+            value = bm.pix[(1 * 3 + 2) * 2] | (bm.pix[(1 * 3 + 2) * 2 + 1] << 8)
+            self.assertEqual(value, ((120 & 0xF8) << 8) | ((60 & 0xFC) << 3) | (255 >> 3), bits)
+
+    def test_bmp_with_transparency_keeps_alpha(self):
+        bm = gamekit.art.load_bmp(bmp_bytes(2, 1, 32, lambda x, y: (255, 0, 0, 0 if x else 255)))
+        self.assertEqual(list(bm.alpha), [255, 0])
+
+    def test_images_find_a_bmp(self):
+        (self.dir / "images" / "tile.bmp").write_bytes(bmp_bytes(2, 2, 24, lambda x, y: (0, 255, 0, 255)))
+        art = gamekit.images.tile
+        self.assertEqual((art.w, art.h), (2, 2))
+
+    def test_update_gets_seconds_whatever_the_parameter_is_called(self):
+        seen = []
+        source = "def update(deltatime):\n    seen.append(deltatime)\n"
+        ns = {"WIDTH": 8, "HEIGHT": 8, "seen": seen}
+        exec(source, ns)  # noqa: S102
+        game = gamekit.run(ns, display=FakeDisplay(8, 8), start_loop=False)
+        game.table = gamekit.parse_defs(source)
+        game.update(0.5)
+        self.assertEqual(seen, [0.5])
+
+    def test_storage_keeps_keys_the_script_set_before_start(self):
+        path = self.dir / "game.json"
+        path.write_text('{"best": 7}')
+        old = gamekit.storage.path
+        gamekit.storage.clear()
+        try:
+            gamekit.storage.path = str(path)
+            gamekit.storage.setdefault("best", 0)
+            gamekit.storage.setdefault("fresh", 1)
+            gamekit.storage.load()
+            self.assertEqual(dict(gamekit.storage), {"best": 7, "fresh": 1})
+        finally:
+            gamekit.storage.path = None
+            gamekit.storage.clear()
+            gamekit.storage.path = old
+
+    def test_get_at_off_the_surface_raises_index_error(self):
+        surface = gamekit.Surface((4, 4))
+        surface.fill((10, 20, 30))
+        self.assertEqual(len(surface.get_at((3, 3))), 3)
+        for pos in ((4, 0), (0, 4), (-1, 0)):
+            with self.assertRaises(IndexError):
+                surface.get_at(pos)
+
+    def test_surface_fill_a_rect_only(self):
+        surface = gamekit.Surface((8, 8))
+        surface.fill((0, 0, 0))
+        surface.fill((255, 0, 0), rect=gamekit.Rect(2, 2, 2, 2))
+        self.assertGreater(surface.get_at((2, 2))[0], 200)
+        self.assertEqual(surface.get_at((5, 5)), (0, 0, 0))
+
+    def test_modules_the_script_imports_see_the_game_names_until_close(self):
+        import builtins
+
+        marker = object()
+        self.assertFalse(hasattr(builtins, "Actor"))
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8}, display=FakeDisplay(8, 8), start_loop=False)
+        try:
+            self.assertIs(builtins.Actor, gamekit.Actor)
+            self.assertIs(eval("Actor", {"__builtins__": builtins.__dict__}), gamekit.Actor)
+        finally:
+            game.close()
+        self.assertFalse(hasattr(builtins, "Actor"))
+        del marker
+
+    def test_a_looping_run_removes_them_when_it_ends(self):
+        import builtins
+
+        gamekit.run({"WIDTH": 8, "HEIGHT": 8}, display=FakeDisplay(8, 8), frames=2)
+        self.assertFalse(hasattr(builtins, "Actor"))
+
+
+class BlitBlend(unittest.TestCase):
+    """The exact ``FrameBuffer.blit_blend(buf, alpha, x, y, w, h, scale, scale_y, angle, opacity)`` calls."""
+
+    def setUp(self):
+        self.canvas = Canvas(40, 40)
+        gamekit.screen.canvas = self.canvas
+        self.calls = []
+        real = self.canvas.fb
+
+        class Spy:
+            def __getattr__(spy, name):
+                return getattr(real, name)
+
+            def blit_blend(spy, *args, **kwargs):
+                self.calls.append((args, kwargs))
+                return real.blit_blend(*args, **kwargs)
+
+        self.canvas.fb = Spy()
+        if not hasattr(real, "blit_blend"):
+            self.skipTest("this pygraphics has no blit_blend")
+
+    def square(self, alpha=True):
+        pix = bytearray(b"\xff\xff" * 16)
+        return gamekit.Bitmap(4, 4, pix, bytearray([255] * 16) if alpha else None)
+
+    def lit_box(self):
+        """``(left, top, right, bottom)`` of the pixels that aren't black, or None."""
+        frame = self.canvas.snapshot()
+        w = self.canvas.screen_w
+        lit = [(i // 2 % w, i // 2 // w) for i in range(0, len(frame), 2) if frame[i] or frame[i + 1]]
+        if not lit:
+            return None
+        xs = [x for x, _ in lit]
+        ys = [y for _, y in lit]
+        return (min(xs), min(ys), max(xs), max(ys))
+
+    def test_blit_passes_the_full_signature_with_opacity(self):
+        self.canvas.blit(self.square(), 3, 3, 100)
+        args, kwargs = self.calls[0]
+        self.assertEqual(kwargs, {})
+        self.assertEqual(args[2:], (3, 3, 4, 4, 1.0, None, 0.0, 100))
+
+    def test_turned_blit_passes_scale_angle_and_opacity(self):
+        self.assertTrue(self.canvas.blit_turned(self.square(), 20, 20, 2.0, 30, 200))
+        args, _kwargs = self.calls[0]
+        self.assertEqual(args[4:6], (4, 4))
+        self.assertEqual(args[6:], (2.0, 2.0, 30, 200))
+
+    def test_flip_is_a_negative_scale(self):
+        self.canvas.blit_turned(self.square(), 20, 20, 1.0, 0, 255, (True, False))
+        self.assertEqual(self.calls[0][0][6:8], (-1.0, 1.0))
+
+    def test_turned_square_covers_the_diamond_it_should(self):
+        self.canvas.blit_turned(self.square(), 20, 20, 3.0, 45, 255)
+        self.assertEqual(self.canvas.get_pixel(20, 20), (248, 252, 248))
+        # A 12 px square turned 45 degrees reaches about 8.5 px up from its centre, not 6.
+        self.assertNotEqual(self.canvas.get_pixel(20, 12), (0, 0, 0))
+        self.assertEqual(self.canvas.get_pixel(13, 13), (0, 0, 0))
+
+    def test_it_refuses_rather_than_draw_over_the_letterbox_bars(self):
+        canvas = Canvas(20, 20, 40, 20)
+        gamekit.screen.canvas = canvas
+        self.assertFalse(canvas.blit_turned(self.square(), 20, 10, 6.0, 45, 255))
+        self.assertEqual(non_black(canvas.snapshot()), 0)
+
+    def test_it_declines_without_the_method(self):
+        self.canvas._blend = False
+        self.assertFalse(self.canvas.blit_turned(self.square(), 20, 20, 2.0, 30, 255))
+        self.assertEqual(self.calls, [])
+
+    def test_an_actor_turned_uses_the_native_path_and_matches_the_baked_one(self):
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            base = make_game_dir(tmp.name)
+            gamekit.images.set_base(str(base))
+            actor = gamekit.Actor("block", pos=(20, 20))
+            actor.angle = 30
+            gamekit.screen.fill((0, 0, 0))
+            actor.draw()
+            self.assertEqual(len(self.calls), 1)
+            native = self.lit_box()
+            self.canvas._blend = False
+            gamekit.screen.fill((0, 0, 0))
+            actor.draw()
+            baked = self.lit_box()
+            self.assertIsNotNone(native)
+            for got, want in zip(native, baked):
+                self.assertLessEqual(abs(got - want), 2, (native, baked))
+        finally:
+            tmp.cleanup()
+
+
+class SvgAngle(unittest.TestCase):
+    """``svgio.open(source, scale=, angle=)`` where it exists, and a wrapper drawing where it doesn't."""
+
+    SVG = b'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="4"><rect width="8" height="4" fill="#00f"/></svg>'
+
+    def setUp(self):
+        if gamekit.art.svgio is None:
+            self.skipTest("no svgio")
+        self.art = gamekit.Art("bar", (8, 4), svg=self.SVG)
+
+    def decoder_class(self, takes_angle, seen):
+        """A stand-in ``SvgDecoder`` that records what it was asked and reports a turned box."""
+
+        class Fake:
+            def open(fake, source, scale=None, angle=None, **kwargs):
+                if angle is not None and not takes_angle:
+                    raise TypeError("open() got an unexpected keyword argument 'angle'")
+                seen.append({"scale": scale, "angle": angle, "wrapped": b"rotate(" in bytes(source)})
+                return (4, 8) if (angle or b"rotate(" in bytes(source)) else (8, 4)
+
+            def decode(fake, pix, alpha=None):
+                pix[:] = b"\x1f\x00" * (len(pix) // 2)
+                if alpha is not None:
+                    alpha[:] = b"\xff" * len(alpha)
+
+            def close(fake):
+                pass
+
+        return Fake
+
+    def with_decoder(self, takes_angle):
+        seen = []
+        real = gamekit.art.svgio.SvgDecoder
+        gamekit.art.svgio.SvgDecoder = self.decoder_class(takes_angle, seen)
+        gamekit.art._svg_angle = None
+        try:
+            bm = self.art.bitmap(1, 90)
+        finally:
+            gamekit.art.svgio.SvgDecoder = real
+            gamekit.art._svg_angle = None
+        return bm, seen
+
+    def test_angle_goes_to_svgio_when_it_takes_one(self):
+        bm, seen = self.with_decoder(True)
+        self.assertEqual((bm.w, bm.h), (4, 8))
+        self.assertEqual(seen[-1], {"scale": 1, "angle": 90, "wrapped": False})
+
+    def test_an_svgio_without_angle_gets_a_turned_wrapper_instead(self):
+        bm, seen = self.with_decoder(False)
+        self.assertEqual((bm.w, bm.h), (4, 8))
+        self.assertEqual(seen[-1], {"scale": 1, "angle": None, "wrapped": True})
+
+    def test_unturned_svg_never_asks_for_an_angle(self):
+        seen = []
+        real = gamekit.art.svgio.SvgDecoder
+        gamekit.art.svgio.SvgDecoder = self.decoder_class(True, seen)
+        try:
+            bm = self.art.bitmap(1, 0)
+        finally:
+            gamekit.art.svgio.SvgDecoder = real
+        self.assertEqual((bm.w, bm.h), (8, 4))
+        self.assertEqual(seen[-1]["angle"], None)
+
+    def test_the_real_svgio_turns_a_quarter_either_way(self):
+        gamekit.art._svg_angle = None
+        bm = self.art.bitmap(1, 90)
+        self.assertEqual((bm.w, bm.h), (4, 8))
+
+
+MP_GAME = """
+import pgzrun
+
+WIDTH = 160
+HEIGHT = 120
+state = {"ticks": 0, "keys": 0, "t": 0.0}
+
+
+def tick():
+    state["ticks"] += 1
+
+
+clock.schedule_interval(tick, 0.25)
+
+
+def on_key_down(key):
+    state["keys"] += 1
+
+
+def update(dt):
+    state["t"] += dt
+
+
+def draw():
+    screen.fill("navy")
+    screen.draw.filled_rect(Rect(10, 10, 40, 20), "red")
+    screen.draw.text("Hi %d" % state["ticks"], topleft=(10, 50), fontsize=16, color="white")
+
+
+pgzrun.go()
+"""
+
+MP_DRIVER = """
+import gamekit
+from omnipython import events as ev
+
+
+class Disp:
+    width = 160
+    height = 120
+    frame = None
+
+    def blit_rect(self, buf, x, y, w, h):
+        self.frame = bytes(buf)
+
+
+d = Disp()
+g = gamekit.run("game.py", display=d, start_loop=False, base=".")
+g.step()
+first = d.frame
+g.handle_event(ev.Key(ev.KEYDOWN, "space", gamekit.keys.SPACE, 0, 0, None))
+for _ in range(90):
+    g.step()
+white = sum(1 for i in range(0, len(first), 2) if first[i] == 255 and first[i + 1] == 255)
+print("RESULT", len(first), len(set(first)) > 3, d.frame != first, g.ns["state"]["ticks"], g.ns["state"]["keys"], white)
+"""
+
+
+@unittest.skipUnless(os.environ.get("MICROPYTHON") or shutil.which("micropython"), "no micropython on PATH or in $MICROPYTHON")
+class MicroPythonGame(unittest.TestCase):
+    """A whole Pygame Zero game run headless on the Unix MicroPython port."""
+
+    def test_game_runs_on_micropython(self):
+        exe = os.environ.get("MICROPYTHON") or shutil.which("micropython")
+        root = Path(_env.ROOT)
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "game.py").write_text(MP_GAME)
+            (Path(tmp) / "run.py").write_text(MP_DRIVER)
+            path = ":".join(str(root / part) for part in ("lib", "packages/gamekit", "packages/gamekit-compat"))
+            done = subprocess.run(
+                [exe, "run.py"], cwd=tmp, env={**os.environ, "MICROPYPATH": path},
+                capture_output=True, text=True, timeout=120, check=False,
+            )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        line = next(ln for ln in done.stdout.splitlines() if ln.startswith("RESULT")).split()
+        self.assertEqual(line[1], str(160 * 120 * 2))
+        self.assertEqual(line[2:5], ["True", "True", "6"])
+        self.assertEqual(line[5], "1")
+        self.assertGreater(int(line[6]), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

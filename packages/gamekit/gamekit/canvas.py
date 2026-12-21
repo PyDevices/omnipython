@@ -1,0 +1,422 @@
+# SPDX-FileCopyrightText: 2026 Brad Barnett
+#
+# SPDX-License-Identifier: MIT
+
+# Board code formats with %, as the other board libraries do.
+# ruff: noqa: UP031
+
+"""The pixels a game draws into: a framebuffer, the logical canvas over it, and blits."""
+
+import math
+import struct
+
+import pygraphics
+
+from .colors import rgba, to565
+
+_unpack_from = struct.unpack_from
+_pack_into = struct.pack_into
+
+
+class Bitmap:
+    """A picture in device pixels: RGB565 bytes and, if it has soft edges, one alpha byte a pixel.
+
+    Args:
+        w (int): Width in pixels.
+        h (int): Height in pixels.
+        pix (bytearray): ``w * h * 2`` bytes of native-order RGB565.
+        alpha (bytearray | None): ``w * h`` bytes of opacity, or None if it is opaque.
+    """
+
+    def __init__(self, w, h, pix, alpha=None):
+        self.w = w
+        self.h = h
+        self.pix = pix
+        self.alpha = alpha
+
+    def scaled(self, nw, nh):
+        """Return a copy resized to ``nw`` by ``nh`` by nearest pixel."""
+        nw = max(1, int(nw))
+        nh = max(1, int(nh))
+        if nw == self.w and nh == self.h:
+            return self
+        cols = [(x * self.w) // nw for x in range(nw)]
+        pix = bytearray(nw * nh * 2)
+        alpha = bytearray(nw * nh) if self.alpha is not None else None
+        fmt = "<%dH" % nw
+        last = -1
+        row = None
+        arow = None
+        for y in range(nh):
+            sy = (y * self.h) // nh
+            if sy != last:
+                last = sy
+                src = _unpack_from("<%dH" % self.w, self.pix, sy * self.w * 2)
+                row = [src[c] for c in cols]
+                if alpha is not None:
+                    a = self.alpha[sy * self.w:(sy + 1) * self.w]
+                    arow = bytes([a[c] for c in cols])
+            _pack_into(fmt, pix, y * nw * 2, *row)
+            if alpha is not None:
+                alpha[y * nw:(y + 1) * nw] = arow
+        return Bitmap(nw, nh, pix, alpha)
+
+    def flipped(self, horizontal, vertical):
+        """Return a mirrored copy."""
+        pix = bytearray(len(self.pix))
+        alpha = bytearray(len(self.alpha)) if self.alpha is not None else None
+        w, h = self.w, self.h
+        for y in range(h):
+            sy = h - 1 - y if vertical else y
+            row = _unpack_from("<%dH" % w, self.pix, sy * w * 2)
+            if horizontal:
+                row = row[::-1]
+            _pack_into("<%dH" % w, pix, y * w * 2, *row)
+            if alpha is not None:
+                a = self.alpha[sy * w:(sy + 1) * w]
+                alpha[y * w:(y + 1) * w] = a[::-1] if horizontal else a
+        return Bitmap(w, h, pix, alpha)
+
+    def rotated(self, degrees):
+        """Return a copy turned counter-clockwise by ``degrees``, grown to hold every corner.
+
+        The new corners are transparent. Pixels are taken from the nearest source pixel.
+        """
+        import math
+
+        rad = math.radians(degrees)
+        cos_a = math.cos(rad)
+        sin_a = math.sin(rad)
+        w, h = self.w, self.h
+        nw = max(1, math.ceil(abs(w * cos_a) + abs(h * sin_a) - 1e-6))
+        nh = max(1, math.ceil(abs(w * sin_a) + abs(h * cos_a) - 1e-6))
+        pix = bytearray(nw * nh * 2)
+        alpha = bytearray(nw * nh)
+        src_alpha = self.alpha
+        scx = w / 2.0
+        scy = h / 2.0
+        dcx = nw / 2.0
+        dcy = nh / 2.0
+        src = memoryview(self.pix)
+        for y in range(nh):
+            dy = y + 0.5 - dcy
+            base = y * nw
+            for x in range(nw):
+                dx = x + 0.5 - dcx
+                sx = int(dx * cos_a - dy * sin_a + scx)
+                sy = int(dx * sin_a + dy * cos_a + scy)
+                if 0 <= sx < w and 0 <= sy < h:
+                    at = sy * w + sx
+                    pix[(base + x) * 2:(base + x) * 2 + 2] = src[at * 2:at * 2 + 2]
+                    alpha[base + x] = src_alpha[at] if src_alpha is not None else 255
+        return Bitmap(nw, nh, pix, alpha)
+
+
+def _clip(x, y, w, h, bx0, by0, bx1, by1):
+    """Clip ``x, y, w, h`` to a box; return ``(sx, sy, w, h)`` of what survives or None."""
+    x0 = max(x, bx0)
+    y0 = max(y, by0)
+    x1 = min(x + w, bx1)
+    y1 = min(y + h, by1)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    return x0 - x, y0 - y, x1 - x0, y1 - y0
+
+
+def _blend565(dst, src, alpha):
+    """Blend one RGB565 pixel over another at 0..255 opacity."""
+    inv = 255 - alpha
+    r = (((src >> 11) & 31) * alpha + ((dst >> 11) & 31) * inv) // 255
+    g = (((src >> 5) & 63) * alpha + ((dst >> 5) & 63) * inv) // 255
+    b = ((src & 31) * alpha + (dst & 31) * inv) // 255
+    return (r << 11) | (g << 5) | b
+
+
+class Canvas:
+    """The framebuffer a game draws into, and the transform from its logical size.
+
+    A game's ``WIDTH`` and ``HEIGHT`` are the logical canvas. It is scaled by the largest
+    factor that fits the screen and centred, and the bars left over stay black. Everything
+    takes logical coordinates and turns them into device pixels here, so art is baked at the
+    device size once and never resized per frame. When the logical size equals the screen,
+    the scale is 1 and nothing is converted.
+
+    Args:
+        width (int): Logical width.
+        height (int): Logical height.
+        screen_w (int | None): Device width, ``width`` if omitted.
+        screen_h (int | None): Device height, ``height`` if omitted.
+    """
+
+    def __init__(self, width, height, screen_w=None, screen_h=None):
+        self.width = width
+        self.height = height
+        self.screen_w = screen_w or width
+        self.screen_h = screen_h or height
+        self.scale = min(self.screen_w / width, self.screen_h / height)
+        if abs(self.scale - 1) < 1e-9:
+            self.scale = 1
+        self.out_w = max(1, round(width * self.scale))
+        self.out_h = max(1, round(height * self.scale))
+        self.ox = (self.screen_w - self.out_w) // 2
+        self.oy = (self.screen_h - self.out_h) // 2
+        self.buf = bytearray(self.screen_w * self.screen_h * 2)
+        self.fb = pygraphics.FrameBuffer(self.buf, self.screen_w, self.screen_h, pygraphics.RGB565, areas=False)
+        self.letterboxed = self.out_w != self.screen_w or self.out_h != self.screen_h
+        self._blend = None
+
+    # -- logical to device ----------------------------------------------------
+
+    def dx(self, x):
+        """Device column of a logical x."""
+        return self.ox + round(x * self.scale)
+
+    def dy(self, y):
+        """Device row of a logical y."""
+        return self.oy + round(y * self.scale)
+
+    def ds(self, length):
+        """Device length of a logical length, at least 1 for anything above 0."""
+        value = round(length * self.scale)
+        return value if value > 0 or length <= 0 else 1
+
+    def logical(self, px, py):
+        """Logical point under a device pixel."""
+        return ((px - self.ox) / self.scale, (py - self.oy) / self.scale)
+
+    def device_rect(self, x, y, w, h):
+        """Device ``(x, y, w, h)`` for a logical rectangle; edges round, so neighbours tile."""
+        left = self.dx(x)
+        top = self.dy(y)
+        return left, top, self.dx(x + w) - left, self.dy(y + h) - top
+
+    # -- drawing --------------------------------------------------------------
+
+    def bars(self):
+        """Paint the letterbox bars black."""
+        if not self.letterboxed:
+            return
+        fb = self.fb
+        sw, sh = self.screen_w, self.screen_h
+        if self.oy:
+            fb.fill_rect(0, 0, sw, self.oy, 0)
+        if sh - self.oy - self.out_h > 0:
+            fb.fill_rect(0, self.oy + self.out_h, sw, sh - self.oy - self.out_h, 0)
+        if self.ox:
+            fb.fill_rect(0, self.oy, self.ox, self.out_h, 0)
+        if sw - self.ox - self.out_w > 0:
+            fb.fill_rect(self.ox + self.out_w, self.oy, sw - self.ox - self.out_w, self.out_h, 0)
+
+    def clear(self, color=(0, 0, 0)):
+        """Fill the whole logical canvas with a colour."""
+        r, g, b, _ = rgba(color)
+        self.fb.fill_rect(self.ox, self.oy, self.out_w, self.out_h, to565(r, g, b))
+
+    def fill_rect(self, x, y, w, h, color):
+        """Fill a logical rectangle, blending if the colour has an alpha below 255."""
+        dx, dy, dw, dh = self.device_rect(x, y, w, h)
+        r, g, b, a = rgba(color)
+        clipped = _clip(dx, dy, dw, dh, self.ox, self.oy, self.ox + self.out_w, self.oy + self.out_h)
+        if clipped is None:
+            return
+        sx, sy, cw, ch = clipped
+        if a >= 255:
+            self.fb.fill_rect(dx + sx, dy + sy, cw, ch, to565(r, g, b))
+        elif a > 0:
+            self.blend_mask(bytes([255]) * (cw * ch), cw, ch, dx + sx, dy + sy, (r, g, b), a)
+
+    def pixel(self, x, y, color):
+        """Set one device pixel at a logical point, ignoring any alpha."""
+        px = self.dx(x)
+        py = self.dy(y)
+        if self.ox <= px < self.ox + self.out_w and self.oy <= py < self.oy + self.out_h:
+            r, g, b, _ = rgba(color)
+            self.fb.pixel(px, py, to565(r, g, b))
+
+    def get_pixel(self, x, y):
+        """Return ``(r, g, b)`` at a logical point.
+
+        Raises:
+            IndexError: If the point is outside the canvas, as ``pygame``'s ``get_at`` does.
+        """
+        px = self.dx(x)
+        py = self.dy(y)
+        if not (self.ox <= px < self.ox + self.out_w and self.oy <= py < self.oy + self.out_h):
+            raise IndexError("pixel index out of range")
+        value = self.fb.pixel(px, py)
+        return ((value >> 11) << 3, ((value >> 5) & 63) << 2, (value & 31) << 3)
+
+    def line(self, x0, y0, x1, y1, color, width=1):
+        """Draw a line between logical points, about ``width`` logical units thick."""
+        r, g, b, _ = rgba(color)
+        c = to565(r, g, b)
+        ax, ay, bx, by = self.dx(x0), self.dy(y0), self.dx(x1), self.dy(y1)
+        thick = max(1, self.ds(width))
+        steep = abs(by - ay) > abs(bx - ax)
+        for k in range(thick):
+            off = k - thick // 2
+            if steep:
+                self.fb.line(ax + off, ay, bx + off, by, c)
+            else:
+                self.fb.line(ax, ay + off, bx, by + off, c)
+
+    def rect_outline(self, x, y, w, h, color, width=1):
+        """Draw the edge of a logical rectangle."""
+        r, g, b, _ = rgba(color)
+        c = to565(r, g, b)
+        dx, dy, dw, dh = self.device_rect(x, y, w, h)
+        for k in range(max(1, self.ds(width))):
+            if dw - 2 * k <= 0 or dh - 2 * k <= 0:
+                break
+            self.fb.rect(dx + k, dy + k, dw - 2 * k, dh - 2 * k, c, False)
+
+    def circle(self, x, y, radius, color, width=1, filled=False):
+        """Draw a circle at a logical centre."""
+        r, g, b, _ = rgba(color)
+        c = to565(r, g, b)
+        cx, cy, rad = self.dx(x), self.dy(y), self.ds(radius)
+        if filled:
+            self.fb.circle(cx, cy, rad, c, True)
+            return
+        for k in range(max(1, self.ds(width))):
+            if rad - k < 0:
+                break
+            self.fb.circle(cx, cy, rad - k, c, False)
+
+    # -- blending -------------------------------------------------------------
+
+    def blend_mask(self, mask, mw, mh, x, y, rgb, opacity=255):
+        """Draw one colour through a coverage mask whose top-left sits at device ``(x, y)``.
+
+        Args:
+            mask (bytes): ``mw * mh`` bytes, 0 for nothing and 255 for solid.
+            rgb (tuple): ``(r, g, b)`` or a per-row list of them, ``mh`` long.
+            opacity (int): 0 to 255, multiplied into the mask.
+        """
+        clipped = _clip(x, y, mw, mh, 0, 0, self.screen_w, self.screen_h)
+        if clipped is None:
+            return
+        sx, sy, cw, ch = clipped
+        rows = isinstance(rgb, list)
+        if not rows:
+            colour = to565(*rgb[:3])
+        buf = self.buf
+        fmt = "<%dH" % cw
+        for j in range(ch):
+            mrow = mask[(sy + j) * mw + sx:(sy + j) * mw + sx + cw]
+            if opacity < 255:
+                mrow = bytes([(v * opacity) // 255 for v in mrow])
+            if not any(mrow):
+                continue
+            if rows:
+                colour = to565(*rgb[sy + j][:3])
+            at = ((y + sy + j) * self.screen_w + x + sx) * 2
+            if mrow.count(b"\xff") == cw:
+                _pack_into(fmt, buf, at, *([colour] * cw))
+                continue
+            dst = list(_unpack_from(fmt, buf, at))
+            for i in range(cw):
+                a = mrow[i]
+                if a == 0:
+                    continue
+                dst[i] = colour if a == 255 else _blend565(dst[i], colour, a)
+            _pack_into(fmt, buf, at, *dst)
+
+    def blit(self, bitmap, x, y, opacity=255):
+        """Draw a bitmap with its top-left at device ``(x, y)``, through its alpha and ``opacity``."""
+        w, h = bitmap.w, bitmap.h
+        clipped = _clip(x, y, w, h, self.ox, self.oy, self.ox + self.out_w, self.oy + self.out_h)
+        if clipped is None:
+            return
+        sx, sy, cw, ch = clipped
+        if self._blend is None:
+            self._blend = self._probe_blend()
+        if self._blend and (bitmap.alpha is not None or opacity < 255):
+            self.fb.blit_blend(bitmap.pix, bitmap.alpha, x, y, w, h, 1.0, None, 0.0, opacity)
+            return
+        pix = bitmap.pix
+        alpha = bitmap.alpha
+        buf = self.buf
+        fmt = "<%dH" % cw
+        opaque = alpha is None and opacity >= 255
+        for j in range(ch):
+            at = ((y + sy + j) * self.screen_w + x + sx) * 2
+            so = ((sy + j) * w + sx) * 2
+            if opaque:
+                buf[at:at + cw * 2] = pix[so:so + cw * 2]
+                continue
+            if alpha is None:
+                arow = bytes([opacity]) * cw
+            else:
+                arow = alpha[(sy + j) * w + sx:(sy + j) * w + sx + cw]
+                if opacity < 255:
+                    arow = bytes([(v * opacity) // 255 for v in arow])
+            if not any(arow):
+                continue
+            if arow.count(b"\xff") == cw:
+                buf[at:at + cw * 2] = pix[so:so + cw * 2]
+                continue
+            src = _unpack_from(fmt, pix, so)
+            dst = list(_unpack_from(fmt, buf, at))
+            for i in range(cw):
+                a = arow[i]
+                if a == 0:
+                    continue
+                dst[i] = src[i] if a == 255 else _blend565(dst[i], src[i], a)
+            _pack_into(fmt, buf, at, *dst)
+
+    def blit_turned(self, bitmap, cx, cy, scale, degrees, opacity=255, flip=None):
+        """Draw a bitmap scaled and turned about device ``(cx, cy)`` with pygraphics, if it can.
+
+        Uses ``FrameBuffer.blit_blend(buf, alpha, x, y, w, h, scale, scale_y, angle, opacity)``,
+        which turns counter-clockwise like ``Actor.angle``. Returns False without drawing when
+        pygraphics has no such method, or the result would cross the letterbox bars; the
+        caller then draws a bitmap baked at that size and angle.
+
+        Args:
+            bitmap (Bitmap): The picture at its own size.
+            cx (int): Device x of the picture's centre.
+            cy (int): Device y of the picture's centre.
+            scale (float): Device pixels per picture pixel.
+            degrees (float): Counter-clockwise turn.
+            opacity (int): 0 to 255.
+            flip (tuple | None): ``(horizontal, vertical)``.
+        """
+        if self._blend is None:
+            self._blend = self._probe_blend()
+        if not self._blend:
+            return False
+        rad = math.radians(degrees)
+        bw = bitmap.w * scale
+        bh = bitmap.h * scale
+        nw = math.ceil(abs(bw * math.cos(rad)) + abs(bh * math.sin(rad)) - 1e-6)
+        nh = math.ceil(abs(bw * math.sin(rad)) + abs(bh * math.cos(rad)) - 1e-6)
+        x = cx - nw // 2
+        y = cy - nh // 2
+        if self.letterboxed and (
+            x < self.ox or y < self.oy or x + nw > self.ox + self.out_w or y + nh > self.oy + self.out_h
+        ):
+            return False
+        sx = -scale if flip and flip[0] else scale
+        sy = -scale if flip and flip[1] else scale
+        self.fb.blit_blend(bitmap.pix, bitmap.alpha, x, y, bitmap.w, bitmap.h, sx, sy, degrees, opacity)
+        return True
+
+    def _probe_blend(self):
+        """Use ``FrameBuffer.blit_blend`` only if pygraphics has one that agrees with ours."""
+        fn = getattr(self.fb, "blit_blend", None)
+        if fn is None:
+            return False
+        try:
+            probe = pygraphics.FrameBuffer(bytearray(8), 2, 2, pygraphics.RGB565, areas=False)
+            probe.fill(0)
+            probe.blit_blend(bytes([0xFF, 0xFF] * 4), bytes([255, 0, 128, 255]), 0, 0, 2, 2, 1.0, None, 0.0, 255)
+            got = [probe.pixel(0, 0), probe.pixel(1, 0), probe.pixel(0, 1), probe.pixel(1, 1)]
+            want = [0xFFFF, 0, _blend565(0, 0xFFFF, 128), 0xFFFF]
+            return all(abs(a - b) <= 0x0841 for a, b in zip(got, want))
+        except Exception:  # noqa: BLE001 - any failure means the blend path is unusable
+            return False
+
+    def snapshot(self):
+        """Return the framebuffer's bytes, for tests and screenshots."""
+        return bytes(self.buf)

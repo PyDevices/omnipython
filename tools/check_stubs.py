@@ -43,6 +43,7 @@ SOURCES = [
     ROOT / "packages" / "pdwidgets" / "lib",
     ROOT / "packages" / "midiports",
     ROOT / "packages" / "endpointkit",
+    ROOT / "packages" / "gamekit",
     ROOT / "packages" / "icons",
 ]
 LISTS = ROOT / "tools" / "stubs"
@@ -96,17 +97,17 @@ def main():
         # Testing a package walks its submodules, so a listed package covers them.
         parents = [name.rsplit(".", n)[0] for n in range(name.count(".") + 1)]
         if not known.intersection(parents):
-            print("%s has a stub but is in neither tools/stubs/stubtest.txt nor mypy-only.txt" % name)
+            print(f"{name} has a stub but is in neither tools/stubs/stubtest.txt nor mypy-only.txt")
             status = 1
     for name in sorted(known - set(stub_modules())):
-        print("%s is listed in tools/stubs but has no stub" % name)
+        print(f"{name} is listed in tools/stubs but has no stub")
         status = 1
 
     with tempfile.TemporaryDirectory() as scratch:
         scratch = Path(scratch)
         stage(scratch)
         files = sorted(str(path) for path in scratch.rglob("*.pyi"))
-        print("== mypy over %d stubs" % len(files))
+        print(f"== mypy over {len(files)} stubs")
         status |= run([sys.executable, "-m", "mypy", "--no-incremental", "--no-site-packages", *files])
 
         env = dict(os.environ, MYPYPATH=str(scratch), PYTHONPATH=os.pathsep.join([*map(str, SOURCES), str(ROOT / "board_configs" / "desktop")]))
@@ -114,7 +115,7 @@ def main():
         env.setdefault("SDL_AUDIODRIVER", "dummy")
         allowlist = LISTS / "allowlist.txt"
         for name in args.modules or listed:
-            print("== stubtest %s" % name)
+            print(f"== stubtest {name}")
             command = ["timeout", "-s", "KILL", str(TIMEOUT), sys.executable, "-m", "mypy.stubtest"]
             command += ["--allowlist", str(allowlist), "--ignore-unused-allowlist", name]
             status |= run(command, env)

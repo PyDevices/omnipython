@@ -1,0 +1,27 @@
+{
+  "urls": [
+    [
+      "pgzrun.py",
+      "github:PyDevices/omnipython/packages/gamekit-compat/pgzrun.py"
+    ],
+    [
+      "enum.py",
+      "github:PyDevices/omnipython/packages/gamekit-compat/enum.py"
+    ],
+    [
+      "pgzero/__init__.py",
+      "github:PyDevices/omnipython/packages/gamekit-compat/pgzero/__init__.py"
+    ],
+    [
+      "pygame/__init__.py",
+      "github:PyDevices/omnipython/packages/gamekit-compat/pygame/__init__.py"
+    ]
+  ],
+  "deps": [
+    [
+      "github:PyDevices/omnipython/packages/gamekit",
+      "main"
+    ]
+  ],
+  "version": "0.0.1"
+}

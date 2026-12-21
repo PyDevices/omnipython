@@ -90,6 +90,7 @@ class TestTopLevelPackages(unittest.TestCase):
             shipped = set()
             for name, files in re.findall(r'package\(\s*"([^"]+)"\s*,\s*files=\(([^)]*)\)', manifest):
                 shipped.update(f"{name}/{f}" for f in re.findall(r'"([^"]+)"', files))
+            shipped.update(re.findall(r'^\s*module\(\s*"([^"]+)"', manifest, re.MULTILINE))
             shipped.update(f"{package}/{module}.py" for module in section.get("host-only", ()))
             # The index installs a required lib/ module as its own package.
             shipped.update(

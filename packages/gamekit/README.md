@@ -1,0 +1,78 @@
+# gamekit
+
+Write `draw()` and `update()`, and get a game. gamekit follows the shape of
+Pygame Zero: your script gets `Actor`, `screen`, `keyboard`, `clock`, `sounds`
+and the rest without importing them, and it runs on a board with a framebuffer
+screen, on a desktop and in a browser page. Your game's `WIDTH` and `HEIGHT`
+are scaled to the screen it finds and centred with black bars, so one script
+fits a 320x240 panel and a 1280x800 one.
+
+```python
+# game.py
+WIDTH = 320
+HEIGHT = 240
+
+ball = Actor("ball", pos=(160, 120))
+speed = 90
+
+
+def draw():
+    screen.fill("navy")
+    ball.draw()
+    screen.draw.text("Arrows move the ball", midtop=(160, 8), fontsize=18, color="white")
+
+
+def update(dt):
+    if keyboard.left:
+        ball.x -= speed * dt
+    if keyboard.right:
+        ball.x += speed * dt
+
+
+def on_mouse_down(pos):
+    ball.pos = pos
+```
+
+```python
+import gamekit
+
+gamekit.run("game.py")
+```
+
+Put pictures in `images/`, sounds in `sounds/` and tracks in `music/` beside
+the script. An `images/ball.svg` is drawn at the screen's own size, so it stays
+sharp whatever the screen is; if there is no SVG, a `ball.png`, `ball.jpg`
+(or `.jpeg`) or `ball.bmp` is used instead. PNG files can be plain or
+interlaced, and BMP files can have 8, 24 or 32 bits a pixel. JPEG needs the
+`jpegio` module in your firmware.
+
+## What you get
+
+- `Actor`, `Rect`, `ZRect`, `screen` and `screen.draw` (line, rect,
+  filled_rect, circle, filled_circle, text, textbox), `images`.
+- `keyboard`, `keys`, `mouse`, with a gamepad's buttons, hat and sticks mapped
+  to the arrows and space. Pass `touch=True` to `gamekit.run` and touches work
+  as arrows and space too.
+- `clock`, `animate` and its tweens, `sounds`, `music`, `tone`, `storage`.
+- Hooks `draw`, `update`, `on_key_down`, `on_key_up`, `on_mouse_down`,
+  `on_mouse_up`, `on_mouse_move` and `on_music_end`. Arguments are matched by
+  name, so `on_mouse_down(pos)` and `on_mouse_down(button, pos)` both work.
+
+`update()` with no argument is called in fixed 1/60 second steps; `update(dt)`
+gets the seconds since the last frame.
+
+## Limits
+
+- Ogg and MP3 music must already be 44100 Hz stereo. WAV files can be any rate.
+- Without a named font in `fonts/`, text uses the built-in 8x8 font scaled up.
+- Drawing a large, rotated picture in pure Python takes a while on a small
+  board; draw it at the size you need.
+
+Games written for Pygame Zero that import `pgzrun` or a bit of `pygame` run
+too: see [gamekit-compat](../gamekit-compat/README.md).
+
+## Test
+
+```bash
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python -m unittest discover -s tests -p "test_gamekit.py" -v
+```

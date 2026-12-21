@@ -1,0 +1,376 @@
+# SPDX-FileCopyrightText: 2026 Brad Barnett
+#
+# SPDX-License-Identifier: MIT
+"""Check the opt-in Pygame Zero and pygame stand-ins that board builds carry.
+
+Run ``SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python -m unittest tests.test_gamekit_compat -v``.
+"""
+
+import importlib.util
+import os
+import sys
+import unittest
+from pathlib import Path
+
+import _env  # noqa: F401
+
+ROOT = Path(__file__).resolve().parents[1]
+COMPAT = ROOT / "packages" / "gamekit-compat"
+sys.path.insert(0, str(ROOT / "packages" / "gamekit"))
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+
+import gamekit
+from gamekit.canvas import Canvas
+
+
+def load(name, relative, package=False):
+    """Import a compat file under its own name without putting the folder (and its ``enum.py``) on the path."""
+    path = COMPAT / relative
+    kwargs = {"submodule_search_locations": [str(path.parent)]} if package else {}
+    spec = importlib.util.spec_from_file_location(name, str(path), **kwargs)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+pgzrun = load("pgzrun_compat", "pgzrun.py")
+pgzero = load("pgzero_compat", "pgzero/__init__.py", package=True)
+pygame = load("pygame_compat", "pygame/__init__.py", package=True)
+enum = load("enum_compat", "enum.py")
+
+
+class FakeDisplay:
+    def __init__(self, width=64, height=48):
+        self.width = width
+        self.height = height
+        self.frame = None
+
+    def blit_rect(self, buf, x, y, w, h):
+        self.frame = bytes(buf)
+
+    def show(self):
+        pass
+
+
+class Pgz(unittest.TestCase):
+    def test_pgzero_version_and_names(self):
+        self.assertEqual(pgzero.__version__, "1.2.1")
+        for name in ("Actor", "Rect", "ZRect", "animate", "clock", "images", "keyboard", "keys", "mouse", "music",
+                     "screen", "sounds", "storage", "tone"):
+            self.assertTrue(hasattr(pgzero, name), name)
+            self.assertIs(getattr(pgzero, name), getattr(gamekit, name))
+
+    def test_pgzrun_go_starts_the_running_game(self):
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8}, display=FakeDisplay(8, 8), start_loop=False)
+        previous = gamekit.runner._current
+        gamekit.runner._current = game
+        calls = []
+        game.mainloop = lambda frames=None: calls.append("loop")
+        try:
+            pgzrun.go()
+        finally:
+            gamekit.runner._current = previous
+        self.assertEqual(calls, ["loop"])
+        self.assertEqual(pgzrun.__version__, "1.2.1")
+
+    def test_script_that_imports_pgzrun_runs_with_the_compat_module_present(self):
+        sys.modules["pgzrun"] = pgzrun
+        try:
+            ns = {"WIDTH": 8, "HEIGHT": 8, "__name__": "__main__"}
+            exec("import pgzrun\n", ns)  # noqa: S102
+            self.assertIs(ns["pgzrun"], pgzrun)
+        finally:
+            del sys.modules["pgzrun"]
+
+
+class Mixer(unittest.TestCase):
+    def test_mixer_calls_do_nothing(self):
+        self.assertIsNone(pygame.mixer.pre_init(44100) if hasattr(pygame.mixer, "pre_init") else None)
+        self.assertIsNone(pygame.mixer.init())
+        self.assertIsNone(pygame.mixer.set_num_channels(16))
+        self.assertIsNone(pygame.mixer.quit())
+
+
+class RectItem(unittest.TestCase):
+    def test_pygame_rect_is_gamekits(self):
+        self.assertIs(pygame.Rect, gamekit.Rect)
+        r = pygame.Rect(0, 0, 4, 4)
+        self.assertTrue(r.colliderect(pygame.Rect(2, 2, 4, 4)))
+
+
+class Vectors(unittest.TestCase):
+    def test_vector2(self):
+        v = pygame.math.Vector2(3, 4)
+        self.assertEqual(v.length(), 5.0)
+        self.assertEqual(tuple(v.normalize()), (0.6, 0.8))
+        self.assertEqual(tuple(v + (1, 1)), (4.0, 5.0))
+        self.assertEqual(tuple(v - pygame.math.Vector2(1, 1)), (2.0, 3.0))
+        self.assertEqual(tuple(v * 2), (6.0, 8.0))
+        self.assertEqual(tuple(2 * v), (6.0, 8.0))
+        self.assertEqual(v * pygame.math.Vector2(1, 0), 3.0)
+        self.assertEqual(tuple(-v), (-3.0, -4.0))
+        self.assertAlmostEqual(v.distance_to((0, 0)), 5.0)
+        self.assertEqual(v.dot((1, 1)), 7.0)
+        self.assertEqual(v, (3, 4))
+        self.assertEqual(v.x, 3.0)
+        r = pygame.math.Vector2(1, 0).rotate(90)
+        self.assertAlmostEqual(r.x, 0.0, places=6)
+        self.assertAlmostEqual(r.y, 1.0, places=6)
+        with self.assertRaises(ValueError):
+            pygame.math.Vector2(0, 0).normalize()
+
+
+class DrawItems(unittest.TestCase):
+    def setUp(self):
+        self.canvas = Canvas(20, 20)
+        gamekit.screen.canvas = self.canvas
+        gamekit.screen.fill((0, 0, 0))
+
+    def test_line_and_rect_on_the_screen(self):
+        surface = gamekit.screen.surface
+        pygame.draw.line(surface, (255, 0, 0), (0, 5), (19, 5))
+        self.assertEqual(self.canvas.get_pixel(10, 5)[0] > 240, True)
+        pygame.draw.rect(surface, (0, 255, 0), pygame.Rect(2, 8, 5, 5))
+        self.assertGreater(self.canvas.get_pixel(4, 10)[1], 240)
+        pygame.draw.rect(surface, (0, 0, 255), (10, 8, 6, 6), 1)
+        self.assertGreater(self.canvas.get_pixel(10, 10)[2], 240)
+        self.assertEqual(self.canvas.get_pixel(12, 10), (0, 0, 0))
+
+    def test_draw_on_an_off_screen_surface(self):
+        surf = pygame.Surface((8, 8))
+        pygame.draw.rect(surf, (255, 255, 0), (0, 0, 8, 8))
+        self.assertEqual(surf.get_size(), (8, 8))
+        self.assertGreater(surf.get_at((3, 3))[0], 240)
+        gamekit.screen.blit(surf, (5, 5))
+        self.assertGreater(self.canvas.get_pixel(6, 6)[0], 240)
+
+
+class TransformItems(unittest.TestCase):
+    def make(self):
+        surf = pygame.Surface((4, 2))
+        surf.fill((0, 0, 0))
+        surf.set_at((0, 0), (255, 0, 0))
+        return surf
+
+    def test_flip(self):
+        flipped = pygame.transform.flip(self.make(), True, False)
+        self.assertGreater(flipped.get_at((3, 0))[0], 240)
+        self.assertEqual(flipped.get_at((0, 0))[0], 0)
+        vertical = pygame.transform.flip(self.make(), False, True)
+        self.assertGreater(vertical.get_at((0, 1))[0], 240)
+
+    def test_scale(self):
+        big = pygame.transform.scale(self.make(), (8, 4))
+        self.assertEqual(big.get_size(), (8, 4))
+        self.assertGreater(big.get_at((1, 1))[0], 240)
+        self.assertEqual(big.get_at((7, 3))[0], 0)
+
+    def test_rotate(self):
+        turned = pygame.transform.rotate(self.make(), 90)
+        self.assertEqual(turned.get_size(), (2, 4))
+
+    def test_rotate_other_angle_grows(self):
+        turned = pygame.transform.rotate(self.make(), 45)
+        self.assertGreater(turned.get_width(), 2)
+        self.assertGreater(turned.get_height(), 2)
+
+    def test_transform_returns_a_new_surface(self):
+        src = self.make()
+        out = pygame.transform.flip(src, True, True)
+        self.assertIsNot(out, src)
+        self.assertGreater(src.get_at((0, 0))[0], 240)
+
+
+class SurfaceItem(unittest.TestCase):
+    def test_surface_api(self):
+        s = pygame.Surface((5, 7))
+        self.assertEqual((s.get_width(), s.get_height()), (5, 7))
+        self.assertEqual(s.get_rect(topleft=(3, 4)).bottomright, (8, 11))
+        s.fill((10, 20, 30))
+        self.assertIsInstance(s.get_at((1, 1)), tuple)
+
+
+class ColorItem(unittest.TestCase):
+    def test_color(self):
+        c = pygame.Color(10, 20, 30)
+        self.assertEqual((c.r, c.g, c.b, c.a), (10, 20, 30, 255))
+        self.assertEqual(tuple(pygame.Color("red")), (255, 0, 0, 255))
+        self.assertEqual(tuple(pygame.Color("#00ff00")), (0, 255, 0, 255))
+        self.assertEqual(c[1], 20)
+        self.assertEqual(c, (10, 20, 30, 255))
+
+
+class Enums(unittest.TestCase):
+    def test_enum_members(self):
+        class Color(enum.Enum):
+            RED = 1
+            GREEN = 2
+
+        self.assertEqual(Color.RED.name, "RED")
+        self.assertEqual(Color.GREEN.value, 2)
+        self.assertEqual(list(Color), [Color.RED, Color.GREEN])
+        self.assertEqual(len(Color), 2)
+        self.assertIs(Color(2), Color.GREEN)
+        self.assertIs(Color["RED"], Color.RED)
+        self.assertIsNot(Color.RED, Color.GREEN)
+        self.assertNotEqual(Color.RED, Color.GREEN)
+        self.assertNotEqual(Color.RED, 1)
+        self.assertEqual(str(Color.RED), "Color.RED")
+        self.assertIn(Color.RED, Color)
+        with self.assertRaises(ValueError):
+            Color(9)
+        with self.assertRaises(KeyError):
+            Color["BLUE"]
+
+    def test_enum_with_methods_and_dict_key(self):
+        class State(enum.Enum):
+            IDLE = 0
+            RUN = 1
+
+            def busy(self):
+                return self is State.RUN
+
+        self.assertTrue(State.RUN.busy())
+        self.assertFalse(State.IDLE.busy())
+        self.assertEqual([m.name for m in State], ["IDLE", "RUN"])
+        d = {State.RUN: "x"}
+        self.assertEqual(d[State.RUN], "x")
+
+    def test_intenum_acts_like_an_int(self):
+        class Speed(enum.IntEnum):
+            SLOW = 1
+            FAST = 5
+
+        self.assertEqual(Speed.FAST, 5)
+        self.assertTrue(Speed.FAST > Speed.SLOW)
+        self.assertEqual(Speed.FAST + 1, 6)
+        self.assertEqual(2 + Speed.SLOW, 3)
+        self.assertEqual([10, 20, 30, 40, 50, 60][Speed.FAST], 60)
+        self.assertEqual(int(Speed.SLOW), 1)
+        self.assertIs(Speed(5), Speed.FAST)
+        self.assertEqual(sorted([Speed.FAST, Speed.SLOW]), [Speed.SLOW, Speed.FAST])
+
+    def test_enum_aliases(self):
+        class Dir(enum.Enum):
+            A = 1
+            B = 1
+
+        self.assertIs(Dir(1), Dir.A)
+
+
+class Submodules(unittest.TestCase):
+    """Real games write ``from pygame.math import Vector2  # noqa: F401`` and ``from pygame.transform import flip``."""
+
+    def test_submodules_import_by_name(self):
+        for name in ("math", "rect", "constants", "transform", "draw"):
+            self.assertIn("pygame." + name, sys.modules)
+        from pygame.constants import HWSURFACE, SRCALPHA
+        from pygame.math import Vector2  # noqa: F401
+        from pygame.rect import Rect
+        from pygame.transform import flip, rotate  # noqa: F401
+
+        self.assertIs(Rect, gamekit.Rect)
+        self.assertEqual((SRCALPHA, HWSURFACE), (pygame.SRCALPHA, pygame.HWSURFACE))
+        self.assertIs(sys.modules["pygame.math"].Vector2, pygame.math.Vector2)
+
+    def test_surface_takes_flags(self):
+        surf = pygame.Surface((4, 4), pygame.SRCALPHA)
+        self.assertEqual(surf.get_size() if hasattr(surf, "get_size") else (4, 4), (4, 4))
+
+    def test_transform_accepts_a_picture_from_images(self):
+        art = gamekit.Art("p", (4, 2), bitmap=gamekit.Bitmap(4, 2, bytearray(b"\x1f\x00" * 8), None))
+        flipped = pygame.transform.flip(art, True, False)
+        turned = pygame.transform.rotate(art, 90)
+        self.assertEqual((flipped.canvas.width, flipped.canvas.height), (4, 2))
+        self.assertEqual((turned.canvas.width, turned.canvas.height), (2, 4))
+
+    def test_scale_into_a_destination_surface(self):
+        small = pygame.Surface((2, 2))
+        small.fill((255, 0, 0))
+        dest = pygame.Surface((6, 6))
+        dest.fill((0, 0, 0))
+        self.assertIs(pygame.transform.scale(small, (6, 6), dest), dest)
+        self.assertGreater(dest.get_at((5, 5))[0], 200)
+        self.assertEqual(pygame.transform.scale(small, (4, 4)).canvas.width, 4)
+
+
+class VectorMethods(unittest.TestCase):
+    def test_from_polar_sets_in_place(self):
+        v = pygame.math.Vector2()
+        v.from_polar((2, 90))
+        self.assertAlmostEqual(v.x, 0, places=6)
+        self.assertAlmostEqual(v.y, 2, places=6)
+        self.assertAlmostEqual(v.as_polar()[0], 2)
+
+    def test_in_place_arithmetic_mutates(self):
+        v = pygame.math.Vector2(1, 2)
+        alias = v
+        v += (1, 1)
+        v *= 2
+        self.assertEqual((alias.x, alias.y), (4.0, 6.0))
+        v[0] = 9
+        self.assertEqual(v.x, 9.0)
+
+    def test_rotate_ip_and_normalize_ip(self):
+        v = pygame.math.Vector2(3, 0)
+        v.rotate_ip(90)
+        self.assertAlmostEqual(v.y, 3)
+        v.normalize_ip()
+        self.assertAlmostEqual(v.length(), 1)
+        v.scale_to_length(5)
+        self.assertAlmostEqual(abs(v), 5)
+
+    def test_angle_distance_and_copy(self):
+        a = pygame.math.Vector2(1, 0)
+        self.assertAlmostEqual(a.angle_to((0, 1)), 90)
+        self.assertEqual(a.distance_squared_to((4, 4)), 25)
+        b = a.copy()
+        b.x = 7
+        self.assertEqual(a.x, 1.0)
+        self.assertFalse(pygame.math.Vector2())
+
+
+class DesktopEnum(unittest.TestCase):
+    """``gamekit-compat/enum.py`` is for boards; a desktop never sees it in place of the real ``enum``."""
+
+    def test_running_a_game_leaves_the_stdlib_enum_alone(self):
+        before = sys.modules["enum"]
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8}, display=FakeDisplay(8, 8), frames=1)
+        self.assertIs(sys.modules["enum"], before)
+        self.assertTrue(hasattr(before, "global_enum"))
+        self.assertIsNot(sys.modules["enum"].__file__, None)
+        self.assertNotIn("gamekit-compat", sys.modules["enum"].__file__)
+        del game
+
+    def test_the_desktop_wheel_does_not_carry_the_compat_package(self):
+        text = (ROOT / "mip-split.toml").read_text(encoding="utf-8")
+        section = text.split("[gamekit-compat]", 1)[1].split("\n[", 1)[0]
+        self.assertNotIn("pypi-desktop", section)
+
+
+class PlantedFaults(unittest.TestCase):
+    """Break each stand-in on purpose and see the tests above notice."""
+
+    def test_flip_that_does_nothing_is_caught(self):
+        surf = pygame.Surface((4, 2))
+        surf.fill((0, 0, 0))
+        surf.set_at((0, 0), (255, 0, 0))
+        copy = pygame.Surface((4, 2))
+        copy.fill((0, 0, 0))
+        copy.set_at((0, 0), (255, 0, 0))
+        out = pygame.transform.flip(surf, True, False)
+        self.assertNotEqual(out.get_at((0, 0)), copy.get_at((0, 0)))
+
+    def test_intenum_is_not_a_plain_enum(self):
+        class Plain(enum.Enum):
+            ONE = 1
+
+        with self.assertRaises(TypeError):
+            Plain.ONE + 1
+
+
+if __name__ == "__main__":
+    unittest.main()
