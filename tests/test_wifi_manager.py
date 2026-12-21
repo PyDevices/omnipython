@@ -40,12 +40,20 @@ def _toml(**values):
     return mock.patch.object(wm.boarddev, "_env_raw", lambda name: values.get(name))
 
 
+def _bare_drive():
+    """A board drive with no secrets.py on it, whatever the host has at ``/``."""
+    return mock.patch.object(wm.boarddev, "_drive", lambda platform=None: "/no-such-board-drive")
+
+
 class CredentialsTest(unittest.TestCase):
     """The network comes from settings.toml, through ``boarddev.env_get``."""
 
     def setUp(self):
         wm._secrets_warned = False
         self.addCleanup(setattr, wm, "_secrets_warned", False)
+        drive = _bare_drive()
+        drive.start()
+        self.addCleanup(drive.stop)
 
     def test_the_network_comes_from_settings_toml(self):
         with _toml(CIRCUITPY_WIFI_SSID="sample", CIRCUITPY_WIFI_PASSWORD="fake-pass"):
@@ -92,7 +100,7 @@ class SavingLeavesSettingsAloneTest(unittest.TestCase):
                 radio.join.side_effect = lambda ssid, password, timeout: None if ssid == "sample" else "not in range"
                 supervisor = types.SimpleNamespace(runtime=types.SimpleNamespace(serial_connected=True))
                 before = os.getcwd()
-                os.chdir(tmp)  # where the old code wrote its file
+                os.chdir(tmp)  # so a stray write of settings.toml or secrets.py would show up here
                 try:
                     with (
                         mock.patch.object(wm, "_radio", return_value=radio),
@@ -101,6 +109,7 @@ class SavingLeavesSettingsAloneTest(unittest.TestCase):
                         mock.patch.object(wm, "_remember", lambda ssid, password, hidden=False: remembered.append((ssid, password))),
                         mock.patch("builtins.input", lambda prompt="": next(answers)),
                         _toml(CIRCUITPY_WIFI_SSID="other", CIRCUITPY_WIFI_PASSWORD="fake-pass"),
+                        _bare_drive(),
                         contextlib.redirect_stdout(io.StringIO()),
                     ):
                         self.assertTrue(wm.connect_repl())
@@ -133,6 +142,7 @@ class SavingLeavesSettingsAloneTest(unittest.TestCase):
             mock.patch.object(wm, "_load", lambda: list(stored)),
             mock.patch("builtins.input", ask),
             _toml(),
+            _bare_drive(),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             self.assertTrue(wm.connect_repl())
@@ -659,6 +669,9 @@ class ConnectLinkTest(unittest.TestCase):
         toml = _toml(CIRCUITPY_WIFI_SSID="bench", CIRCUITPY_WIFI_PASSWORD="pw")
         toml.start()
         self.addCleanup(toml.stop)
+        drive = _bare_drive()
+        drive.start()
+        self.addCleanup(drive.stop)
         ntp = types.ModuleType("ntptime")
         ntp.settime = settime
         self._modules = {"ntptime": ntp}
@@ -1332,6 +1345,63 @@ class OldSecretsFileTest(_Patched):
         wm._start_join(radio)
         radio.start.assert_called_once_with("sec", "fake-pass")
 
+    def test_a_known_network_means_the_background_join_never_reads_the_file(self):
+        self._file(self.TRIPWIRE)
+        wm._known = self._saved["_known"]
+        radio = mock.Mock()
+        with _toml(CIRCUITPY_WIFI_SSID="home", CIRCUITPY_WIFI_PASSWORD="pw"):
+            wm._start_join(radio)
+        radio.start.assert_called_once_with("home", "pw")
+        self.assertFalse(hasattr(builtins, "_wm_imported"))
+        radio = mock.Mock()
+        self.stored = [{"ssid": "kept", "password": "pw2"}]
+        wm._start_join(radio)
+        radio.start.assert_called_once_with("kept", "pw2")
+        self.assertFalse(hasattr(builtins, "_wm_imported"))
+
+    def test_connect_repl_tries_settings_then_remembered_then_the_old_file(self):
+        self._file(self.GOOD)
+        wm._known = self._saved["_known"]
+        self.stored = [{"ssid": "kept", "password": "pw2"}]
+        radio = mock.Mock()
+        radio.ip.return_value = None
+        joined = []
+
+        def join(ssid, password, timeout):
+            joined.append(ssid)
+            return None if ssid == "sec" else "not in range"
+
+        radio.join.side_effect = join
+        with (
+            mock.patch.object(wm, "_radio", return_value=radio),
+            mock.patch.object(wm, "_remember", lambda ssid, password, hidden=False: None),
+            _toml(CIRCUITPY_WIFI_SSID="home", CIRCUITPY_WIFI_PASSWORD="pw"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertTrue(wm.connect_repl(prompt=False))
+        self.assertEqual(joined, ["home", "kept", "sec"])
+
+    def test_the_picker_lists_settings_and_remembered_networks_not_the_old_file(self):
+        self._file(self.GOOD)
+        wm._known = self._saved["_known"]
+        self.stored = [{"ssid": "kept", "password": "pw2"}]
+        packages = str(Path(__file__).resolve().parents[1] / "packages" / "endpointkit")
+        station = types.SimpleNamespace(
+            survey=lambda: {"home": (-40, True), "kept": (-50, True), "sec": (-60, True)},
+            ssid=lambda: None,
+            ip=lambda: None,
+        )
+        with mock.patch.object(sys, "path", [packages] + sys.path), _toml(CIRCUITPY_WIFI_SSID="home", CIRCUITPY_WIFI_PASSWORD="pw"):
+            import endpointkit
+            from endpointkit.providers import wifi as wifinet
+
+            picker = wifinet.WifiNet(radio=station, background=False)
+            picker._seen = station.survey()
+            states = {ep.local_id: ep.state for ep in picker._list()}
+        self.assertEqual(states["home"], endpointkit.AVAILABLE)
+        self.assertEqual(states["kept"], endpointkit.AVAILABLE)
+        self.assertEqual(states["sec"], endpointkit.NEEDS_PAIRING, "a network only the old file knows still asks for its password")
+
     def test_a_file_that_raises_is_logged_without_its_values_and_setup_opens(self):
         self._file("WIFI_SSID = 'sec'\nWIFI_PASSWORD = int('TopSecretWiFiPass99')\n")
         opened = []
@@ -1376,9 +1446,9 @@ class OldSecretsFileTest(_Patched):
         self.assertEqual(wm._from_secrets(), [])
         self.assertEqual(self._warnings(), [])
 
-    def test_a_file_on_the_drive_is_not_confused_with_the_stdlib_one(self):
-        # The real stdlib module has no WIFI_SSID: if it answers instead of
-        # the file, that is logged, not joined.
+    def test_a_cached_stdlib_secrets_hides_the_file_and_is_never_taken_for_credentials(self):
+        # The real stdlib module has no WIFI_SSID, so when it is already in
+        # sys.modules it answers instead of the file: that is logged, not joined.
         import secrets as stdlib_secrets  # noqa: F401  (cached in sys.modules)
 
         self._file(self.GOOD)

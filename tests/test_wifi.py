@@ -4,9 +4,8 @@
 """``lib/wifi.py`` against a fake ``network.WLAN`` on a fake clock.
 
 Covers a static address (``ifconfig()`` set before ``connect()``) and the
-deprecated ``connect_from_secrets()``. How
-``wifi_manager`` treats a static address and a link is in
-``test_wifi_manager.py``.
+deprecated ``connect_from_secrets()``. How ``wifi_manager`` treats a static
+address and a link is in ``test_wifi_manager.py``.
 """
 
 import importlib
