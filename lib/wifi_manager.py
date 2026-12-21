@@ -963,8 +963,8 @@ def _join_list(known, radio, timeout, retry_s=None, deadline_s=None, carry_on=Fa
     if _left_ms(end) > 0:
         boarddev.log(
             "wifi_manager",
-            "%s still turned this board away after %d s. If its password changed, "
-            "join it again with the new one" % (", ".join(refused), retry_s),
+            "%s still turned this board away. If its password changed, "
+            "join it again with the new one" % ", ".join(refused),
         )
     return _finish(held, radio, order, end, carry_on, failed)
 

@@ -1395,9 +1395,11 @@ class OldSecretsFileTest(_Patched):
             import endpointkit
             from endpointkit.providers import wifi as wifinet
 
-            picker = wifinet.WifiNet(radio=station, background=False)
-            picker._seen = station.survey()
-            states = {ep.local_id: ep.state for ep in picker._list()}
+            # Another test may have imported the provider with its own copy of wifi_manager.
+            with mock.patch.object(wifinet, "wifi_manager", wm):
+                picker = wifinet.WifiNet(radio=station, background=False)
+                picker._seen = station.survey()
+                states = {ep.local_id: ep.state for ep in picker._list()}
         self.assertEqual(states["home"], endpointkit.AVAILABLE)
         self.assertEqual(states["kept"], endpointkit.AVAILABLE)
         self.assertEqual(states["sec"], endpointkit.NEEDS_PAIRING, "a network only the old file knows still asks for its password")
