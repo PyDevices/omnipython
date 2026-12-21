@@ -79,13 +79,13 @@ the chip or board it talks to.
 - [`pygraphics`](https://github.com/PyDevices/pygraphics/blob/main/docs/index.md): Draw shapes, text and images into a framebuffer.\
   Get it: `mip pygraphics`, `pip omnipython-pygraphics`, firmware build. Runs on: Stock MP, CP, Desktop, Web, Android.
 - [`vtterm`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/vtterm.md): Turn a display into a color terminal, for the board's own REPL or another device's.\
-  Get it: `mip vtterm`. Runs on: Stock MP, CP, Desktop.
+  Get it: `mip vtterm`. Runs on: Stock MP (install pygraphics too), CP, Desktop.
 - [`palettes`](https://github.com/PyDevices/omnipython/tree/main/packages/palettes): Turn a palette index into a color your display can show.\
   Get it: `mip palettes`, `pip omnipython-palettes`, firmware build. Runs on: Stock MP, CP, Desktop, Web.
 - [`icons`](https://github.com/PyDevices/omnipython/tree/main/packages/icons): Draw Material Symbols icons at any size, in LVGL or with pygraphics, from a font that stays in flash. On a board it needs OmniPython firmware, whose `ttfio` draws them: stock MicroPython and CircuitPython have none.\
   Get it: `mip icons`, `pip omnipython-desktop`, firmware build. Runs on: OmniPython MP, CP, Desktop, Web.
 - [`pdwidgets`](https://github.com/PyDevices/omnipython/tree/main/packages/pdwidgets): See a whole UI toolkit written in Python, with no C, on the OmniPython core: labels, buttons and other small widgets, as a demonstration. For an interface you ship, use LVGL.\
-  Get it: `mip pdwidgets`, `pip omnipython-pdwidgets`. Runs on: Stock MP, CP, Desktop, Web.
+  Get it: `mip pdwidgets`, `pip omnipython-pdwidgets`. Runs on: Stock MP (install omnipython-core, pygraphics and palettes too), CP, Desktop, Web.
 - [`lvgl`](https://github.com/PyDevices/omnipython-lvgl/blob/main/README.md): Use LVGL from Python with the same `import lvgl as lv` everywhere.\
   Get it: `pip omnipython-lvgl`, firmware build. Runs on: OmniPython MP, CP, Desktop, Web, Android.
 - [`fs_driver`](https://github.com/PyDevices/omnipython-lvgl/blob/main/python/fs_driver.py): Let LVGL read files through Python.\
@@ -189,7 +189,7 @@ the chip or board it talks to.
 - [`audioinstruments`](https://github.com/PyDevices/audioinstruments/blob/main/README.md): Play synthesizers, organs, electric pianos and drum machines, each a patch on a virtual rack.\
   Get it: `mip audioinstruments`, `pip omnipython-audioinstruments`, firmware build. Runs on: Stock MP (ESP32 and Unix x64), CP, Desktop, Web.
 - [`audioeffects`](https://github.com/PyDevices/audioeffects/blob/main/README.md): Add compressors, EQs, reverbs, delays, modulation, drive, amp simulation and pitch shifters.\
-  Get it: `mip audioeffects`, `pip omnipython-audioeffects`, firmware build. Runs on: Stock MP (ESP32 and Unix x64), CP, Desktop, Web.
+  Get it: `mip audioeffects`, `pip omnipython-audioeffects`, firmware build. Runs on: Stock MP (ESP32 and Unix x64; install audiocore too), CP, Desktop, Web.
 - [`audioairwindows`](https://github.com/PyDevices/airwindows/blob/main/README.md): Use Chris Johnson's Airwindows plug-ins in an audio graph.\
   Get it: from source, firmware build. Runs on: OmniPython MP, Desktop, Web, Android.
 - [`btclassic`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/btclassic): Make a classic ESP32 a Bluetooth speaker and hands-free unit: play from a phone or computer with its track, cover and controls, and take the phone's calls.\
@@ -519,7 +519,7 @@ the chip or board it talks to.
 - [`applibs.program`](https://github.com/PyDevices/apps/tree/main/lib/applibs/program): Give a program the board it runs on: its roles, a press from any key, touch or Boot button, and rows of text on any display.\
   Get it: `mip applibs.program`, `pip omnipython-applibs`, from source. Runs on: Stock MP, CP, Desktop.
 - [`chatclient`](https://github.com/PyDevices/apps/tree/main/lib/chatclient): Ask any OpenAI-compatible server for a chat reply, whole, streamed, or as JSON held to a schema.\
-  Get it: `mip chatclient`, `pip omnipython-applibs`. Runs on: Stock MP, CP, Desktop.
+  Get it: `mip chatclient`, `pip omnipython-applibs`. Runs on: Stock MP (install omnipython-core too), CP, Desktop.
 - [`sayso`](https://github.com/PyDevices/apps/tree/main/lib/sayso): Call the Spotify Web API from a small object layer, with sign-in helpers.\
   Get it: `mip sayso`, `pip omnipython-applibs`. Runs on: Stock MP, CP, Desktop, Web.
 
