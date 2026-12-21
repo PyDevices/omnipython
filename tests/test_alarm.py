@@ -51,10 +51,47 @@ class FakePin:
         return "Pin(%d, mode=Pin.IN)" % self.number
 
 
+class Registers:
+    """``machine.mem32``: reads 0x10000000 (a pull-down on) until written."""
+
+    def __init__(self, regs):
+        self.regs = regs
+
+    def __getitem__(self, address):
+        return self.regs.get(address, 0x10000000)
+
+    def __setitem__(self, address, value):
+        self.regs[address] = value
+
+
+class FakeUSB:
+    """``machine.USBDevice``: the console runs, the object says it is off."""
+
+    BUILTIN_DEFAULT = "default"
+    BUILTIN_NONE = "none"
+    instances = []
+
+    def __init__(self):
+        self.is_active = False
+        self.builtin_driver = FakeUSB.BUILTIN_NONE
+        self.calls = []
+
+    def active(self, value=None):
+        if value is None:
+            return self.is_active
+        self.calls.append(("active", value))
+        self.is_active = value
+
+
+def chip_named(name):
+    """Patch ``sys.implementation`` to describe *name*, e.g. ``"ESP32-S3"``."""
+    return mock.patch.object(sys, "implementation", _impl(name="micropython", _machine="Some board with %s" % name))
+
+
 class Chip:
     """The fake ``machine`` and ``esp32`` for one test."""
 
-    def __init__(self, esp32=True, reset_cause=SOFT, wake_reason=0, wake_pins=(), rtc=b""):
+    def __init__(self, esp32=True, reset_cause=SOFT, wake_reason=0, wake_pins=(), rtc=b"", usb=False):
         self.log = []
         self.pins_made = []
         self.rtc = rtc
@@ -82,6 +119,17 @@ class Chip:
         machine.RTC = RTC
         machine.reset_cause = lambda: reset_cause
         machine.DEEPSLEEP_RESET = DEEPSLEEP
+        # RTC pad registers start as the S3 leaves them: pull-down on.
+        self.regs = {}
+        machine.mem32 = Registers(self.regs)
+        self.usb = None
+        if usb:
+            self.usb = FakeUSB()
+            usb_class = type("USBDevice", (FakeUSB,), {})
+            device = self.usb
+            usb_class.__new__ = lambda cls: device
+            usb_class.__init__ = lambda self: None
+            machine.USBDevice = usb_class
 
         def lightsleep(*args):
             log.append(("lightsleep",) + args)
@@ -117,6 +165,8 @@ class Chip:
     def _pin_numbers(value):
         if isinstance(value, tuple):
             return tuple(item.number for item in value)
+        if isinstance(value, FakePin):
+            return value.number
         return value
 
     def calls(self, name):
@@ -337,6 +387,81 @@ class LightSleepTests(unittest.TestCase):
             a.light_sleep_until_alarms(21)
 
 
+class UsbAfterLightSleepTests(unittest.TestCase):
+    """The native USB console stops in a light sleep; Python starts it again."""
+
+    def test_a_console_nothing_configured_is_started_again(self):
+        chip = Chip(wake_reason=TIMER, usb=True)
+        a = load(chip)
+        a.light_sleep_until_alarms(a.time.TimeAlarm(monotonic_time=101.0))
+        self.assertEqual(chip.usb.calls, [("active", True)])
+        self.assertEqual(chip.usb.builtin_driver, FakeUSB.BUILTIN_DEFAULT)
+
+    def test_it_is_started_after_the_sleep_not_before(self):
+        chip = Chip(wake_reason=TIMER, usb=True)
+        a = load(chip)
+        order = []
+        chip.machine.lightsleep = lambda *args: order.append(("sleep", list(chip.usb.calls)))
+        a.light_sleep_until_alarms(a.time.TimeAlarm(monotonic_time=101.0))
+        self.assertEqual(order, [("sleep", [])])
+        self.assertEqual(chip.usb.calls, [("active", True)])
+
+    def test_a_pin_wake_starts_it_too(self):
+        chip = Chip(wake_reason=7, wake_pins=(21,), usb=True)
+        a = load(chip)
+        a.light_sleep_until_alarms(a.pin.PinAlarm(21, value=False))
+        self.assertEqual(chip.usb.calls, [("active", True)])
+
+    def test_a_port_with_no_esp32_module_starts_it_as_well(self):
+        chip = Chip(esp32=False, usb=True)
+        a = load(chip)
+        a.light_sleep_until_alarms(a.time.TimeAlarm(monotonic_time=101.0))
+        self.assertEqual(chip.usb.calls, [("active", True)])
+
+    def test_usb_a_program_already_set_up_is_left_alone(self):
+        chip = Chip(wake_reason=TIMER, usb=True)
+        chip.usb.is_active = True
+        chip.usb.builtin_driver = "mine"
+        a = load(chip)
+        a.light_sleep_until_alarms(a.time.TimeAlarm(monotonic_time=101.0))
+        self.assertEqual(chip.usb.calls, [])
+        self.assertEqual(chip.usb.builtin_driver, "mine")
+
+    def test_usb_a_program_set_up_stays_its_own_when_the_sleep_stops_it(self):
+        chip = Chip(wake_reason=TIMER, usb=True)
+        chip.usb.is_active = True
+        chip.usb.builtin_driver = "mine"
+        a = load(chip)
+
+        def stop(*args):
+            chip.usb.is_active = False
+
+        chip.machine.lightsleep = stop
+        a.light_sleep_until_alarms(a.time.TimeAlarm(monotonic_time=101.0))
+        self.assertEqual(chip.usb.calls, [])
+        self.assertEqual(chip.usb.builtin_driver, "mine")
+
+    def test_restore_usb_false_leaves_it_alone(self):
+        chip = Chip(wake_reason=TIMER, usb=True)
+        a = load(chip)
+        a.restore_usb = False
+        a.light_sleep_until_alarms(a.time.TimeAlarm(monotonic_time=101.0))
+        self.assertEqual(chip.usb.calls, [])
+
+    def test_a_board_without_usbdevice_sleeps_as_before(self):
+        chip = Chip(wake_reason=TIMER)
+        a = load(chip)
+        wake = a.time.TimeAlarm(monotonic_time=101.0)
+        self.assertIs(a.light_sleep_until_alarms(wake), wake)
+
+    def test_deep_sleep_does_not_touch_usb(self):
+        chip = Chip(usb=True)
+        a = load(chip)
+        with self.assertRaises(Slept):
+            a.exit_and_deep_sleep_until_alarms(a.time.TimeAlarm(monotonic_time=110.0))
+        self.assertEqual(chip.usb.calls, [])
+
+
 class DeepSleepTests(unittest.TestCase):
     def test_a_time_alarm_deep_sleeps_for_its_milliseconds(self):
         chip = Chip()
@@ -370,14 +495,7 @@ class DeepSleepTests(unittest.TestCase):
         # Every source is cleared before the sleep, in the order the chip keeps them.
         self.assertEqual([entry[0] for entry in chip.log[:4]], ["wake_on_touch", "wake_on_gpio", "wake_on_ext0", "wake_on_ext1"])
 
-    def test_more_than_one_low_pin_is_refused_not_wired_to_wake_on_all(self):
-        chip = Chip()
-        a = load(chip)
-        with self.assertRaisesRegex(ValueError, "one low pin"):
-            a.exit_and_deep_sleep_until_alarms(a.pin.PinAlarm(21, value=False), a.pin.PinAlarm(17, value=False))
-        self.assertEqual(chip.calls("deepsleep"), [])
-
-    def test_a_pull_is_refused_in_deep_sleep(self):
+    def test_a_pull_on_a_chip_whose_pads_are_unknown_is_refused(self):
         chip = Chip()
         a = load(chip)
         with self.assertRaisesRegex(NotImplementedError, "pull"):
@@ -411,6 +529,161 @@ class DeepSleepTests(unittest.TestCase):
         self.assertEqual(chip.calls("wake_on_gpio")[-1][2], {"pins": (4,), "level": True})
 
 
+S3_21 = 0x600084D8  # GPIO21's RTC pad register on the ESP32-S3
+S3_17 = 0x600084C8
+S2_21 = 0x3F4084D8
+PULL_UP, PULL_DOWN = 1 << 27, 1 << 28
+
+
+class DeepSleepPullTests(unittest.TestCase):
+    """A pull set in the RTC pad register is the one that survives deep sleep."""
+
+    def sleep(self, chip, name, make):
+        a = load(chip)
+        with chip_named(name):
+            with self.assertRaises(Slept):
+                a.exit_and_deep_sleep_until_alarms(*make(a))
+        return a
+
+    def test_s3_pull_up_sets_the_pad_pull_up_and_clears_the_pull_down(self):
+        chip = Chip()
+        self.sleep(chip, "ESP32-S3", lambda a: (a.pin.PinAlarm(21, value=False, pull=True),))
+        self.assertEqual(chip.regs[S3_21], PULL_UP)
+
+    def test_s3_pull_down_for_a_high_pin(self):
+        chip = Chip()
+        self.sleep(chip, "ESP32-S3", lambda a: (a.pin.PinAlarm(17, value=True, pull=True),))
+        self.assertEqual(chip.regs[S3_17], PULL_DOWN)
+
+    def test_s3_without_a_pull_clears_what_the_chip_left_on(self):
+        chip = Chip()
+        self.sleep(chip, "ESP32-S3", lambda a: (a.pin.PinAlarm(21, value=False),))
+        self.assertEqual(chip.regs[S3_21], 0)
+
+    def test_the_other_bits_of_the_register_are_kept(self):
+        chip = Chip()
+        chip.regs[S3_21] = 0x10000000 | 0x0000ABCD
+        self.sleep(chip, "ESP32-S3", lambda a: (a.pin.PinAlarm(21, value=False, pull=True),))
+        self.assertEqual(chip.regs[S3_21], PULL_UP | 0x0000ABCD)
+
+    def test_s2_uses_its_own_base_address(self):
+        chip = Chip()
+        self.sleep(chip, "ESP32-S2", lambda a: (a.pin.PinAlarm(21, value=False, pull=True),))
+        self.assertEqual(chip.regs[S2_21], PULL_UP)
+        self.assertNotIn(S3_21, chip.regs)
+
+    def test_a_pad_the_chip_has_no_rtc_register_for_is_refused(self):
+        chip = Chip()
+        a = load(chip)
+        with chip_named("ESP32-S3"):
+            with self.assertRaisesRegex(ValueError, "not an RTC pin"):
+                a.exit_and_deep_sleep_until_alarms(a.pin.PinAlarm(30, value=False, pull=True))
+        self.assertEqual(chip.calls("deepsleep"), [])
+
+    def test_the_original_esp32_pulls_through_the_pin(self):
+        chip = Chip()
+        self.sleep(chip, "ESP32", lambda a: (a.pin.PinAlarm(4, value=False, pull=True), a.pin.PinAlarm(13, value=False)) [:1])
+        self.assertIn((4, 1, 2, False), chip.pins_made)
+        self.assertEqual(chip.regs, {})
+
+    def test_the_original_esp32_clears_a_pull_it_was_not_asked_for(self):
+        chip = Chip()
+        self.sleep(chip, "ESP32", lambda a: (a.pin.PinAlarm(4, value=False),))
+        self.assertIn((4, 1, None, False), chip.pins_made)
+
+    def test_pins_left_without_a_pull_get_no_pull_in_the_pin_call_either(self):
+        chip = Chip()
+        self.sleep(chip, "ESP32-S3", lambda a: (a.pin.PinAlarm(21, value=False),))
+        self.assertIn((21, 1, None, False), chip.pins_made)
+
+    def test_an_unknown_chip_keeps_refusing_a_pull(self):
+        chip = Chip()
+        a = load(chip)
+        with chip_named("ESP32-C6"):
+            with self.assertRaisesRegex(NotImplementedError, "RTC pad"):
+                a.exit_and_deep_sleep_until_alarms(a.pin.PinAlarm(5, value=False, pull=True))
+
+
+class DeepSleepSeveralPinsTests(unittest.TestCase):
+    """How many pins, at which levels, and through ext0 or ext1."""
+
+    def sleep(self, chip, name, make):
+        a = load(chip)
+        with chip_named(name):
+            with self.assertRaises(Slept):
+                a.exit_and_deep_sleep_until_alarms(*make(a))
+        return a
+
+    def test_s3_wakes_on_any_of_several_low_pins(self):
+        chip = Chip()
+        self.sleep(chip, "ESP32-S3", lambda a: (a.pin.PinAlarm(17, value=False), a.pin.PinAlarm(21, value=False)))
+        self.assertEqual(chip.calls("wake_on_ext1")[-1][2], {"pins": (17, 21), "level": "all-low"})
+        self.assertEqual(chip.calls("wake_on_ext0")[-1][2], {"pin": None, "level": "all-low"})  # the clear only
+
+    def test_the_original_esp32_takes_one_low_pin_because_ext1_waits_for_all(self):
+        chip = Chip()
+        a = load(chip)
+        with chip_named("ESP32"):
+            with self.assertRaisesRegex(ValueError, "one low pin"):
+                a.exit_and_deep_sleep_until_alarms(a.pin.PinAlarm(14, value=False), a.pin.PinAlarm(15, value=False))
+        self.assertEqual(chip.calls("deepsleep"), [])
+
+    def test_the_original_esp32_sends_its_one_low_pin_through_ext0_and_highs_through_ext1(self):
+        chip = Chip()
+        self.sleep(chip, "ESP32", lambda a: (a.pin.PinAlarm(14, value=False), a.pin.PinAlarm(15, value=True), a.pin.PinAlarm(25, value=True)))
+        self.assertEqual(chip.calls("wake_on_ext0")[-1][2], {"pin": 14, "level": "all-low"})
+        self.assertEqual(chip.calls("wake_on_ext1")[-1][2], {"pins": (15, 25), "level": "any-high"})
+
+    def test_s3_gives_ext1_the_bigger_group_and_ext0_the_pin_left_over(self):
+        chip = Chip()
+        self.sleep(chip, "ESP32-S3", lambda a: (a.pin.PinAlarm(14, value=True), a.pin.PinAlarm(16, value=False), a.pin.PinAlarm(17, value=False)))
+        self.assertEqual(chip.calls("wake_on_ext1")[-1][2], {"pins": (16, 17), "level": "all-low"})
+        self.assertEqual(chip.calls("wake_on_ext0")[-1][2], {"pin": 14, "level": "any-high"})
+
+    def test_s3_with_one_pin_at_each_level_puts_the_low_one_on_ext0(self):
+        chip = Chip()
+        self.sleep(chip, "ESP32-S3", lambda a: (a.pin.PinAlarm(21, value=False), a.pin.PinAlarm(14, value=True)))
+        self.assertEqual(chip.calls("wake_on_ext0")[-1][2], {"pin": 21, "level": "all-low"})
+        self.assertEqual(chip.calls("wake_on_ext1")[-1][2], {"pins": (14,), "level": "any-high"})
+
+    def test_s3_refuses_two_pins_at_the_opposite_level(self):
+        chip = Chip()
+        a = load(chip)
+        with chip_named("ESP32-S3"):
+            with self.assertRaisesRegex(ValueError, "opposite"):
+                a.exit_and_deep_sleep_until_alarms(
+                    a.pin.PinAlarm(14, value=True), a.pin.PinAlarm(15, value=True), a.pin.PinAlarm(16, value=False), a.pin.PinAlarm(17, value=False)
+                )
+        self.assertEqual(chip.calls("deepsleep"), [])
+
+    def test_a_chip_without_ext0_refuses_mixed_levels(self):
+        chip = Chip()
+        del chip.esp32.wake_on_ext0
+        a = load(chip)
+        with chip_named("ESP32-C6"):
+            with self.assertRaisesRegex(ValueError, "same value"):
+                a.exit_and_deep_sleep_until_alarms(a.pin.PinAlarm(4, value=False), a.pin.PinAlarm(5, value=True))
+
+    def test_the_ext0_pin_is_noted_in_the_last_byte_of_the_rtc_memory(self):
+        chip = Chip()
+        self.sleep(chip, "ESP32-S3", lambda a: (a.pin.PinAlarm(21, value=False), a.pin.PinAlarm(14, value=True)))
+        self.assertEqual(chip.rtc[2047], 0x80 | 22)
+
+    def test_no_ext0_pin_leaves_the_note_empty(self):
+        chip = Chip(rtc=bytes([0] * 2047 + [0x80 | 5]))
+        self.sleep(chip, "ESP32-S3", lambda a: (a.pin.PinAlarm(21, value=False),))
+        self.assertEqual(chip.rtc[2047], 0)
+
+    def test_sleep_memory_is_kept_when_the_note_is_written(self):
+        chip = Chip()
+        a = load(chip)
+        a.sleep_memory[0:3] = b"abc"
+        with chip_named("ESP32-S3"):
+            with self.assertRaises(Slept):
+                a.exit_and_deep_sleep_until_alarms(a.pin.PinAlarm(21, value=False), a.pin.PinAlarm(14, value=True))
+        self.assertEqual(chip.rtc[:3], b"abc")
+
+
 class WakeAlarmTests(unittest.TestCase):
     def test_after_a_power_on_there_is_no_wake_alarm(self):
         self.assertIsNone(load(Chip(reset_cause=1)).wake_alarm)
@@ -428,10 +701,26 @@ class WakeAlarmTests(unittest.TestCase):
         self.assertIsInstance(a.wake_alarm, a.pin.PinAlarm)
         self.assertEqual(a.wake_alarm.pin.number, 17)
 
-    def test_an_ext0_wake_is_a_pin_alarm_with_no_pin_rather_than_a_guess(self):
+    def test_an_ext0_wake_without_a_note_has_no_pin_rather_than_a_guess(self):
         a = load(Chip(reset_cause=DEEPSLEEP, wake_reason=EXT0, wake_pins=()))
         self.assertIsInstance(a.wake_alarm, a.pin.PinAlarm)
         self.assertIsNone(a.wake_alarm.pin)
+
+    def test_an_ext0_wake_names_the_pin_from_the_note_and_its_level(self):
+        low = load(Chip(reset_cause=DEEPSLEEP, wake_reason=EXT0, rtc=bytes([0] * 2047 + [0x80 | 22])))
+        self.assertEqual(low.wake_alarm._number, 21)
+        self.assertIs(low.wake_alarm.value, False)
+        high = load(Chip(reset_cause=DEEPSLEEP, wake_reason=EXT0, rtc=bytes([0] * 2047 + [0x80 | 0x40 | 15])))
+        self.assertEqual(high.wake_alarm._number, 14)
+        self.assertIs(high.wake_alarm.value, True)
+
+    def test_a_note_this_module_did_not_write_is_ignored(self):
+        a = load(Chip(reset_cause=DEEPSLEEP, wake_reason=EXT0, rtc=bytes([0] * 2047 + [22])))
+        self.assertIsNone(a.wake_alarm._number)
+
+    def test_an_ext1_wake_ignores_the_note(self):
+        a = load(Chip(reset_cause=DEEPSLEEP, wake_reason=EXT1, wake_pins=(17,), rtc=bytes([0] * 2047 + [0x80 | 22])))
+        self.assertEqual(a.wake_alarm._number, 17)
 
     def test_an_unknown_cause_is_none(self):
         self.assertIsNone(load(Chip(reset_cause=DEEPSLEEP, wake_reason=9)).wake_alarm)
@@ -474,12 +763,21 @@ class OtherPortTests(unittest.TestCase):
 
 
 class SleepMemoryTests(unittest.TestCase):
-    def test_it_is_two_kilobytes_of_zeros_on_a_fresh_chip(self):
+    def test_it_is_two_kilobytes_less_the_pin_note_of_zeros_on_a_fresh_chip(self):
         a = load(Chip())
-        self.assertEqual(len(a.sleep_memory), 2048)
+        self.assertEqual(len(a.sleep_memory), 2047)
         self.assertTrue(a.sleep_memory)
         self.assertEqual(a.sleep_memory[0], 0)
-        self.assertEqual(a.sleep_memory[2047], 0)
+        self.assertEqual(a.sleep_memory[2046], 0)
+
+    def test_the_pin_note_is_out_of_reach(self):
+        a = load(Chip())
+        with self.assertRaises(IndexError):
+            a.sleep_memory[2047]
+        with self.assertRaises(IndexError):
+            a.sleep_memory[2047] = 1
+        a.sleep_memory[2046:] = bytes(1)
+        self.assertEqual(len(a.sleep_memory[0:5000]), 2047)
 
     def test_a_byte_written_is_stored_in_the_rtc(self):
         chip = Chip()
@@ -501,17 +799,15 @@ class SleepMemoryTests(unittest.TestCase):
         a = load(Chip(rtc=b"abcdef"))
         self.assertEqual(a.sleep_memory[1:3], bytearray(b"bc"))
         self.assertEqual(a.sleep_memory[:2], bytearray(b"ab"))
-        self.assertEqual(a.sleep_memory[2046:], bytearray(2))
+        self.assertEqual(a.sleep_memory[2045:], bytearray(2))
         self.assertEqual(a.sleep_memory[-1], 0)
         a.sleep_memory[-1] = 7
-        self.assertEqual(a.sleep_memory[2047], 7)
+        self.assertEqual(a.sleep_memory[2046], 7)
 
     def test_the_checks_match_circuitpythons(self):
         a = load(Chip())
         with self.assertRaises(IndexError):
             a.sleep_memory[2048]
-        with self.assertRaises(IndexError):
-            a.sleep_memory[2048] = 1
         with self.assertRaises(ValueError):
             a.sleep_memory[0] = 256
         with self.assertRaises(ValueError):
