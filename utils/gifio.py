@@ -22,6 +22,10 @@ Pixels can differ from the firmware's in one place: after `next_frame` raises
 ValueError for a damaged frame, ``bitmap`` here still holds the frame before
 it, where the firmware's holds whatever rows it decoded. Which damaged files
 raise can differ too, since Pillow reads the pixel data here.
+
+A pixel whose index is past its frame's colour table is black here. The
+firmware gives black too, except in a frame with a local table, where it can
+keep the colour an earlier frame's local table had at that index.
 """
 
 import io
@@ -145,11 +149,11 @@ def _parse(data):
             if not 1 <= code_size <= 8:
                 raise ValueError("gifio: bad LZW code size")
             file.skip_blocks(size)
-            # The picture alone, as a GIF Pillow can decode: its colours, then
-            # its pixels at 0, 0.
-            bits = max(len(colours) // 6, 1).bit_length() - 1
+            # The picture alone, as a GIF Pillow can decode: its colours padded
+            # to 256 with black, so an index past the frame's table is black
+            # whatever Pillow's version, then its pixels at 0, 0.
             single = (
-                b"GIF87a" + struct.pack("<HHBBB", w, h, 0x80 | bits, 0, 0) + colours.ljust(6, b"\0")
+                b"GIF87a" + struct.pack("<HHBBB", w, h, 0x87, 0, 0) + colours[:768].ljust(768, b"\0")
                 + b"," + struct.pack("<HHHHB", 0, 0, w, h, local & 0x40) + data[start:file.at] + b";"
             )
             fill = tuple(colours[background * 3:background * 3 + 3].ljust(3, b"\0"))

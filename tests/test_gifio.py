@@ -155,6 +155,27 @@ class Reading(unittest.TestCase):
             picture([RED, BLACK, BLACK, RED, RED, RED, RED, BLUE]),
         )
 
+    def test_a_pixel_past_the_frames_colours_is_black(self):
+        import gifio
+
+        def one_pixel(index, own=b""):
+            # A 1x1 frame, LZW code size 4: clear (16), the index, end (17) as 5-bit codes.
+            codes = 16 | index << 5 | 17 << 10
+            flags = 0x80 if own else 0
+            return (b"!\xf9\x04\x04\x0a\x00\x00\x00," + struct.pack("<HHHHB", 0, 0, 1, 1, flags) + own
+                    + b"\x04\x02" + struct.pack("<H", codes) + b"\x00")
+
+        red_green = bytes(COLOURS[RED] + COLOURS[GREEN])
+        for name, shared, own in (("shared", red_green, b""), ("own", b"", red_green), ("none", b"", b"")):
+            first = one_pixel(0, red_green)     # red, from a table of its own
+            data = (b"GIF89a" + struct.pack("<HHBBB", 1, 1, 0x80 if shared else 0, 0, 0) + shared
+                    + first + one_pixel(9, own) + b";")
+            g = gifio.OnDiskGif(io.BytesIO(data))
+            g.next_frame()
+            self.assertEqual(g.bitmap, picture([RED]), name)
+            g.next_frame()
+            self.assertEqual(g.bitmap, picture([BLACK]), name)
+
     def test_disposal_previous_puts_back_what_the_frame_covered(self):
         for disposal in (3, 4, 7):
             self.assertEqual(self.three_frames(disposal), picture([RED, RED, RED, RED, RED, RED, RED, BLUE]), disposal)
