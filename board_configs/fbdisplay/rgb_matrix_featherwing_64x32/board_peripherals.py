@@ -9,17 +9,23 @@ import boarddev
 
 PERIPHERALS = frozenset({"i2c", "wlan", "ble"})
 
+_i2c = None
+
 
 def load_peripherals(ns):
     boarddev.bind_lazy(ns, sys.modules[__name__])
 
 
 def i2c():
+    global _i2c
+    if _i2c is not None:
+        return _i2c
     from machine import I2C, Pin
 
     # Power the STEMMA QT connector and its pullups before using the bus.
     Pin(7, Pin.OUT, value=1)
-    return I2C(0, sda=Pin(3), scl=Pin(4), freq=400_000)
+    _i2c = I2C(0, sda=Pin(3), scl=Pin(4), freq=400_000)
+    return _i2c
 
 
 def wlan():
