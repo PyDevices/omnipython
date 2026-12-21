@@ -177,6 +177,19 @@ class SendTests(CanioCase):
         with self.assertRaises(TypeError):
             can.send(b"abc")
 
+    def test_an_id_too_big_for_its_kind_is_refused_not_cut_short(self):
+        can, fake = self.open()
+        for message in (
+            self.canio.Message(0x800, b""),
+            self.canio.Message(-1, b""),
+            self.canio.Message(0x20000000, b"", extended=True),
+            self.canio.RemoteTransmissionRequest(0x800, 1),
+        ):
+            with self.assertRaises(ValueError):
+                can.send(message)
+        self.assertEqual(fake.sent, [])
+        can.send(self.canio.Message(0x800, b"", extended=True))
+
     def test_a_full_queue_is_a_runtime_error(self):
         can, fake = self.open()
         fake.queue_full = True

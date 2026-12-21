@@ -40,7 +40,8 @@ How it differs from CircuitPython
   asked for, and held until ``receive()`` returns it.
 * ``loopback`` with ``silent`` asks for ``MODE_SILENT_LOOPBACK``, which raises
   ``ValueError`` on a controller that has none (the ESP32's).
-* ``send()`` raises ``RuntimeError`` when the controller is bus-off or has no
+* ``send()`` raises ``ValueError`` for an id that doesn't fit its kind, and
+  ``RuntimeError`` when the controller is bus-off or has no
   free transmit slot for the id.  A second frame with an id that is still
   queued is refused by controllers that can't keep the order.
 * A receive overrun (``machine.CAN.RECV_ERR_OVERRUN``) isn't reported.
@@ -450,6 +451,7 @@ class CAN:
 
         Raises:
             TypeError: ``message`` is neither.
+            ValueError: The id doesn't fit 11 bits, or 29 when ``extended``.
             RuntimeError: The bus is off, or the message could not be queued.
         """
         self._check()
@@ -463,6 +465,8 @@ class CAN:
             raise TypeError("message must be of type Message or RemoteTransmissionRequest, not %s" % type(message).__name__)
         if message.extended:
             flags |= _CAN.FLAG_EXT_ID
+        if message.id < 0 or message.id & ~(_EXTENDED_ID_BITS if message.extended else _STANDARD_ID_BITS):
+            raise ValueError("id out of range")
         if self._auto_restart and self._bus_off():
             self._controller.restart()
         try:
