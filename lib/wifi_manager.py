@@ -676,7 +676,9 @@ def _store_limit():
     if kind == "nvm":
         import microcontroller
 
-        return len(microcontroller.nvm) - NVM_OFFSET - len(_MAGIC) - 2
+        size = len(microcontroller.nvm)
+        end = (1024 if size >= 2048 else size // 2) if NVM_OFFSET == 0 else size
+        return max(0, end - NVM_OFFSET - len(_MAGIC) - 2)
     if kind == "nvs":
         return _NVS_MAX
     return 16384
@@ -718,7 +720,7 @@ def _store_write(data):
 
         nvm = microcontroller.nvm
         record = _MAGIC + bytes((len(data) & 0xFF, len(data) >> 8)) + data
-        if NVM_OFFSET + len(record) > len(nvm):
+        if len(data) > _store_limit():
             raise ValueError("nvm too small")
         nvm[NVM_OFFSET : NVM_OFFSET + len(record)] = record
     elif kind == "nvs":

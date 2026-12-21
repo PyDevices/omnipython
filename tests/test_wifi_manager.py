@@ -1316,3 +1316,17 @@ class LogTest(_Patched):
             if exc is not None:
                 self.assertNotIn(self.SECRET, repr(exc), (source, message, exc))
                 self.assertNotIn(self.SECRET, str(exc), (source, message, exc))
+
+
+def test_nvm_storage_reserves_second_half():
+    import pytest
+    from unittest.mock import patch
+    import types
+
+    memory = bytearray(128)
+    with patch.object(wm, "_store_kind", return_value="nvm"), patch.dict(sys.modules, {"microcontroller": types.SimpleNamespace(nvm=memory)}):
+        assert wm._store_limit() == 58
+        wm._store_write(bytes(58))
+        with pytest.raises(ValueError):
+            wm._store_write(bytes(59))
+        assert memory[64:] == bytes(64)

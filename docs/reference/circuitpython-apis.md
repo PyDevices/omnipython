@@ -16,6 +16,7 @@ native modules, so nothing here runs there unless it says so.
 |---|---|---|---|
 | `audiocore`, `audiomixer`, `synthio`, `audiofilters`, `audiodelays`, `audiofreeverb`, `audiospeed`, `audiomp3` | yes | yes | [audiodsp](#audio) |
 | `audiobusio.I2SOut`, `audioi2sin.I2SIn` | yes, with `audioif` built in | no | [audioif](#audio-hardware) |
+| `frequencyio` | yes, with a counter or pulse timing | no | [frequencyio](#frequencyio) |
 | `gifio` | yes, with `gifio` built in | yes, over Pillow | [gifio](#gifio) |
 | `jpegio` | yes, with `jpegio` built in | yes, over Pillow | [jpegio](#jpegio) |
 | `mdns` | yes, on ESP32, RP2 with Wi-Fi, unix and Windows | yes, over python-zeroconf | [mdns](#mdns) |
@@ -181,3 +182,9 @@ OmniPython firmware can carry `ulab`, the same project CircuitPython builds in.
 A CircuitPython module that isn't on this page isn't provided on MicroPython or
 CPython. If you need one,
 [open an issue](https://github.com/PyDevices/omnipython/issues).
+
+## frequencyio
+
+`frequencyio.FrequencyIn` measures input frequency on MicroPython using a
+hardware `machine.Counter` where available, or pulse timing otherwise. The
+measurement is synchronous. See [Small I/O](../guides/small-io.md).

@@ -22,6 +22,7 @@ guides/displays
 guides/show-a-display-in-a-browser
 guides/the-app-loop
 guides/timers
+guides/small-io
 guides/background-tasks
 guides/upgrade-multimer-from-0.5
 guides/audio

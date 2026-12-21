@@ -238,9 +238,9 @@ description = "Lontium LT8912B MIPI DSI to HDMI/DVI bridge"
 modules = ["display/lt8912b.py"]
 
 [machine]
-version = "0.1.1"
-description = "machine.Pin, I2C and SPI on CircuitPython's digitalio and busio, or Blinka's on a PC through a u2if USB bridge, so drivers written for MicroPython import and run there"
-modules = ["bus/machine.py"]
+version = "0.2.0"
+description = "MicroPython machine pins, buses, small I/O and onewire on CircuitPython and Blinka"
+modules = ["bus/machine.py", "bus/onewire.py"]
 requires = ["machinei2c"]
 native = true
 
