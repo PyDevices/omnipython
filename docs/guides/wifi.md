@@ -278,7 +278,7 @@ Remembered networks live here, with their passwords in plain text, as in
 | Where | Store |
 |---|---|
 | MicroPython on ESP32 | NVS namespace `wifi_manager`: survives a filesystem wipe, not `esptool erase_flash` |
-| Other MicroPython ports | `/wifi_networks.json` (`CACHE_FILE`) |
+| Other MicroPython ports | `wifi_networks.json` at the top of the board's writable drive (`CACHE_FILE`): `/flash` where the port has one, otherwise `/` |
 | CircuitPython | `microcontroller.nvm` from `NVM_OFFSET` (first 1024 bytes, or half on smaller NVM, leaving the rest for `nvs`), writable while CIRCUITPY is mounted |
 
 It keeps 16 at most, dropping the oldest if a record exceeds the storage limit.
@@ -376,4 +376,4 @@ network only, so an old `secrets.py` is read just when nothing is in
 | `RESCAN_S` | `60` | Seconds between looks for a known network while `connect()`'s setup mode waits |
 | `REFUSED_RETRY_S` | `120` | Seconds to keep trying when a network refuses a password that has joined it before; `0` gives up after two rounds |
 | `NVM_OFFSET` | `0` | CircuitPython: where the record starts in `microcontroller.nvm` |
-| `CACHE_FILE` | `"/wifi_networks.json"` | MicroPython ports without `esp32.NVS` |
+| `CACHE_FILE` | `"/wifi_networks.json"` | MicroPython ports without `esp32.NVS`; on a port with a `/flash` drive the file goes there |

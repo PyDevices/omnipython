@@ -37,7 +37,7 @@ CIRCUITPY_WIFI_PASSWORD = "my-password"
 |---|---|
 | `secrets.py` with `WIFI_SSID` and `WIFI_PASSWORD` | `settings.toml` with `CIRCUITPY_WIFI_SSID` and `CIRCUITPY_WIFI_PASSWORD` |
 | `wifi_manager.connect(module="mysecrets")` | `wifi_manager.connect()`; the argument is gone, so only a file named `secrets` is read, and that only for now |
-| `wifi.connect_from_secrets()` | still works, deprecated; call `wifi_manager.connect(setup=False)`. `connect_from_secrets("mysecrets")` raises `ValueError` |
+| `wifi.connect_from_secrets()` | still works, deprecated; call `wifi_manager.connect(setup=False, ntp=True)`, which sets the clock as the old call did. `connect_from_secrets("mysecrets")` raises `ValueError` |
 | `endpointkit.providers.wifi.WifiNet(module=...)` | the argument is gone |
 | "Save them on this board?" appended to `secrets.py` or `settings.toml` | it remembers the network on the board and never writes `settings.toml` |
 

@@ -44,7 +44,7 @@ def connect(
     ...
 
 def connect_repl(*, prompt: bool = True, timeout: int = ...) -> bool:
-    """Join from settings.toml or a remembered network, or ask at the REPL, where Enter skips Wi-Fi."""
+    """Join from settings.toml, a remembered network or an old secrets.py, or ask at the REPL, where Enter skips Wi-Fi."""
     ...
 
 def run(*, hostname: str | None = None, display_drv: Any = None, timeout: int = ...) -> str | None:

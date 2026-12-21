@@ -117,9 +117,9 @@ Move ``NVM_OFFSET`` if your app keeps its own data in nvm.
 
 MicroPython on ESP32 keeps them in ``esp32.NVS`` namespace ``"wifi_manager"``.
 That survives a filesystem wipe, but not ``esptool erase_flash``.  Other
-MicroPython ports use ``wifi_networks.json`` on the board's writable drive:
-``/wifi_networks.json``, or ``/flash/wifi_networks.json`` on an STM32 board
-such as the Arduino GIGA, whose ``/`` only holds the mounts.
+MicroPython ports use ``wifi_networks.json`` at the top of the board's writable
+drive: ``/flash/wifi_networks.json`` where the port has a ``/flash``, such as
+the Arduino GIGA's, whose ``/`` only holds the mounts, or ``/wifi_networks.json``.
 
 Passwords are stored in plain text, as they are in ``settings.toml``, and the
 hotspot's is kept the same way.
