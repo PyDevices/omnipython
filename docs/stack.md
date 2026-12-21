@@ -54,7 +54,7 @@ the chip or board it talks to.
 - [`PyDevices Workbench`](https://workbench.pydevices.com/): Edit and run MicroPython in a browser, in a built-in simulator or on a real board over USB, Bluetooth or WebREPL.\
   Get it: open in a browser. Runs on: Web.
 - [`Board configs`](https://github.com/PyDevices/omnipython/blob/main/docs/boards/board-configs.md): Describe one board's display, touch, audio and pins, so a program runs on it unchanged. There is one per board.\
-  Get it: `mip`, from the board's folder. Runs on: OmniPython MP, CP, Desktop.
+  Get it: `mip`, from the board's folder. Runs on: MP (some on stock firmware), CP, Desktop.
 - [`omip`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/bring-up-a-board.md): Install a package on a board in one line, with what it needs from micropython-lib, or Adafruit's libraries on CircuitPython, after getting the board online if it isn't; list what has a newer release and update it, downloading everything before anything changes.\
   Get it: `mip omip`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web.
 - [`omnipython`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Install the core libraries together: displays, apps, timers, audio, networking, board setup and links between devices. Each is also a package of its own, for a board with less room.\
@@ -195,9 +195,9 @@ the chip or board it talks to.
 - [`mpvst`](https://github.com/PyDevices/mpvst/blob/main/README.md): Run Python instruments and effects in your DAW as a VST3 plug-in.\
   Get it: download. Runs on: Desktop DAW.
 - [`vstaudio`](https://github.com/PyDevices/mpvst/blob/main/docs/reference/script-api.md): Receive the DAW's notes and automation in a plug-in's Python script, and hand back the audio it makes.\
-  Get it: from source. Runs on: OmniPython MP on Windows MP, in a VST3 plug-in.
+  Get it: from source. Runs on: OmniPython MP on Windows, in a VST3 plug-in.
 - [`vstui`](https://github.com/PyDevices/mpvst/blob/main/docs/reference/ipc-protocol.md): Draw a plug-in's editor window from MicroPython through a shared framebuffer, with the mouse and keys coming back.\
-  Get it: from source. Runs on: OmniPython MP on Windows MP, in a VST3 plug-in.
+  Get it: from source. Runs on: OmniPython MP on Windows, in a VST3 plug-in.
 
 ## Play and sequence music
 
@@ -280,7 +280,7 @@ the chip or board it talks to.
 - [`usbdev-host-cdc`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Talk to a USB serial device.\
   Get it: `mip usbdev-host-cdc`, `pip omnipython-desktop`. Runs on: OmniPython MP, Desktop.
 - [`usbdev-host-audio`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Play to a USB speaker or record from a USB microphone.\
-  Get it: `mip usbdev-host-audio`. Runs on: Stock MP.
+  Get it: `mip usbdev-host-audio`. Runs on: OmniPython MP.
 - [`usbdev-host-video`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Stream a USB webcam.\
   Get it: `mip usbdev-host-video`. Runs on: OmniPython MP.
 - [`usbdev-host-mtp`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/usb.md): Copy photos and files off a phone or camera over MTP.\
@@ -311,7 +311,7 @@ the chip or board it talks to.
 - [`omnipython.mp4mux`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/mp4mux.md): Record H.264 video and PCM sound into an MP4 file that plays everywhere.\
   Get it: `mip omnipython-mp4mux`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop.
 - [`castdisplay`](https://github.com/PyDevices/apps/blob/main/docs/guides/cast-to-a-tv.md): Cast what an app draws to a Roku TV, a DLNA TV or speaker, a Windows laptop or VLC, as a display the app uses unchanged.\
-  Get it: `mip castdisplay`, `pip omnipython-applibs`. Runs on: Stock MP on ESP32-P4, Desktop.
+  Get it: `mip castdisplay`, `pip omnipython-applibs`. Runs on: OmniPython MP on ESP32-P4, Desktop.
 - [`tsmux`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/tsmux): Wrap H.264 in MPEG-TS and cut it into HLS segments, so anything that plays HLS can watch a board.\
   Get it: firmware build. Runs on: OmniPython MP, CP, Web.
 - [`castio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/castio): Stream what your app draws to a screen across the room, or a camera over RTSP.\
@@ -406,9 +406,9 @@ the chip or board it talks to.
 - [`apps-init`](https://github.com/PyDevices/apps/blob/main/apps/__init__.py): Put the apps folder's `__init__.py` on a board; every app installs it, so you rarely ask for it yourself.\
   Get it: `mip apps-init`. Runs on: Stock MP, CP.
 - [`omnipython-apps`](https://github.com/PyDevices/apps/blob/main/docs/get-started/install.md): Install every app at once, on a board or a desktop, from a release or the main branch.\
-  Get it: `mip apps`, `pip omnipython-apps`, `omip` for every app, from source. Runs on: Stock MP, Desktop.
+  Get it: `mip apps`, `pip omnipython-apps`, `omip` for every app, from source. Runs on: OmniPython MP, Desktop.
 - [`apps-small`](https://github.com/PyDevices/apps/blob/main/docs/guides/install-an-app.md): Install the apps for a board with less than 16 MB of flash: every app under 100 KB, and Chess and Spotify.\
-  Get it: `mip apps-small`, `omip` from GitHub. Runs on: Stock MP.
+  Get it: `mip apps-small`, `omip` from GitHub. Runs on: OmniPython MP.
 - [`OmniPython Apps launcher`](https://github.com/PyDevices/apps/blob/main/docs/get-started/install.md): Start Home, or one app, on a computer with one command, and add Home to the Windows Start menu.\
   Get it: `pip omnipython-apps`. Runs on: Desktop.
 - [`Synth Station`](https://github.com/PyDevices/apps/tree/main/apps/synthstation): Pick an instrument and play it from a MIDI keyboard, with a front panel for its knobs and patches.\
@@ -452,7 +452,7 @@ the chip or board it talks to.
 - [`Spotify`](https://github.com/PyDevices/apps/tree/main/apps/spotify): Make the board a Spotify Connect receiver, with the screen as its remote.\
   Get it: `omip`, from the app's folder, `mip app-spotify`, from source. Runs on: OmniPython MP, Desktop, Web.
 - [`Link`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/medialink.md): Talk, listen and share pictures with another device: a walkie-talkie, an intercom, a baby monitor, a doorbell, a videophone or a camera to watch.\
-  Get it: `omip`, from the app's folder, `mip app-link`, from source. Runs on: OmniPython MP on Touch boards.
+  Get it: `omip`, from the app's folder, `mip app-link`, from source. Runs on: OmniPython MP on touch boards.
 - [`Camera`](https://github.com/PyDevices/apps/blob/main/docs/guides/use-camera.md): Take pictures, stream what the camera sees to a browser or a player, or draw boxes around the things it recognizes.\
   Get it: `omip`, from the app's folder, `mip app-camera`, from source. Runs on: OmniPython MP on ESP32-P4 with a camera.
 - [`Clock`](https://github.com/PyDevices/apps/blob/main/docs/guides/put-a-clock-on-your-desk.md): Show a clock with a choice of faces. On a round or small screen, tap the face to open the app wheel.\

@@ -20,6 +20,11 @@ The [stack](../stack.md) marks each library "Stock MP" if it runs on stock
 MicroPython and "OmniPython MP" if it needs OmniPython firmware. You can also
 use the ROMFS image below on a board with a ROMFS partition.
 
+If you copied just `omip.py` onto a stock board, get the board online first
+with `network.WLAN`, or use `mcuctl` to install from your computer. If your
+board has `wifi_manager`, `omip` can join from its credential files or ask at
+the REPL.
+
 ### Use ROMFS on stock MicroPython
 
 If your board's stock firmware has a ROMFS partition, you can import the
@@ -64,12 +69,6 @@ is the guide: what the firmware already has so you do not install it twice,
 how to let the board fetch its own files over Wi-Fi instead of feeding them
 down a serial line, and the handful of traps that look like broken hardware.
 
-If you copied just `omip.py` onto a stock board, get the board online
-first. Join with `network.WLAN` on MicroPython or `wifi.radio` on
-CircuitPython, or use `mcuctl` to install from your computer. If your board
-has `wifi_manager`, omip can join from its credential files or ask at the
-REPL.
-
 Install the library family you use, such as `wifi_manager`, or choose
 `omnipython` for the full board library bundle. Install `bledev` separately
 when you need Bluetooth LE. Each package brings its dependencies.
@@ -95,7 +94,8 @@ firmware is expected to provide the hardware interface.
 
 ## CircuitPython board
 
-On CircuitPython, `omip` also finds Adafruit's libraries, the ones `circup`
+Get the board online first with `wifi.radio`, or install from your computer
+with `mcuctl`. On CircuitPython, `omip` also finds Adafruit's libraries, the ones `circup`
 installs, compiled for the board's CircuitPython version:
 
 ```python
