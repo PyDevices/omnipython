@@ -1,6 +1,6 @@
 # Board configs
 
-Every OmniPython app needs a `board_config.py` that describes its display and
+A `board_config.py` describes a board's display and
 input hardware without selecting an application event system. This page lists
 every board that has one, what each exposes, and how to pick or write one.
 
@@ -228,14 +228,12 @@ firmware and wiring requirements.
 
 ### Headless boards
 
-A board with no display ships only its `board_peripherals` package. An app
-that needs no screen imports `board_peripherals` directly. For a screen in a
-web browser, install `nodisplay/remote-display` beside it: one
-`board_config.py` for every headless board, a 480x320
-[`RemoteDisplay`](../guides/show-a-display-in-a-browser.md) that asks for the
-WebREPL password and builds the board's buttons into `keypad` when its
-package has a `keypad()`. A board that later gets a real display installs
-that display's board config instead, and keeps its apps.
+A board with no display can ship a `board_peripherals` package. An app that
+needs no screen imports it directly. Home and apps using
+`appdev.load_board_config()` start a password-protected browser display when
+no board config is installed. For scripts that import `board_config` directly,
+install the optional `nodisplay/remote-display` package. See the
+[browser display guide](../guides/show-a-display-in-a-browser.md) for setup.
 
 | Directory | Board |
 |-----------|-------|

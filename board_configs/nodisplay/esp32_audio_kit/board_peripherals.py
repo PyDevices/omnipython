@@ -28,8 +28,8 @@ KEY2 (IO13) is the microSD card's D3, so it works only while the card runs
 header, so a display wired there takes them: the ILI9341 module's board
 config uses IO5, IO18, IO19, IO22 and IO23.
 
-It has no display. Install the ``remote-display`` board config beside this
-package for a screen in a web browser, or the 2.8" ILI9341 module's
+It has no display. Home and appdev apps can use a browser display
+automatically, or install the 2.8" ILI9341 module's
 ``ili9341_esp32_audio_kit`` in place of this package.
 
 Checked on a board, with the ILI9341 module fitted: ``audio_out`` and

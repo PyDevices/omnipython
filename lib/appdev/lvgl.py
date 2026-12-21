@@ -876,7 +876,7 @@ def start(application=None):
     if application is None:
         application = appdev.App.current()
     if application is None:
-        import board_config
+        board_config = appdev.load_board_config()
 
         application = appdev.App(board_config)
     # A window closed while the board config opened it has taken the display

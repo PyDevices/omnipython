@@ -14,23 +14,24 @@ With a password set, the page asks for it before it shows anything.
 
 ## A board with no screen
 
-Install the `remote-display` board config beside your board's own package.
-It is the same for every board, a 480x320 `RemoteDisplay` that asks for your
-WebREPL password, so a board with no screen of its own needs nothing else:
+Home and apps using `appdev.load_board_config()` start a 480x320 browser
+display automatically when no `board_config` is installed. Connect Wi-Fi first,
+then set `OMNIPYTHON_REMOTE_PASSWORD` in `settings.toml` on CircuitPython, or
+run `webrepl_setup` or set that variable on MicroPython. The browser asks for
+the password before showing the display.
+
+Set `OMNIPYTHON_WIDTH`, `OMNIPYTHON_HEIGHT` or `OMNIPYTHON_REMOTE_PORT` to
+change the size or port. [Boards with no display](../boards/board-configs.md#headless-boards)
+list the boards' peripheral packages. When you fit a display, install its
+board config instead.
+
+Scripts that import `board_config` directly can install the optional
+`nodisplay/remote-display` package beside the board's peripheral package:
 
 ```python
 import mip
-
 mip.install("github:PyDevices/omnipython/board_configs/nodisplay/remote-display")
-mip.install("github:PyDevices/omnipython/board_configs/nodisplay/esp32-s31-zero")
 ```
-
-[Boards with no display](../boards/board-configs.md#headless-boards) lists the
-boards' own packages. To change the size, the port or the password, set
-`OMNIPYTHON_WIDTH`, `OMNIPYTHON_HEIGHT`, `OMNIPYTHON_REMOTE_PORT` or
-`OMNIPYTHON_REMOTE_PASSWORD` before the first `import board_config`. When you
-fit a real display, install its board config: it replaces this one, and your
-apps stay.
 
 To write your own instead, in the board's `board_config.py`:
 
@@ -44,7 +45,7 @@ host_read = display_drv.get_events
 When the board starts, it prints where to look:
 
 ```text
-displaydev.remotedisplay: Display at http://192.168.1.150/display/
+No board_config: RemoteDisplay at http://192.168.1.150/display/
 ```
 
 Open that address in a browser. The display lives at `/display` on the

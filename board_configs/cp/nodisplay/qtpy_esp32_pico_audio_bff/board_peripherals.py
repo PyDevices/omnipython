@@ -5,8 +5,9 @@
 """board_peripherals for a QT Py ESP32 Pico carrying an Adafruit Audio BFF, on CircuitPython.
 
 Headless, like the MicroPython config beside it in board_configs/nodisplay:
-there is no display, so there is no board_config.py; an app imports
-board_peripherals directly.
+there is no display, so there is no board_config.py; an app can import
+board_peripherals directly, and Home or any appdev app starts a RemoteDisplay
+in a web browser automatically.
 
 ``audio_out()`` is CircuitPython's own ``audiobusio.I2SOut`` on the BFF's pins
 (BCLK A3, LRCLK A2, DATA A1). The BFF's MAX98357A amplifier takes its clock

@@ -202,11 +202,11 @@ DAC or amplifier on a QT Py, say. Each ships a `board_peripherals.py` and **no
 need no screen import `board_peripherals` directly, which is the non-graphics
 idiom with nothing else in the way.
 
-`nodisplay/remote-display` is the one `board_config.py` for all of them: a
-`RemoteDisplay` in a web browser, with no pins. It ends like every other
-config, binding the board's `board_peripherals`, and it builds `keypad` from
-the board's buttons when that module has a `keypad()` function returning a
-`keypad_gpio.GPIOButtons` or anything with `read()`. A board's package keeps
+Home and `appdev.load_board_config()` provide a browser display when no
+`board_config` is installed. Scripts importing `board_config` directly can
+install `nodisplay/remote-display`. Both expose the board's lazy peripherals
+and build `keypad` when the module supplies a `keypad()` function.
+A board's package keeps
 its buttons there, not in `PERIPHERALS`, because a display wired to the
 same header may need the pins; a display's own config can call it too.
 

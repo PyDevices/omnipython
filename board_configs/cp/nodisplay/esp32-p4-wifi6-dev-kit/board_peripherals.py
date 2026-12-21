@@ -5,7 +5,8 @@
 """board_peripherals for the Waveshare ESP32-P4-WIFI6-DEV-KIT, on CircuitPython.
 
 Headless, like the MicroPython config in board_configs/nodisplay: there is no
-board_config.py; an app imports board_peripherals directly. The board's
+board_config.py; an app can import board_peripherals directly, and Home or any
+appdev app starts a RemoteDisplay in a web browser automatically. The board's
 hardware is described there; this file exposes what CircuitPython can drive.
 
 ``audio_out()`` is CircuitPython's own ``audiobusio.I2SOut`` into the ES8311

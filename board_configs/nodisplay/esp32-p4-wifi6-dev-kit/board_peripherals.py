@@ -4,9 +4,8 @@
 
 """board_peripherals for the Waveshare ESP32-P4-WIFI6-DEV-KIT, on MicroPython.
 
-Headless: an app imports board_peripherals directly, or the
-``remote-display`` board config installed beside it gives the board a
-screen in a web browser. A display on the DSI connector has its own
+Headless: an app imports board_peripherals directly. Home and appdev apps
+can use a browser display automatically. A display on the DSI connector has its own
 board config with its own board_peripherals, in place of this package
 (see fbdisplay/esp32-p4-wifi6-dev-kit_kedei-5in-dsi,
 fbdisplay/esp32-p4-wifi6-dev-kit_pi-7in-dsi or

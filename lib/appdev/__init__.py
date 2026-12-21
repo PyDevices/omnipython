@@ -25,6 +25,7 @@ Quick start::
 from .app import (
     DEFAULT_REFRESH_MS,
     App,
+    load_board_config,
 )
 from .devices import (
     ENCODER,
@@ -54,6 +55,7 @@ __all__ = [
     "MOUSE",
     "POINTER",
     "App",
+    "load_board_config",
     "Device",
     "Encoder",
     "HostEvents",
