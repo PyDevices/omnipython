@@ -3,7 +3,7 @@
 omnipython-stock is the part of OmniPython that runs on the official
 MicroPython-compatible and CircuitPython-compatible firmware, with nothing
 built in: displays, widgets, a display in the browser, timers, input, Wi-Fi
-and discovery, in one install, at their newest.
+and discovery, in one install.
 
 On a board with Wi-Fi, once `omip` is on it
 ([Install](../../docs/get-started/install.md)):

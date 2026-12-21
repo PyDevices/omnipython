@@ -929,6 +929,15 @@ class CPythonInstall(Indexes):
             },
         )
 
+    def test_replacing_a_module_updates_a_partial_record(self):
+        write_package(self.ours_dir, "old", {"pkg/module.py": "OLD = 1\n", "pkg/keep.py": "KEEP = 1\n"})
+        write_package(self.ours_dir, "new", {"pkg/module.mpy": "compiled", "unowned.mpy": "compiled"})
+        self.install("old")
+        (self.target / "unowned.py").write_text("old source\n")
+        self.install("new")
+        self.assertEqual(self.landed(), ["pkg/keep.py", "pkg/module.mpy", "unowned.mpy"])
+        self.assertEqual(records_in(self.target)["old"], ["1.0", self.target.as_posix() + "/pkg/keep.py"])
+
     def test_reinstall_with_an_absolute_target_keeps_files_installed_relative_to_cwd(self):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.scratch)

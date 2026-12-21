@@ -2120,7 +2120,7 @@ def compile_index(
             for kind, hashes in (*compiled_hashes.items(), ("py", py_hashes)):
                 body = {"v": PACKAGE_JSON_VERSION, "hashes": hashes, "version": version}
                 if kind == "py" and name == "omnipython-stock":
-                    body["micropython"] = [[f"github:{GITHUB_REPO}/{source}", "main"] for source in STOCK_MICROPYTHON]
+                    body["micropython"] = [[f"github:{GITHUB_REPO}/{source}", f"v{version}"] for source in STOCK_MICROPYTHON]
                 if kind in native:
                     # Only omip reads this key: mip and mpremote take hashes.
                     body["native"] = native[kind]

@@ -1497,6 +1497,41 @@ def _stage_records(plan, skipped, staged):
         old = _read_record(_record_path(plan.libs, name))
         if old:
             stale.extend(path for path in old[1] if path not in claimed)
+
+    # A source sibling can take precedence over the compiled module just installed.
+    installed = set(path for files in replaced.values() for path in files)
+    siblings = set()
+    for path in installed:
+        if path.endswith(".mpy"):
+            sibling = path[:-4] + ".py"
+        elif path.endswith(".py"):
+            sibling = path[:-3] + ".mpy"
+        else:
+            continue
+        if sibling not in installed:
+            siblings.add(sibling)
+    stale.extend(siblings)
+    folder = _in(plan.libs, RECORDS)
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        names = ()
+    for name in names:
+        if name.endswith(".part") or name in replaced:
+            continue
+        path = _in(folder, name)
+        old = _read_record(path)
+        if not old or not any(file in siblings for file in old[1]):
+            continue
+        files = [file for file in old[1] if file not in siblings]
+        if not files:
+            stale.append(path)
+            continue
+        with open(path + ".part", "w") as f:
+            f.write(old[0] + "\n")
+            for file in files:
+                f.write(file + "\n")
+        records.append(path + ".part")
     return records, stale
 
 

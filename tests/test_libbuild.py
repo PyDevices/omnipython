@@ -9,6 +9,7 @@ the .py ones are real), and without the pinned packages from other
 repositories, which a pull request shouldn't have to fetch.
 """
 
+import hashlib
 import importlib.util
 import io
 import json
@@ -151,7 +152,7 @@ class BuiltRepository(unittest.TestCase):
         name = "omnipython-stock"
         source = set(self.paths(name))
         self.assertEqual(self.package(name)["deps"], [["pygraphics", "latest"]])
-        self.assertEqual(self.package(name)["micropython"], [[f"github:PyDevices/omnipython/{path}", "main"] for path in libbuild.STOCK_MICROPYTHON])
+        self.assertEqual(self.package(name)["micropython"], [[f"github:PyDevices/omnipython/{path}", f"v{self.version}"] for path in libbuild.STOCK_MICROPYTHON])
         self.assertIn(name, {entry["name"] for entry in self.everything["packages"]})
         self.assertNotIn("omnipython-stock-micropython", {entry["name"] for entry in self.everything["packages"]})
         for channel in ("py", "6", *CP_CHANNELS):
@@ -172,26 +173,21 @@ class BuiltRepository(unittest.TestCase):
         server, url = serve(self.out / "index")
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
+        target = self.scratch / "stock-mpy"
+        target.mkdir()
         runtime = """
 import os, sys, omip
 omip.INDEX = {url!r}
 target = {target!r}
 sys.path.insert(0, target)
-assert omip.install("omnipython-stock", target=target, mpy={mpy}, prompt=False)
+assert omip.install("omnipython-stock", target=target, mpy=True, prompt=False)
 assert omip.versions()["omnipython-stock"] == {version!r}
-assert "spibus." + {extension!r} in os.listdir(target)
-assert "wifi." + {extension!r} in os.listdir(target)
-"""
-        for mpy in (True,):
-            with self.subTest(mpy=mpy):
-                target = self.scratch / ("stock-mpy" if mpy else "stock-py")
-                target.mkdir()
-                env = dict(os.environ, MICROPYPATH=str(ROOT / "lib") + ":.frozen")
-                result = subprocess.run([interpreter, "-c", runtime.format(
-                    url=url, target=str(target), mpy=mpy, version=self.version,
-                    extension="mpy" if mpy else "py",
-                )], env=env, text=True, capture_output=True, timeout=45)
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+assert "spibus.mpy" in os.listdir(target)
+assert "wifi.mpy" in os.listdir(target)
+""".format(url=url, target=str(target), version=self.version)
+        env = dict(os.environ, MICROPYPATH=str(ROOT / "lib") + ":.frozen")
+        result = subprocess.run([interpreter, "-c", runtime], env=env, text=True, capture_output=True, timeout=45)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         target = self.scratch / "stock-mip"
         target.mkdir()
         script = """
@@ -201,6 +197,76 @@ assert "spibus.mpy" in os.listdir({target!r})
 assert "wifi.mpy" in os.listdir({target!r})
 """.format(url=url, target=str(target))
         result = subprocess.run([interpreter, "-c", script], text=True, capture_output=True, timeout=45)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_stock_source_to_bytecode_replaces_modules_and_records(self):
+        interpreter = _mprun.micropython()
+        compiler = os.environ.get("MPY_CROSS") or shutil.which("mpy-cross")
+        if not compiler:
+            candidate = ROOT.parent / "micropython" / "mpy-cross" / "build" / "mpy-cross"
+            compiler = str(candidate) if candidate.is_file() else None
+        if not interpreter:
+            self.skipTest("MicroPython is not available")
+        index = self.scratch / "transition-index"
+        shutil.copytree(self.out / "index", index)
+        source_dir = index / "source"
+        source_dir.mkdir()
+        names = [Path(path).stem for path in libbuild.STOCK_MICROPYTHON]
+        compiled = json.loads((index / "package/6/omnipython-stock/latest.json").read_text())
+        for name in names:
+            source = source_dir / (name + ".py")
+            source.write_text('ORIGIN = "source"\n')
+            bytecode_source = source_dir / (name + "_compiled.py")
+            bytecode_source.write_text('ORIGIN = "bytecode"\n')
+            output = source_dir / (name + ".mpy")
+            if compiler:
+                subprocess.run([compiler, "-o", str(output), str(bytecode_source)], check=True, timeout=15)
+                data = output.read_bytes()
+            else:
+                data = bytecode_source.read_bytes()
+            short = hashlib.sha256(data).hexdigest()[:8]
+            dest = index / "file" / short[:2] / short
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+            for item in compiled["hashes"]:
+                if item[0] in (name + ".mpy", name + ".py"):
+                    item[0] = name + ".mpy"
+                    item[1] = short
+                    break
+            else:
+                self.fail("missing compiled module " + name)
+        (index / "package/6/omnipython-stock/latest.json").write_text(json.dumps(compiled))
+        server, url = serve(index)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        py_path = index / "package/py/omnipython-stock/latest.json"
+        body = json.loads(py_path.read_text())
+        body["micropython"] = [[url + "/source/" + name + ".py", "latest"] for name in names]
+        py_path.write_text(json.dumps(body))
+        target = self.scratch / "stock-transition"
+        target.mkdir()
+        script = """
+import os, sys, omip
+omip.INDEX = {url!r}
+target = {target!r}
+sys.path.insert(0, target)
+names = {names!r}
+assert omip.install("omnipython-stock", target=target, mpy=False, prompt=False)
+assert all(name in omip.versions() for name in names), omip.versions()
+assert omip.install("omnipython-stock", target=target, mpy=True, prompt=False)
+for name in names:
+    assert name + ".py" not in os.listdir(target), name + ".py remains"
+    assert name + ".mpy" in os.listdir(target), name + ".mpy missing"
+    assert name not in omip.versions(), name + " record remains"
+    if {has_compiler}:
+        assert __import__(name).ORIGIN == "bytecode", name
+assert omip.install("omnipython-stock", target=target, mpy=False, prompt=False)
+for name in names:
+    assert name + ".py" in os.listdir(target), name + ".py missing"
+    assert name + ".mpy" not in os.listdir(target), name + ".mpy remains"
+""".format(url=url, target=str(target), names=names, has_compiler=bool(compiler))
+        env = dict(os.environ, MICROPYPATH=str(ROOT / "lib") + ":.frozen")
+        result = subprocess.run([interpreter, "-c", script], env=env, text=True, capture_output=True, timeout=90)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_every_package_this_repository_publishes_is_in_the_index(self):
