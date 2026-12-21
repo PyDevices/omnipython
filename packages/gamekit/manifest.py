@@ -15,7 +15,7 @@ metadata(
 
 options.defaults(opt=None)
 require("omnipython-core", opt=options.opt)
-require("pygraphics", opt=options.opt)
+# pygraphics is built into OmniPython firmware (not in omnipython-lib), like vtterm.
 
 package(
     "gamekit",

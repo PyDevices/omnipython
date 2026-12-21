@@ -411,9 +411,14 @@ class Drawing(unittest.TestCase):
         self.assertTrue(surf.get_at((0, 0))[1] > 240)
 
     def test_named_ttf_font(self):
-        import matplotlib
-
-        ttf = Path(matplotlib.get_data_path()) / "fonts" / "ttf" / "DejaVuSans.ttf"
+        candidates = (
+            Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+            Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"),
+            Path("/usr/share/fonts/TTF/DejaVuSans.ttf"),
+        )
+        ttf = next((p for p in candidates if p.is_file()), None)
+        if ttf is None:
+            self.skipTest("no system TTF font available")
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "fonts").mkdir()
             (Path(tmp) / "fonts" / "dj.ttf").write_bytes(ttf.read_bytes())
@@ -886,13 +891,28 @@ class Input(unittest.TestCase):
         self.assertFalse(game.running)
 
     def test_exit_ends_the_loop(self):
+        from gamekit import runner
+
         count = []
+        now = [0]
+
+        def fake_ticks():
+            now[0] += 20
+            return now[0]
 
         def update():
             count.append(1)
             gamekit.exit()
 
-        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": update}, display=FakeDisplay(8, 8), frames=20)
+        old_ticks = runner._ticks_ms
+        old_sleep = runner._sleep_ms
+        runner._ticks_ms = fake_ticks
+        runner._sleep_ms = lambda ms: None
+        try:
+            game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": update}, display=FakeDisplay(8, 8), frames=20)
+        finally:
+            runner._ticks_ms = old_ticks
+            runner._sleep_ms = old_sleep
         self.assertEqual(len(count), 1)
         self.assertIsNotNone(game)
 
@@ -1665,14 +1685,24 @@ class RunnerFixes(unittest.TestCase):
         import __main__
 
         ticks = []
+        now = [0]
+
+        def fake_ticks():
+            now[0] += 20
+            return now[0]
+
         gamekit.clock.clear()
         gamekit.storage.clear()
         gamekit.storage.path = None
         gamekit.storage.setdefault("best", 7)
         gamekit.clock.schedule_interval(lambda: ticks.append(1), 0.01)
         old_open = runner._open_display
+        old_ticks = runner._ticks_ms
+        old_sleep = runner._sleep_ms
         saved_attrs = {k: getattr(__main__, k) for k in ("WIDTH", "HEIGHT", "draw", "update") if hasattr(__main__, k)}
         runner._open_display = lambda w, h, title: FakeDisplay(w, h)
+        runner._ticks_ms = fake_ticks
+        runner._sleep_ms = lambda ms: None
         try:
             __main__.WIDTH = 8
             __main__.HEIGHT = 8
@@ -1690,6 +1720,8 @@ class RunnerFixes(unittest.TestCase):
             self.assertGreaterEqual(len(ticks), 1)
         finally:
             runner._open_display = old_open
+            runner._ticks_ms = old_ticks
+            runner._sleep_ms = old_sleep
             for k in ("WIDTH", "HEIGHT", "draw", "update"):
                 if k in saved_attrs:
                     setattr(__main__, k, saved_attrs[k])
