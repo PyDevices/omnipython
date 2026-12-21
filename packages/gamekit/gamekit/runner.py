@@ -368,16 +368,17 @@ def _open_display(width, height, title):
 
 def _install_pgz_modules(game_go):
     """Make ``import pgzrun`` and ``import pgzero`` work inside a script, when real ones aren't installed."""
+    ver_attr = "__version__"
     made = []
     if "pgzrun" not in sys.modules:
         mod = _make_module("pgzrun")
         mod.go = game_go
-        mod.__version__ = PGZERO_VERSION
+        setattr(mod, ver_attr, PGZERO_VERSION)
         sys.modules["pgzrun"] = mod
         made.append("pgzrun")
     if "pgzero" not in sys.modules:
         mod = _make_module("pgzero")
-        mod.__version__ = PGZERO_VERSION
+        setattr(mod, ver_attr, PGZERO_VERSION)
         sys.modules["pgzero"] = mod
         made.append("pgzero")
     return made
