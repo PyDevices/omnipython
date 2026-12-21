@@ -23,9 +23,8 @@ ValueError for a damaged frame, ``bitmap`` here still holds the frame before
 it, where the firmware's holds whatever rows it decoded. Which damaged files
 raise can differ too, since Pillow reads the pixel data here.
 
-A pixel whose index is past its frame's colour table is black here. The
-firmware gives black too, except in a frame with a local table, where it can
-keep the colour an earlier frame's local table had at that index.
+A pixel whose index is past its frame's colour table is black here, as in the
+firmware.
 """
 
 import io
