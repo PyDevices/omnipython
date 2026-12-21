@@ -3,6 +3,138 @@
 This page covers installing OmniPython. For general `mip`, `micropython -m mip`,
 and `mpremote mip` usage, see the [OmniPython package index](https://lib.omnipython.org).
 
+## Stock MicroPython
+
+On stock MicroPython, connect to the internet and install `omip` once with
+`mip` from the [package index](https://lib.omnipython.org):
+
+```python
+import mip
+
+mip.install("omip", index="https://lib.omnipython.org", target="lib")
+```
+
+Then install libraries with `omip` — unlike stock `mip`, `omip` picks matching
+native `.mpy` builds (such as `pngio`, `gifio`, and the audio modules) and
+resolves `upstream` dependencies from `micropython-lib`:
+
+```python
+import omip
+
+omip.install("omnipython-core")
+```
+
+For a board's network connection, see the [Wi-Fi guide](../guides/wifi.md).
+The [stack](../stack.md) marks each library "Stock MP" if it installs with
+`omip` and imports on stock MicroPython and "OmniPython MP" if it needs
+OmniPython firmware. You can also use the ROMFS image below on a board with a
+ROMFS partition.
+
+If you copied just `omip.py` onto a stock board, get the board online first
+with `network.WLAN`, or use `mcuctl` to install from your computer. If your
+board has `wifi_manager`, `omip` can join from its credential files or ask at
+the REPL.
+
+### Use ROMFS on stock MicroPython
+
+If your board's stock firmware has a ROMFS partition, you can import the
+OmniPython stock libraries from flash without using space in the writable
+filesystem. Download `omnipython-stock-<version>-mpy6.romfs` from the
+[OmniPython releases](https://github.com/PyDevices/omnipython/releases). Choose
+the image matching your firmware's bytecode version. At the board's REPL,
+`sys.implementation._mpy & 0xff` gives that version after `import sys`.
+
+Run `mpremote romfs query` to check that partition 0 is at least as large as the
+download. Deploy the image with either command, replacing `<version>` with the
+release version. This replaces the contents of partition 0.
+
+```sh
+mcuctl romfs deploy "omnipython-stock-<version>-mpy6.romfs"
+# Or use mpremote.
+mpremote romfs deploy "omnipython-stock-<version>-mpy6.romfs"
+```
+
+After a soft reset, MicroPython mounts the image at `/rom` and finds the
+libraries in `/rom/lib`. Run `import omip` and `omip.versions()` to see which
+packages the image provides. The image includes the Python implementation of
+`pygraphics`. With the default import order, `omip.install("pygraphics")` skips
+the install, including selection of a native build for your board. Passing
+`force=True` can install a native build to `/lib`, but imports still use the
+image's copy while `/rom/lib` comes first on `sys.path`. To import the installed
+copy, put its target ahead of `/rom/lib` on `sys.path` before the first import.
+
+Install board configs and optional drivers such as `i80bus` separately when
+you need them. For PNG support, install `pngio` on boards with a matching
+native build. To update a package from the stock ROMFS image, deploy a newer
+image.
+
+## OmniPython firmware
+
+OmniPython firmware for each board, and the command that flashes it, is on the
+[firmware downloads page](https://omnipython.org/firmware/). Copy your files
+off the board first: the page says when a flash needs an erase.
+
+Bringing up a board for the first time? [Bring up a board](../guides/bring-up-a-board.md)
+is the guide: what the firmware already has so you do not install it twice,
+how to let the board fetch its own files over Wi-Fi instead of feeding them
+down a serial line, and the handful of traps that look like broken hardware.
+
+Install the library family you use, such as `wifi_manager`, or choose
+`omnipython` for the full board library bundle. Install `bledev` separately
+when you need Bluetooth LE. Each package brings its dependencies.
+
+```python
+import omip
+
+omip.install("wifi_manager")
+```
+
+Board installers live in this repository. Select the matching directory and
+install it from GitHub; `omip` finds its `omnipython` dependency on the index:
+
+```python
+import omip
+
+omip.install("github:PyDevices/omnipython/board_configs/busdisplay/i80/t-display-s3")
+```
+
+Each board installer includes its board-specific Python display, touch, and
+peripheral drivers. It does not pull optional Python bus fallbacks when the
+firmware is expected to provide the hardware interface.
+
+## CircuitPython board
+
+Get the board online first with `wifi.radio`, or install from your computer
+with `mcuctl`. On CircuitPython, `omip` also finds Adafruit's libraries, the ones `circup`
+installs, compiled for the board's CircuitPython version:
+
+```python
+import omip
+
+omip.install("adafruit_display_text")
+```
+
+It brings what the library needs too. A name on both the OmniPython index and
+Adafruit's bundle comes from the OmniPython index; pass `index=omip.ADAFRUIT`
+for Adafruit's. The board can only write its own drive once `boot.py` has made
+it writable, and `omip` says how when it isn't.
+
+CircuitPython draws every line the console prints on the board's built-in
+screen, and an install prints one for each file. `omip.install` and
+`omip.update` take the console off the screen first, so a large install isn't
+held up by the drawing. The lines still reach the serial console. To put the
+console back on the screen when the install is done:
+
+```python
+import board
+import displayio
+
+board.DISPLAY.root_group = displayio.CIRCUITPYTHON_TERMINAL
+```
+
+On an ESP32-S3 board with an 800 x 480 screen, a 157-file install over Wi-Fi
+took about 12 minutes with the console showing and 7 with it off.
+
 ## System prerequisites (desktop)
 
 The desktop backends need SDL2 from the system package manager before the Python
@@ -57,111 +189,6 @@ Install only the portable libraries when no desktop board is wanted:
 python -m pip install \
   omnipython
 ```
-
-## MicroPython hardware board
-
-OmniPython firmware for each board, and the command that flashes it, is on the
-[firmware downloads page](https://omnipython.org/firmware/). Copy your files
-off the board first: the page says when a flash needs an erase.
-
-Bringing up a board for the first time? [Bring up a board](../guides/bring-up-a-board.md)
-is the guide: what the firmware already has so you do not install it twice,
-how to let the board fetch its own files over Wi-Fi instead of feeding them
-down a serial line, and the handful of traps that look like broken hardware.
-
-If you copied just `omip.py` onto a stock board, get the board online
-first. Join with `network.WLAN` on MicroPython or `wifi.radio` on
-CircuitPython, or use `mcuctl` to install from your computer. If your board
-has `wifi_manager`, omip can join from its credential files or ask at the
-REPL.
-
-Install the library family you use, such as `wifi_manager`, or choose
-`omnipython` for the full board library bundle. Install `bledev` separately
-when you need Bluetooth LE. Each package brings its dependencies.
-
-```python
-import omip
-
-omip.install("wifi_manager")
-```
-
-Board installers live in this repository. Select the matching directory and
-install it from GitHub; `omip` finds its `omnipython` dependency on the index:
-
-```python
-import omip
-
-omip.install("github:PyDevices/omnipython/board_configs/busdisplay/i80/t-display-s3")
-```
-
-Each board installer includes its board-specific Python display, touch, and
-peripheral drivers. It does not pull optional Python bus fallbacks when the
-firmware is expected to provide the hardware interface.
-
-### Use ROMFS on stock MicroPython
-
-If your board's stock firmware has a ROMFS partition, you can import the
-OmniPython stock libraries from flash without using space in the writable
-filesystem. Download `omnipython-stock-<version>-mpy6.romfs` from the
-[OmniPython releases](https://github.com/PyDevices/omnipython/releases). Choose
-the image matching your firmware's bytecode version. At the board's REPL,
-`sys.implementation._mpy & 0xff` gives that version after `import sys`.
-
-Run `mpremote romfs query` to check that partition 0 is at least as large as the
-download. Deploy the image with either command, replacing `<version>` with the
-release version. This replaces the contents of partition 0.
-
-```sh
-mcuctl romfs deploy "omnipython-stock-<version>-mpy6.romfs"
-# Or use mpremote.
-mpremote romfs deploy "omnipython-stock-<version>-mpy6.romfs"
-```
-
-After a soft reset, MicroPython mounts the image at `/rom` and finds the
-libraries in `/rom/lib`. Run `import omip` and `omip.versions()` to see which
-packages the image provides. The image includes the Python implementation of
-`pygraphics`. With the default import order, `omip.install("pygraphics")` skips
-the install, including selection of a native build for your board. Passing
-`force=True` can install a native build to `/lib`, but imports still use the
-image's copy while `/rom/lib` comes first on `sys.path`. To import the installed
-copy, put its target ahead of `/rom/lib` on `sys.path` before the first import.
-
-Install board configs and optional drivers such as `i80bus` separately when
-you need them. For PNG support, install `pngio` on boards with a matching
-native build. To update a package from the stock ROMFS image, deploy a newer
-image.
-
-## CircuitPython board
-
-On CircuitPython, `omip` also finds Adafruit's libraries, the ones `circup`
-installs, compiled for the board's CircuitPython version:
-
-```python
-import omip
-
-omip.install("adafruit_display_text")
-```
-
-It brings what the library needs too. A name on both the OmniPython index and
-Adafruit's bundle comes from the OmniPython index; pass `index=omip.ADAFRUIT`
-for Adafruit's. The board can only write its own drive once `boot.py` has made
-it writable, and `omip` says how when it isn't.
-
-CircuitPython draws every line the console prints on the board's built-in
-screen, and an install prints one for each file. `omip.install` and
-`omip.update` take the console off the screen first, so a large install isn't
-held up by the drawing. The lines still reach the serial console. To put the
-console back on the screen when the install is done:
-
-```python
-import board
-import displayio
-
-board.DISPLAY.root_group = displayio.CIRCUITPYTHON_TERMINAL
-```
-
-On an ESP32-S3 board with an 800 x 480 screen, a 157-file install over Wi-Fi
-took about 12 minutes with the console showing and 7 with it off.
 
 ## Install again to update
 
