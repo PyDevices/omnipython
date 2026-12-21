@@ -1,3 +1,7 @@
+## v0.10.0rc17 (2026-12-21)
+
+- omnipython-stock: publish compiled .mpy package on the package index (#1425)
+
 ## v0.10.0rc16 (2026-12-21)
 
 - lib-lock: bump applibs to v0.2.1rc25 (#1423)
