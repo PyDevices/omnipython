@@ -200,7 +200,7 @@ assert "wifi.mpy" in os.listdir({target!r})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_stock_source_to_bytecode_replaces_modules_and_records(self):
-        interpreter = _mprun.micropython()
+        interpreter = _mprun.need_stock_micropython(self)
         compiler = os.environ.get("MPY_CROSS") or shutil.which("mpy-cross")
         if not compiler:
             candidate = ROOT.parent / "micropython" / "mpy-cross" / "build" / "mpy-cross"

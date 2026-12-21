@@ -266,6 +266,16 @@ jobs:
           python -m pip install mpremote==1.29.0
           python -m unittest discover -s tests -p 'test_stock_romfs.py' -v
 
+      - name: Stock bytecode index on MicroPython
+        working-directory: omnipython
+        env:
+          MPY_CROSS: ${{ github.workspace }}/micropython/mpy-cross/build/mpy-cross
+          OMNIPYTHON_MICROPYTHON: >-
+            ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
+          OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
+        timeout-minutes: 5
+        run: python -m unittest discover -s tests -p 'test_libbuild.py' -k test_stock_source_to_bytecode_replaces_modules_and_records -v
+
       - name: endpointkit on MicroPython
         working-directory: omnipython
         env:
