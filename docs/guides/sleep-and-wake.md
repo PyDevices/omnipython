@@ -239,6 +239,11 @@ shows how the crown, motion and clock sources are set up first.
   the connection has to open the port again.
 - Light sleep wakes on one level at a time: every `PinAlarm` in one call needs
   the same `value`.
+- Each sleep clears the pin wakes (`esp32.wake_on_gpio`, `wake_on_ext0`,
+  `wake_on_ext1`) that your program set earlier. A wake you turned on with
+  `esp32.wake_on_touch` or `wake_on_ulp` stays on, and the chip can't wake on a
+  pin beside it, so a pin alarm then raises a `ValueError` that tells you to
+  turn them off first.
 - `preserve_dios` must be empty on MicroPython.
 
 [CircuitPython's APIs on MicroPython and CPython](../reference/circuitpython-apis.md#alarm)

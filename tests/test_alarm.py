@@ -149,13 +149,37 @@ class Chip:
             module = types.ModuleType("esp32")
             module.WAKEUP_ALL_LOW, module.WAKEUP_ANY_HIGH = "all-low", "any-high"
 
+            # What is switched on, and the refusals ports/esp32/modesp32.c makes: touch and ULP
+            # won't change while a gpio or ext0 wake is set, and gpio and ext0 won't change
+            # (even to clear) while touch is on. gpio also refuses beside ULP.
+            self.armed = {"touch": False, "ulp": False, "gpio": False, "ext0": False, "ext1": False}
+            armed = self.armed
+
+            def refuse(*names):
+                if any(armed[name] for name in names):
+                    raise ValueError("no resources")
+
             def recorder(name):
                 def record(*args, **kwargs):
                     log.append((name, args, {k: self._pin_numbers(v) for k, v in kwargs.items()}))
+                    if name == "wake_on_touch":
+                        refuse("ext0", "gpio")
+                        armed["touch"] = bool(args[0])
+                    elif name == "wake_on_ulp":
+                        refuse("ext0", "gpio")
+                        armed["ulp"] = bool(args[0])
+                    elif name == "wake_on_gpio":
+                        refuse("ulp", "touch")
+                        armed["gpio"] = bool(kwargs.get("pins"))
+                    elif name == "wake_on_ext0":
+                        refuse("touch")
+                        armed["ext0"] = kwargs.get("pin") is not None
+                    else:
+                        armed["ext1"] = bool(kwargs.get("pins"))
 
                 return record
 
-            for name in ("wake_on_touch", "wake_on_gpio", "wake_on_ext0", "wake_on_ext1"):
+            for name in ("wake_on_touch", "wake_on_ulp", "wake_on_gpio", "wake_on_ext0", "wake_on_ext1"):
                 setattr(module, name, recorder(name))
             self.esp32 = module
         else:
@@ -331,11 +355,12 @@ class LightSleepTests(unittest.TestCase):
         a = load(chip)
         a.light_sleep_until_alarms(a.time.TimeAlarm(monotonic_time=101.0))
         names = [entry[0] for entry in chip.log]
-        self.assertEqual(names[:4], ["wake_on_touch", "wake_on_gpio", "wake_on_ext0", "wake_on_ext1"])
-        self.assertEqual(chip.log[0][1], (False,))
+        self.assertEqual(names[:3], ["wake_on_ext1", "wake_on_gpio", "wake_on_ext0"])
+        self.assertEqual(chip.log[0][2], {"pins": (), "level": "all-low"})
         self.assertEqual(chip.log[1][2], {"pins": (), "level": False})
         self.assertEqual(chip.log[2][2], {"pin": None, "level": "all-low"})
-        self.assertEqual(chip.log[3][2], {"pins": (), "level": "all-low"})
+        self.assertNotIn("wake_on_touch", names)  # touch and ULP are the program's own
+        self.assertNotIn("wake_on_ulp", names)
 
     def test_a_low_pin_wakes_light_sleep_and_is_the_alarm_returned(self):
         chip = Chip(wake_reason=7, wake_pins=(21,))
@@ -598,8 +623,8 @@ class DeepSleepTests(unittest.TestCase):
         a = load(chip)
         with self.assertRaises(Slept):
             a.exit_and_deep_sleep_until_alarms(a.time.TimeAlarm(monotonic_time=110.0))
-        # Every source is cleared before the sleep, in the order the chip keeps them.
-        self.assertEqual([entry[0] for entry in chip.log[:4]], ["wake_on_touch", "wake_on_gpio", "wake_on_ext0", "wake_on_ext1"])
+        # Every pin wake is cleared before the sleep; touch and ULP are left to the program.
+        self.assertEqual([entry[0] for entry in chip.log[:3]], ["wake_on_ext1", "wake_on_gpio", "wake_on_ext0"])
 
     def test_a_pull_on_a_chip_whose_pads_are_unknown_is_refused(self):
         chip = Chip()
@@ -999,9 +1024,6 @@ class BoarddevPinTests(unittest.TestCase):
                 self.boarddev.pin(2.5)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class ClockReadTests(unittest.TestCase):
     def test_the_alarm_rebuilt_after_a_timer_deep_sleep_never_checks_the_past(self):
@@ -1091,3 +1113,104 @@ class MinimumVersionTests(unittest.TestCase):
 
     def test_a_port_that_is_not_an_esp32_needs_neither(self):
         load(Chip(esp32=False))
+
+
+class StaleWakeTests(unittest.TestCase):
+    """A wake source left set by the program or an earlier sleep, with the chip refusing as the C does."""
+
+    def start(self, **armed):
+        chip = Chip(wake_reason=TIMER)
+        chip.armed.update(armed)
+        return chip, load(chip)
+
+    def timer(self, a):
+        return a.time.TimeAlarm(monotonic_time=101.0)
+
+    def test_a_gpio_wake_left_set_does_not_stop_a_timer_sleep(self):
+        chip, a = self.start(gpio=True)
+        self.assertIsNotNone(a.light_sleep_until_alarms(self.timer(a)))
+        self.assertFalse(chip.armed["gpio"])
+
+    def test_an_ext0_wake_left_set_does_not_stop_a_timer_sleep(self):
+        chip, a = self.start(ext0=True)
+        self.assertIsNotNone(a.light_sleep_until_alarms(self.timer(a)))
+        self.assertFalse(chip.armed["ext0"])
+
+    def test_an_ext0_and_a_gpio_wake_left_set_do_not_stop_a_deep_sleep(self):
+        chip, a = self.start(ext0=True, gpio=True)
+        with self.assertRaises(Slept):
+            a.exit_and_deep_sleep_until_alarms(self.timer(a))
+        self.assertFalse(chip.armed["ext0"] or chip.armed["gpio"])
+
+    def test_a_touch_wake_the_program_set_stays_on_for_a_timer_sleep(self):
+        chip, a = self.start(touch=True)
+        self.assertIsNotNone(a.light_sleep_until_alarms(self.timer(a)))
+        self.assertTrue(chip.armed["touch"])
+
+    def test_a_ulp_wake_the_program_set_stays_on_for_a_timer_sleep(self):
+        chip, a = self.start(ulp=True)
+        self.assertIsNotNone(a.light_sleep_until_alarms(self.timer(a)))
+        self.assertTrue(chip.armed["ulp"])
+
+    def test_a_touch_wake_stops_a_pin_sleep_and_says_what_to_do(self):
+        chip, a = self.start(touch=True)
+        with self.assertRaisesRegex(ValueError, r"wake_on_touch\(False\)"):
+            a.light_sleep_until_alarms(a.pin.PinAlarm(21, value=False))
+        self.assertEqual(chip.calls("lightsleep"), [])
+        self.assertTrue(chip.armed["touch"])
+
+    def test_a_ulp_wake_stops_a_pin_sleep_and_says_what_to_do(self):
+        chip, a = self.start(ulp=True)
+        with self.assertRaisesRegex(ValueError, r"wake_on_ulp\(False\)"):
+            a.light_sleep_until_alarms(a.pin.PinAlarm(21, value=False))
+        self.assertEqual(chip.calls("lightsleep"), [])
+
+    def test_a_touch_wake_stops_a_deep_sleep_on_ext0_and_says_what_to_do(self):
+        chip, a = self.start(touch=True)
+        with chip_named("ESP32-S3"), self.assertRaisesRegex(ValueError, r"wake_on_touch\(False\)"):
+            a.exit_and_deep_sleep_until_alarms(a.pin.PinAlarm(21, value=False), a.pin.PinAlarm(14, value=True))
+        self.assertEqual(chip.calls("deepsleep"), [])
+
+    def test_a_ulp_wake_does_not_stop_a_deep_sleep_on_ext1(self):
+        chip, a = self.start(ulp=True)
+        with self.assertRaises(Slept):
+            a.exit_and_deep_sleep_until_alarms(a.pin.PinAlarm(14, value=True))
+        self.assertEqual(chip.calls("wake_on_ext1")[-1][2], {"pins": (14,), "level": "any-high"})
+
+    def test_a_light_sleep_that_fails_while_arming_leaves_no_pin_wake(self):
+        chip, a = self.start()
+
+        def break_it(*args, **kwargs):
+            raise RuntimeError("arming broke")
+
+        chip.machine.lightsleep = break_it
+        with self.assertRaises(RuntimeError):
+            a.light_sleep_until_alarms(a.pin.PinAlarm(21, value=False))
+        self.assertFalse(chip.armed["gpio"])
+
+    def test_a_deep_sleep_that_fails_while_arming_leaves_no_pin_wake(self):
+        chip, a = self.start()
+        original = a._esp32.wake_on_ext1
+
+        def arm_then_break(*args, **kwargs):
+            original(*args, **kwargs)
+            raise RuntimeError("arming broke")
+
+        a._esp32.wake_on_ext1 = lambda **kwargs: arm_then_break(**kwargs) if kwargs["pins"] else original(**kwargs)
+        with chip_named("ESP32-S3"), self.assertRaises(RuntimeError):
+            a.exit_and_deep_sleep_until_alarms(a.pin.PinAlarm(21, value=False), a.pin.PinAlarm(14, value=True))
+        self.assertEqual(chip.calls("deepsleep"), [])
+        self.assertFalse(chip.armed["ext0"] or chip.armed["ext1"] or chip.armed["gpio"])
+
+
+class NoDeepSleepTests(unittest.TestCase):
+    def test_a_port_with_no_deepsleep_says_so(self):
+        chip = Chip(esp32=False)
+        del chip.machine.deepsleep
+        a = load(chip)
+        with self.assertRaisesRegex(NotImplementedError, "machine.deepsleep"):
+            a.exit_and_deep_sleep_until_alarms(a.time.TimeAlarm(monotonic_time=110.0))
+
+
+if __name__ == "__main__":
+    unittest.main()

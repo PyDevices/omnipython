@@ -53,9 +53,35 @@ def fake_machine(reset_cause=SOFT, wake_reason=0, wake_pins=(), rtc=b"", esp32=T
             machine.wake_pins = lambda: wake_pins
         module = Namespace()
         module.WAKEUP_ALL_LOW, module.WAKEUP_ANY_HIGH = "all-low", "any-high"
-        for name in ("wake_on_touch", "wake_on_gpio", "wake_on_ext0", "wake_on_ext1"):
-            if wake_api or name != "wake_on_gpio":
-                setattr(module, name, lambda *args, _name=name, **kwargs: log.append((_name, args, kwargs)))
+        # What is switched on, with the refusals ports/esp32/modesp32.c makes.
+        module.armed = armed = {"touch": False, "ulp": False, "gpio": False, "ext0": False, "ext1": False}
+        def refuse(*names):
+            for each in names:
+                if armed[each]:
+                    raise ValueError("no resources")
+        def wake_on_touch(wake):
+            log.append(("wake_on_touch", (wake,), {}))
+            refuse("ext0", "gpio")
+            armed["touch"] = bool(wake)
+        def wake_on_ulp(wake):
+            log.append(("wake_on_ulp", (wake,), {}))
+            refuse("ext0", "gpio")
+            armed["ulp"] = bool(wake)
+        def wake_on_gpio(pins=None, level=False):
+            log.append(("wake_on_gpio", (), {"pins": pins, "level": level}))
+            refuse("ulp", "touch")
+            armed["gpio"] = bool(pins)
+        def wake_on_ext0(pin=None, level=False):
+            log.append(("wake_on_ext0", (), {"pin": pin, "level": level}))
+            refuse("touch")
+            armed["ext0"] = pin is not None
+        def wake_on_ext1(pins=None, level=False):
+            log.append(("wake_on_ext1", (), {"pins": pins, "level": level}))
+            armed["ext1"] = bool(pins)
+        module.wake_on_touch, module.wake_on_ulp = wake_on_touch, wake_on_ulp
+        module.wake_on_ext0, module.wake_on_ext1 = wake_on_ext0, wake_on_ext1
+        if wake_api:
+            module.wake_on_gpio = wake_on_gpio
         sys.modules["esp32"] = module
     else:
         sys.modules["esp32"] = None
@@ -194,6 +220,38 @@ alarm.sleep_memory[0] = 7
 assert alarm.sleep_memory[0] == 7 and len(alarm.sleep_memory) == 2047
 ok("sleep_memory")
 
+# a wake the program or an earlier sleep left set, with the chip refusing as the C does
+for stale in ("gpio", "ext0"):
+    machine = fake_machine(wake_reason=TIMER)
+    sys.modules["esp32"].armed[stale] = True
+    alarm = load(machine, Clock(now=100.0, step=0.0))
+    assert alarm.light_sleep_until_alarms(alarm.time.TimeAlarm(monotonic_time=101.0)) is not None
+    assert not sys.modules["esp32"].armed[stale]
+ok("a gpio or ext0 wake left set does not stop a timer sleep")
+for program_set in ("touch", "ulp"):
+    machine = fake_machine(wake_reason=TIMER)
+    sys.modules["esp32"].armed[program_set] = True
+    alarm = load(machine, Clock(now=100.0, step=0.0))
+    assert alarm.light_sleep_until_alarms(alarm.time.TimeAlarm(monotonic_time=101.0)) is not None
+    assert sys.modules["esp32"].armed[program_set]
+    try:
+        alarm.light_sleep_until_alarms(alarm.pin.PinAlarm(21, value=False))
+    except ValueError as error:
+        assert "wake_on_" + program_set + "(False)" in str(error), error
+    else:
+        raise AssertionError("a pin sleep went ahead beside " + program_set)
+ok("a touch or ULP wake stays on for a timer sleep and stops a pin sleep, saying what to do")
+machine = fake_machine()
+del machine.deepsleep
+alarm = load(machine)
+try:
+    alarm.exit_and_deep_sleep_until_alarms(alarm.time.TimeAlarm(monotonic_time=200.0))
+except NotImplementedError as error:
+    assert "machine.deepsleep" in str(error)
+else:
+    raise AssertionError("deep sleep without machine.deepsleep")
+ok("a port with no deepsleep says so")
+
 # the tick counter wrapping, as it does after 12.4 days
 period = 1 << 30
 clock = Clock(ticks=period - 1000)
@@ -218,6 +276,9 @@ class AlarmOnMicroPython(unittest.TestCase):
             "old firmware: ImportError naming 1.29",
             "_chip gives the family for every name",
             "an alarm made before the tick wrap sleeps the right time after it",
+            "a gpio or ext0 wake left set does not stop a timer sleep",
+            "a touch or ULP wake stays on for a timer sleep and stops a pin sleep, saying what to do",
+            "a port with no deepsleep says so",
         ):
             self.assertIn("ok " + name, result.stdout)
 
