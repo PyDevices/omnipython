@@ -96,8 +96,7 @@ names the network.
 
 Joining a hotspot takes a board off the network it was on. `finder.deinit()`
 takes the access point down, leaves the hotspot and rejoins the board's own
-network, the one in `secrets.py` on MicroPython or `settings.toml` on
-CircuitPython. It works on boards with Wi-Fi, not on a computer.
+network, the one in `settings.toml` or a remembered one. It works on boards with Wi-Fi, not on a computer.
 
 ## Choose a peer from a picker
 

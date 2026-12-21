@@ -25,6 +25,7 @@ guides/timers
 guides/small-io
 guides/background-tasks
 guides/upgrade-multimer-from-0.5
+guides/upgrade-wifi-from-secrets
 guides/audio
 guides/usb
 guides/bluetooth-le

@@ -108,7 +108,7 @@ gives you, and how to set the board up. The role names (`audio_out`, `pcm_in`,
 
 - **Installing apps:** the firmware has no `omip`, and `mip`'s default folder
   can be the read-only ROMFS, so name `/flash/lib` yourself. Join Wi-Fi from
-  `secrets.py`, then put `omip` on the board's flash:
+  `settings.toml`, then put `omip` on the board's flash:
 
   ```python
   import mip
