@@ -31,6 +31,12 @@
       "description": "Animated GIF reading and writing for RGB565 buffers, as a native module for stock MicroPython; import as gifio",
       "native": "modules/gifio"
     },
+    "ttfio": {
+      "repository": "PyDevices/omnipython-builds",
+      "ref": "ttfio-v0.1.0",
+      "description": "TrueType glyph rendering as a native module for stock MicroPython; import as ttfio",
+      "native": "modules/ttfio"
+    },
     "audiocomponent": {
       "repository": "PyDevices/audiodsp",
       "ref": "v0.6.21rc10",
