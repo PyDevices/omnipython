@@ -35,6 +35,17 @@ class FrequencyIn:
                 if unit in _USED_UNITS:
                     continue
                 try:
+                    # Probe whether user code already holds this singleton unit:
+                    # ESP32's machine.Counter(unit) returns the active instance
+                    # when in use and raises TypeError when free.
+                    machine.Counter(unit)
+                except TypeError:
+                    pass
+                except (ValueError, OSError):
+                    continue
+                else:
+                    continue
+                try:
                     self._counter = machine.Counter(unit, self._pin)
                 except (ValueError, OSError):
                     continue

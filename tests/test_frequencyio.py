@@ -16,28 +16,52 @@ class _Pin:
         self.number = number
 
 
-class _Counter:
-    def __init__(self, unit, pin):
-        self.unit = unit
-        self.pin = pin
-        self.count = 0
-        self.released = False
+def _make_singleton_counter():
+    """Per-unit singleton Counter matching ESP32's ports/esp32/modules/machine.py."""
 
-    def value(self, value=None):
-        if value is None:
-            return 12
-        self.count = value
-        return 0
+    class _Counter:
+        _instances = {}
 
-    def deinit(self):
-        self.released = True
+        def __new__(cls, unit, *args, **kwargs):
+            inst = cls._instances.get(unit)
+            if inst is None:
+                inst = object.__new__(cls)
+                cls._instances[unit] = inst
+            return inst
+
+        def __init__(self, unit, *args, **kwargs):
+            self.unit = unit
+            if not hasattr(self, "_active"):
+                self._active = True
+            elif not (args or kwargs):
+                return
+            if not args:
+                raise TypeError("missing src pin")
+            self.pin = args[0]
+            self.count = 0
+            self.released = False
+
+        def value(self, value=None):
+            if not hasattr(self, "_active"):
+                raise RuntimeError("not initialised")
+            if value is None:
+                return 12
+            self.count = value
+            return 0
+
+        def deinit(self):
+            if hasattr(self, "_active"):
+                del self._active
+            self.released = True
+
+    return _Counter
 
 
 def _load(counter=True, time_pulse_us=None):
     pulse_fn = time_pulse_us or (lambda pin, level, timeout: 500)
     machine = types.SimpleNamespace(Pin=_Pin, time_pulse_us=pulse_fn)
     if counter:
-        machine.Counter = _Counter
+        machine.Counter = _make_singleton_counter()
     ticks = iter(range(1000))
     clock = types.SimpleNamespace(ticks_ms=lambda: next(ticks), ticks_diff=lambda a, b: a - b)
     spec = importlib.util.spec_from_file_location("frequencyio_test", Path(__file__).resolve().parents[1] / "lib/frequencyio.py")
@@ -64,19 +88,23 @@ class FrequencyInTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             signal.capture_period = 10
 
-    def test_counter_allocates_distinct_units_and_releases(self):
+    def test_counter_skips_user_owned_unit_and_allocates_distinct_units(self):
         module = _load()
+        user_pin = _Pin(7)
+        user_counter = module.machine.Counter(0, user_pin)
         first = module.FrequencyIn(5, 10)
         second = module.FrequencyIn(6, 10)
-        self.assertEqual(first._unit, 0)
-        self.assertEqual(second._unit, 1)
-        second.deinit()
-        self.assertFalse(first._counter.released)
-        self.assertEqual(first.value, 1200)
-        third = module.FrequencyIn(7, 10)
-        self.assertEqual(third._unit, 1)
+        self.assertEqual(first._unit, 1)
+        self.assertEqual(second._unit, 2)
+        self.assertIs(user_counter.pin, user_pin)
         first.deinit()
+        self.assertEqual(user_counter.value(), 12)
+        self.assertEqual(second.value, 1200)
+        third = module.FrequencyIn(8, 10)
+        self.assertEqual(third._unit, 1)
+        second.deinit()
         third.deinit()
+        user_counter.deinit()
 
     def test_pulse_fallback_syncs_to_edge_across_phases(self):
         # Simulate a 1000 Hz square wave (500 us high, 500 us low) starting at
