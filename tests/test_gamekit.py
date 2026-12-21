@@ -1621,6 +1621,23 @@ class RunnerFixes(unittest.TestCase):
         finally:
             sys.modules.pop("pgzrun", None)
 
+        # A real Pygame Zero on sys.path (not yet imported) must never be imported or crash gamekit.run.
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "pgzrun.py").write_text(
+                "raise ImportError(\"You are running from an interactive interpreter. 'import pgzrun' only works when you are running a Python file.\")\n"
+            )
+            script = Path(tmp) / "g2.py"
+            script.write_text("import pgzrun\nWIDTH = 8\nHEIGHT = 8\ndrawn = 0\ndef draw():\n    global drawn\n    drawn += 1\npgzrun.go()\n")
+            sys.modules.pop("pgzrun", None)
+            sys.path.insert(0, tmp)
+            try:
+                game = gamekit.run(str(script), display=FakeDisplay(8, 8), frames=2)
+                self.assertEqual(game.ns["drawn"], 2)
+                self.assertNotIn("pgzrun", sys.modules)
+            finally:
+                sys.path.remove(tmp)
+                sys.modules.pop("pgzrun", None)
+
     def test_a_missing_module_gets_a_stand_in_that_is_taken_out_again(self):
         from gamekit import runner
 

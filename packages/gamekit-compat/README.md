@@ -34,7 +34,7 @@ gamekit.run("game.py")
   the rest) available to the whole program, so a script can use `Rect(...)`
   at the top of the file, before `pgzrun.go()`, as it does with Pygame Zero.
   A name your program already has is left alone.
-- `pgzero`: `__version__` and the same names gamekit gives a game.
+- `pgzero`: `__version__` and the same names gamekit gives a game (`from pgzero.builtins import *` is not provided; use `from pgzero import ...` or the names `pgzrun` injects).
 - `pygame`: `mixer.init`, `mixer.quit` and `mixer.set_num_channels` (they do
   nothing), `Rect`, `math.Vector2`, `draw.line`, `draw.rect`,
   `transform.flip`, `transform.rotate`, `transform.scale`, `Surface` and

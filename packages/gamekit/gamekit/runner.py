@@ -395,16 +395,29 @@ def _open_display(width, height, title):
 
 
 def _ours(name):
-    """Return True if ``name`` resolves to ``gamekit-compat``'s own module."""
+    """Return True if ``name`` resolves to ``gamekit-compat``'s own module, without executing foreign code."""
     mod = sys.modules.get(name)
-    if mod is None:
+    if mod is not None:
+        return bool(getattr(mod, "_GAMEKIT_COMPAT", False))
+    try:
+        import importlib.util
+    except ImportError:
+        # MicroPython and CircuitPython have no third-party Pygame Zero; importing is safe there.
         try:
             mod = __import__(name)
         except ImportError as exc:
             if "'%s'" % name not in str(exc):
-                raise  # the module is there but one of its own imports is missing
+                raise
             return False
-    return bool(getattr(mod, "_GAMEKIT_COMPAT", False))
+        return bool(getattr(mod, "_GAMEKIT_COMPAT", False))
+    spec = importlib.util.find_spec(name)
+    if spec is None or not spec.origin:
+        return False
+    try:
+        with open(spec.origin) as f:
+            return "_GAMEKIT_COMPAT = True" in f.read(1024)
+    except OSError:
+        return False
 
 
 def _install_pgz_modules(game_go):
