@@ -1,3 +1,9 @@
+## v0.10.0rc14 (2026-12-21)
+
+- wifi_manager: join from settings.toml on both interpreters (#1408)
+- Teensy 4.1 HUB75: wire RGB and clock to the same GPIO port (#1414)
+- Feather ESP32-S3 HUB75: expose lazy board peripheral roles (#1413)
+
 ## v0.10.0rc13 (2026-12-21)
 
 - appdev: start RemoteDisplay automatically when no board_config is installed (#1411)
