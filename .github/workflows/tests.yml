@@ -274,7 +274,7 @@ jobs:
             ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
           OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
         timeout-minutes: 5
-        run: python -m unittest tests.test_libbuild.BuiltRepository.test_stock_source_to_bytecode_replaces_modules_and_records -v
+        run: python -m unittest discover -s tests -p 'test_libbuild.py' -k test_stock_source_to_bytecode_replaces_modules_and_records -v
 
       - name: endpointkit on MicroPython
         working-directory: omnipython
