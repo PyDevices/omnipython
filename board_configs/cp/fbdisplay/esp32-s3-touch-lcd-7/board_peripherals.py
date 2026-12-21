@@ -21,6 +21,8 @@ PERIPHERALS = frozenset({"can", "rs485", "sdcard"})
 
 _EXIO_SD_CS = 4
 _EXIO_USB_SEL = 5  # high gives the second USB-C connector to CAN
+_CAN_TX = 20
+_CAN_RX = 19
 _BOOT_STATE = 0xFF & ~(1 << _EXIO_USB_SEL)
 
 _expander = None
@@ -90,10 +92,19 @@ class _ExpanderPin:
 
 
 def can(baudrate=500_000, **kwargs):
-    """Unproven: raises. The TJA1051 transceiver sits on GPIO19 and GPIO20,
-    which are the S3's USB pins, and CircuitPython's USB holds them, so
-    ``canio.CAN`` raises "CAN_RX in use". The MicroPython config drives CAN."""
-    raise NotImplementedError("can: GPIO19/20 belong to CircuitPython's USB on this board")
+    """The TJA1051 CAN transceiver on GPIO20 (TX) and GPIO19 (RX), as ``canio.CAN``.
+
+    GPIO19 and GPIO20 are the S3's USB pins. A CircuitPython build with USB
+    device support holds them, and then ``canio.CAN`` raises ``ValueError``
+    ("CAN_RX in use"); only a build without USB device support can open the
+    bus. The expander switch that hands the USB-C connector to CAN is thrown
+    after the bus opens, so a build that refuses leaves USB working.
+    """
+    import canbus
+
+    bus = canbus.open(_CAN_TX, _CAN_RX, baudrate=baudrate, **kwargs)
+    expander().digital_write(_EXIO_USB_SEL, 1)
+    return bus
 
 
 def rs485(baudrate=115200, **kwargs):

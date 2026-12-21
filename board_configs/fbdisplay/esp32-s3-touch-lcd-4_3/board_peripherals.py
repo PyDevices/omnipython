@@ -48,7 +48,7 @@ def sdcard():
 
 
 def can():
-    """TJA1051 on GPIO20/19; EXIO5 selects CAN vs USB.
+    """The TJA1051 transceiver on GPIO20/19, as a ``canio.CAN``; EXIO5 selects CAN vs USB.
 
     Driving EXIO5 high hands the second USB-C connector to the CAN transceiver,
     so the board's native USB goes away for as long as CAN is selected. Do not

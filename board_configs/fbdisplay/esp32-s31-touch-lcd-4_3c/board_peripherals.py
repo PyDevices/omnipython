@@ -539,7 +539,8 @@ def boot_button():
 
 
 def can():
-    """The MCP2562FD CAN transceiver on GPIO4 (TX) and GPIO5 (RX), at 500 kbit/s.
+    """The MCP2562FD CAN transceiver on GPIO4 (TX) and GPIO5 (RX), as a
+    ``canio.CAN`` at 500 kbit/s.
 
     Raises NotImplementedError on firmware without ``machine.CAN``.
     """

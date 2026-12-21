@@ -9,6 +9,10 @@
       "github:PyDevices/omnipython/board_configs/cp/fbdisplay/esp32-s3-touch-lcd-7/board_peripherals.py"
     ],
     [
+      "canbus.py",
+      "github:PyDevices/omnipython/drivers/bus/canbus.py"
+    ],
+    [
       "ch422g.py",
       "github:PyDevices/omnipython/drivers/io_expander/ch422g.py"
     ]

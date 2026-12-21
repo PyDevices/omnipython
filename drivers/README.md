@@ -38,7 +38,7 @@ SPI sends only from RAM; it has its own name so it can't shadow upstream's.
 | [`camera/camera_sensors.py`](camera/camera_sensors.py) | Opens whichever camera is fitted: the firmware's own sensors, then each described one installed (P4 board configs' `camera()` use it) |
 | [`camera/imx219.py`](camera/imx219.py) | Sony IMX219 (Raspberry Pi Camera v2) described for `cameraio.Camera(sensor=...)`: modes, controls and tuning |
 | [`bus/rs485.py`](bus/rs485.py) | UART (+ optional DE) |
-| [`bus/canbus.py`](bus/canbus.py) | `machine.CAN` helper when firmware exposes TWAI |
+| [`bus/canbus.py`](bus/canbus.py) | Opens a `canio.CAN` from GPIO numbers on MicroPython or CircuitPython |
 | [`bus/machine.py`](bus/machine.py) | `machine.Pin`, `I2C` and `SPI` on CircuitPython, or on a PC through a USB bridge, so these drivers run there |
 | `bus/`, `touch/`, `display/`, `io_expander/`, `input/`, `joystick/` | Existing display/touch/bus helpers |
 

@@ -67,8 +67,8 @@ description = "Opens whichever camera is fitted: the firmware's own sensors, the
 modules = ["camera/camera_sensors.py"]
 
 [canbus]
-version = "0.1.0"
-description = "machine.CAN helper for firmware that exposes TWAI"
+version = "0.2.0"
+description = "Open a canio.CAN bus from GPIO numbers on MicroPython or CircuitPython"
 modules = ["bus/canbus.py"]
 
 [ch422g]
