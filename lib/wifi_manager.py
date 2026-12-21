@@ -1452,6 +1452,7 @@ class _Setup:
                 except Exception:
                     boarddev.log("wifi_manager", "Camera preview unavailable.")
             last_qr = None
+            failed_qr = None
             from_qr = False
             last_scan = _ticks_ms()
             while not _cancelled:
@@ -1472,7 +1473,8 @@ class _Setup:
                             last_qr = _ticks_ms()
                             for code in decoder.decode(frame, policy):
                                 credentials = _parse_wifi_qr(code.payload)
-                                if credentials:
+                                if credentials and credentials != failed_qr:
+                                    failed_qr = None
                                     ssid, password, hidden = credentials
                                     self.pending = (ssid, password, hidden or ssid not in self.seen)
                                     from_qr = True
@@ -1487,6 +1489,8 @@ class _Setup:
                     self.pending = None
                     ui.status("Joining network...")
                     ip = _try_join(radio, ssid, password, self.timeout, self.seen, private=from_qr)
+                    if from_qr and not ip:
+                        failed_qr = credentials
                     from_qr = False
                     if ip:
                         _remember(ssid, password, hidden)
@@ -1495,7 +1499,6 @@ class _Setup:
                         return ip
                     self.message = "Couldn't join. Check the password and try again."
                     ui.status(self.message, error=True)
-                    last_scan = _ticks_ms()
                 elif self.rescan and _ticks_diff(_ticks_ms(), last_scan) > RESCAN_S * 1000:
                     ui.status("Looking for a known network...")
                     # No waits here: the setup page has to keep answering.

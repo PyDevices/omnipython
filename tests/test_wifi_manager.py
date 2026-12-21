@@ -1053,6 +1053,62 @@ class SetupModeTest(_Patched):
         decoder.deinit.assert_called_once()
         self.assertTrue(ui.closed)
 
+    def test_failed_visible_qr_does_not_block_known_network_rescans(self):
+        radio = FakeRadio(seen={})
+        setup, ui = self._setup(radio, rescan=True)
+        setup.timeout = 20
+        camera = mock.Mock()
+        camera.frame.return_value = b"unchanged frame"
+        decoder = mock.Mock()
+        decoder.decode.return_value = [types.SimpleNamespace(payload=b"WIFI:S:bad;T:WPA;P:wrong;;")]
+        setup.camera_qr = (camera, 1, 1, "policy")
+        starts = []
+
+        def fail_join(ssid, password, timeout):
+            starts.append(_clock[0])
+            _clock[0] += timeout * 1000
+            return "failed"
+
+        radio.join = fail_join
+        self.on_sleep = lambda n: _clock[0] >= 80080 and wm.cancel()
+        with mock.patch.dict(sys.modules, {"qrio": types.SimpleNamespace(QRDecoder=lambda *args: decoder)}):
+            self.assertIsNone(setup.run())
+        self.assertEqual(starts, [0])
+        self.assertGreaterEqual(radio.scans, 2)
+        self.assertIn("Looking for a known network...", ui.statuses)
+        decoder.deinit.assert_called_once()
+
+    def test_new_qr_after_failed_code_joins_and_is_remembered(self):
+        radio = FakeRadio(seen={}, script={"good": [None]})
+        setup, _ = self._setup(radio, rescan=False)
+        camera = mock.Mock()
+        camera.frame.return_value = b"frame"
+        decoder = mock.Mock()
+        decoder.decode.side_effect = [
+            [types.SimpleNamespace(payload=b"WIFI:S:bad;;")],
+            [types.SimpleNamespace(payload=b"WIFI:S:good;;")],
+        ]
+        setup.camera_qr = (camera, 1, 1, "policy")
+        self.on_sleep = lambda n: _clock.__setitem__(0, _clock[0] + 2000)
+        with mock.patch.dict(sys.modules, {"qrio": types.SimpleNamespace(QRDecoder=lambda *args: decoder)}):
+            self.assertEqual(setup.run(), "10.0.0.5")
+        self.assertEqual(radio.joins, ["bad", "good"])
+        self.assertEqual(self.remembered, ["good"])
+
+    def test_page_can_retry_failed_visible_qr(self):
+        radio = FakeRadio(seen={}, script={"home": ["failed", None]})
+        setup, _ = self._setup(radio, rescan=False)
+        camera = mock.Mock()
+        camera.frame.return_value = b"frame"
+        decoder = mock.Mock()
+        decoder.decode.return_value = [types.SimpleNamespace(payload=b"WIFI:S:home;;")]
+        setup.camera_qr = (camera, 1, 1, "policy")
+        self.on_sleep = lambda n: setattr(setup, "pending", ("home", "", True)) if n == 1 else None
+        with mock.patch.dict(sys.modules, {"qrio": types.SimpleNamespace(QRDecoder=lambda *args: decoder)}):
+            self.assertEqual(setup.run(), "10.0.0.5")
+        self.assertEqual(radio.joins, ["home", "home"])
+        self.assertEqual(self.remembered, ["home"])
+
     def test_preview_uses_decoded_frames_and_stops_without_closing_camera(self):
         radio = FakeRadio(seen={})
         setup, ui = self._setup(radio, rescan=False)
