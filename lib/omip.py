@@ -750,13 +750,21 @@ def _object_repr_from_ids(small, qstrs):
 
 
 def _object_repr():
-    """Probe only the object tags of the supported MicroPython release."""
-    if not _MP or sys.implementation.version != (1, 29, 0, ""):
-        return None
-    if "MicroPython v1.29.0 on " not in sys.version:
+    """Probe object tags only on MicroPython builds with known encodings."""
+    if not _MP:
         return None
     try:
-        return _object_repr_from_ids((id(0), id(1), id(2)), (id("__name__"), id("__main__")))
+        version = sys.implementation.version
+        if version == (1, 29, 0, ""):
+            supported = "MicroPython v1.29.0 on " in sys.version
+        elif version == (1, 30, 0, "preview"):
+            # Both commits retain v1.29.0's object tags and id() behavior.
+            supported = ("MicroPython v1.30.0-preview.395.gced2dfa37c on " in sys.version
+                         or "MicroPython v1.30.0-preview.478.g2c0bd59892 on " in sys.version)
+        else:
+            supported = False
+        if supported:
+            return _object_repr_from_ids((id(0), id(1), id(2)), (id("__name__"), id("__main__")))
     except (AttributeError, NameError, TypeError, ValueError, OverflowError):
         return None
 
@@ -777,17 +785,24 @@ def _pick_native(spec, native, hashes, urls, needed):
             print("Installing %s native, built for %s (.mpy %s)" % (spec, _ARCHS[n], version))
             return builds[_ARCHS[n]][representation], ()
     if _MP:
-        here = "this MicroPython (%s, .mpy %s)" % (_ARCHS[arch] if 0 < arch < len(_ARCHS) else "no native code", version)
+        object_tag = ("object representation %s" % representation
+                      if representation else "object representation unknown")
+        here = "this MicroPython (%s, .mpy %s, %s)" % (
+            _ARCHS[arch] if 0 < arch < len(_ARCHS) else "no native code", version, object_tag)
     else:
         here = "CircuitPython"
     if hashes or urls:
         print("No native %s for %s: installing the Python one" % (spec, here))
         return hashes, urls
-    built = sorted(set(a for builds in native.values() for a in builds))
     if needed:
         print("Skipping %s: no native build for %s, and it has no Python version" % (spec, here))
         return (), ()
-    raise OSError("No native %s for %s, and it has no Python version. It's built for %s" % (spec, here, ", ".join(built)))
+    built = sorted("%s (.mpy %s, object representation %s)" % (arch, version, tag)
+                   for version, builds in native.items()
+                   for arch, representations in builds.items()
+                   for tag in representations)
+    available = "Verified builds: %s" % ", ".join(built) if built else "No verified native builds are listed"
+    raise OSError("No native %s for %s, and it has no Python version. %s." % (spec, here, available))
 
 
 # The umbrella package and the complete families carried by omnipython-stock.

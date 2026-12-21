@@ -90,6 +90,17 @@ class NativeRepresentation(unittest.TestCase):
         with mock.patch.object(self.omip, "_MP", True), mock.patch.object(self.omip.sys, "implementation", identity):
             self.assertIsNone(self.omip._object_repr())
 
+    def test_only_the_checked_preview_commits_are_probed(self):
+        identity = type("Identity", (), {"version": (1, 30, 0, "preview")})()
+        with mock.patch.object(self.omip, "_MP", True), mock.patch.object(self.omip.sys, "implementation", identity):
+            for banner in ("v1.30.0-preview.395.gced2dfa37c", "v1.30.0-preview.478.g2c0bd59892"):
+                with self.subTest(banner=banner), mock.patch.object(self.omip.sys, "version", "3.4.0; MicroPython " + banner + " on 2026-12-21"):
+                    with mock.patch.object(self.omip, "_object_repr_from_ids", return_value="A") as probe:
+                        self.assertEqual(self.omip._object_repr(), "A")
+                        probe.assert_called_once()
+            with mock.patch.object(self.omip.sys, "version", "3.4.0; MicroPython v1.30.0-preview.478.gunknown on 2026-12-21"):
+                self.assertIsNone(self.omip._object_repr())
+
     def test_matching_representation_is_required_for_each_arm_candidate(self):
         builds = {"6.3": {"armv7emsp": {"A": [["exact.mpy", "1"]]},
                            "armv6m": {"A": [["fallback.mpy", "2"]]}}}
@@ -97,7 +108,7 @@ class NativeRepresentation(unittest.TestCase):
             with mock.patch.object(self.omip, "_object_repr", return_value="C"):
                 self.assertEqual(self.omip._pick_native("gfx", builds, [["gfx.py", "3"]], (), False)[0], [["gfx.py", "3"]])
                 self.assertEqual(self.omip._pick_native("gfx", builds, (), (), True), ((), ()))
-                with self.assertRaises(OSError):
+                with self.assertRaisesRegex(OSError, "object representation C.*Verified builds:.*object representation A"):
                     self.omip._pick_native("gfx", builds, (), (), False)
             with mock.patch.object(self.omip, "_object_repr", return_value="A"):
                 self.assertEqual(self.omip._pick_native("gfx", builds, (), (), False)[0], [["exact.mpy", "1"]])
@@ -106,7 +117,15 @@ class NativeRepresentation(unittest.TestCase):
         with mock.patch.object(self.omip, "_MP", True), mock.patch.object(self.omip, "_native_here", return_value=("6.3", 4)), mock.patch.object(self.omip, "_object_repr", return_value="A"):
             self.assertEqual(self.omip._pick_native("gfx", builds, (), (), False)[0], [["fallback.mpy", "2"]])
         with mock.patch.object(self.omip, "_MP", True), mock.patch.object(self.omip, "_native_here", return_value=("6.3", 4)), mock.patch.object(self.omip, "_object_repr", return_value=None):
-            self.assertEqual(self.omip._pick_native("gfx", builds, [["gfx.py", "3"]], (), False)[0], [["gfx.py", "3"]])
+            with mock.patch("builtins.print") as show:
+                self.assertEqual(self.omip._pick_native("gfx", builds, [["gfx.py", "3"]], (), False)[0], [["gfx.py", "3"]])
+                self.assertEqual(self.omip._pick_native("gfx", builds, (), (), True), ((), ()))
+            self.assertIn("object representation unknown", show.call_args_list[0].args[0])
+            self.assertIn("installing the Python one", show.call_args_list[0].args[0])
+            self.assertIn("object representation unknown", show.call_args_list[1].args[0])
+            self.assertIn("Skipping gfx", show.call_args_list[1].args[0])
+            with self.assertRaisesRegex(OSError, "object representation unknown.*No verified native builds"):
+                self.omip._pick_native("gfx", {}, (), (), False)
 
 
 def write_package(root, name, files, channels=("py", MPY_CHANNEL) + CP_CHANNELS, **keys):
@@ -1848,7 +1867,7 @@ class MicroPythonRun(Indexes):
         self.gfx({version: {other: {"gfx/__init__.mpy": "native"}}, "5.9": {arch: {"gfx/__init__.mpy": "old"}}})
         out = self.install_gfx()
         self.assertIn("RESULT True", out, out)
-        self.assertIn("No native gfx for this MicroPython (%s, .mpy %s): installing the Python one" % (arch, version), out)
+        self.assertIn("No native gfx for this MicroPython (%s, .mpy %s, object representation A): installing the Python one" % (arch, version), out)
         self.assertEqual(self.landed(), ["gfx/__init__.py", "gfx/_draw.py", "gfx/_font.py"])
 
     def test_the_python_goes_when_the_native_build_replaces_it(self):
@@ -1866,7 +1885,7 @@ class MicroPythonRun(Indexes):
         version, arch = self.native_here()
         write_native(self.ours_dir, "pngcodec", {}, {version: {"rv64imc" if arch != "rv64imc" else "x64": {"pngcodec.mpy": "native"}}})
         out = self.run_mp("import omip\nomip.install('pngcodec', index=%r, target=%r, prompt=False)\n" % (self.ours_url, str(self.target)))
-        self.assertIn("OSError: No native pngcodec for this MicroPython (%s, .mpy %s), and it has no Python version" % (arch, version), out)
+        self.assertIn("OSError: No native pngcodec for this MicroPython (%s, .mpy %s, object representation A), and it has no Python version" % (arch, version), out)
         self.assertEqual(self.landed(), [])
 
     def test_a_native_only_package_another_needs_is_skipped_when_none_fits(self):
@@ -1876,7 +1895,7 @@ class MicroPythonRun(Indexes):
         write_package(self.ours_dir, "draws", {"draws.py": "D = 1\n"}, deps=[["pngcodec", "latest"]])
         out = self.run_mp("import omip\nprint('RESULT', omip.install('draws', index=%r, target=%r, prompt=False))\n" % (self.ours_url, str(self.target)))
         self.assertIn("RESULT True", out, out)
-        self.assertIn("Skipping pngcodec: no native build for this MicroPython (%s, .mpy %s), and it has no Python version" % (arch, version), out)
+        self.assertIn("Skipping pngcodec: no native build for this MicroPython (%s, .mpy %s, object representation A), and it has no Python version" % (arch, version), out)
         self.assertEqual(self.landed(), ["draws.py"])
 
     def test_legacy_native_metadata_uses_python_even_when_architecture_matches(self):

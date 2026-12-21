@@ -1368,18 +1368,26 @@ def _native_release(pinned: Pinned, name: str, spec: dict, where: str, cache: Pa
                     metadata_bytes = response.read()
             except OSError as exc:
                 if isinstance(exc, urllib.error.HTTPError) and exc.code == 404:
+                    print(f"{name}: skipping {asset}: no object representation sidecar in the release", flush=True)
                     continue
                 raise BuildError(f"{name}: can't get {asset}.json from the {pinned.ref} release: {exc}") from None
             sidecar.write_bytes(metadata_bytes)
         try:
             metadata = json.loads(sidecar.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, ValueError):
+        except FileNotFoundError:
+            print(f"{name}: skipping {asset}: no object representation sidecar in {sidecar.parent}", flush=True)
             continue
-        if not isinstance(metadata, dict) or metadata.get("asset") != asset:
-            continue
+        except (OSError, ValueError) as exc:
+            raise BuildError(f"{name}: {asset}.json: invalid object representation sidecar: {exc}") from None
+        if not isinstance(metadata, dict):
+            raise BuildError(f"{name}: {asset}.json: expected a JSON object")
+        if metadata.get("asset") != asset:
+            raise BuildError(f"{name}: {asset}.json: asset field must name {asset}")
         representation = metadata.get("object_repr")
-        if representation not in ("A", "B", "C", "D") or metadata.get("sha256") != hashlib.sha256(data).hexdigest():
-            continue
+        if representation not in ("A", "B", "C", "D"):
+            raise BuildError(f"{name}: {asset}.json: unknown object representation {representation!r}")
+        if metadata.get("sha256") != hashlib.sha256(data).hexdigest():
+            raise BuildError(f"{name}: {asset}.json: SHA-256 does not match {asset}")
         files[arch] = (data, representation)
     return NativeRelease(spec["mpy"], spec["module"], tuple(spec.get("with", ())), files)
 

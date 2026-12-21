@@ -1496,19 +1496,23 @@ class NativeRelease(unittest.TestCase):
         self.assertIn("C", body["native_v2"]["6.3"]["xtensawin"])
         self.assertTrue(body["hashes"])
 
-    def test_invalid_sidecars_never_publish_an_entry(self):
+    def test_invalid_sidecars_fail_the_native_build(self):
         asset = self.assets / "gfx-xtensawin.mpy"
         sidecar = asset.with_name(asset.name + ".json")
         valid = {"asset": asset.name, "sha256": hashlib.sha256(asset.read_bytes()).hexdigest(), "object_repr": "A"}
-        cases = ["{", "[]", json.dumps({**valid, "asset": "other.mpy"}),
-                 json.dumps({**valid, "sha256": "0" * 64}), json.dumps({**valid, "object_repr": "E"}),
-                 json.dumps({**valid, "object_repr": None}), json.dumps({"asset": asset.name})]
-        for content in cases:
+        cases = [
+            ("{", "invalid object representation sidecar"),
+            ("[]", "expected a JSON object"),
+            (json.dumps({**valid, "asset": "other.mpy"}), "asset field must name"),
+            (json.dumps({**valid, "sha256": "0" * 64}), "SHA-256 does not match"),
+            (json.dumps({**valid, "object_repr": "E"}), "unknown object representation"),
+            (json.dumps({**valid, "object_repr": None}), "unknown object representation"),
+        ]
+        for content, message in cases:
             with self.subTest(content=content):
                 sidecar.write_text(content)
-                release = libbuild._native_release(self.pinned, "gfx", self.spec, "fixture", self.scratch / "cache", self.assets)
-                self.assertNotIn("xtensawin", release.files)
-                self.assertIn("armv6m", release.files)
+                with self.assertRaisesRegex(libbuild.BuildError, r"gfx-xtensawin\.mpy\.json: " + message):
+                    libbuild._native_release(self.pinned, "gfx", self.spec, "fixture", self.scratch / "cache", self.assets)
 
     def test_missing_release_sidecar_is_optional_but_network_failure_is_not(self):
         def urlopen(url, timeout):
@@ -1571,7 +1575,9 @@ class NativeRelease(unittest.TestCase):
         self.spec["mpy"] = "7.0"
         self.write_spec()
         for arch, number in (("xtensawin", 10), ("armv6m", 4)):
-            (self.assets / f"gfx-{arch}.mpy").write_bytes(b"M\x07" + bytes([number << 2, 31]))
+            asset = self.assets / f"gfx-{arch}.mpy"
+            asset.write_bytes(b"M\x07" + bytes([number << 2, 31]))
+            self.write_metadata(asset)
         with self.assertRaisesRegex(libbuild.BuildError, "no mpy-cross here writes version 7"):
             self.build()
 
