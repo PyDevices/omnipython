@@ -245,6 +245,15 @@ jobs:
         timeout-minutes: 5
         run: python -m unittest discover -s tests -p 'test_omip*.py' -k MicroPythonRun -v
 
+      - name: alarm on MicroPython
+        working-directory: omnipython
+        env:
+          OMNIPYTHON_MICROPYTHON: >-
+            ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
+          OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
+        timeout-minutes: 5
+        run: python -m unittest discover -s tests -p 'test_alarm_micropython.py' -v
+
       - name: Stock ROMFS on MicroPython
         working-directory: omnipython
         env:

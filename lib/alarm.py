@@ -224,6 +224,13 @@ class TimeAlarm:
         return self._monotonic_time
 
 
+class _TimerWake(TimeAlarm):
+    """The alarm that ended a deep sleep: a `TimeAlarm` whose time has gone, so it skips the past-time check."""
+
+    def __init__(self):
+        self._monotonic_time = 0.0
+
+
 class PinAlarm:
     """Wake when a pin is at a level.
 
@@ -647,9 +654,7 @@ def _wake_alarm_after_deep_sleep():
         return None
     reason = machine.wake_reason()
     if reason == machine.TIMER_WAKE:
-        woke = TimeAlarm.__new__(TimeAlarm)  # not through __init__: it would read the clock and refuse a past time
-        woke._monotonic_time = 0.0
-        return woke
+        return _TimerWake()
     if reason in (machine.EXT0_WAKE, machine.EXT1_WAKE, _GPIO_WAKE):
         woke = PinAlarm(0, value=False)
         woke._pin = woke._number = None
