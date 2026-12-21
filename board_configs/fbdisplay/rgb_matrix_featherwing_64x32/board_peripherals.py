@@ -7,13 +7,27 @@
 import sys
 import boarddev
 
-PERIPHERALS = frozenset({"i2c", "wlan", "ble"})
+PERIPHERALS = frozenset({"i2c", "wlan", "ble", "pixels", "boot_button"})
 
 _i2c = None
 
 
 def load_peripherals(ns):
     boarddev.bind_lazy(ns, sys.modules[__name__])
+
+
+def pixels():
+    from machine import Pin
+    from neopixel import NeoPixel
+
+    Pin(21, Pin.OUT, value=1)
+    return NeoPixel(Pin(33, Pin.OUT), 1)
+
+
+def boot_button():
+    from machine import Pin
+
+    return Pin(0, Pin.IN, Pin.PULL_UP)
 
 
 def i2c():
