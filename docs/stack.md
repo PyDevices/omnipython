@@ -259,7 +259,7 @@ the chip or board it talks to.
 - [`omnipython.ssdp`](https://github.com/PyDevices/omnipython/blob/main/lib/omnipython/ssdp.py): List a board in computers' Network folder, where a double click opens its page, and find boards, TVs and routers on the network.\
   Get it: `mip omnipython-web`, `pip omnipython`, firmware build. Runs on: Stock MP, CP (finding only), Desktop.
 - [`boardweb`](https://github.com/PyDevices/omnipython/blob/main/lib/boardweb.py): Serve board services such as `RemoteDisplay` and `hmilink` on one HTTP server, each at its own path. Use `omnipython.ssdp` to announce the board once in computers' Network folder.\
-  Get it: `mip omnipython-web`, `pip omnipython`, firmware build. Runs on: Stock MP, Desktop.
+  Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: Stock MP, Desktop.
 - [`omnipython.sockets`](https://github.com/PyDevices/omnipython/blob/main/lib/omnipython/sockets.py): Open and read sockets the same way on MicroPython, CircuitPython's `socketpool` and a desktop.\
   Get it: `mip omnipython-core`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop.
 - [`mdns`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/mdns.md): Announce what a device offers on the network, and find what others offer, with CircuitPython's API.\
