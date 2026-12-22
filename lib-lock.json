@@ -73,6 +73,12 @@
       "description": "QR code reading with CircuitPython's qrio API, as a native module for stock MicroPython. Import as qrio.",
       "native": "modules/qrio"
     },
+    "pymunk": {
+      "repository": "PyDevices/omnipython-builds",
+      "ref": "pymunk-v0.1.0",
+      "description": "2D rigid-body physics on Chipmunk2D with pymunk's API, as a native module for stock MicroPython. Import as pymunk.",
+      "native": "modules/pymunk"
+    },
     "audiocomponent": {
       "repository": "PyDevices/audiodsp",
       "ref": "v0.6.21rc11",
