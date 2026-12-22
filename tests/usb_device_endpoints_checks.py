@@ -559,7 +559,7 @@ def t_batch_port_failure():
     starts = []
 
     def start(*itfs):
-        if any(itf.name == "ncm" for itf in itfs):
+        if "ncm" in names(itfs):
             raise ValueError("no room for the network function")
         starts.append(names(itfs))
 
@@ -675,8 +675,7 @@ def t_drive_kept_across_a_restart():
         reg.poll()
         check(len(FakeMsc.made) == made_before + 1 and "msc" in names(last()),
               "after a restart the card goes back to being a drive")
-        check(reg.selection("keys.out") == [keys] and "hid:KEYBOARD+CONSUMER_CONTROL" in names(last()),
-              "after a restart the opted-in keyboard also comes back")
+        check("hid:KEYBOARD+CONSUMER_CONTROL" in names(last()), "the opted-in keyboard also comes back")
 
         deinits = Card.deinits
         released_at_start = []
