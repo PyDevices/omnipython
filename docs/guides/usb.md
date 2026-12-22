@@ -203,6 +203,11 @@ the board has it mounted. A program that calls `usb.device.get().init()`
 itself takes the port over: the roles the picker chose let go and show as
 off, and choosing one again takes the port back.
 
+If your program registers only a MIDI provider on the shared port, call
+`endpoints.port.bind_registry(registry)` with the registry the provider uses.
+Bind it before registering the provider so it can read the startup setting.
+See the [shared port reference](../reference/usb-support.md#device-shared-port-settings).
+
 On an ESP32-S2 or S3 the USB host is the same port, so the board is either a
 USB device or a USB host, never both. While a program runs the host there,
 choosing a role is refused and says why. While a role is on,

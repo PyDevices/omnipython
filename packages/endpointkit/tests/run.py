@@ -187,6 +187,80 @@ def t_store():
     del p
 
 
+def t_device_setting_restore():
+    path = tmpfile("device-setting-restore")
+    try:
+        with open(path, "w") as f:
+            f.write('{"devices":{"radio:peer":{"name":"Studio","gain":0,"mode":null},"bad":true}}')
+        r = Registry(path)
+        check(r.find_device("radio:peer") is None, "the device has not been discovered")
+        check(r.device_setting("radio:peer", "name") == "Studio", "read a saved setting before discovery")
+        check(r.device_setting("radio:peer", "gain", 1) == 0, "a saved zero beats the fallback")
+        check(r.device_setting("radio:peer", "mode", "auto") is None, "a saved null beats the fallback")
+        check(r.device_setting("radio:peer", "missing", "auto") == "auto", "a missing key uses the fallback")
+        check(r.device_setting("bad", "name", "Unknown") == "Unknown", "an invalid device entry uses the fallback")
+    finally:
+        os.remove(path)
+
+
+def t_set_device_setting_saves():
+    path = tmpfile("device-setting-save")
+    try:
+        r = Registry(path)
+        r.select("midi.in", "uart:1")
+        r.set_device_setting("radio:peer", "gain", 2)
+        r.set_device_setting("radio:other", "gain", 3)
+        r.set_device_setting("radio:peer", "name", "Studio")
+        r.set_device_setting("radio:peer", "gain", 0)
+        fresh = Registry(path)
+        check(fresh.device_setting("radio:peer", "gain", 1) == 0, "the setter saves the updated value")
+        check(fresh.device_setting("radio:peer", "name") == "Studio", "other keys on the same device survive")
+        check(fresh.device_setting("radio:other", "gain") == 3, "other devices' settings survive")
+        check(fresh.chosen("midi.in") == ["uart:1"], "saving a device setting also keeps the choices")
+    finally:
+        os.remove(path)
+
+
+def t_store_filters_restored_ids():
+    path = tmpfile("restore-keeps")
+    kept, dropped = "mirror:keep", "mirror:drop"
+    with open(path, "w") as f:
+        f.write('{"selection":{"midi.in":["mirror:keep","mirror:drop"]},'
+                '"enabled":{"midi.in":["mirror:enabled"]}}')
+
+    def provider():
+        p = FakeProvider("midi.in", "mirror", [("keep", "Keep"), ("drop", "Drop"), ("enabled", "Enabled")])
+        p.keeps = lambda local_id: local_id == "keep"
+        return p
+
+    try:
+        early = Registry()
+        p = early.register(provider())
+        early.set_store(path)
+        check(p.started == ["keep"], "an already registered provider filters stored choices")
+        check(early.enabled("midi.in") == [kept], "the store also filters enabled ids")
+
+        late = Registry(path)
+        check(late.chosen("midi.in") == [kept, dropped], "saved choices wait for their provider")
+        p = late.register(provider())
+        check(p.started == ["keep"], "a late provider filters restored choices before starting")
+        check(late.chosen("midi.in") == [kept] and late.enabled("midi.in") == [kept],
+              "late registration drops the rejected restored ids")
+
+        runtime = Registry(path)
+        runtime.select("midi.in", dropped)
+        p = runtime.register(provider())
+        check(p.started == ["drop"] and runtime.enabled("midi.in") == [kept, dropped],
+              "late registration keeps explicit choices and still filters restored enabled ids")
+
+        pinned = Registry()
+        pinned.pin("midi.in", dropped, "app")
+        p = pinned.register(provider())
+        check(p.started == ["drop"], "late registration keeps explicit runtime pins")
+    finally:
+        os.remove(path)
+
+
 def t_store_forgets():
     path = tmpfile("forget")
     r = Registry(path)

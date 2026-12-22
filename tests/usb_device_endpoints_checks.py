@@ -563,6 +563,32 @@ def t_batch_midi():
         os.remove(store)
 
 
+def t_midi_only_binds_registry():
+    from midiports import IN, onboard
+    from midiports.endpoints import HostMidi
+
+    store = _root + "/.usb-midi-only-checks.json"
+    with open(store, "w") as f:
+        f.write('{"devices":{"usb:local":{"keep_on_start":true}}}')
+    port = endpoints["Port"]()
+    FakeUsbDevice.endpoints = type("Endpoints", (), {"port": port})
+    try:
+        reg = endpointkit.Registry(store)
+        port.bind_registry(reg)
+        # Only the MIDI provider is added. Its caller has already bound the port.
+        check(port.keep_on_start, "a MIDI-only caller reads its bound store")
+        port.bind_registry(endpointkit.Registry())
+        midi = reg.register(HostMidi(IN, onboard._UsbLink(reg)))
+        check(midi.keeps("0"), "MIDI registration binds the registry before reading startup settings")
+        port.keep_on_start = False
+        fresh = endpointkit.Registry(store)
+        check(fresh.device_setting("usb:local", "keep_on_start") is False,
+              "a MIDI-only caller saves to its bound store")
+    finally:
+        del FakeUsbDevice.endpoints
+        os.remove(store)
+
+
 def t_batch_port_failure():
     port = endpoints["Port"]()
     starts = []
@@ -712,10 +738,16 @@ def t_drive_kept_across_a_restart():
         check(saved().get("keys.out") == [] and saved().get("storage.out") == [],
               "switching off immediately clears saved USB roles")
         endpoints["unregister"](reg, made)
+        # An older store can still contain role ids with the switch off.
+        with open(store, "w") as f:
+            json.dump({"devices": {"usb:local": {"keep_on_start": False}},
+                       "selection": {"keys.out": [keys], "storage.out": [files]}}, f)
         endpoints["port"] = port = endpoints["Port"]()
         reg = endpointkit.Registry(store)
         made = endpoints["register"](reg)
         check(not port.keep_on_start and not port.interfaces(), "USB roles stay off on the next start")
+        check(not reg.chosen("keys.out") and not reg.enabled("storage.out"),
+              "late USB providers drop stale saved role ids with the switch off")
         endpoints["unregister"](reg, made)
     finally:
         endpoints["port"] = original

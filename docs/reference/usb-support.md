@@ -50,6 +50,13 @@ are in
 
 ## Device: what a board can present
 
+### Device: shared port settings
+
+```{eval-rst}
+.. autoclass:: usbdev.device.endpoints.Port
+   :members: bind_registry, keep_on_start
+```
+
 ### Device: what works
 
 | The board is | Package | What you get |

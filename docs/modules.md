@@ -11,6 +11,9 @@ instead.
 
 .. automodule:: boardweb
 
+.. autoclass:: endpointkit.Registry
+   :members: device_setting, set_device_setting
+
 .. automodule:: endpointkit.providers.boardserial
 
 .. automodule:: endpointkit.providers.espnow

@@ -496,6 +496,9 @@ class Registry:
         self._found = {}  # provider name -> list of Endpoint
         self._chosen = {}  # kind -> list of ids, the device's choice
         self._enabled = {}  # kind -> list of ids allowed in the choice
+        # Loaded ids that haven't been checked by their provider yet.
+        self._restored_choices = {}
+        self._restored_enabled = {}
         self._pins = {}  # kind -> list of (owner, ids), the newest last
         self._applied = {}  # kind -> list of ids the providers have started
         self._subs = []  # (kind or None, callback)
@@ -523,6 +526,7 @@ class Registry:
         for p in self._providers:
             if p.name == provider.name:
                 raise ValueError("a provider named %r is already registered" % provider.name)
+        self._check_restored(provider)
         if KINDS[provider.kind] == ONE and provider.kind in self._chosen:
             self._chosen[provider.kind] = self._chosen[provider.kind][:1]
         self._providers.append(provider)
@@ -832,6 +836,8 @@ class Registry:
         enabled = self.enabled(kind)
         self._enabled[kind] = _with_ids(enabled, ids)
         self._chosen[kind] = ids
+        self._restored_choices.pop(kind, None)
+        self._mark_explicit(kind, ids)
         self._save()
         self._settle(kind)
         if enabled != self._enabled[kind] and any(
@@ -881,12 +887,50 @@ class Registry:
 
     # -- the store -------------------------------------------------------------
 
+    def device_setting(self, device_id, key, default=None):
+        """Read a device's setting, including before it is discovered.
+
+        Args:
+            device_id (str): the device's stable id.
+            key (str): the setting to read.
+            default: the value to return when the setting is absent.
+
+        Returns:
+            The saved value, or *default*.
+        """
+        settings = self._device_settings.get(device_id)
+        return settings.get(key, default) if isinstance(settings, dict) else default
+
+    def set_device_setting(self, device_id, key, value):
+        """Set one device setting and save it with the registry's choices.
+
+        Args:
+            device_id (str): the device's stable id.
+            key (str): the setting to update.
+            value: a JSON value when using a store. With no store, the
+                setting is held in memory.
+        """
+        settings = self._device_settings
+        old = settings.get(device_id)
+        updated = dict(old) if isinstance(old, dict) else {}
+        updated[key] = value
+        settings[device_id] = updated
+        try:
+            self._save()
+        except Exception:
+            if old is None:
+                del settings[device_id]
+            else:
+                settings[device_id] = old
+            raise
+
     def set_store(self, path):
-        """Save and load choices and enabled endpoint ids in *path* (JSON).
+        """Save and load choices, enabled ids and device settings in *path* (JSON).
 
         Loaded lists replace the ones in memory for the kinds they name.
         Choices are always enabled, including those from older stores, and
-        providers start them as their endpoints are found.
+        providers start saved choices as they are found if `Provider.keeps`
+        allows them. Device settings are available before discovery.
         """
         self._store = path
         saved = _load(path)
@@ -896,24 +940,53 @@ class Registry:
         enabled = saved.get("enabled")
         choices = choices if isinstance(choices, dict) else {}
         enabled = enabled if isinstance(enabled, dict) else {}
+        by_name = {p.name: p for p in self._providers}
         for kind in _with_ids(choices, enabled):
             chosen, allowed = choices.get(kind), enabled.get(kind)
             if not isinstance(chosen, list) and not isinstance(allowed, list):
                 continue
             if isinstance(chosen, list):
-                ids = [str(i) for i in chosen]
-                ids = [i for i in ids if self._device_keeps(i)]
+                ids, pending = _restore_ids(by_name, chosen)
                 self._chosen[kind] = ids[:1] if KINDS.get(kind) == ONE else ids
-            before = list(self._enabled.get(kind, ()))
-            ids = [str(i) for i in allowed] if isinstance(allowed, list) else before
-            ids = [i for i in ids if self._device_keeps(i)]
+                self._restored_choices[kind] = pending.intersection(self._chosen[kind])
+            before = self._enabled.get(kind, [])
+            if isinstance(allowed, list):
+                ids, pending = _restore_ids(by_name, allowed)
+            else:
+                ids = before
+                pending = self._restored_enabled.get(kind, set())
             self._enabled[kind] = _with_ids(ids, self._chosen.get(kind, ()))
+            # Older stores have choices without a separate enabled list.
+            self._restored_enabled[kind] = pending.union(
+                i for i in self._restored_choices.get(kind, ()) if i not in ids
+            )
             if isinstance(chosen, list) and kind in KINDS:
                 self._settle(kind)
             if kind in KINDS and before != self._enabled[kind]:
                 self._notify(DEVICES, kind)
 
     # -- inside ----------------------------------------------------------------
+
+    def _check_restored(self, provider):
+        """Check saved ids before a late provider scans or starts."""
+        kind = provider.kind
+        choices = self._restored_choices.get(kind, set())
+        enabled = self._restored_enabled.get(kind, set())
+        prefix = provider.name + ":"
+        checked = {i for i in choices.union(enabled) if i.startswith(prefix)}
+        if not checked:
+            return
+        rejected = {i for i in checked if not provider.keeps(i[len(prefix):])}
+        self._chosen[kind] = [i for i in self._chosen.get(kind, ()) if i not in rejected or i not in choices]
+        kept = [i for i in self._enabled.get(kind, ()) if i not in rejected or i not in enabled]
+        self._enabled[kind] = _with_ids(kept, self._chosen[kind])
+        choices.difference_update(checked)
+        enabled.difference_update(checked)
+
+    def _mark_explicit(self, kind, ids):
+        for pending in (self._restored_choices, self._restored_enabled):
+            if kind in pending:
+                pending[kind].difference_update(ids)
 
     def _toggle(self, by_kind, on, confirm=False):
         choices = {}
@@ -933,6 +1006,7 @@ class Registry:
                 self._make_room(kind, want, False)
         changed = []
         for kind, ids in by_kind.items():
+            self._mark_explicit(kind, ids)
             before = self.enabled(kind)
             after = _with_ids(before, ids) if on else [i for i in before if i not in ids]
             if before != after:
@@ -1159,28 +1233,6 @@ class Registry:
                 except Exception as exc:  # noqa: BLE001 - one subscriber can't stop the rest
                     _report("subscriber", kind, exc)
 
-    def _usb_kept_on(self):
-        usb = self._device_settings.get("usb:local")
-        return isinstance(usb, dict) and usb.get("keep_on_start") is True
-
-    def _set_usb_keep_on_start(self, enabled):
-        settings = self._device_settings
-        old = settings.get("usb:local")
-        usb = dict(old) if isinstance(old, dict) else {}
-        usb["keep_on_start"] = enabled
-        settings["usb:local"] = usb
-        try:
-            self._save()
-        except Exception:
-            if old is None:
-                del settings["usb:local"]
-            else:
-                settings["usb:local"] = old
-            raise
-
-    def _device_keeps(self, endpoint_id):
-        return not endpoint_id.startswith("usb-device-") or self._usb_kept_on()
-
     def _save(self):
         if self._batch_depth:
             self._batch_save = True
@@ -1189,7 +1241,7 @@ class Registry:
             by_name = {p.name: p for p in self._providers}
             data = {"devices": self._device_settings}
             for key, source in (("selection", self._chosen), ("enabled", self._enabled)):
-                data[key] = {kind: [i for i in ids if self._device_keeps(i) and _kept(by_name, i)] for kind, ids in source.items()}
+                data[key] = {kind: [i for i in ids if _kept(by_name, i)] for kind, ids in source.items()}
             _dump(self._store, data)
 
 
@@ -1214,6 +1266,20 @@ def _shares_resources(first, second):
 
 def _device_rows(endpoints):
     return [(ep.device, ep.id, ep.label, ep.state, ep.caps.get("device_name")) for ep in endpoints if ep.device]
+
+
+def _restore_ids(by_name, ids):
+    kept = []
+    pending = set()
+    for raw in ids:
+        endpoint_id = str(raw)
+        name, _, local = endpoint_id.partition(":")
+        provider = by_name.get(name)
+        if provider is None:
+            pending.add(endpoint_id)
+        if provider is None or provider.keeps(local):
+            kept.append(endpoint_id)
+    return kept, pending
 
 
 def _kept(by_name, endpoint_id):

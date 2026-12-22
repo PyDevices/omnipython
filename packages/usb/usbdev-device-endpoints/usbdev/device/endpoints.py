@@ -112,6 +112,9 @@ HID_KINDS = {
 # The order the HID devices sit in their one interface, whichever are chosen.
 _HID_ORDER = ("KEYBOARD", "MOUSE", "CONSUMER_CONTROL", "GAMEPAD")
 
+_LOCAL_DEVICE = "usb:local"
+_KEEP_ON_START = "keep_on_start"
+
 #: Where the board mounts its SD card; a card mounted there isn't offered as a drive.
 SD = "/sd"
 
@@ -168,12 +171,23 @@ class Port:
         #: How many times a program has taken the port over (`displaced`).
         self.lost = 0
 
+    def bind_registry(self, registry):
+        """Use the same registry as the providers that share this port.
+
+        Call this before registering providers directly so startup choices
+        can read the setting from the correct store.
+
+        Args:
+            registry (endpointkit.Registry): the registry that owns the choices.
+        """
+        self._registry = registry
+
     @property
     def keep_on_start(self):
         """Whether the registry store restores active USB roles on later starts."""
         if self._registry is None:
             return self._keep_on_start
-        return self._registry._usb_kept_on()
+        return self._registry.device_setting(_LOCAL_DEVICE, _KEEP_ON_START) is True
 
     @keep_on_start.setter
     def keep_on_start(self, enabled):
@@ -181,7 +195,7 @@ class Port:
         if self._registry is None:
             self._keep_on_start = enabled
         elif enabled != self.keep_on_start:
-            self._registry._set_usb_keep_on_start(enabled)
+            self._registry.set_device_setting(_LOCAL_DEVICE, _KEEP_ON_START, enabled)
 
     @property
     def last_failure(self):
@@ -327,7 +341,7 @@ def _device_itfs():
 
 #: The port every provider here shares.
 port = Port()
-port._registry = endpointkit.registry
+port.bind_registry(endpointkit.registry)
 
 
 class DeviceProvider(endpointkit.Provider):
@@ -391,7 +405,7 @@ class DeviceProvider(endpointkit.Provider):
         caps = {"role": devside.ROLE, "device_name": "USB port"}
         if protocol is not None:
             caps["protocol"] = protocol
-        return self.endpoint(local_id, label, state, caps, resources, device="usb:local")
+        return self.endpoint(local_id, label, state, caps, resources, device=_LOCAL_DEVICE)
 
     def poll(self):
         if self.displaced():
@@ -1442,7 +1456,7 @@ def register(registry=None, card=None, camera=None, audio_out=None, pcm_in=None)
     if not _can_be_device():
         raise OSError("this firmware can't be a USB device")
     reg = registry if registry is not None else endpointkit.registry
-    port._registry = reg
+    port.bind_registry(reg)
     made = []
     try:
         import usb_hid

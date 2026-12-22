@@ -220,7 +220,7 @@ class _UsbLink(Link):
         Link.__init__(self, "usb-device", USB_LABEL, _usb_open, _usb_close, DEVICE)
         self._port = _shared_usb_port()
         if self._port is not None and registry is not None:
-            self._port._registry = registry
+            self._port.bind_registry(registry)
 
     def keeps(self):
         return self._port is not None and self._port.keep_on_start
