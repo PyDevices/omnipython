@@ -27,9 +27,12 @@ firmware.
 - **Rotated SVG:** decoded once, then rotated and scaled per frame with
   `pygraphics.FrameBuffer.blit_blend` (2.9, 4.5, and 7.7 ms for the blit itself
   on the P4, S31, and S3).
-- **`pymunk` on P4:** run simulations with more than about 20 bodies in a
-  thread with a 64 KB stack; the P4 main task's 16 KB stack overflows and
-  reboots the board.
+- **`pymunk`:** the times in the table come from firmware that compiled
+  Chipmunk2D in double precision, which overflowed the P4 main task's 16 KB
+  stack at about 30 bodies. Firmware built from omnipython-builds
+  [#1052](https://github.com/PyDevices/omnipython-builds/pull/1052) on compiles
+  it in single precision: on the P4, 50 balls take 0.66 ms per step, and 100
+  balls (1.53 ms) or 200 (3.6 ms) step on the main task with no thread.
 - **`flappybird.py`:** the first frame decodes and scales all game images and
   took 25 s (P4), 32 s (S31), and 44 s (S3); the 60 frames in the table follow
   that first frame.
