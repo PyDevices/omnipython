@@ -4,8 +4,8 @@
 """Open a CAN bus on a transceiver's pins, with CircuitPython's ``canio`` on both interpreters.
 
 ``open()`` returns a ``canio.CAN``. On MicroPython that is OmniPython's
-``canio`` over ``machine.CAN``, which the firmware has to provide (ESP32
-needs a build that includes it). On CircuitPython it is the native module.
+``canio`` over ``machine.CAN``, which the firmware has to provide (OmniPython's
+ESP32 firmware does from 0.10.0rc10). On CircuitPython it is the native module.
 """
 
 import sys
