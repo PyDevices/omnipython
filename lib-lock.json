@@ -67,6 +67,12 @@
       "description": "Software pixel buffer operations as a native module for stock MicroPython. Import as pixelops.",
       "native": "modules/pixelops"
     },
+    "qrio": {
+      "repository": "PyDevices/omnipython-builds",
+      "ref": "qrio-v0.1.0",
+      "description": "QR code reading with CircuitPython's qrio API, as a native module for stock MicroPython. Import as qrio.",
+      "native": "modules/qrio"
+    },
     "audiocomponent": {
       "repository": "PyDevices/audiodsp",
       "ref": "v0.6.21rc11",
