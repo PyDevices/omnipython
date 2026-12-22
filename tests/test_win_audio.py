@@ -286,3 +286,50 @@ class NamedDeviceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CaptureQueuedSizeTests(unittest.TestCase):
+    """WinPCMInput.queued_size() counts what the device holds, before any read."""
+
+    FMT = AudioFormat(16000, 1, 16)
+
+    def setUp(self):
+        self._saved = {k: sys.modules.get(k) for k in ("uwin32", "audiodev.win_audio")}
+        sys.modules.pop("audiodev.win_audio", None)
+        win = self.win = sys.modules["uwin32"] = types.ModuleType("uwin32")
+        win.packets = []
+        win.IAudioCaptureClient_GetNextPacketSize = lambda cap: len(win.packets[0]) // 2 if win.packets else 0
+        win.IAudioCaptureClient_GetBuffer = lambda cap: (1, len(win.packets[0]) // 2, 0)
+        win.string_at = lambda ptr, nbytes: win.packets[0]
+        win.IAudioCaptureClient_ReleaseBuffer = lambda cap, frames: win.packets.pop(0)
+        win.IAudioClient_Stop = lambda client: None
+        win.IUnknown_Release = lambda punk: None
+        import audiodev.win_audio as mod
+
+        self.inp = mod.pcm_in(self.FMT)
+
+        def fake_open():
+            self.inp._client = self.inp._capture = object()
+
+        self.inp._open = fake_open
+
+    def tearDown(self):
+        for name, module in self._saved.items():
+            if module is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module
+
+    def test_reports_device_packets_before_any_read(self):
+        self.inp.open()
+        self.win.packets = [b"\x01\x00" * 160, b"\x02\x00" * 80]
+        self.assertEqual(self.inp.queued_size(), 480)
+        self.assertEqual(self.win.packets, [])
+        buf = bytearray(480)
+        self.assertEqual(self.inp.readinto(buf), 480)
+        self.assertEqual(self.inp.queued_size(), 0)
+
+    def test_closed_input_reports_zero_without_touching_the_device(self):
+        self.win.packets = [b"\x01\x00" * 160]
+        self.assertEqual(self.inp.queued_size(), 0)
+        self.assertEqual(len(self.win.packets), 1)
