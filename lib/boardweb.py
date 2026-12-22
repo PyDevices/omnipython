@@ -638,6 +638,16 @@ class Server:
         if handler is None and not self.routes:
             self.close()
 
+    def _temporary_captive(self, handler):
+        previous = self._captive
+
+        def release():
+            if self._captive is handler:
+                self.captive(previous)
+
+        self.captive(handler)
+        return release
+
     def _remove(self, route):
         if route in self.routes:
             self.routes.remove(route)

@@ -149,11 +149,20 @@ class _Served:
         self.assertEqual(_ask(self.port, post)[0][0], b"HTTP/1.1 503 Service Unavailable")
         self.assertEqual(_get(self.port, "/portal/stop")[1], b"('Guest & Co', 'a+b', True)")
         self.assertEqual(_get(self.port, "/")[1], b"captive /")
-        self.assertEqual(_get(self.port, "/portal/owned")[1], b"ok")
-        self.assertIn(b"Location: /setup/", _get(self.port, "/generate_204")[0])
+
+    def test_wifi_portal_refuses_an_owned_setup_route(self):
+        self.assertEqual(_get(self.port, "/captive/on")[1], b"ok")
+        head, body = _get(self.port, "/portal/owned")
+        self.assertEqual(head[0], b"HTTP/1.1 500 Internal Server Error")
+        self.assertEqual(body, b"Wi-Fi setup cannot start: /setup is served by quiet")
+        self.assertEqual(_get(self.port, "/generate_204")[1], b"captive /generate_204")
         self.assertEqual(_get(self.port, "/setup/")[1], b"shh")
-        _get(self.port, "/portal/stop")
-        self.assertEqual(_get(self.port, "/setup/")[1], b"shh")
+
+    def test_wifi_portal_leaves_a_replacement_captive_handler_in_place(self):
+        self.assertEqual(_get(self.port, "/portal/start")[1], b"ok")
+        self.assertEqual(_get(self.port, "/captive/on")[1], b"ok")
+        self.assertEqual(_get(self.port, "/portal/stop")[1], b"None")
+        self.assertEqual(_get(self.port, "/")[1], b"captive /")
 
     def test_wifi_portal_rejects_submissions_from_other_networks(self):
         self.assertEqual(_get(self.port, "/portal/other-network")[1], b"ok")

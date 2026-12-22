@@ -253,6 +253,9 @@ def connect(
     Returns:
         str | None: The IPv4 address, or ``None`` when no network was joined
         (or, with ``wait=False``, when one was started).
+
+    Raises:
+        ValueError: Another service is already serving a setup portal path.
     """
     if setup and wait and display_drv is None:
         # Display first, then radio: on an S3 the panel needs a contiguous
@@ -1489,8 +1492,8 @@ class _Setup:
         self.pending = None
         self.joining_known = False
         self.dns = None
-        self.web = None
         self.route = None
+        self._release_captive = None
         self.camera_qr = camera_qr
 
     def run(self):
@@ -1609,27 +1612,29 @@ class _Setup:
         import boardweb
         from omnipython import sockets
 
+        web = boardweb.start()
+        for route in web.routes:
+            if route.path == "/setup" or route.path.startswith("/setup/"):
+                handler = route.handler
+                owner = route.title or getattr(handler, "__name__", type(handler).__name__)
+                raise ValueError("Wi-Fi setup cannot start: %s is served by %s" % (route.path, owner))
+        self.ap_prefix = ap_ip.rsplit(".", 1)[0] + "."
+        self.route = web.add("/setup", self._respond, max_body=2048)
+
         pool = sockets.pool()
         self.dns = pool.socket(pool.AF_INET, pool.SOCK_DGRAM)
         self.dns.bind(pool.getaddrinfo("0.0.0.0", 53)[0][-1])
         self.dns.setblocking(False)
-        self.ap_prefix = ap_ip.rsplit(".", 1)[0] + "."
-        self.captive = self._captive_page
-        self.web = boardweb.start()
-        # Put another service's captive handler back when setup ends.
-        self.previous_captive = self.web._captive
-        if not any(route.path == "/setup" for route in self.web.routes):
-            self.route = self.web.add("/setup", self._respond, max_body=2048)
-        self.web.captive(self.captive)
-        return self.web.port
+        self._release_captive = web._temporary_captive(self._respond)
+        return web.port
 
     def _close_sockets(self):
-        if self.web is not None:
-            if self.web._captive is self.captive:
-                self.web.captive(self.previous_captive)
-            if self.route is not None:
-                self.route.remove()
-            self.web = self.route = None
+        if self._release_captive is not None:
+            self._release_captive()
+            self._release_captive = None
+        if self.route is not None:
+            self.route.remove()
+            self.route = None
         if self.dns is not None:
             self.dns.close()
             self.dns = None
@@ -1646,12 +1651,6 @@ class _Setup:
                 self.dns.sendto(reply, addr)
             except OSError as exc:
                 boarddev.log("wifi_manager", "captive DNS reply failed.", exc, quiet=True)
-
-    def _captive_page(self, req):
-        if self.route is None:
-            req.redirect("/setup/", 302)
-        else:
-            self._respond(req)
 
     def _respond(self, req):
         no_store = {"Cache-Control": "no-store"}

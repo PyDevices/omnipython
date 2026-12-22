@@ -78,6 +78,10 @@ def portal_control(req):
         wm.networks = lambda: {}
         address = "192.168.4.1" if req.subpath == "/other-network" else "127.0.0.1"
         assert portal._open_sockets(address) == srv.port
+    except ValueError as exc:
+        portal._close_sockets()
+        req.reply(str(exc), status=500)
+        return
     finally:
         boardweb.sockets.pool = pool
     req.reply("ok")
