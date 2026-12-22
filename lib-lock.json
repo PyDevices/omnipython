@@ -15,31 +15,31 @@
   "pinned": {
     "pygraphics": {
       "repository": "PyDevices/pygraphics",
-      "ref": "v0.3.1rc2",
+      "ref": "v0.3.1rc4",
       "description": "Pure-Python pygraphics for MicroPython/CircuitPython/CPython (FrameBuffer, Draw, fonts); import as pygraphics",
       "deps": ["pngio"]
     },
     "pngio": {
       "repository": "PyDevices/omnipython-builds",
-      "ref": "pngio-v0.1.0",
+      "ref": "pngio-v0.1.1",
       "description": "PNG encoding and decoding for RGB565 framebuffers, as a native module for stock MicroPython; import as pngio",
       "native": "modules/pngio"
     },
     "gifio": {
       "repository": "PyDevices/omnipython-builds",
-      "ref": "gifio-v0.1.0",
+      "ref": "gifio-v0.1.1",
       "description": "Animated GIF reading and writing for RGB565 buffers, as a native module for stock MicroPython; import as gifio",
       "native": "modules/gifio"
     },
     "ttfio": {
       "repository": "PyDevices/omnipython-builds",
-      "ref": "ttfio-v0.1.0",
+      "ref": "ttfio-v0.1.1",
       "description": "TrueType glyph rendering as a native module for stock MicroPython; import as ttfio",
       "native": "modules/ttfio"
     },
     "audiocomponent": {
       "repository": "PyDevices/audiodsp",
-      "ref": "v0.6.21rc10",
+      "ref": "v0.6.21rc11",
       "description": "Shared controls for audio effects and instruments"
     },
     "audioinstruments": {
@@ -56,7 +56,7 @@
     },
     "audiovorbis": {
       "repository": "PyDevices/audiodsp",
-      "ref": "v0.6.21rc10",
+      "ref": "v0.6.21rc11",
       "description": "Ogg Vorbis decoding for MicroPython firmware that has audiocore, as a native module; import as audiovorbis",
       "native": "natmod/audiovorbis",
       "native_siblings": true
