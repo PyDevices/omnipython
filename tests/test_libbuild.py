@@ -1483,7 +1483,7 @@ class NativeRelease(unittest.TestCase):
                 dest.write_bytes(b"M" + source.read_bytes())
 
         out = self.scratch / "index"
-        libbuild.compile_index(self.tree, out, [FakeMpyCross("6", "6"), FakeMpyCross("10.x", "6")], "lib", None, 8)
+        libbuild.compile_index(self.tree, out, [FakeMpyCross("6", "6"), FakeMpyCross("10.x", "6"), FakeMpyCross("8", "8")], "lib", None, 8)
         return out
 
     def body(self, out, kind):
@@ -1629,6 +1629,63 @@ class NativeRelease(unittest.TestCase):
             body = json.loads((out / "package" / kind / "pngcodec" / "latest.json").read_text())
             self.assertEqual(body["hashes"], [])
             self.assertEqual([path for path, _ in body["native_v2"]["6.3"]["xtensawin"]["A"]], ["pngcodec.mpy"])
+
+    def native_with_companion(self, paths=None):
+        folder = self.source / "modules" / "pngcodec"
+        (folder / "py").mkdir(parents=True)
+        (folder / "py" / "wrapper.py").write_text("import _pngcodec\n")
+        (folder / "py" / "unused.py").write_text("VALUE = 1\n")
+        (folder / "manifest.py").write_text('c_module(".")\nmodule("wrapper.py", base_path="py")\nmodule("unused.py", base_path="py")\n')
+        spec = dict(self.spec, asset="pngcodec-{arch}.mpy", module="_pngcodec.mpy", archs=["xtensawin"], **{"with": paths if paths is not None else ["wrapper.py"]})
+        (folder / "package.json").write_text(json.dumps({"native_release": spec}))
+        asset = self.assets / "pngcodec-xtensawin.mpy"
+        asset.write_bytes(b"M\x06" + bytes([10 << 2 | 3, 31]))
+        self.write_metadata(asset)
+        self.pinned = libbuild.Pinned("pngcodec", "Org/builds", "v2.0.0", "PNG", None, native="modules/pngcodec")
+
+    def test_native_only_companion_is_only_in_compatible_native_sets(self):
+        self.native_with_companion()
+        out = self.build_pinned()
+        spec = importlib.util.spec_from_file_location("omip_native_selection", ROOT / "lib" / "omip.py")
+        omip = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(omip)
+        for kind in ("6", "10.x", "8", "py"):
+            with self.subTest(channel=kind):
+                body = json.loads((out / "package" / kind / "pngcodec" / "latest.json").read_text())
+                self.assertEqual(body["hashes"], [])
+                builds = body["native_v2"]
+                files = builds["6.3"]["xtensawin"]["A"]
+                self.assertEqual([path for path, _ in files], ["_pngcodec.mpy", "wrapper.mpy"])
+                with mock.patch.object(omip, "_native_here", return_value=("6.3", 10)), mock.patch.object(omip, "_object_repr", return_value="A"):
+                    self.assertEqual(omip._pick_native("pngcodec", builds, body["hashes"], (), False), (files, ()))
+                for version, arch, representation in (("8.0", 10, "A"), ("6.3", 2, "A"), ("6.3", 10, "C"), ("6.3", 10, None)):
+                    with self.subTest(version=version, arch=arch, representation=representation):
+                        with mock.patch.object(omip, "_native_here", return_value=(version, arch)), mock.patch.object(omip, "_object_repr", return_value=representation):
+                            with self.assertRaisesRegex(OSError, "no Python version"):
+                                omip._pick_native("pngcodec", builds, body["hashes"], (), False)
+
+    def test_native_companion_paths_must_be_unique_safe_and_present(self):
+        for paths in (["missing.py"], ["wrapper.py", "wrapper.py"], ["../wrapper.py"], ["/wrapper.py"]):
+            with self.subTest(paths=paths):
+                folder = self.source / "modules" / "pngcodec"
+                if folder.exists():
+                    shutil.rmtree(folder)
+                self.native_with_companion(paths)
+                with self.assertRaises(libbuild.BuildError):
+                    libbuild.assemble_pinned(self.pinned, self.source, self.tree, "lib", frozenset())
+                self.tree = libbuild.Tree(self.scratch / "library")
+                shutil.rmtree(self.tree.path, ignore_errors=True)
+                self.tree.path.mkdir()
+
+    def test_native_companion_cannot_resolve_outside_repository(self):
+        self.native_with_companion()
+        wrapper = self.source / "modules" / "pngcodec" / "py" / "wrapper.py"
+        wrapper.unlink()
+        outside = self.scratch / "outside.py"
+        outside.write_text("VALUE = 1\n")
+        wrapper.symlink_to(outside)
+        with self.assertRaisesRegex(libbuild.BuildError, "outside the repository"):
+            self.build_pinned()
 
     def test_native_only_without_metadata_has_no_eligible_artifacts(self):
         folder = self.source / "modules" / "pngcodec"
