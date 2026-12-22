@@ -798,6 +798,13 @@ class OneClientIsTheTail(PumpFixture):
                          "one client built a root mixer it does not need")
         self.assertEqual(pump_mod.owner().clients(), 1)
 
+    def test_format_is_the_first_clients_until_nothing_plays(self):
+        owner = pump_mod.owner()
+        self.assertIsNone(owner.format())
+        sample = FakeSample()
+        self.player(sample=sample)
+        self.assertEqual(owner.format(), (sample.sample_rate, sample.channel_count))
+
     def test_a_slow_pull_counts_only_frames_beyond_the_catch_up_window(self):
         with mock.patch.object(sample_out, "ticks_ms", return_value=0) as clock:
             sample = FakeSample(blocks=40, block=480 * FMT.frame_size)

@@ -2113,6 +2113,17 @@ class Pump:
     def clients(self):
         return len(self._clients)
 
+    def format(self):
+        """``(rate, channels)`` of the live mix, or None when nothing plays.
+
+        The pump mixes every client at the first client's format, so this is
+        what a tap of the mix carries.
+        """
+        if not self._clients:
+            return None
+        sample = self._clients[0].sample
+        return (sample.sample_rate, sample.channel_count)
+
     def play(self, owner, sample, driver=None, loop=False, raises=False):
         """Put *owner*'s *sample* on the pump. Returns True when it sounds.
 
