@@ -70,6 +70,20 @@ class SDLBackendTests(unittest.TestCase):
                     self.assertIs(type(iscapture), int)
                     self.assertEqual(iscapture, expected)
 
+    def test_capture_queued_size_reports_bytes_before_any_read(self):
+        stream = sdl2_audio.pcm_in(AudioFormat(8000, 1, 16))
+        with mock.patch.object(sdl2_audio, "sdl") as sdl:
+            sdl.SDL_InitSubSystem.return_value = 0
+            sdl.SDL_OpenAudioDevice.return_value = 7
+            sdl.SDL_GetQueuedAudioSize.return_value = 640
+            self.assertEqual(stream.queued_size(), 0)  # closed
+            sdl.SDL_GetQueuedAudioSize.assert_not_called()
+            stream.open()
+            self.assertEqual(stream.queued_size(), 640)
+            sdl.SDL_GetQueuedAudioSize.assert_called_with(7)
+            stream.close()
+            self.assertEqual(stream.queued_size(), 0)
+
     def test_sync_output_controls_and_drain(self):
         output = sdl2_audio.pcm_out(AudioFormat(8000, 1, 16), queue_ms=10)
         self.assertIsInstance(output, PCMOutput)

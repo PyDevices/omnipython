@@ -932,6 +932,12 @@ class SDLPCMInput(PCMInput):
             sdl.SDL_CloseAudioDevice(self.device)
             self.device = 0
 
+    def queued_size(self):
+        """Bytes captured and ready to read now."""
+        if not self.device:
+            return 0
+        return int(sdl.SDL_GetQueuedAudioSize(self.device))
+
     def _readinto(self, buf):
         needed = len(buf)
         since = _monotonic_ms()
