@@ -321,18 +321,90 @@ def t_saved_devices():
     check(not r.devices() and r.find_device(peer) is None and dev is not None
           and (dev.name, dev.transport, dev.state, dev.services) == ("Studio", "bt", endpointkit.UNAVAILABLE, []),
           "saved rows are opt-in and have a name and transport without services")
-    check(ids(r.devices("bt", include_saved=True)) == [peer] and not r.devices("usb", include_saved=True),
-          "saved rows match the transport and need a name")
+    check(ids(r.devices("bt", include_saved=True)) == [peer] and ids(r.devices("usb", include_saved=True)) == ["usb:port"],
+          "saved rows match the transport, including rows with only a setting")
     part = r.register(_DevicePart("audio.out", "Speaker", endpointkit.USE))
-    check(ids(r.devices(include_saved=True)) == [peer] and r.find_device(peer, include_saved=True).services,
+    check(ids(r.devices("bt", include_saved=True)) == [peer] and r.find_device(peer, include_saved=True).services,
           "a live device takes the place of the saved row")
     r.unregister(part)
     events[:] = []
     r.set_device_setting(peer, "name", "Office")
     check(r.find_device(peer, include_saved=True).name == "Office", "a rename changes the saved row")
     r.set_device_setting(peer, "name", None)
-    check(r.find_device(peer, include_saved=True) is None and not r.devices(include_saved=True)
+    check(r.find_device(peer, include_saved=True) is None and not r.devices("bt", include_saved=True)
           and events == [(endpointkit.DEVICES, None)] * 2, "renaming and clearing notify device subscribers")
+
+
+def t_clear_saved_setting():
+    peer = "bt:AABBCC"
+    r = Registry()
+    snapshots = []
+    r.set_store({}, on_save=snapshots.append)
+    r.set_device_setting(peer, "gain", 3)
+    check(ids(r.devices(include_saved=True)) == [peer] and snapshots[-1]["devices"] == {peer: {"gain": 3}},
+          "a setting alone keeps an absent row and saves its value")
+    r.set_device_setting(peer, "gain", None)
+    check(not r.devices(include_saved=True), "clearing the last setting drops the absent row")
+    check(snapshots[-1]["devices"] == {}, "clearing the last setting drops the device from the save")
+
+
+def t_saved_ticks():
+    peer = "bt:AABBCC"
+    r = Registry()
+    snapshots = []
+    r.set_store({"devices": {"bt:empty": {}, "bt:blank": {"name": ""}}}, on_save=snapshots.append)
+    mic = r.register(_DevicePart("audio.in", "Mic", endpointkit.USE))
+    r.enable(peer, "Audio", endpointkit.USE)
+    r.select("audio.in", None)
+    r.unregister(mic)
+    for registry in (r, Registry()):
+        if registry is not r:
+            registry.set_store(snapshots[-1])
+        dev = registry.find_device(peer, include_saved=True)
+        check(dev is not None and (dev.name, dev.state, dev.services) == ("Mic", endpointkit.UNAVAILABLE, []),
+              "a tick alone keeps an absent row with its last observed name")
+        check(ids(registry.devices("bt", include_saved=True)) == [peer],
+              "listing includes tick-only rows and excludes empty and blank entries")
+    check(snapshots[-1]["devices"] == {}, "a save drops empty settings and blank names")
+    r.register(mic)
+    r.enable(peer, "Audio", endpointkit.USE, on=False)
+    r.unregister(mic)
+    restored = Registry()
+    restored.set_store(snapshots[-1])
+    check(not r.devices(include_saved=True) and not restored.devices(include_saved=True),
+          "clearing the last tick drops the row in memory and after reload")
+
+
+def t_forget_saved_device():
+    peer = "bt:AABBCC"
+    r = Registry()
+    mic = r.register(_DevicePart("audio.in", "Mic", endpointkit.USE))
+    speaker = r.register(_DevicePart("audio.out", "Speaker", endpointkit.USE))
+    other = r.register(_DevicePart("audio.in", "Other", endpointkit.USE, device="bt:other"))
+    r.enable(peer, "Audio", endpointkit.USE)
+    r.enable("bt:other", "Audio", endpointkit.USE)
+    r.set_device_setting(peer, "name", "Studio")
+    r.set_device_setting(peer, "gain", 0)
+    r.unregister(mic)
+    r.unregister(speaker)
+
+    snapshots = []
+    events = []
+    r.set_store({}, on_save=snapshots.append)
+    r.subscribe(None, lambda event, kind: events.append((event, kind)))
+    error = raises(ValueError, r.forget, peer)
+    check(error is None and r.find_device(peer, include_saved=True) is None
+          and r.device_setting(peer, "name") is None and r.device_setting(peer, "gain") is None,
+          "forget removes an absent device's name, settings and row")
+    check(r.enabled("audio.in") == [other.items[0].id] and not r.enabled("audio.out")
+          and not r.chosen("audio.in") and not r.chosen("audio.out"),
+          "forget removes only the absent device's ticks and choices")
+    check(len(snapshots) == 1 and snapshots[0]["devices"] == {}, "forget saves the cleared state once")
+    check(set(events) == {(endpointkit.DEVICES, None), (endpointkit.DEVICES, "audio.in"),
+                          (endpointkit.DEVICES, "audio.out"), (endpointkit.SELECTION, "audio.in"),
+                          (endpointkit.SELECTION, "audio.out")} and len(events) == 5,
+          "forget sends the existing device and selection events once")
+
 
 
 def t_store_forgets():
@@ -734,10 +806,12 @@ def t_enabled_store_and_forget():
     check(not restored.enabled("audio.out") and not restored.chosen("audio.out"), "non-kept endpoints are never saved")
     forgotten = []
     mic.forget = forgotten.append
+    r.set_device_setting(first, "gain", 0)
     r.forget(first)
     check(forgotten == ["peer"] and not r.chosen("audio.in") and r.enabled("audio.in") == ["OtherMic:peer"],
           "forget clears both lists and gives the provider the local id")
-    check(Registry(path).enabled("audio.in") == ["OtherMic:peer"], "forget is saved")
+    check(Registry(path).enabled("audio.in") == ["OtherMic:peer"]
+          and Registry(path).device_setting(first, "gain") is None, "live forget saves the cleared ticks and settings")
     check(raises(ValueError, r.forget, "bt:unknown") is not None, "an unknown device cannot be forgotten")
     with open(path, "w") as f:
         f.write('{"selection":{"audio.in":["Mic:peer"]},"enabled":{"audio.in":["OtherMic:peer"]}}')
@@ -804,7 +878,14 @@ def t_module_devices():
         endpointkit.enable(dev.id, "Keyboard", endpointkit.USE)
         check(part.items[0].id in endpointkit.enabled("keys"), "the module enables a service")
         endpointkit.forget(dev.id)
-        check(part.items[0].id not in endpointkit.enabled("keys"), "the module forgets a device")
+        check(part.items[0].id not in endpointkit.enabled("keys"), "the module forgets a live device")
+        endpointkit.unregister(part)
+        endpointkit.registry.set_device_setting(dev.id, "mode", "manual")
+        saved = endpointkit.find_device(dev.id, include_saved=True)
+        error = raises(ValueError, endpointkit.forget, dev.id)
+        check(saved is not None and error is None and endpointkit.find_device(dev.id, include_saved=True) is None
+              and endpointkit.registry.device_setting(dev.id, "mode", "cleared") == "cleared",
+              "the module finds and forgets an absent device with only a setting")
         check(Registry.Device is endpointkit.Device and Registry.Service is endpointkit.Service
               and Registry.DEVICES == endpointkit.DEVICES, "the Registry exposes the device types and event")
     finally:

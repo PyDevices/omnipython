@@ -316,7 +316,7 @@ class Endpoint:
 
 
 class Device:
-    """A device with live endpoints or a saved name in the registry.
+    """A device with live endpoints or saved state in the registry.
 
     Its id is the shared endpoint device id. The name and transport come
     from its first endpoint, and the state reflects its most ready endpoint.
@@ -506,6 +506,7 @@ class Registry:
         self._subs = []  # (kind or None, callback)
         self._store = None
         self._device_settings = {}
+        self._device_rows = {}  # device id -> (last name, endpoint ids, transport)
         self._batch_depth = 0
         self._batch_kinds = []
         self._batch_events = None
@@ -626,7 +627,7 @@ class Registry:
 
         Args:
             transport (str or None): limit the list to this transport.
-            include_saved (bool): append named devices that are absent.
+            include_saved (bool): append absent devices with a tick, setting or name.
         """
         groups = {}
         order = []
@@ -638,9 +639,10 @@ class Registry:
         devices = [self._device(groups[device_id]) for device_id in order]
         if include_saved:
             found = groups if transport is None else {ep.device for ep in self._device_endpoints()}
-            for device_id in self._device_settings:
+            ticked = self._ticked_ids()
+            for device_id in _with_ids(self._device_settings, self._device_rows):
                 if device_id not in found:
-                    device = self._saved_device(device_id)
+                    device = self._saved_device(device_id, ticked)
                     if device and (transport is None or device.transport == transport):
                         devices.append(device)
         return devices
@@ -650,12 +652,12 @@ class Registry:
 
         Args:
             id (str): the device's stable id.
-            include_saved (bool): include a named device while it is absent.
+            include_saved (bool): include an absent device with a tick, setting or name.
         """
         endpoints = [ep for ep in self._device_endpoints() if ep.device == id]
         if endpoints:
             return self._device(endpoints)
-        return self._saved_device(id) if include_saved else None
+        return self._saved_device(id, self._ticked_ids()) if include_saved else None
 
     def services(self, device_id):
         """List the services on this device, or an empty list if it isn't found."""
@@ -679,16 +681,34 @@ class Registry:
         self._toggle(by_kind, on, confirm)
 
     def forget(self, device_id):
-        """Clear a listed device's enabled and chosen endpoints and ask
-        its providers to forget it. An unknown device raises ValueError.
+        """Remove a device's settings, name, ticks and choices in one save.
+
+        Ask providers of live endpoints to forget them too. An unknown
+        device raises ValueError.
         """
         endpoints = [ep for ep in self._device_endpoints() if ep.device == device_id]
-        if not endpoints:
+        if not endpoints and self._saved_device(device_id, self._ticked_ids()) is None:
             raise ValueError("%s isn't found" % device_id)
+        row = self._device_rows.get(device_id)
+        endpoint_ids = set(row[1]) if row else set()
+        endpoint_ids.update(ep.id for ep in endpoints)
         by_kind = {}
-        for ep in endpoints:
-            by_kind.setdefault(ep.kind, []).append(ep.id)
-        self._toggle(by_kind, False)
+        for kind, ids in self._enabled.items():
+            remove = endpoint_ids.intersection(ids)
+            if remove:
+                by_kind[kind] = remove
+        settings = self._device_settings.pop(device_id, None)
+        self._device_rows.pop(device_id, None)
+        try:
+            self._toggle(by_kind, False)
+        except Exception:
+            if settings is not None:
+                self._device_settings[device_id] = settings
+            if row is not None:
+                self._device_rows[device_id] = row
+            raise
+        if settings:
+            self._notify(DEVICES, None)
         for ep in endpoints:
             forget = getattr(ep.provider, "forget", None)
             if forget is not None:
@@ -720,10 +740,41 @@ class Registry:
         name = first.caps.get("device_name", first.label)
         return Device(first.device, name, first.provider.transport, state, services)
 
-    def _saved_device(self, device_id):
-        name = self.device_setting(device_id, "name")
-        if name:
-            return Device(device_id, name, device_id.split(":", 1)[0], UNAVAILABLE, [])
+    def _ticked_ids(self):
+        return {i for ids in self._enabled.values() for i in ids}
+
+    def _saved_device(self, device_id, ticked):
+        settings = self._device_settings.get(device_id, {})
+        row = self._device_rows.get(device_id)
+        if settings or (row and ticked.intersection(row[1])):
+            name, _, transport = row or (device_id, (), device_id.split(":", 1)[0])
+            return Device(device_id, settings.get("name") or name, transport, UNAVAILABLE, [])
+
+    def _remember_device_rows(self):
+        # An endpoint id names its provider, which can differ from its device.
+        ticked = self._ticked_ids()
+        if not (ticked or self._device_settings or self._device_rows):
+            return
+        live = {}
+        first = {}
+        owners = {}
+        for ep in self._device_endpoints():
+            owners[ep.id] = ep.device
+            first.setdefault(ep.device, ep)
+            if ep.id in ticked or ep.device in self._device_settings:
+                row = live.get(ep.device)
+                if row is None:
+                    head = first[ep.device]
+                    name = head.caps.get("device_name", head.label)
+                    row = live[ep.device] = (name, set(), head.provider.transport)
+                row[1].add(ep.id)
+        for device_id, (name, ids, transport) in self._device_rows.items():
+            kept = {i for i in ids if owners.get(i, device_id) == device_id}
+            if device_id in live:
+                live[device_id][1].update(kept)
+            else:
+                live[device_id] = (name, kept, transport)
+        self._device_rows = live
 
     def pair(self, endpoint_id, secret=None):
         """Pair with or join the endpoint *endpoint_id* through its provider,
@@ -926,28 +977,37 @@ class Registry:
         return settings.get(key, default) if isinstance(settings, dict) else default
 
     def set_device_setting(self, device_id, key, value):
-        """Set one device setting and save it with the registry's choices.
+        """Set or clear one device setting and save it with the registry's choices.
 
         Args:
             device_id (str): the device's stable id.
             key (str): the setting to update.
-            value: a JSON value when using a store. With no store, the
-                setting is held in memory.
+            value: None to clear the setting, or a JSON value when using a
+                store. With no store, the setting is held in memory.
         """
         settings = self._device_settings
         old = settings.get(device_id)
         updated = dict(old) if isinstance(old, dict) else {}
-        updated[key] = value
-        settings[device_id] = updated
+        if value is None:
+            updated.pop(key, None)
+        else:
+            updated[key] = value
+        if not updated.get("name"):
+            updated.pop("name", None)
+        if updated:
+            settings[device_id] = updated
+        else:
+            settings.pop(device_id, None)
         try:
             self._save()
         except Exception:
             if old is None:
-                del settings[device_id]
+                settings.pop(device_id, None)
             else:
                 settings[device_id] = old
             raise
-        if key == "name" and (old.get(key) if isinstance(old, dict) else None) != value:
+        old = old or {}
+        if bool(old) != bool(updated) or old.get("name") != updated.get("name"):
             self._notify(DEVICES, None)
 
     def set_store(self, path, *, on_save=None):
@@ -980,9 +1040,24 @@ class Registry:
             for device_id, settings in devices.items():
                 if isinstance(settings, dict):
                     previous = self._device_settings.get(device_id, {})
-                    self._device_settings[device_id] = dict(previous)
-                    self._device_settings[device_id].update(_copy_settings(settings))
-        if any(self.device_setting(device_id, "name") != old_devices.get(device_id, {}).get("name")
+                    updated = dict(previous)
+                    updated.update(_copy_settings(settings))
+                    if not updated.get("name"):
+                        updated.pop("name", None)
+                    if updated:
+                        self._device_settings[device_id] = updated
+                    else:
+                        self._device_settings.pop(device_id, None)
+        if not decoded:
+            self._device_rows.clear()
+        rows = saved.get("_device_rows")
+        if isinstance(rows, dict):
+            for device_id, row in rows.items():
+                if (isinstance(device_id, str) and isinstance(row, (list, tuple)) and len(row) in (2, 3)
+                        and isinstance(row[0], str) and isinstance(row[1], (list, tuple))):
+                    transport = row[2] if len(row) == 3 else device_id.split(":", 1)[0]
+                    self._device_rows[device_id] = (row[0], {i for i in row[1] if isinstance(i, str)}, transport)
+        if any(old_devices.get(device_id) != self._device_settings.get(device_id)
                for device_id in _with_ids(old_devices, self._device_settings)):
             self._notify(DEVICES, None)
         choices = saved.get("selection")
@@ -1020,6 +1095,7 @@ class Registry:
                 self._settle(kind)
             if kind in KINDS and before != self._enabled[kind]:
                 self._notify(DEVICES, kind)
+        self._remember_device_rows()
 
     # -- inside ----------------------------------------------------------------
 
@@ -1047,7 +1123,7 @@ class Registry:
     def _toggle(self, by_kind, on, confirm=False):
         choices = {}
         for kind, ids in by_kind.items():
-            chosen = self.chosen(kind)
+            chosen = self._chosen.get(kind, [])
             if not on:
                 want = [i for i in chosen if i not in ids]
             elif KINDS[kind] == MANY:
@@ -1060,22 +1136,31 @@ class Registry:
             # A tick can choose more than one kind. Check for refusals first.
             for kind, want in choices.items():
                 self._make_room(kind, want, False)
-        changed = []
+        changed = {}
         for kind, ids in by_kind.items():
-            self._mark_explicit(kind, ids)
-            before = self.enabled(kind)
+            before = self._enabled.get(kind, [])
             after = _with_ids(before, ids) if on else [i for i in before if i not in ids]
             if before != after:
                 self._enabled[kind] = after
-                changed.append(kind)
+                changed[kind] = before
         if on and confirm:
             for kind, want in choices.items():
                 self._chosen[kind] = self._make_room(kind, want, True)
         else:
+            previous = {kind: self._chosen[kind] for kind in choices if kind in self._chosen}
             self._chosen.update(choices)
-        self._save()
+        try:
+            self._save()
+        except Exception:
+            if not on:
+                self._enabled.update(changed)
+                self._chosen.update(previous)
+            raise
+        for kind, ids in by_kind.items():
+            self._mark_explicit(kind, ids)
         for kind in choices:
-            self._settle(kind)
+            if kind in KINDS:
+                self._settle(kind)
         for kind in changed:
             self._notify(DEVICES, kind)
 
@@ -1216,6 +1301,7 @@ class Registry:
                 self._found[name].append(ep)
                 self._notify(ENDPOINTS, provider.kind)
                 if ep.device and getattr(provider, "transport", None):
+                    self._remember_device_rows()
                     self._notify(DEVICES, provider.kind)
             return
 
@@ -1266,6 +1352,8 @@ class Registry:
                 self._applied[kind] = [i for i in self._applied[kind] if i != ep.id]
         self._found[provider.name] = new
         devices_changed = bool(transport) and old_devices != _device_rows(new)
+        if devices_changed:
+            self._remember_device_rows()
         if list_changed:
             self._notify(ENDPOINTS, kind)
         if devices_changed:
@@ -1293,18 +1381,27 @@ class Registry:
         if self._batch_depth:
             self._batch_save = True
             return
-        if callable(self._store):
-            self._store({
-                "selection": {kind: list(ids) for kind, ids in self._chosen.items()},
-                "enabled": {kind: list(ids) for kind, ids in self._enabled.items()},
-                "devices": _copy_settings(self._device_settings),
-            })
-        elif self._store:
+        self._remember_device_rows()
+        settings = self._device_settings
+        ticked = self._ticked_ids()
+        self._device_rows = {device_id: row for device_id, row in self._device_rows.items()
+                             if device_id in settings or ticked.intersection(row[1])}
+        callback = callable(self._store)
+        if callback or self._store:
             by_name = {p.name: p for p in self._providers}
-            data = {"devices": self._device_settings}
+            data = {"devices": _copy_settings(settings) if callback else settings}
             for key, source in (("selection", self._chosen), ("enabled", self._enabled)):
-                data[key] = {kind: [i for i in ids if _kept(by_name, i)] for kind, ids in source.items()}
-            _dump(self._store, data)
+                data[key] = {kind: [i for i in ids if callback or _kept(by_name, i)] for kind, ids in source.items()}
+            saved_ticks = {i for ids in data["enabled"].values() for i in ids}
+            rows = {device_id: [name, sorted(saved_ticks.intersection(ids)), transport]
+                    for device_id, (name, ids, transport) in self._device_rows.items()
+                    if device_id in settings or saved_ticks.intersection(ids)}
+            if rows:
+                data["_device_rows"] = rows
+            if callback:
+                self._store(data)
+            else:
+                _dump(self._store, data)
 
 
 def _copy_settings(value):
