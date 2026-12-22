@@ -123,7 +123,7 @@ the chip or board it talks to.
 - [`offheap`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/offheap): Keep big pixel buffers outside the garbage-collected heap, so they don't slow every collection.\
   Get it: firmware build. Runs on: OmniPython MP on ESP32, desktop, browser.
 - [`pymunk`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/pymunk): Move and collide 2D rigid bodies, with pymunk's API, for games and simulations that draw to a screen.\
-  Get it: firmware build, opt-in, `pip pymunk`. Runs on: OmniPython MP, CP; Desktop through pymunk from PyPI.
+  Get it: firmware build, opt-in, `pip pymunk`, `mip pymunk`. Runs on: OmniPython MP, CP; Desktop through pymunk from PyPI; Stock MP on Unix x64.
 - [`frame_recorder`](https://github.com/PyDevices/omnipython/blob/main/utils/frame_recorder.py): Record a desktop display to video.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
 
