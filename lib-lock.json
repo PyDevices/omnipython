@@ -61,6 +61,12 @@
       "description": "SVG rendering to RGB565 and alpha as a native module for stock MicroPython; import as svgio",
       "native": "modules/svgio"
     },
+    "pixelops": {
+      "repository": "PyDevices/omnipython-builds",
+      "ref": "pixelops-v0.1.0",
+      "description": "Software pixel buffer operations as a native module for stock MicroPython. Import as pixelops.",
+      "native": "modules/pixelops"
+    },
     "audiocomponent": {
       "repository": "PyDevices/audiodsp",
       "ref": "v0.6.21rc11",
