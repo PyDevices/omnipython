@@ -55,6 +55,12 @@
       "description": "JPEG decoding and encoding as a native module for stock MicroPython; import as jpegio",
       "native": "modules/jpegio"
     },
+    "svgio": {
+      "repository": "PyDevices/omnipython-builds",
+      "ref": "svgio-v0.1.0",
+      "description": "SVG rendering to RGB565 and alpha as a native module for stock MicroPython; import as svgio",
+      "native": "modules/svgio"
+    },
     "audiocomponent": {
       "repository": "PyDevices/audiodsp",
       "ref": "v0.6.21rc11",
