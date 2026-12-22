@@ -68,13 +68,9 @@ the pair together. The board mixes what the host plays with whatever
 else the board plays. The host's volume and mute set the board's volume
 and its microphone's gain. 48 kHz stereo, 16-bit, both ways.
 
-One choice is kept across a restart: "SD card, as a drive", while it's the
-choice when the board goes down. A board plugged into a TV's USB port is
-often powered by it, and restarts each time the TV turns on; the card comes
-back as the drive the TV was reading, unless the board has it mounted by
-then, when choosing it is refused as usual. The others aren't kept: a board
-that came back as a keyboard, a mouse or a network adapter by itself would
-surprise the host it's plugged into.
+USB roles start off by default. A program that wants its active roles
+saved for the next start can set `port.keep_on_start` before saving its
+choices.
 
 Another USB function can join the port with `Port.add` and leave with
 `Port.remove`, under a key of its own, so it runs beside these rather than
@@ -101,6 +97,9 @@ import sys
 
 import endpointkit
 from endpointkit import device as devside
+
+
+_defer_settlement = getattr(endpointkit, "_defer_settlement", None)
 import multimer
 from multimer import asleep_ms, background, hold, sleep_ms, ticks_add, ticks_diff, ticks_ms
 import usb.device
@@ -162,6 +161,11 @@ class Port:
         self.functions = {}   # key -> interface
         self.order = []
         self._itfs = None     # the device's interfaces as this port last started them
+        self._before = None   # active functions before the first staged change
+        self._release_after = []
+        self._failure = None
+        #: Whether active roles are eligible to be saved for the next start.
+        self.keep_on_start = False
         #: How many times a program has taken the port over (`displaced`).
         self.lost = 0
 
@@ -180,6 +184,8 @@ class Port:
         if key not in self.order:
             self.order.append(key)
         self.functions[key] = interface
+        if self._defer(before[0]):
+            return
         try:
             self.restart()
         except Exception:
@@ -191,9 +197,48 @@ class Port:
         """Take *key*'s interface off the port; the others keep running."""
         if key not in self.functions:
             return
+        delayed = self._defer(self.functions)
         del self.functions[key]
         self.order.remove(key)
-        self.restart()
+        if not delayed:
+            self.restart()
+
+    def _defer(self, before):
+        if _defer_settlement is None or not _defer_settlement(self):
+            return False
+        if self._before is None:
+            self._before = dict(before)
+        return True
+
+    def settled(self):
+        """Restart once with the functions staged in the registry batch."""
+        before, self._before = self._before, None
+        if before is None:
+            return
+        self._failure = None
+        try:
+            self.restart()
+        except Exception as exc:  # noqa: BLE001 - keep the unaffected functions
+            self._failure = (str(exc) or exc.__class__.__name__,)
+            boarddev.log("usbdev.device.endpoints", "Starting the combined USB functions failed.", exc)
+            self.order = [k for k in self.order if before.get(k) is self.functions[k]]
+            self.functions = {k: self.functions[k] for k in self.order}
+            try:
+                self.restart()
+            except Exception as restore:  # noqa: BLE001 - fall back to the builtin serial port
+                boarddev.log("usbdev.device.endpoints", "Restoring the USB functions failed.", restore)
+                self.functions.clear()
+                self.order[:] = []
+                try:
+                    self.restart()
+                except Exception as serial:  # noqa: BLE001 - let every affected provider report the failure
+                    boarddev.log("usbdev.device.endpoints", "Restoring the USB serial port failed.", serial)
+        callbacks, self._release_after = self._release_after, []
+        for release in callbacks:
+            try:
+                release()
+            except Exception as exc:  # noqa: BLE001 - the other resources still need releasing
+                boarddev.log("usbdev.device.endpoints", "Releasing a USB function failed.", exc)
 
     def names(self):
         """What the port offers the host now, as a person calls each (`NAMES`)."""
@@ -265,8 +310,24 @@ class DeviceProvider(endpointkit.Provider):
         self.on = False
         self._seen = None
         self._epoch = 0
+        self._port_failure = None
         #: The registry `register` added this to, told when a program takes the port.
         self.registry = None
+
+    def keeps(self, local_id):
+        """Keep active modes only when the port is set to restore them."""
+        return self.port.keep_on_start and self.name + ":" + local_id != self.off_id()
+
+    def settled(self):
+        failure = self.port._failure
+        if failure is None or failure is self._port_failure:
+            return
+        self._port_failure = failure
+        if self.on and self.interface() not in self.port.interfaces():
+            self.on = False
+            self._seen = None
+            self.let_go()
+            raise OSError(failure[0])
 
     def interface(self):
         """The interface whose ``is_open`` says the host uses it, or None."""
@@ -463,9 +524,6 @@ class StorageOut(DeviceProvider):
     def off_id(self):
         return self.name + ":" + self.OFF
 
-    def keeps(self, local_id):
-        return local_id == self.DRIVE
-
     def let_go(self):
         self.mode = None
         self._release()
@@ -537,7 +595,10 @@ class StorageOut(DeviceProvider):
         bdev, self.bdev, self.itf = self.bdev, None, None
         deinit = getattr(bdev, "deinit", None)
         if deinit is not None:
-            deinit()
+            if self.port._before is None:
+                deinit()
+            else:
+                self.port._release_after.append(deinit)
 
 
 class NetOut(DeviceProvider):

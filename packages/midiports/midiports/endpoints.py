@@ -308,6 +308,18 @@ class HostMidi(endpointkit.Provider):
             if port is not None:
                 port.close()
 
+    def keeps(self, local_id):
+        keeps = getattr(self.backend, "keeps", None)
+        return self.remember if keeps is None else keeps()
+
+    def settled(self):
+        error = getattr(self.backend, "settlement_error", None)
+        if error is not None and self.open:
+            message = error()
+            if message:
+                self.stop()
+                raise OSError(message)
+
     def stop(self):
         for port in self.open.values():
             port.close()

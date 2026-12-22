@@ -1,7 +1,11 @@
-# USB device endpoints
+# usbdev-device-endpoints
 
-Offer the board's keyboard, mouse, gamepad, storage, network, camera or sound
-card to a USB host. Call `endpointkit.find_device("usb:local")` to see the
-services on the board's **USB port**.
+USB device roles for `endpointkit` on MicroPython. Group selections in
+`endpointkit.batch()` to reconnect the port once with the chosen roles.
+The board's USB serial port stays in the new configuration.
 
-[USB device guide](../../../docs/guides/usb.md)
+USB roles start off by default. Set `usbdev.device.endpoints.port.keep_on_start`
+to `True` before saving choices in a registry store to bring back the active
+roles at the next start.
+
+See the [USB guide](../../../docs/guides/usb.md#the-board-as-a-usb-device).

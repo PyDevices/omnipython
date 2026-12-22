@@ -31,9 +31,9 @@ the board: what the connected USB host plays into the board is ``midi.in``.
     networking and UDP sockets.
 
 On the first two the board is the device another one connects to, and their
-endpoints say so with ``caps["role"] == "device"``. Choosing one isn't kept
-across a restart: a board that came back as a MIDI device by itself would
-surprise the computer or phone it's near. A USB MIDI keyboard
+endpoints say so with ``caps["role"] == "device"``. Those choices start off
+by default. On MicroPython the USB port's `keep_on_start` setting also
+covers USB MIDI. A USB MIDI keyboard
 plugged into the board's USB host port isn't here: ``usbdev.host.endpoints``
 lists that.
 
@@ -204,6 +204,27 @@ def _usb_possible():
     return True
 
 
+class _UsbLink(Link):
+    def __init__(self):
+        Link.__init__(self, "usb-device", USB_LABEL, _usb_open, _usb_close, DEVICE)
+
+    def keeps(self):
+        if _usb_midi() is not None:
+            return False  # boot.py owns the USB descriptors
+        from usbdev.device import endpoints
+
+        return getattr(endpoints.port, "keep_on_start", False)
+
+    def settlement_error(self):
+        if _usb_midi() is None:
+            from usbdev.device import endpoints
+
+            port = endpoints.port
+            failure = getattr(port, "_failure", None)
+            if failure and USB_KEY not in port.functions:
+                return failure[0]
+
+
 def _usb_open():
     from . import usb_device
 
@@ -308,7 +329,7 @@ def links():
     if sys.platform in HOSTS:
         return found
     if _usb_possible():
-        found.append(Link("usb-device", USB_LABEL, _usb_open, _usb_close, DEVICE))
+        found.append(_UsbLink())
     if _ble_possible():
         found.append(Link("ble-device", BLE_LABEL, _ble_open, _close_input, DEVICE, pump=True))
     role = _uart_role()
