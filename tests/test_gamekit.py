@@ -1767,6 +1767,123 @@ class RunnerFixes(unittest.TestCase):
         self.assertIs(ns["keymods"], gamekit.keymods)
 
 
+class FakeTimer:
+    """Stands in for the host's periodic timer: the test fires it by hand."""
+
+    def __init__(self, period, callback):
+        self.period = period
+        self.callback = callback
+        self.alive = True
+
+    def deinit(self):
+        self.alive = False
+
+    def fire(self):
+        self.callback(self)
+
+
+class BrowserLoop(unittest.TestCase):
+    """In a browser page ``mainloop`` hands its frames to the host's timer instead of blocking."""
+
+    def setUp(self):
+        from gamekit import runner
+
+        self.runner = runner
+        self.timers = []
+        self._browser = runner._browser
+        self._schedule = runner._schedule
+        runner._browser = lambda: True
+        runner._schedule = self._make_timer
+        self.addCleanup(self._restore)
+
+    def _restore(self):
+        self.runner._browser = self._browser
+        self.runner._schedule = self._schedule
+
+    def _make_timer(self, period, callback):
+        timer = FakeTimer(period, callback)
+        self.timers.append(timer)
+        return timer
+
+    def test_mainloop_returns_at_once_and_frames_come_from_the_timer(self):
+        calls = []
+        ns = {"WIDTH": 8, "HEIGHT": 8, "update": lambda dt: calls.append(dt), "draw": lambda: None}
+        display = FakeDisplay(8, 8)
+        game = gamekit.run(ns, display=display, fps=50)
+        self.assertTrue(game.running)
+        self.assertEqual(game.frames, 0)
+        self.assertEqual(len(self.timers), 1)
+        self.assertEqual(self.timers[0].period, 20)
+        for _ in range(3):
+            self.timers[0].fire()
+        self.assertEqual(game.frames, 3)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(display.shows, 3)
+        game.close()
+        self.assertFalse(self.timers[0].alive)
+
+    def test_a_second_mainloop_call_does_not_start_a_second_timer(self):
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8}, display=FakeDisplay(8, 8))
+        game.mainloop()
+        self.assertEqual(len(self.timers), 1)
+        self.timers[0].fire()
+        game.close()
+
+    def test_the_frame_limit_stops_the_timer_and_gives_the_names_back(self):
+        import builtins
+
+        ns = {"WIDTH": 8, "HEIGHT": 8}
+        game = gamekit.run(ns, display=FakeDisplay(8, 8), frames=2)
+        self.assertTrue(hasattr(builtins, "Actor"), "the names stay shared while the game runs")
+        self.timers[0].fire()
+        self.assertTrue(self.timers[0].alive)
+        self.timers[0].fire()
+        self.assertFalse(self.timers[0].alive)
+        self.assertFalse(game.running)
+        self.assertEqual(game.frames, 2)
+        self.assertFalse(hasattr(builtins, "Actor"))
+        self.timers[0].fire()
+        self.assertEqual(game.frames, 2)
+
+    def test_input_events_reach_the_hooks_on_the_next_frame(self):
+        seen = []
+        queue = [[ev.Key(ev.KEYDOWN, "a", 97, 0, 4, None)], []]
+        ns = {"WIDTH": 8, "HEIGHT": 8, "on_key_down": lambda key: seen.append(key)}
+        game = gamekit.run(ns, display=FakeDisplay(8, 8), events=lambda: queue.pop(0) if queue else None)
+        self.assertEqual(seen, [])
+        self.timers[0].fire()
+        self.assertEqual(seen, [97])
+        game.close()
+
+    def test_exit_and_quit_events_end_the_game_cleanly(self):
+        ns = {"WIDTH": 8, "HEIGHT": 8, "update": lambda dt: gamekit.runner.exit()}
+        game = gamekit.run(ns, display=FakeDisplay(8, 8))
+        self.timers[0].fire()
+        self.assertFalse(game.running)
+        self.assertFalse(self.timers[0].alive)
+        queue = [[ev.Quit(ev.QUIT)]]
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8}, display=FakeDisplay(8, 8), events=lambda: queue.pop(0))
+        self.timers[1].fire()
+        self.assertFalse(game.running)
+        self.assertFalse(self.timers[1].alive)
+
+    def test_a_hook_that_raises_stops_the_timer_and_the_error_surfaces(self):
+        def update(dt):
+            raise ValueError("boom")
+
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": update}, display=FakeDisplay(8, 8))
+        with self.assertRaises(ValueError):
+            self.timers[0].fire()
+        self.assertFalse(self.timers[0].alive)
+        self.assertFalse(game.running)
+
+    def test_the_blocking_loop_is_unchanged_off_the_browser(self):
+        self.runner._browser = self._browser
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8}, display=FakeDisplay(8, 8), frames=3, fps=1000)
+        self.assertEqual(game.frames, 3)
+        self.assertEqual(self.timers, [])
+
+
 MP_GAME = """
 import pgzrun
 from enum import Enum, finish

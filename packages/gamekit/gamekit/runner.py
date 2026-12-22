@@ -123,6 +123,18 @@ def _sleep_ms(ms):
         time.sleep(ms / 1000)
 
 
+def _browser():
+    """Return True in a browser page (Pyodide, or MicroPython's WebAssembly build)."""
+    return sys.platform in ("emscripten", "webassembly")
+
+
+def _schedule(period_ms, callback):
+    """Call ``callback(timer)`` every ``period_ms`` from the host's own loop; return the timer."""
+    import multimer
+
+    return multimer.every(period_ms, callback, name="gamekit")
+
+
 def _folder_of(path):
     """Return the folder part of a script path, splitting on ``/`` and ``\\``; ``.`` if it has none."""
     cut = max(path.rfind("/"), path.rfind("\\"))
@@ -178,6 +190,9 @@ class Game:
         self._buttons = set()
         self._accum = 0.0
         self._last_pos = (0, 0)
+        self._timer = None
+        self._last = 0
+        self._detached = False
         for name, obj in builtins_for_game().items():
             namespace.setdefault(name, obj)
         # Scripts make their Actors at the top level, before the display opens.
@@ -343,7 +358,11 @@ class Game:
         self.draw()
 
     def close(self):
-        """Take the game names back out of ``builtins``. A host that stepped the game itself calls this."""
+        """Take the game names back out of ``builtins`` and stop any browser timer."""
+        timer = self._timer
+        self._timer = None
+        if timer is not None:
+            timer.deinit()
         shared = self._shared
         self._shared = None
         _unshare_builtins(shared)
@@ -355,8 +374,14 @@ class Game:
         return self.start()
 
     def mainloop(self, frames=None):
-        """Run until the window closes, ``exit()`` is called or ``frames`` frames have been drawn."""
+        """Run until the window closes, ``exit()`` is called or ``frames`` frames have been drawn.
+
+        In a browser page this returns at once: the page keeps the thread, and the game draws one
+        frame at a time from its timer until it ends. Check ``running`` to see whether it has.
+        """
         self.start()
+        if _browser():
+            return self._detach(frames)
         period = 1000 // self.fps
         last = _ticks_ms()
         try:
@@ -371,10 +396,42 @@ class Game:
         except (Quit, SystemExit):
             pass
         finally:
-            self.running = False
-            _audio.music.stop()
-            self.close()
+            self._finish()
         return self
+
+    def _detach(self, frames):
+        """Hand the frames to the host's loop, so the page keeps its thread."""
+        if self._timer is not None:
+            return self
+        self._detached = True
+        self._last = _ticks_ms()
+        self._timer = _schedule(max(1, 1000 // self.fps), lambda timer: self._tick(frames))
+        return self
+
+    def _tick(self, frames):
+        """Draw one frame from the host's timer; stop the timer when the game ends."""
+        if not self.running or (frames is not None and self.frames >= frames):
+            self._finish()
+            return
+        now = _ticks_ms()
+        dt = max(0.0, min(0.25, _ticks_diff(now, self._last) / 1000))
+        self._last = now
+        try:
+            self.update(dt)
+            self.draw()
+        except (Quit, SystemExit):
+            self._finish()
+        except BaseException:
+            self._finish()
+            raise
+        else:
+            if not self.running or (frames is not None and self.frames >= frames):
+                self._finish()
+
+    def _finish(self):
+        self.running = False
+        _audio.music.stop()
+        self.close()
 
 
 def _open_display(width, height, title):
@@ -520,7 +577,7 @@ def _run(target, display=None, events=None, touch=False, base=None, fps=60, fram
     except (Quit, SystemExit):
         pass
     finally:
-        if start_loop:
+        if start_loop and not game._detached:
             game.close()
         for name, prev in saved_pgz:
             if prev is None:

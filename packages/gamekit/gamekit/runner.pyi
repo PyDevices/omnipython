@@ -78,11 +78,15 @@ class Game:
     def step(self, dt=...) -> None:
         """Do one update and one draw. For tests, and for a host that owns the loop."""
     def close(self) -> None:
-        """Take the game names back out of ``builtins``. A host that stepped the game itself calls this."""
+        """Take the game names back out of ``builtins`` and stop any browser timer."""
     def go(self):
         """What ``pgzrun.go()`` does: run the loop, or just open the display if ``run`` was told not to loop."""
     def mainloop(self, frames=None):
-        """Run until the window closes, ``exit()`` is called or ``frames`` frames have been drawn."""
+        """Run until the window closes, ``exit()`` is called or ``frames`` frames have been drawn.
+
+        In a browser page this returns at once: the page keeps the thread, and the game draws one
+        frame at a time from its timer until it ends. Check ``running`` to see whether it has.
+        """
 
 def go():
     """Start the loop for the running game, or for the ``__main__`` script if none is running."""

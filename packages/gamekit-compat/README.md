@@ -82,6 +82,12 @@ What doesn't, because it needs a metaclass: iterating (`list(State)`),
 `State.__members__` instead. A class that isn't finished raises a `TypeError`
 the first time you call it, naming `@finish`.
 
+## In a browser
+
+In a Pyodide page `pgzrun.go()` returns at once and the page draws the frames,
+so a script that ends with `pgzrun.go()` doesn't freeze the tab. How to give
+it a canvas is in [gamekit](../gamekit/README.md#in-a-browser).
+
 ## Test
 
 ```bash
