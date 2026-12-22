@@ -21,8 +21,11 @@ with the HUB75 clock, so that pin is reserved for the panel.
 The Feather has a MAX17048 at I²C address `0x36` or an LC709203F at `0x0B`,
 depending on the board revision. On CircuitPython, `board_config` has a
 `battery` role that probes both addresses with `I2C_POWER` on and uses
-`adafruit_max1704x` or `adafruit_lc709203f` to match. It gives `percent`,
-`voltage` and `charging`, and raises `RuntimeError` when neither chip answers.
+`adafruit_max1704x` or `adafruit_lc709203f` to match. It gives `voltage` and
+`percent` (0 to 100), both `None` when the cell reads below 2.5 V, and
+`charging` on the MAX17048 only: the LC709203F can't tell, so its gauge has no
+`charging`. A charger that holds the pin near 4.2 V with no cell fitted still
+reads as a battery. The role raises `RuntimeError` when neither chip answers.
 The [regression](../../../tests/test_hub75_feather_cp_battery.py) runs it
 against a stand-in bus; no board with this gauge has run it. The MicroPython
 config has no `battery` role. See the

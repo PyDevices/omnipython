@@ -27,27 +27,41 @@ def load_peripherals(ns):
     boarddev.bind_lazy(ns, sys.modules[__name__])
 
 
+# The MAX17048 datasheet's operating range starts at 2.5 V, and 2.5 V is the
+# usual protection cutoff of a LiPo cell. A reading below it means no cell is
+# fitted. Not proved on hardware.
+_NO_CELL_BELOW = 2.5
+
+
 class _Gauge:
-    """What a ``battery`` role gives apps: ``percent`` (0 to 100), ``voltage``
-    (volts at the cell) and ``charging``. Adafruit's gauges call the first two
-    ``cell_percent`` and ``cell_voltage``."""
+    """What a ``battery`` role gives apps: ``voltage`` (volts at the cell) and
+    ``percent`` (0 to 100), both None when the cell voltage is below what a
+    LiPo can hold, so no battery is fitted. A charger that holds the BAT pin
+    near 4.2 V with no cell fitted still reads as a battery: this check can't
+    see that. Adafruit's gauges call these ``cell_voltage`` and
+    ``cell_percent``."""
 
     def __init__(self, chip):
         self._chip = chip
 
     @property
-    def percent(self):
-        return self._chip.cell_percent
+    def voltage(self):
+        volts = self._chip.cell_voltage
+        return volts if volts >= _NO_CELL_BELOW else None
 
     @property
-    def voltage(self):
-        return self._chip.cell_voltage
+    def percent(self):
+        if self.voltage is None:
+            return None
+        return max(0, min(100, self._chip.cell_percent))
+
+
+class _MaxGauge(_Gauge):
+    """The MAX17048 also reports a charge rate (percent per hour)."""
 
     @property
     def charging(self):
-        # Only the MAX17048 reports a charge rate (percent per hour).
-        rate = getattr(self._chip, "charge_rate", None)
-        return rate is not None and rate > 0
+        return self._chip.charge_rate > 0
 
 
 def battery():
@@ -55,7 +69,8 @@ def battery():
     LC709203F, whichever answers.
 
     Raises ``RuntimeError`` naming the addresses that did answer when neither
-    chip does. Not yet proved on hardware."""
+    chip does. The LC709203F gauge has no ``charging``, as it can't tell.
+    Not yet proved on hardware."""
     global _power
     import board
     import digitalio
@@ -76,7 +91,7 @@ def battery():
     if _MAX17048 in found:
         from adafruit_max1704x import MAX17048
 
-        return _Gauge(MAX17048(i2c))
+        return _MaxGauge(MAX17048(i2c))
     if _LC709203F in found:
         from adafruit_lc709203f import LC709203F
 
