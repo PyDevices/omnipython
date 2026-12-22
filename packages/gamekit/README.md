@@ -98,39 +98,9 @@ must be in Pyodide's file system, and PNG files need the `pillow` package.
   board; draw it at the size you need.
 
 Games written for Pygame Zero that import `pgzrun` or a bit of `pygame` run
-too: see [gamekit-compat](../gamekit-compat/README.md).
-
-## How it runs on ESP32 boards
-
-You can run the same script on a microcontroller. These numbers come from one
-script and one test run on three Waveshare boards with double-buffered
-framebuffer screens. Each board runs MicroPython with OmniPython and
-pygraphics 0.3.1rc3, with `gamekit` and `gamekit-compat` copied over as `.mpy`
-files. Times are the median over every frame, including `update()`, `draw()`
-and the buffer flip.
-
-| | ESP32-P4 | ESP32-S31 | ESP32-S3 |
-|---|---|---|---|
-| Board | ESP32-P4-WIFI6-Touch-LCD-4B (a P4 before chip revision 3) | ESP32-S31-Touch-LCD-4.3C | ESP32-S3-Touch-LCD-7 |
-| Screen | 720 x 720, MIPI-DSI | 800 x 480 | 800 x 480, RGB |
-| Memory free after `import board_config` | 26.7 MB | 13.9 MB | 5.5 MB |
-| 20 sprites and text, still (60 frames) | 75 ms, 13 fps | 117 ms, 8.5 fps | 176 ms, 5.7 fps |
-| 20 sprites and text, moving (60 frames) | 375 ms, 2.7 fps (mean 449 ms) | 117 ms, 8.5 fps | 176 ms, 5.7 fps |
-| Rotated SVG, drawn with `blit_blend` (45 frames) | 9.9 ms, 101 fps | 14.8 ms, 68 fps | 22.7 ms, 44 fps |
-| `pymunk`, 50 balls, one `space.step(1/60)` | 10.6 ms | 11.9 ms | 15.4 ms |
-| `flappybird.py` (60 frames) | 794 ms, 1.3 fps | 527 ms, 1.9 fps | 645 ms, 1.6 fps |
-
-- The sprite rows use 20 sprites on a 400 x 240 game. The P4 has a very large
-  heap, so a garbage-collection pause lands on most frames when sprites move.
-  Read its mean, not its median.
-- The rotated SVG is decoded once and then turned and scaled with
-  `blit_blend`, which takes 2.9, 4.5 and 7.7 ms on the three boards.
-- On the P4, run `pymunk` with more than about 20 bodies in a thread with a
-  64 KB stack: the main task's stack is too small and faults.
-- The first `flappybird.py` frame loads and scales the images and took 25 to
-  44 s. The 60 frames in the table are the ones after it.
-
-These come from one board of each kind and change with the firmware.
+too: see [gamekit-compat](../gamekit-compat/README.md). Measured frame times
+and free memory on ESP32-P4, ESP32-S31, and ESP32-S3 boards are in
+[gamekit on ESP32 boards](../../docs/how-it-works/gamekit-on-boards.md).
 
 ## Test
 
