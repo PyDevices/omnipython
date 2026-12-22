@@ -33,12 +33,10 @@ when neither chip answers. The regressions
 [CircuitPython](../../../tests/test_hub75_feather_cp_battery.py)) run it against
 a stand-in bus; no board with this gauge has run it.
 
-Adafruit's guide to the [LC709203F battery monitor](https://learn.adafruit.com/adafruit-esp32-s3-feather/battery-monitor-lc709203f)
-says that on the ESP32-S3 a fault in CircuitPython's I²C leaves the LC709203F
-unreadable. Boards made from about February 2023 have the MAX17048, which
-isn't affected; an older board's gauge may not read on CircuitPython. The
-MicroPython driver doesn't go through CircuitPython's I²C, but it hasn't read
-an LC709203F on a real board either. See the
+Adafruit's [LC709203 battery monitor guide](https://learn.adafruit.com/adafruit-esp32-s3-feather/lc709203-battery-monitor)
+says that on the ESP32-S3, I²C issues can make LC709203F reads time out, and
+that you can still read the battery. Boards made from February 8, 2023 have
+the MAX17048 instead. See the
 [Adafruit Feather pinout](https://learn.adafruit.com/adafruit-esp32-s3-feather/pinouts)
 to identify your revision.
 

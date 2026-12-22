@@ -72,12 +72,11 @@ def battery():
     chip does. The LC709203F gauge has no ``charging``, as it can't tell.
     Not yet proved on hardware.
 
-    Adafruit's guide to the LC709203F battery monitor
-    (https://learn.adafruit.com/adafruit-esp32-s3-feather/battery-monitor-lc709203f)
-    says a fault in CircuitPython's I2C on the ESP32-S3 leaves the LC709203F
-    unreadable. Boards made from about February 2023 have the MAX17048 and
-    aren't affected; on an older board the gauge may not read here. The
-    MicroPython config's driver doesn't use CircuitPython's I2C."""
+    Adafruit's LC709203 battery monitor guide
+    (https://learn.adafruit.com/adafruit-esp32-s3-feather/lc709203-battery-monitor)
+    says that on the ESP32-S3, I2C issues can make LC709203F reads time out,
+    and that you can still read the battery. Boards made from February 8,
+    2023 have the MAX17048 instead."""
     global _power
     import board
     import digitalio
