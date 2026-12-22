@@ -319,7 +319,7 @@ the chip or board it talks to.
 - [`cameraio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/cameraio): Use a MIPI-CSI camera as a Python object, with its sensor found by probing.\
   Get it: firmware build. Runs on: OmniPython MP on ESP32-P4.
 - [`qrio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/qrio): Decode QR codes from camera frames with CircuitPython's `QRDecoder` API.\
-  Get it: firmware build, from source. Runs on: MP, CP, Desktop.
+  Get it: `mip qrio`, firmware build, from source. Runs on: MP, CP, Desktop, Stock MP on Unix x64.
 - [`h264enc`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/h264enc): Encode RGB565 frames as H.264 in hardware.\
   Get it: firmware build. Runs on: OmniPython MP on ESP32-P4.
 - [`omnipython.mp4mux`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/mp4mux.md): Record H.264 video and PCM sound into an MP4 file that plays everywhere.\
