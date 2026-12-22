@@ -17,7 +17,6 @@ import socket
 import struct
 import subprocess
 import sys
-import threading
 import time
 import types
 import unittest
@@ -25,6 +24,7 @@ from unittest import mock
 
 import _env
 import _mprun
+import multimer
 from omnipython import events
 
 try:
@@ -57,7 +57,8 @@ def _connect(port, timeout=10):
 class _Client:
     """The page's side of the WebSocket."""
 
-    def __init__(self, port):
+    def __init__(self, port, pump=None):
+        self._pump = pump
         self.sock = _connect(port)
         key = base64.b64encode(os.urandom(16)).decode()
         self.sock.sendall(
@@ -74,7 +75,23 @@ class _Client:
         self.encodings = set()
 
     def _fill(self):
-        data = self.sock.recv(65536)
+        if self._pump is None:
+            data = self.sock.recv(65536)
+        else:
+            limit = self.sock.gettimeout()
+            end = None if limit is None else time.monotonic() + limit
+            self.sock.settimeout(0.01)
+            try:
+                while True:
+                    try:
+                        data = self.sock.recv(65536)
+                        break
+                    except socket.timeout:
+                        if end is not None and time.monotonic() >= end:
+                            raise
+                        self._pump()
+            finally:
+                self.sock.settimeout(limit)
         if not data:
             raise ConnectionError("closed")
         self.buf += data
@@ -168,12 +185,21 @@ class _Client:
         self.sock.close()
 
 
-def _get_page(port, path="/display/"):
+def _get_page(port, path="/display/", pump=None):
     s = _connect(port)
     s.sendall(b"GET %s HTTP/1.1\r\nHost: x\r\n\r\n" % path.encode())
     data = b""
+    end = time.monotonic() + 10
+    if pump is not None:
+        s.settimeout(0.01)
     while True:
-        chunk = s.recv(65536)
+        try:
+            chunk = s.recv(65536)
+        except socket.timeout:
+            if pump is None or time.monotonic() >= end:
+                raise
+            pump()
+            continue
         if not chunk:
             break
         data += chunk
@@ -191,18 +217,8 @@ class TestOnCPython(unittest.TestCase):
         self.d.fill_rect(3, 4, 20, 10, 0xF800)
         for i in range(70):
             self.d.pixel(i, 37, i * 409 & 0xFFFF)
-        self._stop = False
-        self._thread = threading.Thread(target=self._pump, daemon=True)
-        self._thread.start()
-
-    def _pump(self):
-        while not self._stop:
-            self.d.server.poll()
-            time.sleep(0.005)
 
     def tearDown(self):
-        self._stop = True
-        self._thread.join()
         self.d.deinit()
 
     def _crc(self):
@@ -218,7 +234,7 @@ class TestOnCPython(unittest.TestCase):
         self.assertIsNone(self.d.server.name_url, "a desktop has no host name of its own")
 
     def test_page(self):
-        data = _get_page(self.port)
+        data = _get_page(self.port, pump=multimer.pump)
         self.assertTrue(data.startswith(b"HTTP/1.1 200"))
         self.assertIn(b'<canvas id="c"', data)
         self.assertIn(b"Content-Length: %d\r\n" % len(data.split(b"\r\n\r\n", 1)[1]), data)
@@ -227,13 +243,11 @@ class TestOnCPython(unittest.TestCase):
         entry = self.d.server.entry
         self.assertIsNotNone(entry, "the display is advertised by default")
         self.assertEqual(entry.kind, "board", "the board's one entry")
-        data = _get_page(self.port, "/description.xml")
+        data = _get_page(self.port, "/description.xml", pump=multimer.pump)
         self.assertTrue(data.startswith(b"HTTP/1.1 200"), data[:40])
         self.assertIn(b"<presentationURL>http://x:%d/</presentationURL>" % self.port, data)
         # The board's page opens its only service, the display.
-        self.assertIn(b"Location: /display/", _get_page(self.port, "/"))
-        self._stop = True
-        self._thread.join()
+        self.assertIn(b"Location: /display/", _get_page(self.port, "/", pump=multimer.pump))
         self.d.server.close()
         self.assertFalse(entry.advertised, "the board's last service going withdraws its entry")
 
@@ -244,7 +258,7 @@ class TestOnCPython(unittest.TestCase):
         d = RemoteDisplay(8, 8, quiet=True, advertise=False, path="/second")
         try:
             self.assertEqual(d.server.port, self.port)
-            self.assertIn(b"<canvas", _get_page(self.port, "/second/"))
+            self.assertIn(b"<canvas", _get_page(self.port, "/second/", pump=multimer.pump))
             self.assertIsNone(d.server.entry)
             d.server.poll()
         finally:
@@ -263,10 +277,10 @@ class TestOnCPython(unittest.TestCase):
             self.assertEqual(remotedisplay._board_name(), "omnipython-d0a23a")
         name = remotedisplay._board_name()
         want = b"<title>%s</title>" % (name.encode() if name else b"Display")
-        self.assertIn(want, _get_page(self.port), "the served page carries the board's name")
+        self.assertIn(want, _get_page(self.port, pump=multimer.pump), "the served page carries the board's name")
 
     def test_frame_click_and_takeover(self):
-        a = _Client(self.port)
+        a = _Client(self.port, pump=multimer.pump)
         self.assertEqual(a.hello(), {"w": 70, "h": 40, "swap": 0})
         a.until_crc(self._crc())
 
@@ -276,7 +290,7 @@ class TestOnCPython(unittest.TestCase):
         got = []
         while not got and time.time() < deadline:
             got = [e for e in self.d.get_events() if e.type == events.MOUSEBUTTONDOWN]
-            time.sleep(0.01)
+            multimer.sleep_ms(10)
         self.assertEqual(got[0].pos, (12, 20))
         self.assertEqual(got[0].button, 1)
 
@@ -285,7 +299,7 @@ class TestOnCPython(unittest.TestCase):
         a.until_crc(self._crc())
 
         # A second browser takes over; the first is told so.
-        b = _Client(self.port)
+        b = _Client(self.port, pump=multimer.pump)
         b.hello()
         b.until_crc(self._crc())
         a.sock.settimeout(5)
@@ -302,18 +316,8 @@ class TestPassword(unittest.TestCase):
         self.port = _free_port()
         self.d = RemoteDisplay(64, 32, port=self.port, password="sesame", quiet=True)
         self.d.fill_rect(2, 2, 10, 10, 0xF800)
-        self._stop = False
-        self._thread = threading.Thread(target=self._pump, daemon=True)
-        self._thread.start()
-
-    def _pump(self):
-        while not self._stop:
-            self.d.server.poll()
-            time.sleep(0.005)
 
     def tearDown(self):
-        self._stop = True
-        self._thread.join()
         self.d.deinit()
 
     def _text(self, c):
@@ -323,20 +327,20 @@ class TestPassword(unittest.TestCase):
         return json.loads(payload)
 
     def test_wrong_then_right(self):
-        a = _Client(self.port)
+        a = _Client(self.port, pump=multimer.pump)
         self.assertEqual(self._text(a), {"auth": 1})
         a.send(["p", "nope"])
         self.assertEqual(self._text(a), {"bye": "password"})
         a.close()
 
-        b = _Client(self.port)
+        b = _Client(self.port, pump=multimer.pump)
         self.assertEqual(self._text(b), {"auth": 1})
         b.send(["p", "sesame"])
         self.assertEqual(b.hello(), {"w": 64, "h": 32, "swap": 0})
         b.until_crc(binascii.crc32(bytes(self.d._raw_buffer)))
 
         # A stranger without the password doesn't take it away.
-        c = _Client(self.port)
+        c = _Client(self.port, pump=multimer.pump)
         self.assertEqual(self._text(c), {"auth": 1})
         c.send(["p", "guess"])
         self.assertEqual(self._text(c), {"bye": "password"})
@@ -349,8 +353,17 @@ class TestPassword(unittest.TestCase):
     def test_video_player_needs_it(self):
         s = _connect(self.port)
         s.sendall(b"GET /display/stream.mjpg HTTP/1.1\r\nHost: x\r\n\r\n")
-        s.settimeout(5)
-        self.assertTrue(s.recv(100).startswith(b"HTTP/1.1 401"))
+        s.settimeout(0.01)
+        end = time.monotonic() + 5
+        while True:
+            try:
+                data = s.recv(100)
+                break
+            except socket.timeout:
+                if time.monotonic() >= end:
+                    raise
+                multimer.pump()
+        self.assertTrue(data.startswith(b"HTTP/1.1 401"))
         s.close()
 
 
