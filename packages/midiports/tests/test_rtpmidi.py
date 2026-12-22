@@ -95,24 +95,28 @@ def test_available_and_default_name():
     assert rtpmidi.available() is True
     assert rtpmidi.host_ports is rtpmidi.ports
 
-    saved_boarddev = sys.modules.get("boarddev")
+    saved_boarddev = rtpmidi.boarddev
     try:
         class _FakeBoardDev:
             @staticmethod
             def name():
                 return "carillon-test-board"
 
-        sys.modules["boarddev"] = _FakeBoardDev
+            @staticmethod
+            def log(*args, **kwargs):
+                pass
+
+        rtpmidi.boarddev = _FakeBoardDev
         assert rtpmidi._default_name() == "carillon-test-board"
 
-        sys.modules["boarddev"] = None
+        def _name_fails():
+            raise OSError("name unavailable")
+
+        _FakeBoardDev.name = _name_fails
         fallback = rtpmidi._default_name()
         assert isinstance(fallback, str) and len(fallback) > 0
     finally:
-        if saved_boarddev is None:
-            sys.modules.pop("boarddev", None)
-        else:
-            sys.modules["boarddev"] = saved_boarddev
+        rtpmidi.boarddev = saved_boarddev
 
 
 def test_applemidi_codec():
