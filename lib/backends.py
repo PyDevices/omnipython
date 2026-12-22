@@ -7,7 +7,7 @@
 A backend registers a name and a lazy ``"module:Class"`` string, so
 registering imports nothing::
 
-    from omnipython import backends
+    import backends
     backends.register("display", "hls", "castdisplay.hls_display:HlsDisplay", probe=have_ffmpeg)
 
 A board config says which registered backends it wants, in order::

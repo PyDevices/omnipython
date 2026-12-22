@@ -9,6 +9,9 @@ metadata(
 )
 
 require("omnipython")
+require("audiodev")
+require("boarddev")
+require("displaydev")
 require("gt911")
 require("giga_display_shield_init")
 require("bmi270")  # micropython-lib's: frozen into OmniPython firmware, or mip.install("bmi270") first

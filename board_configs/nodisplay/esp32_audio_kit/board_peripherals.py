@@ -366,11 +366,11 @@ def led():
 
 def keypad():
     """KEY1 to KEY6 as the keys 1 to 6, for a board config to give the app as ``keypad``."""
-    from omnipython import keys
+    import keycodes
     from keypad_gpio import GPIOButtons
     from machine import Pin
 
-    codes = (keys.K_1, keys.K_2, keys.K_3, keys.K_4, keys.K_5, keys.K_6)
+    codes = (keycodes.K_1, keycodes.K_2, keycodes.K_3, keycodes.K_4, keycodes.K_5, keycodes.K_6)
     mapping = {}
     for n, (gpio, code) in enumerate(zip(_KEYS, codes)):
         # IO36 is input only, with no internal pull-up: the kit's resistor holds it.

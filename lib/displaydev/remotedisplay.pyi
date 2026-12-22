@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 from typing import Any
 
-from omnipython import ssdp
+import boardssdp
 
 from displaydev import DisplayDriver
 from displaydev.fbdisplay import FBDisplay
@@ -15,7 +15,7 @@ class RemoteServer:
     path: str
     url: str
     name_url: str | None
-    entry: ssdp.Entry | None
+    entry: boardssdp.Entry | None
     sent: int
     frames: int
     quality: int

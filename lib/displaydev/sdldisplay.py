@@ -17,8 +17,8 @@ import _sdl2
 
 from displaydev import _DESKTOP_WINDOW_CHROME_H, _windowicon, color_rgb
 from displaydev._desktop import DesktopDisplay, FrameRecorderMixin, maximized_auto_scale
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 import multimer
 
 _JOYSTICK_API = (
@@ -201,7 +201,7 @@ def _handle_window_event(e):
     wid = int(e.window.windowID)
     display = _display_for_window_id(wid)
     if display is None or display is _displays[0] or len(_displays) <= 1:
-        return events.Quit(events.QUIT)
+        return inputevents.Quit(inputevents.QUIT)
     app = getattr(display, "app", None)
     if app is not None and callable(getattr(app, "remove_display", None)):
         app.remove_display(display)
@@ -222,7 +222,7 @@ def _process_sdl_event(raw):
     e = _sdl2.SDL_Event(raw)
     if e.type == _SDL_WINDOWEVENT:
         return _handle_window_event(e)
-    if e.type in events.filter:
+    if e.type in inputevents.filter:
         return _convert(e)
     return None
 
@@ -270,7 +270,7 @@ def _convert(e):
         l = 1 if e.motion.state & _sdl2.SDL_BUTTON_LMASK else 0  # noqa: E741
         m = 1 if e.motion.state & _sdl2.SDL_BUTTON_MMASK else 0
         r = 1 if e.motion.state & _sdl2.SDL_BUTTON_RMASK else 0
-        evt = events.Motion(
+        evt = inputevents.Motion(
             e.type,
             (e.motion.x, e.motion.y),
             (e.motion.xrel, e.motion.yrel),
@@ -279,7 +279,7 @@ def _convert(e):
             e.motion.windowID,
         )
     elif e.type in (_sdl2.SDL_MOUSEBUTTONDOWN, _sdl2.SDL_MOUSEBUTTONUP):
-        evt = events.Button(
+        evt = inputevents.Button(
             e.type,
             (e.button.x, e.button.y),
             e.button.button,
@@ -291,14 +291,14 @@ def _convert(e):
         w, h = _panel_size(wid)
         fx = e.tfinger.x
         fy = e.tfinger.y
-        evt = events.Finger(
+        evt = inputevents.Finger(
             e.type,
             (int(fx * w), int(fy * h)),
             int(e.tfinger.fingerId),
             wid,
         )
     elif e.type == _sdl2.SDL_MOUSEWHEEL:
-        evt = events.Wheel(
+        evt = inputevents.Wheel(
             e.type,
             e.wheel.direction != 0,
             e.wheel.x,
@@ -332,7 +332,7 @@ def _convert(e):
                 sym = 9
             elif name == "Delete":
                 sym = 127
-        evt = events.Key(
+        evt = inputevents.Key(
             e.type,
             name,
             sym,
@@ -342,21 +342,21 @@ def _convert(e):
         )
     elif e.type == _sdl2.SDL_JOYAXISMOTION:
         # Normalize the Sint16 axis value to -1.0..1.0 to match PyGame/Gamepad.
-        evt = events.JoyAxisMotion(e.type, e.jaxis.which, e.jaxis.axis, e.jaxis.value / 32767)
+        evt = inputevents.JoyAxisMotion(e.type, e.jaxis.which, e.jaxis.axis, e.jaxis.value / 32767)
     elif e.type == _sdl2.SDL_JOYBALLMOTION:
-        evt = events.JoyBallMotion(
+        evt = inputevents.JoyBallMotion(
             e.type, e.jball.which, e.jball.ball, (e.jball.xrel, e.jball.yrel)
         )
     elif e.type == _sdl2.SDL_JOYHATMOTION:
-        evt = events.JoyHatMotion(e.type, e.jhat.which, e.jhat.hat, _hat_xy(e.jhat.value))
+        evt = inputevents.JoyHatMotion(e.type, e.jhat.which, e.jhat.hat, _hat_xy(e.jhat.value))
     elif e.type == _sdl2.SDL_JOYBUTTONDOWN:
-        evt = events.JoyButtonDown(e.type, e.jbutton.which, e.jbutton.button)
+        evt = inputevents.JoyButtonDown(e.type, e.jbutton.which, e.jbutton.button)
     elif e.type == _sdl2.SDL_JOYBUTTONUP:
-        evt = events.JoyButtonUp(e.type, e.jbutton.which, e.jbutton.button)
+        evt = inputevents.JoyButtonUp(e.type, e.jbutton.which, e.jbutton.button)
     elif e.type == _sdl2.SDL_QUIT:
-        evt = events.Quit(e.type)
+        evt = inputevents.Quit(e.type)
     else:
-        evt = events.Unknown(e.type)
+        evt = inputevents.Unknown(e.type)
     return evt
 
 
@@ -491,7 +491,7 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
     """
 
     needs_refresh = True
-    quit_chord = (keys.K_q, keys.KMOD_CTRL)
+    quit_chord = (keycodes.K_q, keycodes.KMOD_CTRL)
 
     def __init__(
         self,

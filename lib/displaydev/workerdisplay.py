@@ -44,7 +44,7 @@ Gamepads aren't available in a worker.
 
 from displaydev._webcanvas import CanvasDisplay
 from displaydev._webinput import WebInput
-from omnipython import keys
+import keycodes
 
 _current = None
 
@@ -98,7 +98,7 @@ class WorkerDisplay(CanvasDisplay):
     """
 
     needs_refresh = True
-    quit_chord = (keys.K_AC_BACK, 0)
+    quit_chord = (keycodes.K_AC_BACK, 0)
 
     def __init__(self, canvas, width=None, height=None, *, quiet=False):
         global _current

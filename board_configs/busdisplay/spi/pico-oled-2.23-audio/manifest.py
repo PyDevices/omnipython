@@ -9,6 +9,9 @@ metadata(
 )
 
 require("omnipython")
+require("audiodev")
+require("boarddev")
+require("displaydev")
 require("ssd1305")
 require("spibus")  # a firmware with its own spibus uses that one
 

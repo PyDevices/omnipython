@@ -19,7 +19,7 @@ except ImportError:
 
 from displaydev._webcanvas import CanvasDisplay
 from displaydev._webinput import WebInput, _buttons_tuple  # noqa: F401  (re-exported)
-from omnipython import keys
+import keycodes
 
 
 def log(*args):
@@ -31,7 +31,7 @@ class PSDevices(WebInput):
     Unified input for a PyScript canvas, registered as an appdev HOST device.
 
     Captures all available browser input on a single HTML element and turns it
-    into ``omnipython.events`` objects (matching the desktop SDL2 / PyGame event
+    into ``inputevents`` objects (matching the desktop SDL2 / PyGame event
     stream), drained through `read`:
 
     - **Pointer** (mouse via Pointer Events): ``MOUSEMOTION`` /
@@ -50,7 +50,7 @@ class PSDevices(WebInput):
       ``JOYBUTTONDOWN`` / ``JOYBUTTONUP``.
 
     Quit chord handling is configured on `PSDisplay` via ``quit_chord``
-    (default ``(keys.K_AC_BACK, 0)`` for browser/TV Back).
+    (default ``(keycodes.K_AC_BACK, 0)`` for browser/TV Back).
     `HostEvents <appdev.HostEvents>` applies the chord when constructed with
     ``display=``.
 
@@ -129,7 +129,7 @@ class PSDisplay(CanvasDisplay):
     """
 
     needs_refresh = True
-    quit_chord = (keys.K_AC_BACK, 0)
+    quit_chord = (keycodes.K_AC_BACK, 0)
 
     def __init__(self, id, width=None, height=None, *, quiet=False):
         self._canvas_id = id

@@ -22,7 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "lib" / "usb_hid.py"
 sys.path.insert(0, str(ROOT / "lib"))
 
-from omnipython import events  # noqa: E402
+import inputevents  # noqa: E402
 from bledev.hidreport import INPUT, Decoder, ReportMap  # noqa: E402
 
 
@@ -110,18 +110,18 @@ class DeviceShapeTests(unittest.TestCase):
         # Buttons 1 and 16, the hat east, X at full left, Rz at full right.
         report = struct.pack("<HBbbbb", 0x8001, 3, -127, 0, 0, 127)
         found = decoder.feed(report, report_id=4)
-        downs = sorted(e.button for e in found if e.type == events.JOYBUTTONDOWN)
+        downs = sorted(e.button for e in found if e.type == inputevents.JOYBUTTONDOWN)
         self.assertEqual(downs, [0, 15])
-        axes = {e.axis: e.value for e in found if e.type == events.JOYAXISMOTION}
+        axes = {e.axis: e.value for e in found if e.type == inputevents.JOYAXISMOTION}
         self.assertEqual(axes, {0: -1.0, 3: 1.0})
-        hats = [e.value for e in found if e.type == events.JOYHATMOTION]
+        hats = [e.value for e in found if e.type == inputevents.JOYHATMOTION]
         self.assertEqual(hats, [(1, 0)], "hat value 3 is east")
 
     def test_a_centred_hat_reads_zero(self):
         decoder = self.check_device(self.usb_hid.Device.GAMEPAD)
         decoder.feed(struct.pack("<HBbbbb", 0, 1, 0, 0, 0, 0), report_id=4)
         found = decoder.feed(struct.pack("<HBbbbb", 0, 0, 0, 0, 0, 0), report_id=4)
-        self.assertEqual([e.value for e in found if e.type == events.JOYHATMOTION], [(0, 0)])
+        self.assertEqual([e.value for e in found if e.type == inputevents.JOYHATMOTION], [(0, 0)])
 
     def test_the_absolute_pointer_says_where_it_is(self):
         device = self.usb_hid.Device.ABSOLUTE_POINTER
@@ -131,10 +131,10 @@ class DeviceShapeTests(unittest.TestCase):
         self.check_device(device)
         decoder = Decoder(rmap, bounds=(1920, 1080))
         found = decoder.feed(struct.pack("<BHH", 0, 32767, 32767), report_id=5)
-        self.assertEqual(found[0].type, events.MOUSEMOTION)
+        self.assertEqual(found[0].type, inputevents.MOUSEMOTION)
         self.assertEqual(found[0].pos, (1919, 1079), "full scale is the far corner")
         found = decoder.feed(struct.pack("<BHH", 1, 16384, 16384), report_id=5)
-        self.assertEqual([e.type for e in found], [events.MOUSEMOTION, events.MOUSEBUTTONDOWN])
+        self.assertEqual([e.type for e in found], [inputevents.MOUSEMOTION, inputevents.MOUSEBUTTONDOWN])
         self.assertEqual(found[0].pos, (959, 539), "half scale is the middle, to the decoder's rounding")
 
     def test_the_two_new_devices_serve_beside_the_old_three_without_clashing(self):

@@ -4,92 +4,92 @@
 """Browser / DOM keyboard helpers for host display backends.
 
 Translate values from a JavaScript ``KeyboardEvent`` (PyScript or ipyevents)
-into SDL-style key codes and modifier masks from ``omnipython.keys``.
+into SDL-style key codes and modifier masks from ``keycodes``.
 """
 
-from omnipython import keys
+import keycodes
 
 # ---------------------------------------------------------------------------
-# Translate ``KeyboardEvent.key`` into ``keys.K_*`` codes so web/notebook
-# backends emit the same ``omnipython.events.Key`` records as desktop SDL2 / PyGame.
+# Translate ``KeyboardEvent.key`` into ``keycodes.K_*`` codes so web/notebook
+# backends emit the same ``inputevents.Key`` records as desktop SDL2 / PyGame.
 # ---------------------------------------------------------------------------
 
 _DOM_NAMED_KEYS = {
-    "Backspace": keys.K_BACKSPACE,
-    "Tab": keys.K_TAB,
-    "Enter": keys.K_RETURN,
-    "Escape": keys.K_ESCAPE,
-    "Delete": keys.K_DELETE,
-    "ArrowUp": keys.K_UP,
-    "ArrowDown": keys.K_DOWN,
-    "ArrowLeft": keys.K_LEFT,
-    "ArrowRight": keys.K_RIGHT,
+    "Backspace": keycodes.K_BACKSPACE,
+    "Tab": keycodes.K_TAB,
+    "Enter": keycodes.K_RETURN,
+    "Escape": keycodes.K_ESCAPE,
+    "Delete": keycodes.K_DELETE,
+    "ArrowUp": keycodes.K_UP,
+    "ArrowDown": keycodes.K_DOWN,
+    "ArrowLeft": keycodes.K_LEFT,
+    "ArrowRight": keycodes.K_RIGHT,
     # Why BrowserBack/GoBack/Back → K_AC_BACK: webOS / Tizen / some Chromium TV
     # remotes emit these DOM key names for the Back button; match Android SDL
     # Back so the display quit_chord can turn them into QUIT.
-    "BrowserBack": keys.K_AC_BACK,
-    "GoBack": keys.K_AC_BACK,
-    "Back": keys.K_AC_BACK,
-    "Home": keys.K_HOME,
-    "End": keys.K_END,
-    "PageUp": keys.K_PAGEUP,
-    "PageDown": keys.K_PAGEDOWN,
-    "Insert": keys.K_INSERT,
-    "CapsLock": keys.K_CAPSLOCK,
-    "NumLock": keys.K_NUMLOCKCLEAR,
-    "ScrollLock": keys.K_SCROLLLOCK,
-    "Pause": keys.K_PAUSE,
-    "PrintScreen": keys.K_PRINTSCREEN,
-    "ContextMenu": keys.K_MENU,
-    "Control": keys.K_LCTRL,
-    "Shift": keys.K_LSHIFT,
-    "Alt": keys.K_LALT,
-    "Meta": keys.K_LGUI,
-    "F1": keys.K_F1,
-    "F2": keys.K_F2,
-    "F3": keys.K_F3,
-    "F4": keys.K_F4,
-    "F5": keys.K_F5,
-    "F6": keys.K_F6,
-    "F7": keys.K_F7,
-    "F8": keys.K_F8,
-    "F9": keys.K_F9,
-    "F10": keys.K_F10,
-    "F11": keys.K_F11,
-    "F12": keys.K_F12,
+    "BrowserBack": keycodes.K_AC_BACK,
+    "GoBack": keycodes.K_AC_BACK,
+    "Back": keycodes.K_AC_BACK,
+    "Home": keycodes.K_HOME,
+    "End": keycodes.K_END,
+    "PageUp": keycodes.K_PAGEUP,
+    "PageDown": keycodes.K_PAGEDOWN,
+    "Insert": keycodes.K_INSERT,
+    "CapsLock": keycodes.K_CAPSLOCK,
+    "NumLock": keycodes.K_NUMLOCKCLEAR,
+    "ScrollLock": keycodes.K_SCROLLLOCK,
+    "Pause": keycodes.K_PAUSE,
+    "PrintScreen": keycodes.K_PRINTSCREEN,
+    "ContextMenu": keycodes.K_MENU,
+    "Control": keycodes.K_LCTRL,
+    "Shift": keycodes.K_LSHIFT,
+    "Alt": keycodes.K_LALT,
+    "Meta": keycodes.K_LGUI,
+    "F1": keycodes.K_F1,
+    "F2": keycodes.K_F2,
+    "F3": keycodes.K_F3,
+    "F4": keycodes.K_F4,
+    "F5": keycodes.K_F5,
+    "F6": keycodes.K_F6,
+    "F7": keycodes.K_F7,
+    "F8": keycodes.K_F8,
+    "F9": keycodes.K_F9,
+    "F10": keycodes.K_F10,
+    "F11": keycodes.K_F11,
+    "F12": keycodes.K_F12,
 }
 
 # Right-hand variants of modifier keys, selected when the DOM key event reports
 # ``location == DOM_KEY_LOCATION_RIGHT`` (2).
 _DOM_RIGHT_KEYS = {
-    "Control": keys.K_RCTRL,
-    "Shift": keys.K_RSHIFT,
-    "Alt": keys.K_RALT,
-    "Meta": keys.K_RGUI,
+    "Control": keycodes.K_RCTRL,
+    "Shift": keycodes.K_RSHIFT,
+    "Alt": keycodes.K_RALT,
+    "Meta": keycodes.K_RGUI,
 }
 
 _MOD_KEY_BITS = {
-    keys.K_LSHIFT: keys.KMOD_LSHIFT,
-    keys.K_RSHIFT: keys.KMOD_RSHIFT,
-    keys.K_LCTRL: keys.KMOD_LCTRL,
-    keys.K_RCTRL: keys.KMOD_RCTRL,
-    keys.K_LALT: keys.KMOD_LALT,
-    keys.K_RALT: keys.KMOD_RALT,
-    keys.K_LGUI: keys.KMOD_LGUI,
-    keys.K_RGUI: keys.KMOD_RGUI,
+    keycodes.K_LSHIFT: keycodes.KMOD_LSHIFT,
+    keycodes.K_RSHIFT: keycodes.KMOD_RSHIFT,
+    keycodes.K_LCTRL: keycodes.KMOD_LCTRL,
+    keycodes.K_RCTRL: keycodes.KMOD_RCTRL,
+    keycodes.K_LALT: keycodes.KMOD_LALT,
+    keycodes.K_RALT: keycodes.KMOD_RALT,
+    keycodes.K_LGUI: keycodes.KMOD_LGUI,
+    keycodes.K_RGUI: keycodes.KMOD_RGUI,
 }
 
 _BROWSER_SCROLL_KEYCODES = frozenset(
     (
-        keys.K_UP,
-        keys.K_DOWN,
-        keys.K_LEFT,
-        keys.K_RIGHT,
-        keys.K_SPACE,
-        keys.K_PAGEUP,
-        keys.K_PAGEDOWN,
-        keys.K_HOME,
-        keys.K_END,
+        keycodes.K_UP,
+        keycodes.K_DOWN,
+        keycodes.K_LEFT,
+        keycodes.K_RIGHT,
+        keycodes.K_SPACE,
+        keycodes.K_PAGEUP,
+        keycodes.K_PAGEDOWN,
+        keycodes.K_HOME,
+        keycodes.K_END,
     )
 )
 
@@ -101,10 +101,10 @@ def key_to_keycode(key, location=0):
     Args:
         key (str): The ``KeyboardEvent.key`` value (e.g. ``"a"`` or ``"ArrowUp"``).
         location (int): The ``KeyboardEvent.location`` value.  ``2`` selects the
-            right-hand variant of a modifier key (e.g. ``omnipython.keys.K_RCTRL``).
+            right-hand variant of a modifier key (e.g. ``keycodes.K_RCTRL``).
 
     Returns:
-        int: The matching ``keys.K_*`` code, or ``omnipython.keys.K_UNKNOWN``.
+        int: The matching ``keycodes.K_*`` code, or ``keycodes.K_UNKNOWN``.
     """
     if location == 2:
         code = _DOM_RIGHT_KEYS.get(key)
@@ -118,7 +118,7 @@ def key_to_keycode(key, location=0):
         if 0x41 <= o <= 0x5A:  # 'A'-'Z' -> lowercase code, matching SDL
             return o + 0x20
         return o
-    return keys.K_UNKNOWN
+    return keycodes.K_UNKNOWN
 
 
 def mod_mask(ctrl, shift, alt, meta):
@@ -127,8 +127,8 @@ def mod_mask(ctrl, shift, alt, meta):
 
     DOM only reports that a modifier *group* is held, not left vs right.
     This returns the **left-hand** ``KMOD_L*`` bits. Prefer matching with
-    group masks (``omnipython.keys.KMOD_SHIFT`` / ``omnipython.keys.KMOD_CTRL`` / …) or
-    `omnipython.keys.chord_matches`, or enrich with `enrich_mod` when pressed
+    group masks (``keycodes.KMOD_SHIFT`` / ``keycodes.KMOD_CTRL`` / …) or
+    `keycodes.chord_matches`, or enrich with `enrich_mod` when pressed
     keycodes are known.
 
     Args:
@@ -138,17 +138,17 @@ def mod_mask(ctrl, shift, alt, meta):
         meta (bool): Whether Meta/GUI (Cmd/Win) is held.
 
     Returns:
-        int: A mask of ``keys.KMOD_*`` bits.
+        int: A mask of ``keycodes.KMOD_*`` bits.
     """
     mask = 0
     if shift:
-        mask |= keys.KMOD_LSHIFT
+        mask |= keycodes.KMOD_LSHIFT
     if ctrl:
-        mask |= keys.KMOD_LCTRL
+        mask |= keycodes.KMOD_LCTRL
     if alt:
-        mask |= keys.KMOD_LALT
+        mask |= keycodes.KMOD_LALT
     if meta:
-        mask |= keys.KMOD_LGUI
+        mask |= keycodes.KMOD_LGUI
     return mask
 
 
@@ -204,5 +204,5 @@ def _caps(key, shift):
     """
     if isinstance(key, str) and len(key) == 1 and key.isalpha() and key.lower() != key.upper():
         if key.isupper() != bool(shift):
-            return keys.KMOD_CAPS
+            return keycodes.KMOD_CAPS
     return 0

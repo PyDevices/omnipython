@@ -9,7 +9,9 @@ Use {py:meth}`boardweb.Request.authorize` to check a password before handling a
 request.
 
 ```{eval-rst}
-.. automodule:: omnipython.backends
+.. automodule:: avmp4mux
+
+.. automodule:: backends
 
 .. automodule:: boarddev
 
@@ -24,15 +26,15 @@ request.
 
 .. automodule:: endpointkit.providers.eth
 
-.. automodule:: omnipython.events
+.. automodule:: inputevents
 
-.. automodule:: omnipython.keys
+.. automodule:: keycodes
 
 .. automodule:: endpointkit.providers.lora
 
-.. automodule:: omnipython.orientation
+.. automodule:: orientation
 
-.. automodule:: omnipython.ssdp
+.. automodule:: boardssdp
 
 .. automodule:: endpointkit.providers.thread
 

@@ -43,7 +43,7 @@ class Game:
         base (str): The folder holding ``images/``, ``sounds/``, ``music/`` and ``fonts/``.
         display (displaydev.DisplayDriver | None): Where to show it. If omitted, the board's
             ``board_config.display_drv``, or a desktop window of the game's own size.
-        events (callable | None): Returns a list of ``omnipython.events`` or None. If omitted,
+        events (callable | None): Returns a list of ``inputevents`` or None. If omitted,
             the display's ``get_events``.
         touch (bool): Treat touches as the arrows and space.
         source (str | None): The script's text, to read its ``def`` lines.
@@ -66,7 +66,7 @@ class Game:
     def start(self) -> None:
         """Read ``WIDTH``, ``HEIGHT`` and ``TITLE``, open the display and size the canvas."""
     def handle_event(self, e) -> None:
-        """Update input state and call the hook for one ``omnipython.events`` event."""
+        """Update input state and call the hook for one ``inputevents`` event."""
     def poll_events(self) -> None:
         """Handle every event waiting."""
     def update(self, dt) -> None:
@@ -97,7 +97,7 @@ def run(target, display=None, events=None, touch: bool = False, base=None, fps: 
         target (str | module | dict): A path to the script, a module, or a namespace dict.
         display (displaydev.DisplayDriver | None): Where to show it. If omitted, the board's
             display or a desktop window.
-        events (callable | None): Returns a list of ``omnipython.events`` or None.
+        events (callable | None): Returns a list of ``inputevents`` or None.
         touch (bool): Treat touches as the arrows and space.
         base (str | None): Folder holding ``images/`` and friends, the script's folder if omitted.
         fps (int): Frames a second to aim for.

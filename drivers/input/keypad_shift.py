@@ -4,7 +4,7 @@
 
 """74HC165 shift-register keypad helper for PyBadge / PyGamer."""
 
-from omnipython import keys
+import keycodes
 
 
 def _as_out(pin):
@@ -110,16 +110,16 @@ class ShiftRegisterButtons:
 
 
 PYBADGE_BUTTON_MAP = {
-    "a": (1, keys.K_a),
-    "b": (0, keys.K_b),
-    "c": (2, keys.K_c),
-    "d": (3, keys.K_d),
+    "a": (1, keycodes.K_a),
+    "b": (0, keycodes.K_b),
+    "c": (2, keycodes.K_c),
+    "d": (3, keycodes.K_d),
 }
 
 # PyGamer / PyBadge LC shift-register layout (Adafruit): A/B + Start/Select.
 PYGAMER_BUTTON_MAP = {
-    "b": (0, keys.K_b),
-    "a": (1, keys.K_a),
-    "start": (2, keys.K_RETURN),
-    "select": (3, keys.K_SPACE),
+    "b": (0, keycodes.K_b),
+    "a": (1, keycodes.K_a),
+    "start": (2, keycodes.K_RETURN),
+    "select": (3, keycodes.K_SPACE),
 }

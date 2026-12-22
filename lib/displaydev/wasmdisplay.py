@@ -7,14 +7,14 @@
 import json
 
 import _wasm_bridge
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 
 from displaydev._desktop import DesktopDisplay
 from displaydev._domkeys import enrich_mod, key_to_keycode, mod_mask
 from displaydev.fbdisplay import FBDisplay
 
-_POINTER_EVENT_TYPES = (events.Motion, events.Button, events.Finger)
+_POINTER_EVENT_TYPES = (inputevents.Motion, inputevents.Button, inputevents.Finger)
 
 
 def _buttons_tuple(buttons):
@@ -22,7 +22,7 @@ def _buttons_tuple(buttons):
 
 
 class WasmDevices:
-    """Translate neutral bridge records into the project-wide ``omnipython.events`` contract."""
+    """Translate neutral bridge records into the project-wide ``inputevents`` contract."""
 
     def __init__(self, canvas_id):
         self._canvas_id = canvas_id
@@ -50,16 +50,16 @@ class WasmDevices:
         for event in batch:
             out.append(event)
             kind = getattr(event, "type", None)
-            if kind == events.FINGERDOWN:
+            if kind == inputevents.FINGERDOWN:
                 self._finger_pos[event.finger_id] = event.pos
-            elif kind == events.FINGERUP:
+            elif kind == inputevents.FINGERUP:
                 self._finger_pos.pop(event.finger_id, None)
-            elif kind == events.FINGERMOTION:
+            elif kind == inputevents.FINGERMOTION:
                 old = self._finger_pos.get(event.finger_id, event.pos)
                 self._finger_pos[event.finger_id] = event.pos
                 rel = (event.pos[0] - old[0], event.pos[1] - old[1])
                 out.append(
-                    events.Motion(events.MOUSEMOTION, event.pos, rel, (1, 0, 0), True, event.window)
+                    inputevents.Motion(inputevents.MOUSEMOTION, event.pos, rel, (1, 0, 0), True, event.window)
                 )
         return out
 
@@ -95,16 +95,16 @@ class WasmDevices:
             down = kind == 1
             if touch:
                 out.append(
-                    events.Finger(
-                        events.FINGERDOWN if down else events.FINGERUP,
+                    inputevents.Finger(
+                        inputevents.FINGERDOWN if down else inputevents.FINGERUP,
                         pos,
                         pointer_id,
                         None,
                     )
                 )
             out.append(
-                events.Button(
-                    events.MOUSEBUTTONDOWN if down else events.MOUSEBUTTONUP,
+                inputevents.Button(
+                    inputevents.MOUSEBUTTONDOWN if down else inputevents.MOUSEBUTTONUP,
                     pos,
                     item[5] + 1,
                     touch,
@@ -119,15 +119,15 @@ class WasmDevices:
             old = self._pointer_pos.get(pointer_id, pos)
             self._pointer_pos[pointer_id] = pos
             if touch:
-                return events.Finger(events.FINGERMOTION, pos, pointer_id, None)
+                return inputevents.Finger(inputevents.FINGERMOTION, pos, pointer_id, None)
             rel = (item[3] or pos[0] - old[0], item[4] or pos[1] - old[1])
-            return events.Motion(
-                events.MOUSEMOTION, pos, rel, _buttons_tuple(item[6]), False, None
+            return inputevents.Motion(
+                inputevents.MOUSEMOTION, pos, rel, _buttons_tuple(item[6]), False, None
             )
         if kind == 5:
             dx, dy = item[3] / 1000, item[4] / 1000
-            return events.Wheel(
-                events.MOUSEWHEEL, False, -int(dx), -int(dy), -dx, -dy, False, None
+            return inputevents.Wheel(
+                inputevents.MOUSEWHEEL, False, -int(dx), -int(dy), -dx, -dy, False, None
             )
         if kind in (6, 7):
             name, location, flags = item[1], item[3], item[4]
@@ -137,8 +137,8 @@ class WasmDevices:
             else:
                 self._pressed.discard(code)
             modifiers = mod_mask(flags & 2, flags & 8, flags & 1, flags & 4)
-            return events.Key(
-                events.KEYDOWN if kind == 6 else events.KEYUP,
+            return inputevents.Key(
+                inputevents.KEYDOWN if kind == 6 else inputevents.KEYUP,
                 name,
                 code,
                 enrich_mod(modifiers, self._pressed),
@@ -162,18 +162,18 @@ class WasmDevices:
             out = []
             if touch:
                 out.append(
-                    events.Finger(
-                        events.FINGERDOWN if kind == "pointerdown" else events.FINGERUP,
+                    inputevents.Finger(
+                        inputevents.FINGERDOWN if kind == "pointerdown" else inputevents.FINGERUP,
                         pos,
                         pointer_id,
                         None,
                     )
                 )
             out.append(
-                events.Button(
-                    events.MOUSEBUTTONDOWN
+                inputevents.Button(
+                    inputevents.MOUSEBUTTONDOWN
                     if kind == "pointerdown"
-                    else events.MOUSEBUTTONUP,
+                    else inputevents.MOUSEBUTTONUP,
                     pos,
                     int(item.get("button", 0)) + 1,
                     touch,
@@ -186,13 +186,13 @@ class WasmDevices:
             old = self._pointer_pos.get(pointer_id, pos)
             self._pointer_pos[pointer_id] = pos
             if touch:
-                return events.Finger(events.FINGERMOTION, pos, pointer_id, None)
+                return inputevents.Finger(inputevents.FINGERMOTION, pos, pointer_id, None)
             rel = (
                 int(item.get("movementX", pos[0] - old[0])),
                 int(item.get("movementY", pos[1] - old[1])),
             )
-            return events.Motion(
-                events.MOUSEMOTION,
+            return inputevents.Motion(
+                inputevents.MOUSEMOTION,
                 pos,
                 rel,
                 _buttons_tuple(int(item.get("buttons", 0))),
@@ -200,8 +200,8 @@ class WasmDevices:
                 None,
             )
         if kind == "wheel":
-            return events.Wheel(
-                events.MOUSEWHEEL,
+            return inputevents.Wheel(
+                inputevents.MOUSEWHEEL,
                 False,
                 -int(item.get("deltaX", 0)),
                 -int(item.get("deltaY", 0)),
@@ -224,8 +224,8 @@ class WasmDevices:
                 item.get("metaKey", False),
             )
             modifiers = enrich_mod(modifiers, self._pressed)
-            return events.Key(
-                events.KEYDOWN if kind == "keydown" else events.KEYUP,
+            return inputevents.Key(
+                inputevents.KEYDOWN if kind == "keydown" else inputevents.KEYUP,
                 name,
                 code,
                 modifiers,
@@ -246,7 +246,7 @@ class WasmDevices:
             old = old_axes[axis] if axis < len(old_axes) else 0
             if abs(normalized - old) >= 256:
                 output.append(
-                    events.JoyAxisMotion(events.JOYAXISMOTION, index, axis, normalized)
+                    inputevents.JoyAxisMotion(inputevents.JOYAXISMOTION, index, axis, normalized)
                 )
         self._gamepad_axes[index] = [
             int(max(-1.0, min(1.0, float(v))) * 32767) for v in axes
@@ -258,8 +258,8 @@ class WasmDevices:
         for number, pressed in enumerate(buttons):
             old = old_buttons[number] if number < len(old_buttons) else False
             if pressed != old:
-                cls = events.JoyButtonDown if pressed else events.JoyButtonUp
-                event_type = events.JOYBUTTONDOWN if pressed else events.JOYBUTTONUP
+                cls = inputevents.JoyButtonDown if pressed else inputevents.JoyButtonUp
+                event_type = inputevents.JOYBUTTONDOWN if pressed else inputevents.JOYBUTTONUP
                 output.append(cls(event_type, index, number))
         self._gamepad_buttons[index] = buttons
         return output
@@ -295,7 +295,7 @@ class WasmDisplay(DesktopDisplay, FBDisplay):
     # The browser scans the framebuffer each animation frame; 60 Hz is the
     # common case and the bridge does not yet report the real rate.
     refresh_period_ms = 16
-    quit_chord = (keys.K_AC_BACK, 0)
+    quit_chord = (keycodes.K_AC_BACK, 0)
     # Unlike a panel's framebuffer, this one is the canvas: a rotation hands
     # the browser the swapped size, so drawing at it works.
     can_rotate = True

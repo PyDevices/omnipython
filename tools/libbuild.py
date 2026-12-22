@@ -80,7 +80,14 @@ MIP_SPLIT_KEYS = frozenset({"host-only", "pypi-extras", "pypi-desktop", "top-lev
 
 #: The umbrella initializer and the top-level modules it owns directly.
 UMBRELLA_FILE = "omnipython/__init__.py"
-UMBRELLA_MODULES = ("boardweb.py",)
+UMBRELLA_MODULES = (
+    "avmp4mux.py", "backends.py", "boardssdp.py", "boardweb.py", "inputevents.py",
+    "keycodes.py", "netsockets.py", "orientation.py",
+)
+UMBRELLA_DEPS = ("multimer", "boarddev")
+# These names keep selective firmware manifests and remain installable on the
+# index. Only omnipython publishes their files.
+UMBRELLA_ALIASES = frozenset({"omnipython-core", "omnipython-mp4mux", "omnipython-web"})
 
 #: The desktop package ships utils/ plus this board config, whole.
 DESKTOP_BOARD_DIR = "board_configs/desktop"
@@ -552,6 +559,8 @@ class Tree:
     native_only: set[str] = field(default_factory=set)
     # Index-only dependencies added beside what the firmware manifest requires.
     lock_deps: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # Index names that install another package in place of their freeze payload.
+    index_aliases: dict[str, str] = field(default_factory=dict)
     # The oldest version of a dep an app or library works with.
     minimums: dict[str, dict[str, str]] = field(default_factory=dict)
     # Packages that share a release, and so depend on each other at exactly its version.
@@ -577,8 +586,8 @@ def assemble_family(root: Path, name: str, destination: Path, available: set[str
     for item in manifest.files:
         target = item.target_path
         if target in UMBRELLA_MODULES and item.full_path == (root / "lib" / target).resolve():
-            # A standalone family can bring the same module without requiring the
-            # whole umbrella. Both manifests freeze it through the same include.
+            # A selective firmware can freeze this subset. Sharing the include
+            # with omnipython lets the freezer take each file once.
             payloads.append(f'include("../omnipython/{target}.manifest", opt=options.opt)')
             continue
         if target not in available or item.full_path != (root / "lib" / target).resolve():
@@ -644,6 +653,8 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
         raise BuildError(f"lib/ modules missing from family manifests: {', '.join(sorted(available))}")
 
     package = _claim(tree, "omnipython", "lib/")
+    tree.index_aliases.update((name, "omnipython") for name in UMBRELLA_ALIASES & set(families))
+    tree.needs["omnipython"] = dict(deps=list(UMBRELLA_DEPS), upstream=[], circuitpython=[])
     _copy(lib / UMBRELLA_FILE, package / UMBRELLA_FILE)
     for module in UMBRELLA_MODULES:
         source = lib / module
@@ -773,6 +784,10 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
             local=local,
         ),
         encoding="utf-8",
+    )
+    tree.lock_deps["omnipython-desktop"] = (
+        *(name for name in families if name != "bledev" and name not in UMBRELLA_ALIASES),
+        "endpointkit",
     )
 
 
@@ -2099,6 +2114,19 @@ def _merge_bundle_cycles(
             pins[alias] = {keeper: bodies["py"][keeper]["version"]}
 
 
+def index_dependencies(tree: Tree, name: str, manifest: Manifest) -> list[str]:
+    """Resolve dependencies for the index while keeping freeze requirements intact."""
+    if name in tree.index_aliases:
+        return [tree.index_aliases[name]]
+    needs = tree.needs.get(name)
+    deps = [*(needs["deps"] if needs else manifest.deps), *tree.lock_deps.get(name, ())]
+    # Repo families still use the selective names in their freeze manifests.
+    # Keep external packages' dependency declarations as released.
+    if needs is None:
+        deps = [tree.index_aliases.get(dep, dep) for dep in deps]
+    return list(dict.fromkeys(deps))
+
+
 def compile_index(
     tree: Tree, out: Path, mpy_crosses: list[MpyCross], library: str, upstream: Path | None, prefix: int
 ) -> Compiled:
@@ -2129,7 +2157,7 @@ def compile_index(
             py_hashes: list[list[str]] = []
             compiled_hashes: dict[str, list[list[str]]] = {cross.channel: [] for cross in mpy_crosses}
             seen: dict[str, Path] = {}
-            for item in manifest.files:
+            for item in () if name in tree.index_aliases else manifest.files:
                 if item.target_path in seen:
                     if seen[item.target_path].resolve() == item.full_path.resolve():
                         continue
@@ -2186,8 +2214,7 @@ def compile_index(
                 for hashes in (*compiled_hashes.values(), py_hashes):
                     hashes.append([target_path, short])
             needs = tree.needs.get(name)
-            deps = needs["deps"] if needs else list(manifest.deps)
-            deps = [*deps, *(d for d in tree.lock_deps.get(name, ()) if d not in deps)]
+            deps = index_dependencies(tree, name, manifest)
             for dep in deps:
                 if dep not in tree.packages:
                     raise BuildError(f"{name} needs {dep!r}, which isn't on the index")
@@ -2598,6 +2625,7 @@ def render_installers(root: Path) -> dict[Path, str]:
     """{package.json path: contents} for every board package."""
     boards = find_boards(root)
     drivers = read_drivers(root)
+    indexed_deps = INSTALLER_DEPS | set(family_names(root, read_split(root)))
     out: dict[Path, str] = {}
     for name, folder in sorted(boards.items()):
         urls: list[list[str]] = []
@@ -2617,7 +2645,7 @@ def render_installers(root: Path) -> dict[Path, str]:
             for module in modules:
                 add_url(module, f"github:{GITHUB_REPO}/{folder_url}/{module}")
             for required in requires:
-                if required in INSTALLER_DEPS:
+                if required in indexed_deps:
                     wanted = ">=" + minimums[required] if required in minimums else "latest"
                     if top and [required, wanted] not in deps:
                         deps.append([required, wanted])
@@ -2697,16 +2725,9 @@ STOCK_FILES = (
     ("lib/audiodev/accel.py", "audiodev/accel.py"),
     ("lib/audiodev/sample_out.py", "audiodev/sample_out.py"),
     ("lib/appdev", "appdev"),
-    ("lib/omnipython/__init__.py", "omnipython/__init__.py"),
-    ("lib/omnipython/backends.py", "omnipython/backends.py"),
-    ("lib/omnipython/events.py", "omnipython/events.py"),
-    ("lib/omnipython/keys.py", "omnipython/keys.py"),
+    *((f"lib/{module}", module) for module in (UMBRELLA_FILE, *UMBRELLA_MODULES)),
     ("lib/boarddev.py", "boarddev.py"),
-    ("lib/omnipython/sockets.py", "omnipython/sockets.py"),
-    ("lib/omnipython/ssdp.py", "omnipython/ssdp.py"),
-    ("lib/boardweb.py", "boardweb.py"),
     ("lib/wifi_manager.py", "wifi_manager.py"),
-    ("lib/omnipython/orientation.py", "omnipython/orientation.py"),
     ("packages/pdwidgets/lib/pdwidgets", "pdwidgets"),
     ("packages/palettes/lib/palettes", "palettes"),
     ("drivers/bus/machinei2c.py", "machinei2c.py"),
@@ -2825,11 +2846,10 @@ _STOCK_ROMFS_PACKAGES = (
 _STOCK_ROMFS_LIMIT = 512 * 1024
 
 
-def _stock_romfs_packages(root: Path, cache: Path, overrides: dict[str, Path]):
+def _stock_romfs_packages(root: Path, tree: Tree, cache: Path, overrides: dict[str, Path]):
     """Yield each selected index package and its portable dependencies."""
     pins = read_lock(root).pinned
     drivers = read_drivers(root)
-    version = (root / "VERSION").read_text(encoding="utf-8").strip()
     pending = list(_STOCK_ROMFS_PACKAGES)
     seen = set()
     for name in pending:
@@ -2856,11 +2876,9 @@ def _stock_romfs_packages(root: Path, cache: Path, overrides: dict[str, Path]):
             pending.extend(driver.requires)
             yield name, driver.version, manifest.files
         else:
-            manifest = Manifest(DEFAULT_LIBRARY_NAME, root / "packages", None)
-            manifest.include(package_source(root, name) / "manifest.py")
-            pending.extend((*manifest.deps, *manifest.left_out))
-            declared = manifest._metadata[0]["version"]
-            yield name, version if declared == CHECKOUT_VERSION else declared, manifest.files
+            manifest = read_manifest(DEFAULT_LIBRARY_NAME, tree.path, name, None)
+            pending.extend(index_dependencies(tree, name, manifest))
+            yield name, manifest._metadata[0]["version"], manifest.files
 
 
 def cmd_stock_romfs(args) -> int:
@@ -2882,7 +2900,11 @@ def cmd_stock_romfs(args) -> int:
         raise BuildError(f"--source names packages stock-romfs doesn't use: {', '.join(unknown)}")
     omip = _omip()
     with tempfile.TemporaryDirectory(dir=out) as folder:
-        stage = Path(folder)
+        stage = Path(folder) / "image"
+        tree = Tree(Path(folder) / "library")
+        tree.path.mkdir()
+        lock = read_lock(root)
+        assemble_repo_packages(root, lock, version, tree, DEFAULT_LIBRARY_NAME, local_names(root, lock))
         lib = stage / "lib"
         records = lib / omip.RECORDS
         records.mkdir(parents=True)
@@ -2902,13 +2924,16 @@ def cmd_stock_romfs(args) -> int:
                 raise BuildError(f"{target} did not compile to portable MicroPython bytecode")
             return bytecode.as_posix()
 
-        # The namespace initializer lets the image's omnipython submodules
-        # import. Installing the index umbrella still resolves its dependencies.
-        compile_module(root / "lib" / UMBRELLA_FILE, UMBRELLA_FILE, None)
-        modules = 1
+        tagged_init = Path(folder) / "__init__.py"
+        tagged_init.write_bytes(tagged_source(root / "lib" / UMBRELLA_FILE, version))
+        modules = 0
         packages = 0
-        for name, install_version, files in _stock_romfs_packages(root, Path(args.cache), overrides):
-            paths = [compile_module(item.full_path, item.target_path, item.opt) for item in files]
+        for name, install_version, files in _stock_romfs_packages(root, tree, Path(args.cache), overrides):
+            paths = [
+                compile_module(tagged_init if item.target_path == UMBRELLA_FILE else item.full_path,
+                               item.target_path, item.opt)
+                for item in files
+            ]
             lines = [install_version, *sorted(paths)]
             (records / name).write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
             modules += len(paths)
@@ -2949,13 +2974,26 @@ def _cp_imports(path: Path) -> set[str]:
     return names
 
 
+def family_module_owners(root: Path) -> dict[str, str]:
+    """Map each device import from lib/ to the index package that provides it."""
+    owners = {Path(module).stem: "omnipython" for module in UMBRELLA_MODULES}
+    owners["omnipython"] = "omnipython"
+    for name in family_names(root, read_split(root)):
+        if name not in UMBRELLA_ALIASES:
+            manifest = read_manifest(DEFAULT_LIBRARY_NAME, root / "packages", name, None)
+            for item in manifest.files:
+                module = item.target_path.partition("/")[0].removesuffix(".py")
+                owners[module] = name
+    return owners
+
+
 def render_cp_installers(root: Path, drivers: dict[str, Driver]) -> dict[Path, str]:
     """{package.json path: contents} for every CircuitPython config folder.
 
     A CircuitPython config has no manifest.py, so its installer is read from
     what its files import: the drivers in drivers/ by file, Adafruit's
     libraries under "circuitpython" (only omip on CircuitPython reads it), and
-    OmniPython as a dep when it imports a library from lib/. A driver with a
+    the package that owns each import from lib/. A driver with a
     CircuitPython copy (drivers/<kind>/circuitpython/<name>.py) installs that
     copy in place of the MicroPython one.
     """
@@ -2969,11 +3007,8 @@ def render_cp_installers(root: Path, drivers: dict[str, Driver]) -> dict[Path, s
         for p in sorted(drivers_root.glob("*/circuitpython/*.py"))
         if not p.stem.startswith("adafruit_")
     }
-    library = {p.stem for p in (root / "lib").iterdir() if p.suffix == ".py" or p.is_dir()} if (root / "lib").is_dir() else set()
+    library = family_module_owners(root)
     out: dict[Path, str] = {}
-
-    def needs_library(path: Path) -> bool:
-        return bool(_cp_imports(path) & library)
 
     folders = sorted({p.parent for p in base.rglob("board_*.py")})
     # The modules each config folder has of its own, as board_peripherals.
@@ -2993,9 +3028,14 @@ def render_cp_installers(root: Path, drivers: dict[str, Driver]) -> dict[Path, s
         deps: list[list[str]] = []
         adafruit: list[list[str]] = []
 
-        def need_omnipython() -> None:
-            if not deps:
-                deps.append(["omnipython", "latest"])
+        def add_family(name: str) -> None:
+            dep = [library[name], "latest"]
+            if dep not in deps:
+                deps.append(dep)
+
+        def add_driver_families(path: Path) -> None:
+            for name in sorted(_cp_imports(path) & library.keys()):
+                add_family(name)
 
         def add_driver(driver: str) -> None:
             if driver in CIRCUITPYTHON_CORE_SHIMS:
@@ -3005,10 +3045,7 @@ def render_cp_installers(root: Path, drivers: dict[str, Driver]) -> dict[Path, s
                 if name not in seen_files:
                     seen_files.add(name)
                     urls.append([name, f"github:{GITHUB_REPO}/{DRIVERS_DIR}/{module}"])
-                    # A display driver builds on displaydev: the config needs
-                    # OmniPython even when it imports nothing from lib/ itself.
-                    if needs_library(drivers_root / module):
-                        need_omnipython()
+                    add_driver_families(drivers_root / module)
             for required in drivers[driver].requires:
                 add_driver(required)
 
@@ -3031,14 +3068,13 @@ def render_cp_installers(root: Path, drivers: dict[str, Driver]) -> dict[Path, s
                 if file not in seen_files:
                     seen_files.add(file)
                     urls.append([file, f"github:{GITHUB_REPO}/{DRIVERS_DIR}/{cp_copies[name]}"])
-                    if needs_library(drivers_root / cp_copies[name]):
-                        need_omnipython()
+                    add_driver_families(drivers_root / cp_copies[name])
             elif name in by_module:
                 add_driver(by_module[name])
             elif name.startswith("adafruit_") or name in ADAFRUIT_UNPREFIXED:
                 adafruit.append([name, "latest"])
             elif name in library:
-                need_omnipython()
+                add_family(name)
             elif any(name in modules for other, modules in in_folders.items() if other != folder):
                 raise BuildError(
                     f"{folder_url} imports {name}, which only another board's folder has; "

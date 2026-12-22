@@ -39,6 +39,11 @@ LIB = _TESTS.parent / "lib"
 MPY_CHANNEL = "6"
 # The CircuitPython .mpy channels the OmniPython index has, one per major.
 CP_CHANNELS = ("10.x", "11.x")
+STOCK_UMBRELLA = dict.fromkeys(
+    ("avmp4mux.py", "backends.py", "boardssdp.py", "inputevents.py",
+     "keycodes.py", "netsockets.py", "orientation.py"),
+    "",
+)
 
 
 class PackageJsonSpec(unittest.TestCase):
@@ -259,7 +264,7 @@ def build_indexes(scratch):
     write_package(ours, "mp-only-need", {"mp_only.py": "M = True\n"}, micropython=[["gt911", "latest"]])
     # omnipython-stock stands in for omnipython once installed: a board's dep on it is met.
     write_package(ours, "omnipython", {"omnipython_full.py": "FULL = True\n", "boardweb.py": "STOCK = False\n"})
-    write_package(ours, "omnipython-stock", {"boardweb.py": "STOCK = True\n"})
+    write_package(ours, "omnipython-stock", {"boardweb.py": "STOCK = True\n", **STOCK_UMBRELLA})
     write_package(ours, "stock-board", {"board_config.py": "B = True\n"}, deps=[["omnipython", "latest"], ["gt911", "latest"]])
     # A board config that needs a newer omnipython than some boards carry, as one
     # that passes displaydev an argument an older copy doesn't take.
@@ -907,7 +912,7 @@ class CPythonInstall(Indexes):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.install("stock-board")
-        self.assertEqual(self.landed(), ["board_config.py", "boardweb.py", "gt911.py"])
+        self.assertEqual(self.landed(), sorted(["board_config.py", "boardweb.py", "gt911.py", *STOCK_UMBRELLA]))
         self.assertEqual((self.target / "boardweb.py").read_text(), "STOCK = True\n")
         self.assertIn("Skipping omnipython: omnipython-stock is installed", out.getvalue())
 
@@ -979,12 +984,12 @@ class CPythonInstall(Indexes):
         self.assertIn("omnipython_full.py", self.landed())
 
     def test_a_need_newer_than_omnipython_stock_stops_the_install(self):
-        write_package(self.ours_dir, "omnipython-stock", {"boardweb.py": "STOCK = True\n"}, version="0.8.2")
+        write_package(self.ours_dir, "omnipython-stock", {"boardweb.py": "STOCK = True\n", **STOCK_UMBRELLA}, version="0.8.2")
         self.install("omnipython-stock")
         with self.assertRaises(OSError) as raised:
             self.install("needs-new-core")
         self.assertIn("omnipython-stock 0.8.2 in %s stands in for it" % self.target, str(raised.exception))
-        self.assertEqual(self.landed(), ["boardweb.py"])
+        self.assertEqual(self.landed(), sorted(["boardweb.py", *STOCK_UMBRELLA]))
 
     def test_versions_sort_as_releases_do(self):
         order = ["0.8.2", "0.8.3.dev3", "0.8.3.dev4", "0.8.3a1", "0.8.3b2", "0.8.3rc1", "0.8.3", "0.8.3.0", "0.8.3.post1", "0.9", "1.0.0"]
@@ -999,7 +1004,7 @@ class CPythonInstall(Indexes):
     def test_force_on_a_board_leaves_omnipython_stock_standing_in(self):
         self.install("omnipython-stock")
         self.install("stock-board", force=True)
-        self.assertEqual(self.landed(), ["board_config.py", "boardweb.py", "gt911.py"])
+        self.assertEqual(self.landed(), sorted(["board_config.py", "boardweb.py", "gt911.py", *STOCK_UMBRELLA]))
         self.assertEqual((self.target / "boardweb.py").read_text(), "STOCK = True\n")
 
     def test_omnipython_asked_for_by_name_installs_over_omnipython_stock(self):

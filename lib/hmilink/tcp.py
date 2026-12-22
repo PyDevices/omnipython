@@ -56,7 +56,7 @@ Runs on MicroPython and CPython with ``socket``. On CircuitPython pass
 ``pool=socketpool.SocketPool(wifi.radio)``. Announcing and finding use each
 of two modules the device has: ``mdns`` (CircuitPython's, the one in
 OmniPython firmware, or on a computer omnipython-desktop's) and OmniPython's
-``omnipython.ssdp``. A device with only one still finds a device with only the other,
+``boardssdp``. A device with only one still finds a device with only the other,
 as long as one side announces the way the other finds. CircuitPython can
 find over SSDP but not announce over it.
 """
@@ -66,7 +66,7 @@ import boarddev
 import sys
 
 import boardweb
-from omnipython import sockets
+import netsockets
 
 try:
     import socket as _socket
@@ -78,7 +78,7 @@ _again = boardweb.again
 #: The DNS-SD service a device announces, over ``_tcp``.
 SERVICE_TYPE = "_hmilink"
 
-#: The SSDP device kind a device announces (``omnipython.ssdp.device_type``), and the
+#: The SSDP device kind a device announces (``boardssdp.device_type``), and the
 #: header its answers carry the port in.
 SSDP_KIND = "hmilink"
 PORT_HEADER = "PORT.HMILINK.OMNIPYTHON.ORG"
@@ -358,7 +358,7 @@ class _Announced:
         return server
 
     def _announce_ssdp(self, name):
-        ssdp = _ssdp()
+        boardssdp = _ssdp()
         headers = {PORT_HEADER: str(self.port)}
         if self.path:
             # The board itself is in the Network folder once, pointing at
@@ -366,10 +366,10 @@ class _Announced:
             headers[PATH_HEADER] = self.path
             if self.page is not None:
                 self._board = boardweb.announce()
-            return ssdp.advertise(name, kind=SSDP_KIND, listed=False, headers=headers)
+            return boardssdp.advertise(name, kind=SSDP_KIND, listed=False, headers=headers)
         page = self.page is not None
         # With a page it shows in the Network folder, and opens the page.
-        return ssdp.advertise(name, url=":%d/" % self.port if page else None, kind=SSDP_KIND, listed=page, headers=headers)
+        return boardssdp.advertise(name, url=":%d/" % self.port if page else None, kind=SSDP_KIND, listed=page, headers=headers)
 
     def _stop_announcing(self):
         if self._mdns is not None:
@@ -466,7 +466,7 @@ class Listener(_Announced):
             raise
 
     def accept(self):
-        accepted = sockets._accept(self.sock)
+        accepted = netsockets._accept(self.sock)
         if accepted is None:
             return None
         client, _addr = accepted
@@ -530,10 +530,10 @@ def _mdns_server():
 
 def _ssdp():
     try:
-        from omnipython import ssdp
+        import boardssdp
     except ImportError:
-        raise ImportError("no ssdp module (OmniPython's)") from None
-    return ssdp
+        raise ImportError("no boardssdp module") from None
+    return boardssdp
 
 
 def _neither(errors, what):
@@ -560,10 +560,10 @@ def _find_mdns(name, timeout):
 
 
 def _find_ssdp(name, timeout):
-    ssdp = _ssdp()
+    boardssdp = _ssdp()
     found = []
-    for answer in ssdp.search(kind=SSDP_KIND, seconds=timeout):
-        who = answer.get(ssdp.NAME_HEADER.lower())
+    for answer in boardssdp.search(kind=SSDP_KIND, seconds=timeout):
+        who = answer.get(boardssdp.NAME_HEADER.lower())
         port = answer.get(PORT_HEADER.lower())
         if who is None or port is None or (name is not None and who != name):
             continue

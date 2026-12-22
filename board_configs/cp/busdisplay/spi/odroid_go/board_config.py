@@ -14,7 +14,7 @@ from ili9341 import ILI9341
 from keypad_gpio import GPIOButtons
 
 
-from omnipython import keys
+import keycodes
 
 release_displays()
 
@@ -59,11 +59,11 @@ def _pin(*names):
 
 keypad = GPIOButtons(
     {
-        "a": (_btn(_pin("BUTTON_A", "IO32", "D32")), keys.K_a),
-        "b": (_btn(_pin("BUTTON_B", "IO33", "D33")), keys.K_b),
-        "menu": (_btn(_pin("BUTTON_MENU", "IO13", "D13")), keys.K_ESCAPE),
-        "select": (_btn(_pin("BUTTON_SELECT", "IO27", "D27")), keys.K_SPACE),
-        "start": (_btn(_pin("BUTTON_START", "IO39", "D39")), keys.K_RETURN),
+        "a": (_btn(_pin("BUTTON_A", "IO32", "D32")), keycodes.K_a),
+        "b": (_btn(_pin("BUTTON_B", "IO33", "D33")), keycodes.K_b),
+        "menu": (_btn(_pin("BUTTON_MENU", "IO13", "D13")), keycodes.K_ESCAPE),
+        "select": (_btn(_pin("BUTTON_SELECT", "IO27", "D27")), keycodes.K_SPACE),
+        "start": (_btn(_pin("BUTTON_START", "IO39", "D39")), keycodes.K_RETURN),
     }
 )
 joystick = GPIOJoystick(

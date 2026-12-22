@@ -18,11 +18,11 @@ and CPython 3.12.3.
 
 from io import BytesIO
 
-from omnipython import sockets
+import netsockets
 
 # Open and release a TCP socket where the firmware provides one.
 try:
-    pool = sockets.pool()
+    pool = netsockets.pool()
 except ImportError:
     print("No network sockets. Using an in-memory stream.")
 else:
@@ -32,11 +32,11 @@ else:
 
 # A writable stream works like a MicroPython socket.
 stream = BytesIO()
-sockets.sendall(stream, b"Hello\r\nGoodbye\r\n")
+netsockets.sendall(stream, b"Hello\r\nGoodbye\r\n")
 stream.seek(0)
 
 # Read complete lines even when both arrived together.
-reader = sockets.reader(stream)
+reader = netsockets.reader(stream)
 print(reader.readline())
 print(reader.readline())
 reader.close()

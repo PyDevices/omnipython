@@ -18,9 +18,9 @@ turns that on first.
 
 The three buttons are ``keypad``, with these key codes:
 
-    menu  keys.K_ESCAPE
-    up    keys.K_UP
-    down  keys.K_DOWN
+    menu  keycodes.K_ESCAPE
+    up    keycodes.K_UP
+    down  keycodes.K_DOWN
 
 The knob is ``encoder`` and its press is ``encoder_button_read``, as on the
 T-Embed.
@@ -31,7 +31,7 @@ going in or out without trying to mount it.
 
 import time
 
-from omnipython import keys
+import keycodes
 from board_peripherals import PERIPHERALS, load_peripherals, sdcard_present  # noqa: F401
 from keypad_gpio import GPIOButtons
 from machine import Encoder, Pin
@@ -96,9 +96,9 @@ encoder_button_read = _encoder_button_pressed
 
 keypad = GPIOButtons(
     {
-        "menu": (Pin(3, Pin.IN, Pin.PULL_UP), keys.K_ESCAPE),
-        "up": (Pin(4, Pin.IN, Pin.PULL_UP), keys.K_UP),
-        "down": (Pin(5, Pin.IN, Pin.PULL_UP), keys.K_DOWN),
+        "menu": (Pin(3, Pin.IN, Pin.PULL_UP), keycodes.K_ESCAPE),
+        "up": (Pin(4, Pin.IN, Pin.PULL_UP), keycodes.K_UP),
+        "down": (Pin(5, Pin.IN, Pin.PULL_UP), keycodes.K_DOWN),
     }
 )
 keypad_read = keypad.read

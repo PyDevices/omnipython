@@ -9,4 +9,4 @@ metadata(
     version="0.0.0",
 )
 
-package("omnipython/mp4mux", base_path="../../lib")
+module("avmp4mux.py", base_path="../../lib")

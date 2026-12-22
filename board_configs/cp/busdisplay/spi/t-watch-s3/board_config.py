@@ -19,7 +19,7 @@ ALDO2 the backlight.
 import time
 
 import board
-from omnipython import keys
+import keycodes
 from displayio import release_displays
 from fourwire import FourWire
 from ft6x36 import FT6x36
@@ -70,7 +70,7 @@ touch_fingers = 2  # fingers the panel reports at once, each with its id
 # The crown is the AXP2101's power key. (BOOT is the boot_button role.)
 PowerKey = board_peripherals._driver("axp2101").PowerKey
 
-keypad = GPIOButtons({"crown": (PowerKey(_pmu), keys.K_RETURN)})
+keypad = GPIOButtons({"crown": (PowerKey(_pmu), keycodes.K_RETURN)})
 keypad_read = keypad.read
 
 from board_peripherals import PERIPHERALS, load_peripherals

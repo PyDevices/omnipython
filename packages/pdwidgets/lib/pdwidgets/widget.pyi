@@ -6,7 +6,7 @@
 from collections.abc import Callable
 from typing import Any, TypeAlias
 
-from omnipython import events
+import inputevents
 
 from . import ALIGN as ALIGN
 from . import DEFAULT_PADDING as DEFAULT_PADDING
@@ -17,19 +17,19 @@ from .display import Display
 from .pct import _Length
 
 _Event: TypeAlias = (
-    events.Unknown
-    | events.Motion
-    | events.Button
-    | events.Wheel
-    | events.Key
-    | events.Quit
-    | events.Any
-    | events.JoyAxisMotion
-    | events.JoyButtonUp
-    | events.JoyButtonDown
-    | events.JoyHatMotion
-    | events.JoyBallMotion
-    | events.Finger
+    inputevents.Unknown
+    | inputevents.Motion
+    | inputevents.Button
+    | inputevents.Wheel
+    | inputevents.Key
+    | inputevents.Quit
+    | inputevents.Any
+    | inputevents.JoyAxisMotion
+    | inputevents.JoyButtonUp
+    | inputevents.JoyButtonDown
+    | inputevents.JoyHatMotion
+    | inputevents.JoyBallMotion
+    | inputevents.Finger
 )
 _EventCallback: TypeAlias = Callable[[Any, _Event], object]
 _EventCondition: TypeAlias = Callable[[Widget, _Event, Any], bool]

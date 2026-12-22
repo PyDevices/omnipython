@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """ColorPicker — compact RGB565 hue + SV picker."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import PAD
 from ..widget import Widget
@@ -73,8 +73,8 @@ class ColorPicker(Widget):
         return _hsv_to_rgb565(self._hue, self._sat, self._val, self.display.pal.color565)
 
     def _register_callbacks(self):
-        self.add_event_cb(events.MOUSEBUTTONDOWN, self._tap)
-        self.add_event_cb(events.MOUSEMOTION, self._drag)
+        self.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._tap)
+        self.add_event_cb(inputevents.MOUSEMOTION, self._drag)
 
     def _hit(self, event):
         return self.display.translate_point(event.pos)

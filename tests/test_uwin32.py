@@ -233,15 +233,15 @@ class Uwin32KeyMappingTests(unittest.TestCase):
     """WinDisplay's keys arrive as the codes SDLDisplay gives for the same keys."""
 
     def test_numpad_is_the_keypad(self):
-        from omnipython import keys
+        import keycodes
         import uwin32 as w
 
-        digits = [keys.K_KP_0, keys.K_KP_1, keys.K_KP_2, keys.K_KP_3, keys.K_KP_4,
-                  keys.K_KP_5, keys.K_KP_6, keys.K_KP_7, keys.K_KP_8, keys.K_KP_9]
+        digits = [keycodes.K_KP_0, keycodes.K_KP_1, keycodes.K_KP_2, keycodes.K_KP_3, keycodes.K_KP_4,
+                  keycodes.K_KP_5, keycodes.K_KP_6, keycodes.K_KP_7, keycodes.K_KP_8, keycodes.K_KP_9]
         for n, want in enumerate(digits):
             self.assertEqual(want, w.virtual_key_to_sdl(0x60 + n), "VK_NUMPAD%d" % n)
-        for vk, want in ((0x6A, keys.K_KP_MULTIPLY), (0x6B, keys.K_KP_PLUS), (0x6D, keys.K_KP_MINUS),
-                         (0x6E, keys.K_KP_PERIOD), (0x6F, keys.K_KP_DIVIDE)):
+        for vk, want in ((0x6A, keycodes.K_KP_MULTIPLY), (0x6B, keycodes.K_KP_PLUS), (0x6D, keycodes.K_KP_MINUS),
+                         (0x6E, keycodes.K_KP_PERIOD), (0x6F, keycodes.K_KP_DIVIDE)):
             self.assertEqual(want, w.virtual_key_to_sdl(vk), hex(vk))
 
     def test_main_row_punctuation_is_its_character(self):

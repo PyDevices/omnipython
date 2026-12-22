@@ -4,7 +4,7 @@
 
 """GPIO button helper for appdev KEYPAD on CircuitPython and MicroPython."""
 
-from omnipython import keys
+import keycodes
 
 
 class GPIOButtons:
@@ -37,4 +37,4 @@ class GPIOButtons:
 
 
 # MagTag / PyBadge style letter keys
-MAGTAG_BUTTON_KEYS = (keys.K_a, keys.K_b, keys.K_c, keys.K_d)
+MAGTAG_BUTTON_KEYS = (keycodes.K_a, keycodes.K_b, keycodes.K_c, keycodes.K_d)

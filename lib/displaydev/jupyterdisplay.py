@@ -14,8 +14,8 @@ from PIL import Image, ImageDraw
 from displaydev import color_rgb
 from displaydev._desktop import DesktopDisplay
 from displaydev._domkeys import enrich_mod, key_to_keycode, mod_mask
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 
 _JN_DEPS = "pip install ipywidgets ipyevents"
 
@@ -74,7 +74,7 @@ class JNDevices:
 
     Creates the interactive ``ipywidgets`` Image that mirrors the display buffer
     and watches it (via ``ipyevents``) for all available input, turning it into
-    ``omnipython.events`` objects (matching the desktop SDL2 / PyGame event
+    ``inputevents`` objects (matching the desktop SDL2 / PyGame event
     stream), drained through `read`:
 
     - **Mouse**: ``MOUSEMOTION`` on every move, ``MOUSEBUTTONDOWN`` /
@@ -84,7 +84,7 @@ class JNDevices:
       modifier masks (left/right modifier variants via key location).
 
     Quit chord handling is configured on `JNDisplay` via ``quit_chord``
-    (default ``(keys.K_AC_BACK, 0)``).
+    (default ``(keycodes.K_AC_BACK, 0)``).
     `HostEvents <appdev.HostEvents>` applies the chord when constructed with
     ``display=``.
 
@@ -214,15 +214,15 @@ class JNDevices:
         if kind == "mousemove":
             self._on_mouse_move(event)
         elif kind == "mousedown":
-            self._on_mouse_button(event, events.MOUSEBUTTONDOWN)
+            self._on_mouse_button(event, inputevents.MOUSEBUTTONDOWN)
         elif kind == "mouseup":
-            self._on_mouse_button(event, events.MOUSEBUTTONUP)
+            self._on_mouse_button(event, inputevents.MOUSEBUTTONUP)
         elif kind == "touchstart":
-            self._on_touch(event, events.MOUSEBUTTONDOWN)
+            self._on_touch(event, inputevents.MOUSEBUTTONDOWN)
         elif kind == "touchmove":
             self._on_touch_move(event)
         elif kind in ("touchend", "touchcancel"):
-            self._on_touch(event, events.MOUSEBUTTONUP)
+            self._on_touch(event, inputevents.MOUSEBUTTONUP)
         elif kind == "wheel":
             self._on_wheel(event)
         elif kind in ("keydown", "keyup"):
@@ -240,14 +240,14 @@ class JNDevices:
 
     def _on_touch(self, event, type):
         self._queue.append(
-            events.Button(type, self._touch_pos(event), 1, False, None)
+            inputevents.Button(type, self._touch_pos(event), 1, False, None)
         )
 
     def _on_touch_move(self, event):
         pos = self._touch_pos(event)
         self._queue.append(
-            events.Motion(
-                events.MOUSEMOTION,
+            inputevents.Motion(
+                inputevents.MOUSEMOTION,
                 pos,
                 (0, 0),
                 (1, 0, 0),
@@ -258,14 +258,14 @@ class JNDevices:
 
     def _on_mouse_button(self, event, type):
         self._queue.append(
-            events.Button(type, self._pos(event), event.get("button", 0) + 1, False, None)
+            inputevents.Button(type, self._pos(event), event.get("button", 0) + 1, False, None)
         )
 
     def _on_mouse_move(self, event):
         rel = (int(event.get("movementX", 0)), int(event.get("movementY", 0)))
         self._queue.append(
-            events.Motion(
-                events.MOUSEMOTION,
+            inputevents.Motion(
+                inputevents.MOUSEMOTION,
                 self._pos(event),
                 rel,
                 _buttons_tuple(event.get("buttons", 0)),
@@ -280,7 +280,7 @@ class JNDevices:
         # DOM deltaY > 0 means scrolling down; SDL/PyGame report up as positive.
         x = -1 if dx < 0 else (1 if dx > 0 else 0)
         y = 1 if dy < 0 else (-1 if dy > 0 else 0)
-        self._queue.append(events.Wheel(events.MOUSEWHEEL, False, x, y, dx, dy, False, None))
+        self._queue.append(inputevents.Wheel(inputevents.MOUSEWHEEL, False, x, y, dx, dy, False, None))
 
     def _on_key(self, event, kind):
         keycode = key_to_keycode(event.get("key", ""), event.get("location", 0))
@@ -294,13 +294,13 @@ class JNDevices:
             if event.get("repeat"):  # ignore auto-repeat
                 return
             self._pressed.add(keycode)
-            self._enqueue_key(events.KEYDOWN, keycode, enrich_mod(base_mod, self._pressed))
+            self._enqueue_key(inputevents.KEYDOWN, keycode, enrich_mod(base_mod, self._pressed))
         else:
             self._pressed.discard(keycode)
-            self._enqueue_key(events.KEYUP, keycode, enrich_mod(base_mod, self._pressed))
+            self._enqueue_key(inputevents.KEYUP, keycode, enrich_mod(base_mod, self._pressed))
 
     def _enqueue_key(self, type, keycode, mod):
-        self._queue.append(events.Key(type, keys.keyname(keycode), keycode, mod, 0, None))
+        self._queue.append(inputevents.Key(type, keycodes.keyname(keycode), keycode, mod, 0, None))
 
 
 class JNDisplay(DesktopDisplay):
@@ -323,7 +323,7 @@ class JNDisplay(DesktopDisplay):
     """
 
     needs_refresh = True
-    quit_chord = (keys.K_AC_BACK, 0)
+    quit_chord = (keycodes.K_AC_BACK, 0)
 
     _next_display_id = 0
 

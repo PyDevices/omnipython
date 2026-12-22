@@ -61,11 +61,11 @@ def _pool():
 def _address():
     """This device's IPv4 address, to tell the OSC app where to send; None when unknown."""
     try:
-        from omnipython import ssdp
+        import boardssdp
     except ImportError:
         return None
     try:
-        return ssdp.own_address()
+        return boardssdp.own_address()
     except Exception:  # noqa: BLE001 - only a hint under the endpoint's name
         return None
 

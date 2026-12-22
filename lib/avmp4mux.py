@@ -7,9 +7,9 @@ Hand it each access unit as the encoder makes it, and each block of sound as
 the microphone gives it, with the time each was captured; ``close()`` writes
 the index that makes the file play::
 
-    from omnipython import mp4mux
+    import avmp4mux
 
-    mp4 = mp4mux.Writer("/sd/clip.mp4", 1280, 720, fps_hint=25)
+    mp4 = avmp4mux.Writer("/sd/clip.mp4", 1280, 720, fps_hint=25)
     mp4.add_video(enc.encode(frame), time.ticks_ms(), enc.keyframe)
     mp4.add_audio(pcm_block, time.ticks_ms())
     mp4.close()

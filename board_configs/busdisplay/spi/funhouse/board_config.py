@@ -14,7 +14,7 @@ from spibus import SPIBus
 from st7789 import ST7789
 
 
-from omnipython import keys
+import keycodes
 
 display_bus = SPIBus(
     id=1,
@@ -52,9 +52,9 @@ i2c = I2C(0, sda=Pin(34), scl=Pin(33), freq=400_000)
 # BUTTON_DOWN=3, BUTTON_SELECT=4, BUTTON_UP=5
 keypad = GPIOButtons(
     {
-        "down": (Pin(3, Pin.IN, Pin.PULL_UP), keys.K_DOWN),
-        "select": (Pin(4, Pin.IN, Pin.PULL_UP), keys.K_RETURN),
-        "up": (Pin(5, Pin.IN, Pin.PULL_UP), keys.K_UP),
+        "down": (Pin(3, Pin.IN, Pin.PULL_UP), keycodes.K_DOWN),
+        "select": (Pin(4, Pin.IN, Pin.PULL_UP), keycodes.K_RETURN),
+        "up": (Pin(5, Pin.IN, Pin.PULL_UP), keycodes.K_UP),
     }
 )
 

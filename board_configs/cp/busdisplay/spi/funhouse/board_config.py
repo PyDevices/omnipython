@@ -15,7 +15,7 @@ from keypad_gpio import GPIOButtons
 from st7789 import ST7789
 
 
-from omnipython import keys
+import keycodes
 
 release_displays()
 
@@ -47,9 +47,9 @@ i2c = board.I2C()  # AHT20 (0x38), DPS310 (0x77), STEMMA
 
 keypad = GPIOButtons(
     {
-        "down": (board.BUTTON_DOWN, keys.K_DOWN),
-        "select": (board.BUTTON_SELECT, keys.K_RETURN),
-        "up": (board.BUTTON_UP, keys.K_UP),
+        "down": (board.BUTTON_DOWN, keycodes.K_DOWN),
+        "select": (board.BUTTON_SELECT, keycodes.K_RETURN),
+        "up": (board.BUTTON_UP, keycodes.K_UP),
     }
 )
 

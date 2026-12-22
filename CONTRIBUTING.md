@@ -184,7 +184,7 @@ These hold the design together. Some are checked by a test or by `libbuild.py ch
 **Package names and what ships**
 
 - Put a family's source in `lib/` and its `manifest.py` in `packages/<name>/`. Use `base_path="../../lib"` and list the files with `module()` or `package()`. Use `require()` for dependencies and keep the dependency graph acyclic.
-- Give a MIP package the same name as its import where possible, such as `displaydev` and `wifi_manager`. The `omnipython` install provides the top-level `boardweb` module on MIP and PyPI. The `omnipython` namespace spans `omnipython-core`, `omnipython-web` (SSDP) and `omnipython-mp4mux`. PyPI distributions keep their `omnipython-*` naming.
+- Give a MIP package the same name as its import where possible, such as `displaydev` and `wifi_manager`. Import the modules installed by `omnipython` directly, such as `boardweb`, `boardssdp` and `inputevents`. The `omnipython` package provides the release version. PyPI distributions keep their `omnipython-*` naming.
 - `omnipython` depends on all the board families except `bledev`, plus `endpointkit`. Install `bledev` when you use Bluetooth LE.
 - List host backends from `lib/` in [`mip-split.toml`](mip-split.toml). `omnipython-desktop` ships them with `utils/` and depends on `omnipython`. A standalone package's `host-only` modules ship as `<name>-desktop` and come with `omnipython-desktop`. Run `libbuild.py check` to catch missing or overlapping family files.
 - The index stamps library families and standalone packages with the repository's `VERSION`. Palettes and pdwidgets keep their own versions.

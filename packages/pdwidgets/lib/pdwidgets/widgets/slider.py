@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Slider widget."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import ALIGN, ICON_SIZE
 from ..widget import Widget
@@ -72,9 +72,9 @@ class Slider(ProgressBar):
         self.knob_radius = self.end_radius
 
     def _register_callbacks(self):
-        self.add_event_cb(events.MOUSEBUTTONDOWN, self.event_callback)
-        self.add_event_cb(events.MOUSEBUTTONUP, self.event_callback)
-        self.add_event_cb(events.MOUSEMOTION, self.event_callback)
+        self.add_event_cb(inputevents.MOUSEBUTTONDOWN, self.event_callback)
+        self.add_event_cb(inputevents.MOUSEBUTTONUP, self.event_callback)
+        self.add_event_cb(inputevents.MOUSEMOTION, self.event_callback)
 
     def draw(self, _=None):
         """Draw the slider, including the progress bar and the circular knob."""
@@ -89,9 +89,9 @@ class Slider(ProgressBar):
     def event_callback(self, data, event):
         """Handle user input events like clicks, dragging, and mouse movements."""
         if self.dragging:
-            if event.type == events.MOUSEBUTTONUP:
+            if event.type == inputevents.MOUSEBUTTONUP:
                 self.dragging = False
-            elif event.type == events.MOUSEMOTION:
+            elif event.type == inputevents.MOUSEMOTION:
                 # Adjust the value based on mouse movement while dragging
                 if self.vertical:
                     relative_pos = (
@@ -105,12 +105,12 @@ class Slider(ProgressBar):
 
         elif (
             self._point_in_knob(self.display.translate_point(event.pos))
-            and event.type == events.MOUSEBUTTONDOWN
+            and event.type == inputevents.MOUSEBUTTONDOWN
         ):
             self.dragging = True
         elif (
             self.area.contains(self.display.translate_point(event.pos))
-            and event.type == events.MOUSEBUTTONDOWN
+            and event.type == inputevents.MOUSEBUTTONDOWN
         ):
             # Clicking outside the knob moves the slider by one step
             positive = True

@@ -10,7 +10,7 @@ try:
 except ImportError:
     from multimer import ticks_ms
 
-from omnipython import events
+import inputevents
 from pygraphics import RGB565, Area, FrameBuffer
 
 from ._constants import ALIGN
@@ -247,7 +247,7 @@ class Display(Widget):
         (see `Widget.set_modal`) only affects mouse/touch — key focus is
         independent so sheets/dialogs can still host TextInput fields.
         """
-        if event.type == events.KEYDOWN and self.focus_manager.handle_key(event):
+        if event.type == inputevents.KEYDOWN and self.focus_manager.handle_key(event):
             return
         modal = self._modal
         if modal is not None and modal.visible and event.type in _POINTER_EVENTS:

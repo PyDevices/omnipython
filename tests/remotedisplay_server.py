@@ -16,7 +16,7 @@ import binascii
 import sys
 import time
 
-from omnipython import events
+import inputevents
 from displaydev.remotedisplay import RemoteDisplay
 
 W, H = 100, 60
@@ -48,7 +48,7 @@ def main():
     while time.ticks_diff(time.ticks_ms(), t0) < secs * 1000:
         d.server.poll()
         for e in d.get_events():
-            if e.type == events.MOUSEBUTTONDOWN:
+            if e.type == inputevents.MOUSEBUTTONDOWN:
                 d.fill_rect(e.pos[0], e.pos[1], 3, 3, 0x001F)
                 print("click %d %d" % e.pos)
                 print("crc %08x" % (binascii.crc32(d._raw_buffer) & 0xFFFFFFFF))

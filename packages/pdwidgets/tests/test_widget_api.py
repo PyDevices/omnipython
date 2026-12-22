@@ -6,7 +6,8 @@
 from types import SimpleNamespace
 import unittest
 
-from omnipython import events
+import inputevents
+import pdwidgets
 from pdwidgets.widget import Widget
 
 
@@ -46,14 +47,15 @@ class TestWidgetApi(unittest.TestCase):
         self.assertIsNone(b.parent)
 
     def test_callback_order_data_then_event(self):
+        self.assertIs(pdwidgets.events, inputevents)
         child = Widget(self.root, w=10, h=10)
         seen = []
 
         def cb(data, event):
             seen.append((data, event))
 
-        child.add_event_cb(events.MOUSEBUTTONDOWN, cb)
-        event = SimpleNamespace(type=events.MOUSEBUTTONDOWN, pos=(0, 0))
+        child.add_event_cb(inputevents.MOUSEBUTTONDOWN, cb)
+        event = SimpleNamespace(type=inputevents.MOUSEBUTTONDOWN, pos=(0, 0))
         self.root.handle_event(event, condition=lambda c, e, p: True, point=(0, 0))
         self.assertEqual(len(seen), 1)
         self.assertIs(seen[0][0], child)

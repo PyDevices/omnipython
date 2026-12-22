@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Single-line text input field."""
 
-from omnipython import events, keys
+import inputevents
+import keycodes
 
 from .._constants import PAD, TEXT_SIZE, TEXT_WIDTH
 from ..widget import Widget
@@ -69,8 +70,8 @@ class TextInput(Widget):
         self.display.focus_manager.register(self)
 
     def _register_callbacks(self):
-        self.add_event_cb(events.MOUSEBUTTONDOWN, self._focus)
-        self.add_event_cb(events.KEYDOWN, self._key)
+        self.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._focus)
+        self.add_event_cb(inputevents.KEYDOWN, self._key)
 
     def _focus(self, data=None, event=None):
         """Take keyboard focus via the display FocusManager."""
@@ -83,10 +84,10 @@ class TextInput(Widget):
         if not self.focused or fm.focused is not self:
             return
         key = event.key
-        if key == keys.K_BACKSPACE:
+        if key == keycodes.K_BACKSPACE:
             if self._value:
                 self.value = self._value[:-1]
-        elif key == keys.K_RETURN:
+        elif key == keycodes.K_RETURN:
             self.display.focus_manager.blur()
             TextInput._focused = None
             self.invalidate()

@@ -9,6 +9,7 @@ metadata(
 )
 
 require("omnipython")
+require("displaydev")
 require("pygraphics")
 require("dotstar")
 

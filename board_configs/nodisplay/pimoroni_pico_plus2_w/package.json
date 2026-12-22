@@ -13,6 +13,10 @@
     [
       "omnipython",
       "latest"
+    ],
+    [
+      "boarddev",
+      "latest"
     ]
   ],
   "version": "0.1.0",

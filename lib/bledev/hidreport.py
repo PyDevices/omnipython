@@ -7,9 +7,9 @@
 A HID device describes its own reports: the *report descriptor* (Bluetooth
 calls it the Report Map) says which bits of which report carry which control.
 This module reads one, and turns the device's input reports into the same
-``omnipython.events.Key``, ``omnipython.events.Motion``, ``omnipython.events.Button``, ``omnipython.events.Wheel``,
-``omnipython.events.JoyAxisMotion``, ``omnipython.events.JoyHatMotion`` and
-``omnipython.events.JoyButtonDown``/``Up`` records a keyboard, a mouse or a joystick
+``inputevents.Key``, ``inputevents.Motion``, ``inputevents.Button``, ``inputevents.Wheel``,
+``inputevents.JoyAxisMotion``, ``inputevents.JoyHatMotion`` and
+``inputevents.JoyButtonDown``/``Up`` records a keyboard, a mouse or a joystick
 produces on the desktop through SDL::
 
     from bledev.hidreport import ReportMap, Decoder
@@ -30,7 +30,7 @@ difference between successive reports: modifier releases, key releases, key
 presses, then modifier presses. An ErrorRollOver report is ignored, so the
 eventual releases still balance.
 
-The keyboard table is ``omnipython.keys.hid_keycode``, the one a USB keyboard's keys use too.
+The keyboard table is ``keycodes.hid_keycode``, the one a USB keyboard's keys use too.
 
 **Mice** (the mouse and pointer collections) produce ``MOUSEMOTION``,
 ``MOUSEBUTTONDOWN``/``UP`` and ``MOUSEWHEEL``, in that order within a report,
@@ -42,8 +42,8 @@ numbered as SDL does: 1 left, 2 middle, 3 right (HID calls right 2 and middle
 event's ``buttons`` is the ``(left, middle, right)`` held before that report,
 so a press that arrives with a move reads as the move, then the press.
 
-**Consumer controls** (media keys, remotes) become ``omnipython.events.Key`` as well,
-with ``omnipython.keys.K_VOLUMEUP`` and friends, and ``scancode`` set to the extended
+**Consumer controls** (media keys, remotes) become ``inputevents.Key`` as well,
+with ``keycodes.K_VOLUMEUP`` and friends, and ``scancode`` set to the extended
 usage (``0x000C00E9`` for volume up). A usage with no key constant arrives
 with ``key=None`` and name ``"Unknown"``, as a USB keyboard's do.
 
@@ -55,8 +55,8 @@ Buttons are numbered from 0 (Button 1 is button 0). A hat is an ``(x, y)``
 tuple, y up, ``(0, 0)`` when centred, like pygame.
 """
 
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 
 # Main item kinds, numbered as the HOGP Report Reference descriptor numbers them.
 INPUT = 1
@@ -377,11 +377,11 @@ class ReportMap:
 # ---------------------------------------------------------------- key tables
 
 # HID keyboard usage -> keycode, and the modifier byte -> KMOD mask. The table
-# is keys.py's, the one a USB keyboard's keys use as well, so a key
+# is keycodes.py's, the one a USB keyboard's keys use as well, so a key
 # reads the same whichever way it arrived.
-keycode = keys.hid_keycode
-modifier_mask = keys.hid_modifiers
-_MODIFIERS = keys.HID_MODIFIERS
+keycode = keycodes.hid_keycode
+modifier_mask = keycodes.hid_modifiers
+_MODIFIERS = keycodes.HID_MODIFIERS
 
 
 # Consumer page usage -> keys constant name.
@@ -396,9 +396,9 @@ _CONSUMER = {
 
 
 def consumer_keycode(usage):
-    """The ``keys.K_*`` code for a consumer-page usage (``0xE9``, not extended), or ``None``."""
+    """The ``keycodes.K_*`` code for a consumer-page usage (``0xE9``, not extended), or ``None``."""
     name = _CONSUMER.get(usage)
-    return getattr(keys, name, None) if name else None
+    return getattr(keycodes, name, None) if name else None
 
 
 # Axis order: desktop X..Wheel, then the simulation page.
@@ -548,7 +548,7 @@ class Decoder:
             value = 2.0 * (raw - lo) / (hi - lo) - 1.0
             if self._axes.get(index, 0.0) != value:
                 self._axes[index] = value
-                out.append(events.JoyAxisMotion(events.JOYAXISMOTION, self.instance_id, index, value))
+                out.append(inputevents.JoyAxisMotion(inputevents.JOYAXISMOTION, self.instance_id, index, value))
         for f, n, index in ht:
             raw = f.raw(data, n)
             span = f.logical_max - f.logical_min + 1
@@ -557,7 +557,7 @@ class Decoder:
             value = table[pos] if table is not None and 0 <= pos < span else (0, 0)
             if self._hats.get(index, (0, 0)) != value:
                 self._hats[index] = value
-                out.append(events.JoyHatMotion(events.JOYHATMOTION, self.instance_id, index, value))
+                out.append(inputevents.JoyHatMotion(inputevents.JOYHATMOTION, self.instance_id, index, value))
         ups, downs = [], []
         for f, n, button in bt:
             pressed = f.raw(data, n) != 0
@@ -565,9 +565,9 @@ class Decoder:
                 self._buttons[button] = pressed
                 (downs if pressed else ups).append(button)
         for b in sorted(ups):
-            out.append(events.JoyButtonUp(events.JOYBUTTONUP, self.instance_id, b))
+            out.append(inputevents.JoyButtonUp(inputevents.JOYBUTTONUP, self.instance_id, b))
         for b in sorted(downs):
-            out.append(events.JoyButtonDown(events.JOYBUTTONDOWN, self.instance_id, b))
+            out.append(inputevents.JoyButtonDown(inputevents.JOYBUTTONDOWN, self.instance_id, b))
         if ms:
             self._mouse(ms, data, out)
         return tuple(out)
@@ -606,15 +606,15 @@ class Decoder:
         for i in range(8):
             if was & (1 << i) and not mod_bits & (1 << i):
                 code = _MODIFIERS[i][1]
-                out.append(events.Key(events.KEYUP, keys.keyname(code), code, mod, 0xE0 + i, None))
+                out.append(inputevents.Key(inputevents.KEYUP, keycodes.keyname(code), code, mod, 0xE0 + i, None))
         for u in sorted(self._held - now):
-            out.append(_key(events.KEYUP, u, keycode(u), mod))
+            out.append(_key(inputevents.KEYUP, u, keycode(u), mod))
         for u in sorted(now - self._held):
-            out.append(_key(events.KEYDOWN, u, keycode(u), mod))
+            out.append(_key(inputevents.KEYDOWN, u, keycode(u), mod))
         for i in range(8):
             if mod_bits & (1 << i) and not was & (1 << i):
                 code = _MODIFIERS[i][1]
-                out.append(events.Key(events.KEYDOWN, keys.keyname(code), code, mod, 0xE0 + i, None))
+                out.append(inputevents.Key(inputevents.KEYDOWN, keycodes.keyname(code), code, mod, 0xE0 + i, None))
         self._held = now
         self._mod_bits = mod_bits
 
@@ -663,14 +663,14 @@ class Decoder:
                 y = min(max(y, 0), self.bounds[1] - 1)
             self._pointer = (x, y)
             state = (1 if 1 in was else 0, 1 if 2 in was else 0, 1 if 3 in was else 0)
-            out.append(events.Motion(events.MOUSEMOTION, (x, y), (dx, dy), state, False, None))
+            out.append(inputevents.Motion(inputevents.MOUSEMOTION, (x, y), (dx, dy), state, False, None))
         for b in sorted(was - held):
-            out.append(events.Button(events.MOUSEBUTTONUP, (x, y), b, False, None))
+            out.append(inputevents.Button(inputevents.MOUSEBUTTONUP, (x, y), b, False, None))
         for b in sorted(held - was):
-            out.append(events.Button(events.MOUSEBUTTONDOWN, (x, y), b, False, None))
+            out.append(inputevents.Button(inputevents.MOUSEBUTTONDOWN, (x, y), b, False, None))
         self._mouse_buttons = held
         if wheel or pan:
-            out.append(events.Wheel(events.MOUSEWHEEL, False, pan, wheel,
+            out.append(inputevents.Wheel(inputevents.MOUSEWHEEL, False, pan, wheel,
                                     float(pan), float(wheel), False, None))
 
     def _consumer_keys(self, elements, data, out):
@@ -690,16 +690,16 @@ class Decoder:
         now = frozenset(now)
         mod = modifier_mask(self._mod_bits)
         for u in sorted(self._consumer - now):
-            out.append(_key(events.KEYUP, (PAGE_CONSUMER << 16) | u, consumer_keycode(u), mod))
+            out.append(_key(inputevents.KEYUP, (PAGE_CONSUMER << 16) | u, consumer_keycode(u), mod))
         for u in sorted(now - self._consumer):
-            out.append(_key(events.KEYDOWN, (PAGE_CONSUMER << 16) | u, consumer_keycode(u), mod))
+            out.append(_key(inputevents.KEYDOWN, (PAGE_CONSUMER << 16) | u, consumer_keycode(u), mod))
         self._consumer = now
 
 
 def _key(kind, scancode, code, mod):
-    return events.Key(
+    return inputevents.Key(
         kind,
-        keys.keyname(code) if code is not None else "Unknown",
+        keycodes.keyname(code) if code is not None else "Unknown",
         code,
         mod,
         scancode,

@@ -33,6 +33,18 @@
     [
       "omnipython",
       "latest"
+    ],
+    [
+      "audiodev",
+      "latest"
+    ],
+    [
+      "boarddev",
+      "latest"
+    ],
+    [
+      "displaydev",
+      "latest"
     ]
   ],
   "version": "0.2",

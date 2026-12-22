@@ -39,9 +39,8 @@ omip.install("pdwidgets")
 `omip` comes with OmniPython firmware. On other MicroPython firmware, run
 `mip.install("github:PyDevices/omnipython/lib/omip.py")` once to put it on the board.
 
-This also installs `omnipython-core`, `pygraphics` and `palettes`. Your board
-also needs its board config, which says how its display and
-touch are wired; installing it brings OmniPython with it. The
+This also installs `omnipython`, `appdev`, `pygraphics` and `palettes`.
+Install your board config to use its display and touch hardware. The
 [OmniPython docs](https://github.com/PyDevices/omnipython/blob/main/docs/index.md) list
 every board config.
 

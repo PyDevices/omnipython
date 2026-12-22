@@ -21,7 +21,7 @@ resolves `upstream` dependencies from `micropython-lib`:
 ```python
 import omip
 
-omip.install("omnipython-core")
+omip.install("omnipython")
 ```
 
 To install the curated stock libraries compiled as `.mpy` from the package
@@ -87,9 +87,8 @@ is the guide: what the firmware already has so you do not install it twice,
 how to let the board fetch its own files over Wi-Fi instead of feeding them
 down a serial line, and the handful of traps that look like broken hardware.
 
-Install the library family you use, such as `wifi_manager`, or choose
-`omnipython` for the full board library bundle. Install `bledev` separately
-when you need Bluetooth LE. Each package brings its dependencies.
+Install each library family your program uses, such as `wifi_manager` for
+Wi-Fi setup or `bledev` for Bluetooth LE. Each package brings its dependencies.
 
 ```python
 import omip
@@ -97,7 +96,8 @@ import omip
 omip.install("wifi_manager")
 ```
 
-Install `omnipython` to use the shared HTTP server on your board.
+Install `omnipython` for `boardweb`, `backends`, `inputevents`, `keycodes`,
+`avmp4mux`, `orientation`, `netsockets` and `boardssdp`.
 
 ```python
 import omip
@@ -105,12 +105,17 @@ import omip
 omip.install("omnipython")
 ```
 
-In your program, use `import boardweb` for the server and
-`from omnipython import ssdp` for discovery. On CPython, `pip install omnipython`
-provides the same imports.
+Import those modules by their top-level names. `omnipython.__version__` gives
+the installed version. On CPython, `pip install omnipython` provides the same
+imports.
+
+If your writable installation still uses dotted imports, install the current
+`omip` and restart the interpreter before updating `omnipython` and the other
+installed families together. If you installed `omnipython-stock`, update that
+package to replace its complete set of files.
 
 Board installers live in this repository. Select the matching directory and
-install it from GitHub; `omip` finds its `omnipython` dependency on the index:
+install it from GitHub. `omip` finds its library dependencies on the index:
 
 ```python
 import omip

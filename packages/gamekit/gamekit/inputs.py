@@ -5,10 +5,10 @@
 # Board code formats with %, as the other board libraries do.
 # ruff: noqa: UP031
 
-"""`keys`, `keyboard` and `mouse`, fed by ``omnipython.events``, with gamepad and touch standing in for keys."""
+"""`keys`, `keyboard` and `mouse`, fed by ``inputevents``, with gamepad and touch standing in for keys."""
 
-from omnipython import events as ev
-from omnipython import keys as _k
+import inputevents as ev
+import keycodes as _k
 
 
 class Keys:

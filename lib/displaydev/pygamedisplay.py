@@ -19,8 +19,8 @@ from displaydev._desktop import (
     desktop_work_area,
     maximized_auto_scale,
 )
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 
 __all__ = ["PGDisplay", "get_events", "poll_event"]
 
@@ -84,7 +84,7 @@ def _panel_size(window=None):
 def _handle_window_close(window):
     display = _display_for_window(window)
     if display is None or display is _pg_displays[0] or len(_pg_displays) <= 1:
-        return events.Quit(events.QUIT)
+        return inputevents.Quit(inputevents.QUIT)
     app = getattr(display, "app", None)
     if app is not None and callable(getattr(app, "remove_display", None)):
         app.remove_display(display)
@@ -104,12 +104,12 @@ def _convert(e):  # noqa: PLR0911 — one return per pygame event type
     """Convert a pygame event to an events namedtuple."""
     t = e.type
     if t == pg.QUIT:
-        return events.Quit(events.QUIT)
+        return inputevents.Quit(inputevents.QUIT)
     if t == getattr(pg, "WINDOWCLOSE", -1):
         return _handle_window_close(getattr(e, "window", None))
     win = _window_id_of(getattr(e, "window", None))
     if t == pg.MOUSEMOTION:
-        return events.Motion(
+        return inputevents.Motion(
             t,
             e.pos,
             e.rel,
@@ -118,7 +118,7 @@ def _convert(e):  # noqa: PLR0911 — one return per pygame event type
             win,
         )
     if t in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
-        return events.Button(
+        return inputevents.Button(
             t,
             e.pos,
             e.button,
@@ -132,9 +132,9 @@ def _convert(e):  # noqa: PLR0911 — one return per pygame event type
         fx = float(getattr(e, "x", 0.0))
         fy = float(getattr(e, "y", 0.0))
         fid = int(getattr(e, "finger_id", getattr(e, "finger", 0)))
-        return events.Finger(t, (int(fx * w), int(fy * h)), fid, win)
+        return inputevents.Finger(t, (int(fx * w), int(fy * h)), fid, win)
     if t == pg.MOUSEWHEEL:
-        return events.Wheel(
+        return inputevents.Wheel(
             t,
             bool(getattr(e, "flipped", False)),
             getattr(e, "x", 0),
@@ -148,18 +148,18 @@ def _convert(e):  # noqa: PLR0911 — one return per pygame event type
         # Match browser / SDL backends: drop OS auto-repeat KEYDOWNs.
         if t == pg.KEYDOWN and getattr(e, "repeat", False):
             return None
-        return events.Key(t, _pg_key_name(e.key), e.key, e.mod, getattr(e, "scancode", 0), win)
+        return inputevents.Key(t, _pg_key_name(e.key), e.key, e.mod, getattr(e, "scancode", 0), win)
     if t == pg.JOYAXISMOTION:
-        return events.JoyAxisMotion(t, e.instance_id, e.axis, e.value / 32767.0)
+        return inputevents.JoyAxisMotion(t, e.instance_id, e.axis, e.value / 32767.0)
     if t == pg.JOYBALLMOTION:
-        return events.JoyBallMotion(t, e.instance_id, e.ball, e.rel)
+        return inputevents.JoyBallMotion(t, e.instance_id, e.ball, e.rel)
     if t == pg.JOYHATMOTION:
-        return events.JoyHatMotion(t, e.instance_id, e.hat, e.value)
+        return inputevents.JoyHatMotion(t, e.instance_id, e.hat, e.value)
     if t == pg.JOYBUTTONDOWN:
-        return events.JoyButtonDown(t, e.instance_id, e.button)
+        return inputevents.JoyButtonDown(t, e.instance_id, e.button)
     if t == pg.JOYBUTTONUP:
-        return events.JoyButtonUp(t, e.instance_id, e.button)
-    return events.Unknown(t)
+        return inputevents.JoyButtonUp(t, e.instance_id, e.button)
+    return inputevents.Unknown(t)
 
 
 _REPAINT_EVENTS = (getattr(pg, "WINDOWSIZECHANGED", -1), getattr(pg, "WINDOWEXPOSED", -1))
@@ -173,7 +173,7 @@ def _process_pg_event(e):
         if display is not None:
             display._repaint()
         return None
-    if e.type == getattr(pg, "WINDOWCLOSE", -1) or e.type in events.filter:
+    if e.type == getattr(pg, "WINDOWCLOSE", -1) or e.type in inputevents.filter:
         return _convert(e)
     return None
 
@@ -252,7 +252,7 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
     """
 
     needs_refresh = True
-    quit_chord = (keys.K_q, keys.KMOD_CTRL)
+    quit_chord = (keycodes.K_q, keycodes.KMOD_CTRL)
 
     def __init__(
         self,

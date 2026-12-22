@@ -63,7 +63,7 @@ for you.
 [`appdev/lvgl.py`](https://github.com/PyDevices/omnipython/blob/main/lib/appdev/lvgl.py) is the LVGL coordinator. It
 lives in this repository's `lib/` and ships with `omnipython` (the mip package,
 the wheel, and the frozen module in a omnipython-builds build), beside the
-`board_config` idiom, `appdev`, `omnipython.events`, `omnipython.keys` and `multimer` it needs. The
+`board_config` idiom, `appdev`, `inputevents`, `keycodes` and `multimer` it needs. The
 sister projects carry only `lvgl` and `fs_driver`
 ([loading fonts at runtime](https://github.com/PyDevices/omnipython-lvgl/blob/main/docs/reference/fonts.md)).
 

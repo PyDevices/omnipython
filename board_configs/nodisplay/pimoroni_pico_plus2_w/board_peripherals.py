@@ -59,12 +59,12 @@ def i2c():
 
 def keypad():
     """The BOOT switch as the Enter key, for a board config to give the app as ``keypad``."""
-    from omnipython import keys
+    import keycodes
     from keypad_gpio import GPIOButtons
     from machine import Pin
 
     # The board's own resistor holds GP45 high.
-    return GPIOButtons({"boot": (Pin(_BUTTON, Pin.IN), keys.K_RETURN)})
+    return GPIOButtons({"boot": (Pin(_BUTTON, Pin.IN), keycodes.K_RETURN)})
 
 
 def wlan():

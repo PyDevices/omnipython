@@ -45,6 +45,22 @@
     [
       "omnipython",
       ">=0.8.3.dev4"
+    ],
+    [
+      "audiodev",
+      "latest"
+    ],
+    [
+      "boarddev",
+      "latest"
+    ],
+    [
+      "canio",
+      "latest"
+    ],
+    [
+      "displaydev",
+      "latest"
     ]
   ],
   "version": "0.4",

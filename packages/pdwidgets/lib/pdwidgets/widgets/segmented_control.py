@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """SegmentedControl — exclusive pill buttons."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import PAD, TEXT_SIZE, TEXT_WIDTH
 from ..widget import Widget
@@ -69,7 +69,7 @@ class SegmentedControl(Widget):
         return self._style
 
     def _register_callbacks(self):
-        self.add_event_cb(events.MOUSEBUTTONDOWN, self._tap)
+        self.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._tap)
 
     def _tap(self, data=None, event=None):
         pa = self.padded_area

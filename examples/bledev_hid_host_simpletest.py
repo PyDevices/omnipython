@@ -28,8 +28,8 @@ import asyncio
 import bledev
 import bledev.auto
 import bledev.hid
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 
 # Change these to match your setup.
 KEYBOARD = "PyDevices Keyboard"  # the name the keyboard advertises
@@ -53,9 +53,9 @@ async def main():
             break
         for event in batch:
             # Skip releases, and the Shift and Ctrl keys' own presses.
-            if event.type != events.KEYDOWN or keys.K_LCTRL <= event.key <= keys.K_RGUI:
+            if event.type != inputevents.KEYDOWN or keycodes.K_LCTRL <= event.key <= keycodes.K_RGUI:
                 continue
-            if event.mod & keys.KMOD_SHIFT:
+            if event.mod & keycodes.KMOD_SHIFT:
                 print("Shift+" + event.name)
             else:
                 print(event.name)

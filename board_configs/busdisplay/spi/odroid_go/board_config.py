@@ -11,7 +11,7 @@ from machine import ADC, Pin
 from spibus import SPIBus
 
 
-from omnipython import keys
+import keycodes
 
 display_bus = SPIBus(
     id=2,
@@ -47,11 +47,11 @@ display_drv = ILI9341(
 # Hardkernel ODROID-GO button / joystick map
 keypad = GPIOButtons(
     {
-        "a": (Pin(32, Pin.IN, Pin.PULL_UP), keys.K_a),
-        "b": (Pin(33, Pin.IN, Pin.PULL_UP), keys.K_b),
-        "menu": (Pin(13, Pin.IN, Pin.PULL_UP), keys.K_ESCAPE),
-        "select": (Pin(27, Pin.IN, Pin.PULL_UP), keys.K_SPACE),
-        "start": (Pin(39, Pin.IN, Pin.PULL_UP), keys.K_RETURN),
+        "a": (Pin(32, Pin.IN, Pin.PULL_UP), keycodes.K_a),
+        "b": (Pin(33, Pin.IN, Pin.PULL_UP), keycodes.K_b),
+        "menu": (Pin(13, Pin.IN, Pin.PULL_UP), keycodes.K_ESCAPE),
+        "select": (Pin(27, Pin.IN, Pin.PULL_UP), keycodes.K_SPACE),
+        "start": (Pin(39, Pin.IN, Pin.PULL_UP), keycodes.K_RETURN),
     }
 )
 joystick = GPIOJoystick(

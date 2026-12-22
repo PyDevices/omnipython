@@ -7,11 +7,11 @@ Quick start::
 
     import board_config
     import appdev
-    from omnipython import events
+    import inputevents
 
     app = appdev.App(board_config)
 
-    @app.on(events.KEYDOWN)
+    @app.on(inputevents.KEYDOWN)
     def on_key(e):
         print("Key pressed:", e.key)
 

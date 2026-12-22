@@ -47,7 +47,19 @@
   ],
   "deps": [
     [
+      "alarm",
+      "latest"
+    ],
+    [
+      "boarddev",
+      "latest"
+    ],
+    [
       "omnipython",
+      "latest"
+    ],
+    [
+      "displaydev",
       "latest"
     ]
   ],

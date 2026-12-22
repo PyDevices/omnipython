@@ -15,7 +15,7 @@ import mmap
 import os
 import struct
 
-from omnipython import keys
+import keycodes
 from displaydev.fbdisplay import FBDisplay
 
 FB_NAME = "fb_ili9340"  # the panel's framebuffer driver, as the kernel names it
@@ -24,7 +24,7 @@ BUTTON_PREFIX = "button@"  # one input device per gpio-key overlay
 
 # Linux key codes the overlays send, top button to bottom, and the keys
 # they stand for here.
-BUTTON_KEYS = {30: keys.K_a, 48: keys.K_b, 46: keys.K_c, 32: keys.K_d}
+BUTTON_KEYS = {30: keycodes.K_a, 48: keycodes.K_b, 46: keycodes.K_c, 32: keycodes.K_d}
 
 _FBIOGET_VSCREENINFO = 0x4600
 _EVENT = struct.Struct("llHHi")  # struct input_event

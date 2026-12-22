@@ -12,7 +12,7 @@ directly; this factory is convenience only.
 Returns the display driver directly. Desktop drivers expose ``get_events`` for
 ``appdev.App(host_read=...)``.
 
-The host backends are rows of the `omnipython.backends` registry, so a backend of your
+The host backends are rows of the `backends` registry, so a backend of your
 own can join them. See "Write your own backend" in docs/guides/displays.md.
 """
 
@@ -20,7 +20,7 @@ import boarddev
 
 import sys
 
-from omnipython import backends
+import backends
 
 __all__ = ["AutoDisplay", "host_kind"]
 
@@ -253,7 +253,7 @@ def AutoDisplay(
 
     The search order is the ``OMNIPYTHON_DISPLAY`` environment
     variable, then the backends a board config asked for with ``require``, then the ones in
-    the box. See `omnipython.backends`.
+    the box. See `backends`.
 
     Returns:
         A ``PSDisplay``, ``JNDisplay``, ``WinDisplay``, ``PGDisplay``, or

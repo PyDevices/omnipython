@@ -17,7 +17,7 @@ and CPython 3.12.3.
 """
 
 import displaydev.auto
-from omnipython import backends
+import backends
 
 # Each candidate names the factory that would open the display.
 print("Registered:", backends.names("display"))

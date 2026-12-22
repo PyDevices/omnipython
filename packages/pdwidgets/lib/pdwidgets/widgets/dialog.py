@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Modal dialog widget."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import ALIGN, ICON_SIZE, PAD
 from .._util import _root_screen
@@ -98,7 +98,7 @@ class Dialog(Widget):
                 label=lbl,
                 radius=6,
             )
-            btn.add_event_cb(events.MOUSEBUTTONDOWN, self._make_result(lbl))
+            btn.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._make_result(lbl))
 
     def _make_result(self, label):
         """Return a callback that reports ``label`` and closes the dialog."""

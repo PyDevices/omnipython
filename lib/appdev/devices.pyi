@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Device adapters and input mappers for appdev."""
 
-from omnipython import events
+import inputevents
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from typing import Any, Protocol, TypeAlias
 
@@ -20,19 +20,19 @@ REVERSE_X: int
 REVERSE_Y: int
 
 _Event: TypeAlias = (
-    events.Motion
-    | events.Button
-    | events.Wheel
-    | events.Key
-    | events.Quit
-    | events.Unknown
-    | events.Any
-    | events.JoyAxisMotion
-    | events.JoyButtonUp
-    | events.JoyButtonDown
-    | events.JoyHatMotion
-    | events.JoyBallMotion
-    | events.Finger
+    inputevents.Motion
+    | inputevents.Button
+    | inputevents.Wheel
+    | inputevents.Key
+    | inputevents.Quit
+    | inputevents.Unknown
+    | inputevents.Any
+    | inputevents.JoyAxisMotion
+    | inputevents.JoyButtonUp
+    | inputevents.JoyButtonDown
+    | inputevents.JoyHatMotion
+    | inputevents.JoyBallMotion
+    | inputevents.Finger
 )
 
 # One touch sample: a single point (x, y, ...), several points, or nothing when untouched.
@@ -119,10 +119,10 @@ class Keyboard(Device):
 
     caps: bool
     on_caps: Callable[[bool], Any] | None
-    def __init__(self, read: Callable[[], Iterable[events.Key] | None] | None = None, on_caps: Callable[[bool], Any] | None = None) -> None: ...
+    def __init__(self, read: Callable[[], Iterable[inputevents.Key] | None] | None = None, on_caps: Callable[[bool], Any] | None = None) -> None: ...
     @property
     def has_pending(self) -> bool: ...
-    def feed(self, event: events.Key) -> None: ...
+    def feed(self, event: inputevents.Key) -> None: ...
     def feed_hid(self, down: bool, usage: int, modifiers: int = 0) -> None: ...
     def poll(self, *args: Any) -> list[_Event]: ...
 

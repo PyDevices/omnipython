@@ -7,7 +7,7 @@
 From the repository root:
 
     python tools/check_stubs.py              # every stub
-    python tools/check_stubs.py events keys  # mypy over all, stubtest on these
+    python tools/check_stubs.py inputevents keycodes  # mypy over all, stubtest on these
 
 First it copies every `.pyi` into a scratch folder, which is how a wheel carries
 them, and runs mypy over the copy, so a stub that doesn't parse or contradicts

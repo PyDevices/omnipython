@@ -23,7 +23,15 @@
   ],
   "deps": [
     [
+      "boarddev",
+      "latest"
+    ],
+    [
       "omnipython",
+      "latest"
+    ],
+    [
+      "displaydev",
       "latest"
     ]
   ],

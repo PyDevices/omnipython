@@ -8,7 +8,7 @@ appdev.lvgl - LVGL displaydev/input wiring and event loop for PyDevices.
 
 Call ``start()`` to wire LVGL to the app's display; importing does nothing
 else. It lives in PyDevices/omnipython (``lib/appdev/lvgl.py``) because it is
-OmniPython plumbing: it needs ``appdev``, ``displaydev``, ``omnipython.events``, ``omnipython.keys``,
+OmniPython plumbing: it needs ``appdev``, ``displaydev``, ``inputevents``, ``keycodes``,
 ``multimer`` and the ``board_config`` idiom, and ships with them in the
 ``omnipython`` mip package, the ``omnipython`` wheel and the frozen
 ``omnipython`` module. The LVGL bindings (lvgl-bindings and the lvgl-micropython,
@@ -54,8 +54,8 @@ import lvgl as lv
 _LV_NESTING = getattr(lv, "_nesting", None)
 
 import appdev
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 import multimer
 from multimer import ticks_diff, ticks_ms
 
@@ -95,7 +95,7 @@ class InputDevice:
     """Small input adapter used only by the LVGL bridge."""
 
     type = -1
-    responses = events.filter
+    responses = inputevents.filter
 
     def __init__(self, read=None, data=None, read2=None, data2=None):
         self._read = read if read is not None else lambda: None
@@ -138,7 +138,7 @@ class InputDevice:
         if raw is None:
             return []
         result = raw if isinstance(raw, list) else [raw]
-        result = [event for event in result if event.type in events.filter]
+        result = [event for event in result if event.type in inputevents.filter]
         for event in result:
             for callback, event_types in tuple(self._callbacks):
                 if event_types is None or event.type in event_types:
@@ -152,7 +152,7 @@ class HostInput(InputDevice):
     type = HOST
 
     def __init__(self, host_read, display=None, event_filter=None):
-        super().__init__(read=host_read, data=display, data2=event_filter or events.filter)
+        super().__init__(read=host_read, data=display, data2=event_filter or inputevents.filter)
         self.scale = getattr(display, "touch_scale", 1) if display is not None else 1
         self._quit_chord_ok = hasattr(display, "quit_chord")
 
@@ -177,24 +177,24 @@ class HostInput(InputDevice):
         quit_chord = self._data.quit_chord if self._quit_chord_ok else None
         chord_key = quit_chord[0] if quit_chord else None
         for event in incoming:
-            if event.type == events.KEYDOWN and keys.chord_matches(
+            if event.type == inputevents.KEYDOWN and keycodes.chord_matches(
                 quit_chord, event.key, event.mod
             ):
-                event = events.Quit(events.QUIT)
-            elif event.type == events.KEYUP and quit_chord and event.key == chord_key:
+                event = inputevents.Quit(inputevents.QUIT)
+            elif event.type == inputevents.KEYUP and quit_chord and event.key == chord_key:
                 continue
             if event.type not in self._data2:
                 continue
             if event.type in (
-                events.MOUSEMOTION,
-                events.MOUSEBUTTONDOWN,
-                events.MOUSEBUTTONUP,
+                inputevents.MOUSEMOTION,
+                inputevents.MOUSEBUTTONDOWN,
+                inputevents.MOUSEBUTTONUP,
             ):
                 scale = self._touch_scale_for(getattr(event, "window", None))
                 if scale and scale != 1:
                     pos = (int(event.pos[0] // scale), int(event.pos[1] // scale))
-                    if event.type == events.MOUSEMOTION:
-                        event = events.Motion(
+                    if event.type == inputevents.MOUSEMOTION:
+                        event = inputevents.Motion(
                             event.type,
                             pos,
                             (event.rel[0] // scale, event.rel[1] // scale),
@@ -203,7 +203,7 @@ class HostInput(InputDevice):
                             event.window,
                         )
                     else:
-                        event = events.Button(
+                        event = inputevents.Button(
                             event.type, pos, event.button, event.touch, event.window
                         )
             result.append(event)
@@ -228,7 +228,7 @@ class TouchInput(InputDevice):
     """Adapt a board touch callable to pointer events for LVGL."""
 
     type = POINTER
-    responses = (events.MOUSEMOTION, events.MOUSEBUTTONDOWN, events.MOUSEBUTTONUP)
+    responses = (inputevents.MOUSEMOTION, inputevents.MOUSEBUTTONDOWN, inputevents.MOUSEBUTTONUP)
 
     def __init__(self, read, display, rotation_table=None):
         super().__init__(read=read, data=display, data2=rotation_table)
@@ -270,9 +270,9 @@ class TouchInput(InputDevice):
             previous = self._state
             self._state = (x, y)
             if previous is None:
-                return events.Button(events.MOUSEBUTTONDOWN, self._state, 1, False, None)
-            return events.Motion(
-                events.MOUSEMOTION,
+                return inputevents.Button(inputevents.MOUSEBUTTONDOWN, self._state, 1, False, None)
+            return inputevents.Motion(
+                inputevents.MOUSEMOTION,
                 self._state,
                 (x - previous[0], y - previous[1]),
                 (1, 0, 0),
@@ -282,7 +282,7 @@ class TouchInput(InputDevice):
         if self._state is not None:
             previous = self._state
             self._state = None
-            return events.Button(events.MOUSEBUTTONUP, previous, 1, False, None)
+            return inputevents.Button(inputevents.MOUSEBUTTONUP, previous, 1, False, None)
         return None
 
 
@@ -290,7 +290,7 @@ class KeypadInput(InputDevice):
     """Adapt a pressed-key collection to KEYDOWN/KEYUP events."""
 
     type = KEYPAD
-    responses = (events.KEYDOWN, events.KEYUP)
+    responses = (inputevents.KEYDOWN, inputevents.KEYUP)
 
     def __init__(self, read):
         super().__init__(read=read)
@@ -298,7 +298,7 @@ class KeypadInput(InputDevice):
 
     @staticmethod
     def _name(key):
-        name = keys.keyname(key)
+        name = keycodes.keyname(key)
         if name != "Unknown":
             return name
         if isinstance(key, int) and 32 <= key <= 126:
@@ -311,12 +311,12 @@ class KeypadInput(InputDevice):
         if released:
             key = released.pop()
             self._state.remove(key)
-            return events.Key(events.KEYUP, self._name(key), key, 0, 0, None)
+            return inputevents.Key(inputevents.KEYUP, self._name(key), key, 0, 0, None)
         pressed = current - self._state
         if pressed:
             key = pressed.pop()
             self._state.add(key)
-            return events.Key(events.KEYDOWN, self._name(key), key, 0, 0, None)
+            return inputevents.Key(inputevents.KEYDOWN, self._name(key), key, 0, 0, None)
         return None
 
 
@@ -324,7 +324,7 @@ class EncoderInput(InputDevice):
     """Adapt an encoder position and optional button to LVGL events."""
 
     type = ENCODER
-    responses = (events.MOUSEWHEEL, events.MOUSEBUTTONDOWN, events.MOUSEBUTTONUP)
+    responses = (inputevents.MOUSEWHEEL, inputevents.MOUSEBUTTONDOWN, inputevents.MOUSEBUTTONUP)
 
     def __init__(self, read, button_read=None, button=2):
         super().__init__(read=read, read2=button_read, data=button)
@@ -335,8 +335,8 @@ class EncoderInput(InputDevice):
         pressed = self._read2()
         if pressed != last_pressed:
             self._state = (last_pos, pressed)
-            return events.Button(
-                events.MOUSEBUTTONDOWN if pressed else events.MOUSEBUTTONUP,
+            return inputevents.Button(
+                inputevents.MOUSEBUTTONDOWN if pressed else inputevents.MOUSEBUTTONUP,
                 (0, 0),
                 self._data,
                 False,
@@ -347,8 +347,8 @@ class EncoderInput(InputDevice):
             steps = pos - last_pos
             self._state = (pos, last_pressed)
             if self._data % 2 == 0:
-                return events.Wheel(events.MOUSEWHEEL, False, 0, steps, 0, steps, False, None)
-            return events.Wheel(events.MOUSEWHEEL, False, steps, 0, steps, 0, False, None)
+                return inputevents.Wheel(inputevents.MOUSEWHEEL, False, 0, steps, 0, steps, False, None)
+            return inputevents.Wheel(inputevents.MOUSEWHEEL, False, steps, 0, steps, 0, False, None)
         return None
 
 
@@ -364,7 +364,7 @@ def take_keys(callback):
     window's keyboard, or the browser showing a
     `RemoteDisplay <displaydev.remotedisplay.RemoteDisplay>`. A terminal
     takes them while it's open, so typing reaches it and not the focused
-    widget. ``callback(event)`` gets each ``omnipython.events.Key``, down and up, from
+    widget. ``callback(event)`` gets each ``inputevents.Key``, down and up, from
     LVGL's input timer. The newest taker gets them until `give_back_keys`.
 
     Returns:
@@ -394,9 +394,9 @@ def on_key(callback):
     from a plain M (a focused text area types the "m"), and it never sees
     F9. ``callback(chord, event)`` is called for each key going down, from
     any keyboard LVGL reads (the display's own, a USB or Bluetooth one, a
-    cast's), with *chord* as `omnipython.keys.chord_name` names it
+    cast's), with *chord* as `keycodes.chord_name` names it
     (``"ctrl+m"``, ``"f9"``, ``"escape"``, ``"7"``) and *event* the
-    ``omnipython.events.Key``. LVGL still gets the key too. A key the
+    ``inputevents.Key``. LVGL still gets the key too. A key the
     `take_keys` taker gets doesn't come here. Hold on to *callback* to give it
     up with `off_key`.
     """
@@ -415,9 +415,9 @@ def _chord_of(event, mods):
     character (Shift+= is ``"+"``) and a Ctrl, Alt or GUI chord keeps them."""
     key = event.key
     mod = (getattr(event, "mod", 0) or 0) | mods
-    if isinstance(key, int) and 32 < key < 127 and not mod & (keys.KMOD_CTRL | keys.KMOD_ALT | keys.KMOD_GUI):
-        return keys.chord_name(_apply_mods(key, mod), 0)
-    return keys.chord_name(key, mod)
+    if isinstance(key, int) and 32 < key < 127 and not mod & (keycodes.KMOD_CTRL | keycodes.KMOD_ALT | keycodes.KMOD_GUI):
+        return keycodes.chord_name(_apply_mods(key, mod), 0)
+    return keycodes.chord_name(key, mod)
 
 
 class VirtualDevices:
@@ -454,9 +454,9 @@ class VirtualDevices:
 
         def add_event(self, event):
             if (
-                event.type == events.MOUSEWHEEL
+                event.type == inputevents.MOUSEWHEEL
                 and self._fifo
-                and self._fifo[-1].type == events.MOUSEWHEEL
+                and self._fifo[-1].type == inputevents.MOUSEWHEEL
             ):
                 # Sum, don't replace: unlike a motion sample (only the latest
                 # position matters), every wheel delta has to count toward
@@ -467,7 +467,7 @@ class VirtualDevices:
                 # read-cycle mechanism can drain one at a time, and the
                 # window stops responding for as long as scrolling continues.
                 last = self._fifo[-1]
-                self._fifo[-1] = events.Wheel(
+                self._fifo[-1] = inputevents.Wheel(
                     event.type,
                     event.flipped,
                     last.x + event.x,
@@ -479,16 +479,16 @@ class VirtualDevices:
                 )
                 return
             if (
-                event.type == events.MOUSEMOTION
+                event.type == inputevents.MOUSEMOTION
                 and self._fifo
-                and self._fifo[-1].type == events.MOUSEMOTION
+                and self._fifo[-1].type == inputevents.MOUSEMOTION
             ):
                 self._fifo[-1] = event
                 return
             if (
-                event.type == events.KEYDOWN
+                event.type == inputevents.KEYDOWN
                 and self._fifo
-                and self._fifo[-1].type == events.KEYDOWN
+                and self._fifo[-1].type == inputevents.KEYDOWN
                 and getattr(self._fifo[-1], "key", None) == getattr(event, "key", None)
             ):
                 self._fifo[-1] = event
@@ -497,11 +497,11 @@ class VirtualDevices:
                 key = getattr(event, "key", None)
                 active = self._active_key_event
                 active_key = getattr(active, "key", None)
-                if event.type == events.KEYDOWN:
+                if event.type == inputevents.KEYDOWN:
                     if active is not None and active_key != key:
                         self._fifo.append(
-                            events.Key(
-                                events.KEYUP,
+                            inputevents.Key(
+                                inputevents.KEYUP,
                                 active.name,
                                 active.key,
                                 active.mod,
@@ -510,7 +510,7 @@ class VirtualDevices:
                             )
                         )
                     self._active_key_event = event
-                elif event.type == events.KEYUP:
+                elif event.type == inputevents.KEYUP:
                     if active is not None and active_key != key:
                         return
                     self._active_key_event = None
@@ -560,29 +560,29 @@ class VirtualDevices:
             event = pending.pop(0)
             for peer in self._peers:
                 peer._route(event)
-            if event.type in (events.FINGERDOWN, events.FINGERUP, events.FINGERMOTION):
+            if event.type in (inputevents.FINGERDOWN, inputevents.FINGERUP, inputevents.FINGERMOTION):
                 return
 
     def _route(self, event):
         if not self._accepts_window(event):
             return
-        if event.type in (events.FINGERDOWN, events.FINGERMOTION):
+        if event.type in (inputevents.FINGERDOWN, inputevents.FINGERMOTION):
             pointer = self._vd_pointer
             pointer._set_finger(event.finger_id, event.pos)
             if pointer._fingers:
                 primary_id = min(pointer._fingers)
                 x, y = pointer._fingers[primary_id]
                 if event.finger_id == primary_id:
-                    if event.type == events.FINGERDOWN:
+                    if event.type == inputevents.FINGERDOWN:
                         pointer.add_event(
-                            events.Button(
-                                events.MOUSEBUTTONDOWN, (x, y), 1, True, event.window
+                            inputevents.Button(
+                                inputevents.MOUSEBUTTONDOWN, (x, y), 1, True, event.window
                             )
                         )
                     else:
                         pointer.add_event(
-                            events.Motion(
-                                events.MOUSEMOTION,
+                            inputevents.Motion(
+                                inputevents.MOUSEMOTION,
                                 (x, y),
                                 (0, 0),
                                 (1, 0, 0),
@@ -590,32 +590,32 @@ class VirtualDevices:
                                 event.window,
                             )
                         )
-        elif event.type == events.FINGERUP:
+        elif event.type == inputevents.FINGERUP:
             pointer = self._vd_pointer
             was_primary = pointer._fingers and event.finger_id == min(pointer._fingers)
             last = pointer._fingers.get(event.finger_id, event.pos)
             pointer._set_finger(event.finger_id, None)
             if was_primary:
                 pointer.add_event(
-                    events.Button(events.MOUSEBUTTONUP, last, 1, True, event.window)
+                    inputevents.Button(inputevents.MOUSEBUTTONUP, last, 1, True, event.window)
                 )
-        elif event.type in (events.MOUSEBUTTONDOWN, events.MOUSEBUTTONUP, events.MOUSEMOTION):
+        elif event.type in (inputevents.MOUSEBUTTONDOWN, inputevents.MOUSEBUTTONUP, inputevents.MOUSEMOTION):
             # Motion with the button up goes to the pointer too, so LVGL can
             # hover (the pointer callback keeps its position).
             if not (getattr(event, "touch", False) and self._vd_pointer._fingers):
                 self._vd_pointer.add_event(event)
             # The wheel is the encoder, and its click is the encoder's button.
-            if event.type != events.MOUSEMOTION and event.button == 2 and not getattr(event, "touch", False):
+            if event.type != inputevents.MOUSEMOTION and event.button == 2 and not getattr(event, "touch", False):
                 self._vd_encoder.add_event(event)
-        elif event.type == events.MOUSEWHEEL:
+        elif event.type == inputevents.MOUSEWHEEL:
             self._vd_encoder.add_event(event)
             _wheel_navigate_cb(event)
-        elif event.type in (events.KEYDOWN, events.KEYUP):
+        elif event.type in (inputevents.KEYDOWN, inputevents.KEYUP):
             if _key_takers:
                 _key_takers[-1](event)
             else:
                 self._vd_keypad.add_event(event)
-        elif event.type == events.QUIT:
+        elif event.type == inputevents.QUIT:
             # Window-close reaches here (e.g. windisplay.WinDisplay's
             # WM_CLOSE handler queues one) but nothing previously acted on
             # it: every LVGL indev is polled straight from LVGL's own read
@@ -1107,12 +1107,12 @@ def _make_mouse_cb(device):
     def _mouse_cb(event, indev, data):
         if event is not None:
             t = event.type
-            if t == events.MOUSEMOTION:
+            if t == inputevents.MOUSEMOTION:
                 st["x"], st["y"] = event.pos
-            elif (t == events.MOUSEBUTTONDOWN or t == events.MOUSEBUTTONUP) and event.button == 1:
+            elif (t == inputevents.MOUSEBUTTONDOWN or t == inputevents.MOUSEBUTTONUP) and event.button == 1:
                 st["x"], st["y"] = event.pos
-                st["pressed"] = t == events.MOUSEBUTTONDOWN
-            elif t == events.MOUSEWHEEL:
+                st["pressed"] = t == inputevents.MOUSEBUTTONDOWN
+            elif t == inputevents.MOUSEWHEEL:
                 # A wheel turned away from you scrolls up, as LVGL's own
                 # mouse drivers count it.
                 st["wheel"] -= event.y
@@ -1157,11 +1157,11 @@ def _make_touch_cb(device):
                     st["x"] += 1
                 elif not st["park"]:
                     st["x"], st["y"] = _PARKED
-        elif event.type == events.MOUSEBUTTONDOWN and event.button == 1:
+        elif event.type == inputevents.MOUSEBUTTONDOWN and event.button == 1:
             st["x"], st["y"] = event.pos
             st["pressed"] = True
             st["park"] = 0
-        elif event.type == events.MOUSEMOTION:
+        elif event.type == inputevents.MOUSEMOTION:
             # Moves with the button up count too: LVGL hovers a released
             # pointer (HOVER_OVER / HOVER_LEAVE, the HOVERED state), as its
             # own desktop drivers do. A finger is a separate event type
@@ -1169,7 +1169,7 @@ def _make_touch_cb(device):
             st["x"], st["y"] = event.pos
             if not st["pressed"] and not getattr(event, "touch", False):
                 st["mouse"] = True
-        elif event.type == events.MOUSEBUTTONUP and event.button == 1:
+        elif event.type == inputevents.MOUSEBUTTONUP and event.button == 1:
             st["x"], st["y"] = event.pos
             st["pressed"] = False
             # A pointer that has never moved with the button up is a touch
@@ -1532,7 +1532,7 @@ def _encoder_cb(event, indev=None, data=None, host=False, key=None):
     if key is None:
         key = id(indev)
     if event is not None:
-        if event.type == events.MOUSEWHEEL:
+        if event.type == inputevents.MOUSEWHEEL:
             adjust, _ = _wheel_split(event)
             _wheel_adjust_accum += adjust
             steps = int(_wheel_adjust_accum)
@@ -1545,9 +1545,9 @@ def _encoder_cb(event, indev=None, data=None, host=False, key=None):
                 if _scroll_screen(dy):
                     steps = 0
             data.enc_diff = steps
-        elif event.type == events.MOUSEBUTTONDOWN:
+        elif event.type == inputevents.MOUSEBUTTONDOWN:
             _encoder_pressed[key] = True
-        elif event.type == events.MOUSEBUTTONUP:
+        elif event.type == inputevents.MOUSEBUTTONUP:
             _encoder_pressed[key] = False
     data.state = lv.INDEV_STATE.PRESSED if _encoder_pressed.get(key) else lv.INDEV_STATE.RELEASED
 
@@ -1649,35 +1649,35 @@ def _modifier_bit(event):
     k = event.key
     name = getattr(event, "name", None) or ""
     by_key = {
-        keys.K_LSHIFT: keys.KMOD_LSHIFT,
-        keys.K_RSHIFT: keys.KMOD_RSHIFT,
-        keys.K_LCTRL: keys.KMOD_LCTRL,
-        keys.K_RCTRL: keys.KMOD_RCTRL,
-        keys.K_LALT: keys.KMOD_LALT,
-        keys.K_RALT: keys.KMOD_RALT,
-        keys.K_LGUI: keys.KMOD_LGUI,
-        keys.K_RGUI: keys.KMOD_RGUI,
+        keycodes.K_LSHIFT: keycodes.KMOD_LSHIFT,
+        keycodes.K_RSHIFT: keycodes.KMOD_RSHIFT,
+        keycodes.K_LCTRL: keycodes.KMOD_LCTRL,
+        keycodes.K_RCTRL: keycodes.KMOD_RCTRL,
+        keycodes.K_LALT: keycodes.KMOD_LALT,
+        keycodes.K_RALT: keycodes.KMOD_RALT,
+        keycodes.K_LGUI: keycodes.KMOD_LGUI,
+        keycodes.K_RGUI: keycodes.KMOD_RGUI,
     }
     bit = by_key.get(k)
     if bit:
         return bit
     by_name = {
-        "Left Shift": keys.KMOD_LSHIFT,
-        "Right Shift": keys.KMOD_RSHIFT,
-        "Left Ctrl": keys.KMOD_LCTRL,
-        "Right Ctrl": keys.KMOD_RCTRL,
-        "Left Alt": keys.KMOD_LALT,
-        "Right Alt": keys.KMOD_RALT,
-        "Left GUI": keys.KMOD_LGUI,
-        "Right GUI": keys.KMOD_RGUI,
+        "Left Shift": keycodes.KMOD_LSHIFT,
+        "Right Shift": keycodes.KMOD_RSHIFT,
+        "Left Ctrl": keycodes.KMOD_LCTRL,
+        "Right Ctrl": keycodes.KMOD_RCTRL,
+        "Left Alt": keycodes.KMOD_LALT,
+        "Right Alt": keycodes.KMOD_RALT,
+        "Left GUI": keycodes.KMOD_LGUI,
+        "Right GUI": keycodes.KMOD_RGUI,
     }
     return by_name.get(name, 0)
 
 
 def _apply_mods(k, mod):
     """Apply Shift/Caps to a printable ASCII codepoint."""
-    shift = bool(mod & keys.KMOD_SHIFT)
-    caps = bool(mod & keys.KMOD_CAPS)
+    shift = bool(mod & keycodes.KMOD_SHIFT)
+    caps = bool(mod & keycodes.KMOD_CAPS)
     if 97 <= k <= 122:  # a-z
         if shift ^ caps:
             return k - 32
@@ -1715,39 +1715,39 @@ def _lv_key_from_event(event, tracked_mods=0):
         elif name == "Space":
             k = 32
         elif name == "Return":
-            k = keys.K_RETURN
+            k = keycodes.K_RETURN
         elif name == "Backspace":
-            k = keys.K_BACKSPACE
+            k = keycodes.K_BACKSPACE
         elif name == "Escape":
-            k = keys.K_ESCAPE
+            k = keycodes.K_ESCAPE
         elif name == "Tab":
-            k = keys.K_TAB
+            k = keycodes.K_TAB
         elif name == "Delete":
-            k = keys.K_DELETE
+            k = keycodes.K_DELETE
 
-    if k == keys.K_TAB or name == "Tab":
-        if mod & keys.KMOD_SHIFT:
+    if k == keycodes.K_TAB or name == "Tab":
+        if mod & keycodes.KMOD_SHIFT:
             return lv.KEY.PREV
         return lv.KEY.NEXT
-    if k == keys.K_RIGHT or name == "Right":
+    if k == keycodes.K_RIGHT or name == "Right":
         return lv.KEY.RIGHT
-    if k == keys.K_LEFT or name == "Left":
+    if k == keycodes.K_LEFT or name == "Left":
         return lv.KEY.LEFT
-    if k == keys.K_DOWN or name == "Down":
+    if k == keycodes.K_DOWN or name == "Down":
         return lv.KEY.DOWN
-    if k == keys.K_UP or name == "Up":
+    if k == keycodes.K_UP or name == "Up":
         return lv.KEY.UP
-    if k in (keys.K_RETURN, keys.K_KP_ENTER) or name == "Return":
+    if k in (keycodes.K_RETURN, keycodes.K_KP_ENTER) or name == "Return":
         return lv.KEY.ENTER
-    if k == keys.K_ESCAPE or name == "Escape":
+    if k == keycodes.K_ESCAPE or name == "Escape":
         return lv.KEY.ESC
-    if k == keys.K_BACKSPACE or name == "Backspace":
+    if k == keycodes.K_BACKSPACE or name == "Backspace":
         return lv.KEY.BACKSPACE
-    if k == keys.K_DELETE or name == "Delete":
+    if k == keycodes.K_DELETE or name == "Delete":
         return lv.KEY.DEL
-    if k == keys.K_HOME or name == "Home":
+    if k == keycodes.K_HOME or name == "Home":
         return lv.KEY.HOME
-    if k == keys.K_END or name == "End":
+    if k == keycodes.K_END or name == "End":
         return lv.KEY.END
     if not isinstance(k, int) or not (32 <= k <= 126):
         return None
@@ -1769,22 +1769,22 @@ def _make_keypad_cb(device):
         if event is not None:
             bit = _modifier_bit(event)
             if bit:
-                if event.type == events.KEYDOWN:
+                if event.type == inputevents.KEYDOWN:
                     st["mods"] |= bit
-                elif event.type == events.KEYUP:
+                elif event.type == inputevents.KEYUP:
                     st["mods"] &= ~bit
             else:
-                if event.type == events.KEYDOWN and _key_listeners:
+                if event.type == inputevents.KEYDOWN and _key_listeners:
                     chord = _chord_of(event, st["mods"])
                     if chord is not None:
                         for listener in tuple(_key_listeners):
                             listener(chord, event)
                 key = _lv_key_from_event(event, st["mods"])
                 if key is not None:
-                    if event.type == events.KEYDOWN:
+                    if event.type == inputevents.KEYDOWN:
                         st["pressed"] = True
                         st["key"] = key
-                    elif event.type == events.KEYUP:
+                    elif event.type == inputevents.KEYUP:
                         st["pressed"] = False
                         st["key"] = key
         data.state = lv.INDEV_STATE.PRESSED if st["pressed"] else lv.INDEV_STATE.RELEASED

@@ -9,6 +9,8 @@ metadata(
 )
 
 require("omnipython")
+require("boarddev")
+require("displaydev")
 require("gc9a01")
 require("chsc6x")
 require("pcf8563")

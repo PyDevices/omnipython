@@ -36,7 +36,7 @@ import json
 import sys
 import time
 
-from omnipython import events
+import inputevents
 import hid_script
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -189,8 +189,8 @@ def main():
     seconds = float(args[0]) if args else 30
     listen(seconds)
     steps = tuple(st for st in hid_script.STEPS if st[0] not in skip)
-    want = [("down" if e.type == events.KEYDOWN else "up", VK[e.scancode])
-            for e in hid_script.expected(steps, has_gamepad=False) if e.type in (events.KEYDOWN, events.KEYUP)]
+    want = [("down" if e.type == inputevents.KEYDOWN else "up", VK[e.scancode])
+            for e in hid_script.expected(steps, has_gamepad=False) if e.type in (inputevents.KEYDOWN, inputevents.KEYUP)]
     text = typed(heard_keys)
     got_chords = chords(heard_keys)
     want_chords = [((0xA2,), 0x43), ((0xA0, 0xA5), 0x74)]

@@ -907,14 +907,14 @@ class PointerHoverTest(unittest.TestCase):
     """The pointer callback, run on stand-ins for ``lv`` and the events."""
 
     def setUp(self):
-        from omnipython import events
+        import inputevents
 
         lv = types.SimpleNamespace(point_t=_Point,
                                    INDEV_STATE=types.SimpleNamespace(PRESSED="pressed", RELEASED="released"))
-        ns = {"lv": lv, "events": events, "_PARKED": (-1, -1)}
+        ns = {"lv": lv, "inputevents": inputevents, "_PARKED": (-1, -1)}
         for name in ("_touch_state_for", "_make_touch_cb"):
             exec(compile(_function_source(name), str(DISPLAY_DRIVER), "exec"), ns)
-        self.events = events
+        self.events = inputevents
         self.cb = ns["_make_touch_cb"](types.SimpleNamespace())
 
     def read(self, event):
@@ -930,11 +930,11 @@ class PointerHoverTest(unittest.TestCase):
         self.assertEqual(self.read(self.motion((41, 32))), ((41, 32), "released"))
 
     def test_the_router_hands_released_motion_to_the_pointer(self):
-        from omnipython import events
+        import inputevents
 
         import appdev
 
-        ns = {"events": events, "lv": types.SimpleNamespace(), "_wheel_navigate_cb": lambda e: None,
+        ns = {"inputevents": inputevents, "lv": types.SimpleNamespace(), "_wheel_navigate_cb": lambda e: None,
               "HOST": appdev.HOST, "POINTER": appdev.POINTER, "ENCODER": appdev.ENCODER,
               "KEYPAD": appdev.KEYPAD, "JOYSTICK": appdev.JOYSTICK}
         cls = _exec_class("VirtualDevices", ns)
@@ -946,11 +946,11 @@ class PointerHoverTest(unittest.TestCase):
         self.assertIn(moved, vd._vd_pointer._fifo)
 
     def _router(self, window_id):
-        from omnipython import events
+        import inputevents
 
         import appdev
 
-        ns = {"events": events, "lv": types.SimpleNamespace(), "_wheel_navigate_cb": lambda e: None,
+        ns = {"inputevents": inputevents, "lv": types.SimpleNamespace(), "_wheel_navigate_cb": lambda e: None,
               "HOST": appdev.HOST, "POINTER": appdev.POINTER, "ENCODER": appdev.ENCODER,
               "KEYPAD": appdev.KEYPAD, "JOYSTICK": appdev.JOYSTICK}
         cls = _exec_class("VirtualDevices", ns)
@@ -1019,12 +1019,12 @@ class KeyTakersTest(unittest.TestCase):
     """``take_keys``: a terminal gets the display's own keys, and LVGL doesn't."""
 
     def setUp(self):
-        from omnipython import events
+        import inputevents
 
         import appdev
 
-        self.events = events
-        ns = {"events": events, "lv": types.SimpleNamespace(), "_wheel_navigate_cb": lambda e: None,
+        self.events = inputevents
+        ns = {"inputevents": inputevents, "lv": types.SimpleNamespace(), "_wheel_navigate_cb": lambda e: None,
               "HOST": appdev.HOST, "POINTER": appdev.POINTER, "ENCODER": appdev.ENCODER,
               "KEYPAD": appdev.KEYPAD, "JOYSTICK": appdev.JOYSTICK,
               "_virtual_peers": {}, "_key_takers": []}
@@ -1074,9 +1074,10 @@ class KeyChordsTest(unittest.TestCase):
     """``on_key``: a listener hears each key down as a chord, and LVGL still gets it."""
 
     def setUp(self):
-        from omnipython import events, keys
+        import inputevents
+        import keycodes
 
-        self.events, self.keys = events, keys
+        self.events, self.keys = inputevents, keycodes
 
         class Key:
             def __getattr__(self, name):
@@ -1085,7 +1086,7 @@ class KeyChordsTest(unittest.TestCase):
 
         lv = types.SimpleNamespace(
             KEY=Key(), INDEV_STATE=types.SimpleNamespace(PRESSED=1, RELEASED=0))
-        ns = {"events": events, "keys": keys, "lv": lv, "_key_listeners": []}
+        ns = {"inputevents": inputevents, "keycodes": keycodes, "lv": lv, "_key_listeners": []}
         source = DISPLAY_DRIVER.read_text(encoding="utf-8")
         tree = ast.parse(source)
         for node in tree.body:
@@ -1201,9 +1202,9 @@ class EncoderTest(unittest.TestCase):
     """A board's knob and a computer's wheel reach LVGL as one encoder."""
 
     def setUp(self):
-        from omnipython import events
+        import inputevents
 
-        self.events = events
+        self.events = inputevents
         self.page = _Obj(over=500)
         self.screen = _Obj(children=[_Obj(over=0, label=True), self.page])
         lv = types.SimpleNamespace(
@@ -1211,7 +1212,7 @@ class EncoderTest(unittest.TestCase):
             obj=types.SimpleNamespace(FLAG=types.SimpleNamespace(HIDDEN="hidden", SCROLLABLE="scrollable")),
             DIR=types.SimpleNamespace(VER=12), label_class=None,
             screen_active=lambda: self.screen)
-        ns = {"events": events, "lv": lv, "_wheel_adjust_accum": 0.0, "_wheel_adjust_axis": "v",
+        ns = {"inputevents": inputevents, "lv": lv, "_wheel_adjust_accum": 0.0, "_wheel_adjust_axis": "v",
               "_wheel_adjust_sign": 1, "_wheel_navigate_sign": 1, "_wheel_navigates": False,
               "_WHEEL_EPSILON": 1e-3, "WHEEL_SCROLL_PX": 40, "_encoder_pressed": {}}
         for name in ("_wheel_axes", "_wheel_split", "_encoder_cb", "_host_encoder_cb", "_encoder_reader",
@@ -1279,7 +1280,7 @@ class EncoderTest(unittest.TestCase):
         import appdev
 
         e = self.events
-        ns = {"events": e, "lv": types.SimpleNamespace(), "_wheel_navigate_cb": lambda ev: None,
+        ns = {"inputevents": e, "lv": types.SimpleNamespace(), "_wheel_navigate_cb": lambda ev: None,
               "HOST": appdev.HOST, "POINTER": appdev.POINTER, "ENCODER": appdev.ENCODER,
               "KEYPAD": appdev.KEYPAD, "JOYSTICK": appdev.JOYSTICK}
         cls = _exec_class("VirtualDevices", ns)

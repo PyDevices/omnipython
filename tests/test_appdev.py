@@ -6,8 +6,8 @@
 import sys
 import unittest
 import _env
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 import appdev
 from appdev import (
     App,
@@ -29,7 +29,7 @@ class _FakeDisplay:
         self.needs_refresh = needs_refresh
         self.shows = 0
         self.quitted = False
-        self.quit_chord = (keys.K_q, keys.KMOD_CTRL)
+        self.quit_chord = (keycodes.K_q, keycodes.KMOD_CTRL)
         self.touch_scale = 1.0
 
     def show(self, timer=None):
@@ -151,40 +151,40 @@ class TestEventSubscriptions(unittest.TestCase):
 
     def test_on_and_off_single_event(self):
         received = []
-        self.app.on(events.KEYDOWN, received.append)
+        self.app.on(inputevents.KEYDOWN, received.append)
 
         # Inject fake device emitting KEYDOWN
         class FakeDev:
             def poll(self):
-                return [events.Key(events.KEYDOWN, "A", keys.K_a, 0, 0, None)]
+                return [inputevents.Key(inputevents.KEYDOWN, "A", keycodes.K_a, 0, 0, None)]
 
         self.app.register(FakeDev())
         evs = self.app.poll()
         self.assertEqual(len(evs), 1)
         self.assertEqual(len(received), 1)
-        self.assertEqual(received[0].key, keys.K_a)
+        self.assertEqual(received[0].key, keycodes.K_a)
 
-        self.app.off(events.KEYDOWN, received.append)
+        self.app.off(inputevents.KEYDOWN, received.append)
         evs = self.app.poll()
         self.assertEqual(len(received), 1)
 
     def test_on_decorator_and_multi_event(self):
         received = []
 
-        @self.app.on([events.MOUSEBUTTONDOWN, events.MOUSEBUTTONUP])
+        @self.app.on([inputevents.MOUSEBUTTONDOWN, inputevents.MOUSEBUTTONUP])
         def handler(e):
             received.append(e.type)
 
         class FakeDev:
             def poll(self):
                 return [
-                    events.Button(events.MOUSEBUTTONDOWN, (10, 20), 1, False, None),
-                    events.Button(events.MOUSEBUTTONUP, (10, 20), 1, False, None),
+                    inputevents.Button(inputevents.MOUSEBUTTONDOWN, (10, 20), 1, False, None),
+                    inputevents.Button(inputevents.MOUSEBUTTONUP, (10, 20), 1, False, None),
                 ]
 
         self.app.register(FakeDev())
         self.app.poll()
-        self.assertEqual(received, [events.MOUSEBUTTONDOWN, events.MOUSEBUTTONUP])
+        self.assertEqual(received, [inputevents.MOUSEBUTTONDOWN, inputevents.MOUSEBUTTONUP])
 
 
 class TestTimerSubscriptions(unittest.TestCase):
@@ -220,13 +220,13 @@ class TestDeviceAdapters(unittest.TestCase):
         # First sample -> MOUSEBUTTONDOWN
         evs = touch.poll()
         self.assertEqual(len(evs), 1)
-        self.assertEqual(evs[0].type, events.MOUSEBUTTONDOWN)
+        self.assertEqual(evs[0].type, inputevents.MOUSEBUTTONDOWN)
         self.assertEqual(evs[0].pos, (10, 20))
 
         # Release -> MOUSEBUTTONUP
         evs = touch.poll()
         self.assertEqual(len(evs), 1)
-        self.assertEqual(evs[0].type, events.MOUSEBUTTONUP)
+        self.assertEqual(evs[0].type, inputevents.MOUSEBUTTONUP)
         self.assertEqual(evs[0].pos, (10, 20))
 
     def test_touch_injection(self):
@@ -236,12 +236,12 @@ class TestDeviceAdapters(unittest.TestCase):
 
         ev_down = touch.poll()
         self.assertEqual(len(ev_down), 1)
-        self.assertEqual(ev_down[0].type, events.MOUSEBUTTONDOWN)
+        self.assertEqual(ev_down[0].type, inputevents.MOUSEBUTTONDOWN)
         self.assertEqual(ev_down[0].pos, (50, 60))
 
         ev_up = touch.poll()
         self.assertEqual(len(ev_up), 1)
-        self.assertEqual(ev_up[0].type, events.MOUSEBUTTONUP)
+        self.assertEqual(ev_up[0].type, inputevents.MOUSEBUTTONUP)
 
     def test_touch_fingers(self):
         # A five-finger panel: each finger by the chip's id, rotated like the
@@ -260,26 +260,26 @@ class TestDeviceAdapters(unittest.TestCase):
             return [(e.type, e.pos, getattr(e, "finger_id", None)) for e in evs]
 
         evs = touch.poll()
-        self.assertEqual(kinds(evs), [(events.FINGERDOWN, (10, 20), 4), (events.MOUSEBUTTONDOWN, (10, 20), None)])
+        self.assertEqual(kinds(evs), [(inputevents.FINGERDOWN, (10, 20), 4), (inputevents.MOUSEBUTTONDOWN, (10, 20), None)])
         self.assertTrue(evs[1].touch)
         evs = touch.poll()
-        self.assertEqual(kinds(evs)[0], (events.FINGERDOWN, (40, 50), 7))
-        self.assertEqual(evs[-1].type, events.MOUSEMOTION)
+        self.assertEqual(kinds(evs)[0], (inputevents.FINGERDOWN, (40, 50), 7))
+        self.assertEqual(evs[-1].type, inputevents.MOUSEMOTION)
         self.assertEqual(evs[-1].pos, (10, 20))
         evs = touch.poll()
-        self.assertEqual(kinds(evs)[0], (events.FINGERMOTION, (12, 20), 4))
-        self.assertEqual(len([e for e in evs if e.type == events.FINGERMOTION]), 1)
+        self.assertEqual(kinds(evs)[0], (inputevents.FINGERMOTION, (12, 20), 4))
+        self.assertEqual(len([e for e in evs if e.type == inputevents.FINGERMOTION]), 1)
         evs = touch.poll()
-        self.assertEqual(kinds(evs)[0], (events.FINGERUP, (12, 20), 4))
+        self.assertEqual(kinds(evs)[0], (inputevents.FINGERUP, (12, 20), 4))
         self.assertEqual(len(touch.points), 1)
         evs = touch.poll()
-        self.assertEqual(kinds(evs), [(events.FINGERUP, (40, 50), 7), (events.MOUSEBUTTONUP, (40, 50), None)])
+        self.assertEqual(kinds(evs), [(inputevents.FINGERUP, (40, 50), 7), (inputevents.MOUSEBUTTONUP, (40, 50), None)])
         self.assertEqual(touch.poll(), [])
 
     def test_touch_fingers_rotated(self):
         disp = _FakeDisplay(width=100, height=200, rotation=90)
         touch = Touch(read=lambda: ((10, 20, 0, 1), (30, 40, 0, 2)), display=disp, fingers=2)
-        fingers = [e for e in touch.poll() if e.type == events.FINGERDOWN]
+        fingers = [e for e in touch.poll() if e.type == inputevents.FINGERDOWN]
         self.assertEqual([e.pos for e in fingers], [touch.points[0][:2], touch.points[1][:2]])
         self.assertNotEqual(fingers[0].pos, (10, 20))
 
@@ -287,7 +287,7 @@ class TestDeviceAdapters(unittest.TestCase):
         disp = _FakeDisplay(width=100, height=200)
         touch = Touch(read=lambda: ((10, 20, 30, 4), (40, 50, 30, 7)), display=disp)
         evs = touch.poll()
-        self.assertEqual([e.type for e in evs], [events.MOUSEBUTTONDOWN])
+        self.assertEqual([e.type for e in evs], [inputevents.MOUSEBUTTONDOWN])
         self.assertFalse(evs[0].touch)
 
     def test_touch_inject_points(self):
@@ -296,10 +296,10 @@ class TestDeviceAdapters(unittest.TestCase):
         touch.inject_points(((10, 20, 0, 1), (30, 40, 0, 2), (50, 60, 0, 3)))
         touch.inject_points(())
         evs = touch.poll()
-        self.assertEqual([e.finger_id for e in evs if e.type == events.FINGERDOWN], [1, 2, 3])
+        self.assertEqual([e.finger_id for e in evs if e.type == inputevents.FINGERDOWN], [1, 2, 3])
         evs = touch.poll()
-        self.assertEqual(sorted(e.finger_id for e in evs if e.type == events.FINGERUP), [1, 2, 3])
-        self.assertEqual(evs[-1].type, events.MOUSEBUTTONUP)
+        self.assertEqual(sorted(e.finger_id for e in evs if e.type == inputevents.FINGERUP), [1, 2, 3])
+        self.assertEqual(evs[-1].type, inputevents.MOUSEBUTTONUP)
 
     def test_touch_fingers_from_board_config(self):
         class Board:
@@ -314,20 +314,20 @@ class TestDeviceAdapters(unittest.TestCase):
             app._perform_teardown()
 
     def test_keypad_adapter(self):
-        state = [set([keys.K_SPACE])]
+        state = [set([keycodes.K_SPACE])]
         keypad = Keypad(read=lambda: state.pop(0) if state else set())
 
         # Press
         evs = keypad.poll()
         self.assertEqual(len(evs), 1)
-        self.assertEqual(evs[0].type, events.KEYDOWN)
-        self.assertEqual(evs[0].key, keys.K_SPACE)
+        self.assertEqual(evs[0].type, inputevents.KEYDOWN)
+        self.assertEqual(evs[0].key, keycodes.K_SPACE)
 
         # Release
         evs = keypad.poll()
         self.assertEqual(len(evs), 1)
-        self.assertEqual(evs[0].type, events.KEYUP)
-        self.assertEqual(evs[0].key, keys.K_SPACE)
+        self.assertEqual(evs[0].type, inputevents.KEYUP)
+        self.assertEqual(evs[0].key, keycodes.K_SPACE)
 
     def test_encoder_adapter(self):
         pos_values = [0, 3]
@@ -340,8 +340,8 @@ class TestDeviceAdapters(unittest.TestCase):
         # First poll sees button press (True) and position change (3)
         evs = encoder.poll()
         self.assertEqual(len(evs), 2)
-        self.assertEqual(evs[0].type, events.MOUSEBUTTONDOWN)
-        self.assertEqual(evs[1].type, events.MOUSEWHEEL)
+        self.assertEqual(evs[0].type, inputevents.MOUSEBUTTONDOWN)
+        self.assertEqual(evs[1].type, inputevents.MOUSEWHEEL)
         self.assertEqual(evs[1].y, 3)
 
     def test_joystick_adapter(self):
@@ -355,7 +355,7 @@ class TestDeviceAdapters(unittest.TestCase):
         driver.axes[0] = 0.8
         evs = joy.poll()
         self.assertEqual(len(evs), 1)
-        self.assertEqual(evs[0].type, events.JOYAXISMOTION)
+        self.assertEqual(evs[0].type, inputevents.JOYAXISMOTION)
         self.assertEqual(evs[0].axis, 0)
         self.assertAlmostEqual(evs[0].value, 0.8)
 
@@ -363,16 +363,16 @@ class TestDeviceAdapters(unittest.TestCase):
         driver.buttons[1] = True
         evs = joy.poll()
         self.assertEqual(len(evs), 1)
-        self.assertEqual(evs[0].type, events.JOYBUTTONDOWN)
+        self.assertEqual(evs[0].type, inputevents.JOYBUTTONDOWN)
         self.assertEqual(evs[0].button, 1)
 
     def test_host_events_adapter_quit_chord(self):
         disp = _FakeDisplay()
-        disp.quit_chord = (keys.K_q, keys.KMOD_CTRL)
+        disp.quit_chord = (keycodes.K_q, keycodes.KMOD_CTRL)
 
         events_stream = [
-            [events.Key(events.KEYDOWN, "q", keys.K_q, keys.KMOD_CTRL, 0, None)],
-            [events.Key(events.KEYUP, "q", keys.K_q, keys.KMOD_CTRL, 0, None)],
+            [inputevents.Key(inputevents.KEYDOWN, "q", keycodes.K_q, keycodes.KMOD_CTRL, 0, None)],
+            [inputevents.Key(inputevents.KEYUP, "q", keycodes.K_q, keycodes.KMOD_CTRL, 0, None)],
         ]
         host = HostEvents(
             host_read=lambda: events_stream.pop(0) if events_stream else [],
@@ -381,7 +381,7 @@ class TestDeviceAdapters(unittest.TestCase):
 
         ev_quit = host.poll()
         self.assertEqual(len(ev_quit), 1)
-        self.assertEqual(ev_quit[0].type, events.QUIT)
+        self.assertEqual(ev_quit[0].type, inputevents.QUIT)
 
         ev_swallowed = host.poll()
         self.assertEqual(ev_swallowed, [])
@@ -411,16 +411,16 @@ class TestMappers(unittest.TestCase):
         )
 
         # Simulate touch in middle cell (col 1, row 1 -> key 5)
-        btn_down = events.Button(events.MOUSEBUTTONDOWN, (150, 150), 1, False, None)
-        btn_up = events.Button(events.MOUSEBUTTONUP, (150, 150), 1, False, None)
+        btn_down = inputevents.Button(inputevents.MOUSEBUTTONDOWN, (150, 150), 1, False, None)
+        btn_up = inputevents.Button(inputevents.MOUSEBUTTONUP, (150, 150), 1, False, None)
 
         # Dispatch
-        for cb in self.app._event_callbacks.get(events.MOUSEBUTTONDOWN, ()):
+        for cb in self.app._event_callbacks.get(inputevents.MOUSEBUTTONDOWN, ()):
             cb(btn_down)
         self.assertEqual(clicks, [5])
         self.assertEqual(grid.read_held(), [5])
 
-        for cb in self.app._event_callbacks.get(events.MOUSEBUTTONUP, ()):
+        for cb in self.app._event_callbacks.get(inputevents.MOUSEBUTTONUP, ()):
             cb(btn_up)
         self.assertEqual(releases, [5])
         self.assertEqual(grid.read_held(), [])
@@ -429,24 +429,24 @@ class TestMappers(unittest.TestCase):
     def test_joy_map(self):
         joymap = {
             1: {
-                "hats": {0: [keys.K_LEFT, keys.K_RIGHT, keys.K_DOWN, keys.K_UP]},
-                "buttons": {0: keys.K_RETURN},
+                "hats": {0: [keycodes.K_LEFT, keycodes.K_RIGHT, keycodes.K_DOWN, keycodes.K_UP]},
+                "buttons": {0: keycodes.K_RETURN},
             }
         }
         jm = JoyMap(self.app, joymap)
 
         # Button down
-        ev_btn = events.JoyButtonDown(events.JOYBUTTONDOWN, 1, 0)
-        for cb in self.app._event_callbacks.get(events.JOYBUTTONDOWN, ()):
+        ev_btn = inputevents.JoyButtonDown(inputevents.JOYBUTTONDOWN, 1, 0)
+        for cb in self.app._event_callbacks.get(inputevents.JOYBUTTONDOWN, ()):
             cb(ev_btn)
-        self.assertEqual(jm.read(), [keys.K_RETURN])
+        self.assertEqual(jm.read(), [keycodes.K_RETURN])
 
         # Hat motion
-        ev_hat = events.JoyHatMotion(events.JOYHATMOTION, 1, 0, (-1, 0))
-        for cb in self.app._event_callbacks.get(events.JOYHATMOTION, ()):
+        ev_hat = inputevents.JoyHatMotion(inputevents.JOYHATMOTION, 1, 0, (-1, 0))
+        for cb in self.app._event_callbacks.get(inputevents.JOYHATMOTION, ()):
             cb(ev_hat)
-        self.assertIn(keys.K_LEFT, jm.read())
-        self.assertIn(keys.K_RETURN, jm.read())
+        self.assertIn(keycodes.K_LEFT, jm.read())
+        self.assertIn(keycodes.K_RETURN, jm.read())
 
 
 class TestDisplayRefreshCoordination(unittest.TestCase):

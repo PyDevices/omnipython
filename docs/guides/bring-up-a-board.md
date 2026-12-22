@@ -31,7 +31,7 @@ are **frozen or built in** — installing them is wasted effort:
 
 and the following are **not**, and must be installed:
 
-- `displaydev`, `appdev`, `multimer`, `audiodev`, `boarddev`, `omnipython.events`, `omnipython.keys`
+- `displaydev`, `appdev`, `multimer`, `audiodev`, `boarddev`, `inputevents`, `keycodes`
   and `appdev.lvgl`, LVGL's coordinator (OmniPython). An image built with
   `--modules all` freezes these too, and
   `.frozen` comes before `/lib` on `sys.path`, so there a mip-installed copy
@@ -52,11 +52,11 @@ for m in ("lvgl", "appdev.lvgl", "dotclockframebuffer", "mipidsi",
 on the RGB-panel S3 boards; whichever is not yours will simply be missing.)
 
 **Trap.** A frozen module can fail with `ImportError` on a bare board even
-though it is there — because it imports `omnipython.events`, and it is *that* import
-failing (`no module named 'omnipython.events'`). The probe prints the exception
+though it is there — because it imports `inputevents`, and it is *that* import
+failing (`no module named 'inputevents'`). The probe prints the exception
 text so you can see which module is really absent; a frozen module that
 reports `MISS` with somebody else's name in the message is present and fine.
-Install `omnipython` (which carries `omnipython.events`, `appdev` and `appdev.lvgl`),
+Install `omnipython` (which carries `inputevents`, `appdev` and `appdev.lvgl`),
 then re-probe.
 
 ## 2. Installing, over Wi-Fi

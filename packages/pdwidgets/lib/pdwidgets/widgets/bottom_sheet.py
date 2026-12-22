@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """BottomSheet — modal slide-up panel + scrim."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import ALIGN, PAD
 from .._util import _root_screen
@@ -46,7 +46,7 @@ class BottomSheet(Widget):
         )
         self.clip_content = False
         # Tap scrim (outside panel) to dismiss
-        self.add_event_cb(events.MOUSEBUTTONDOWN, self._scrim_tap)
+        self.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._scrim_tap)
 
     @property
     def content(self):

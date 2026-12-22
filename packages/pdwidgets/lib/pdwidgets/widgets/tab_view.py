@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Tab bar with per-tab content pages."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import ALIGN, ICON_SIZE, PAD, TEXT_SIZE, TEXT_WIDTH
 from ..widget import Widget
@@ -132,7 +132,7 @@ class TabView(Widget):
 
                 return _cb
 
-            btn.add_event_cb(events.MOUSEBUTTONDOWN, make_cb(idx))
+            btn.add_event_cb(inputevents.MOUSEBUTTONDOWN, make_cb(idx))
             self._buttons.append(btn)
 
     def set_index(self, index):

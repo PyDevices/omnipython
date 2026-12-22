@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """ScrollView — generic scroll container with clip + drag/wheel."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import ALIGN
 from ..widget import Widget
@@ -99,10 +99,10 @@ class ScrollView(Widget):
         self.scroll_y = int(sender.value * max_y)
 
     def _register_callbacks(self):
-        self.add_event_cb(events.MOUSEBUTTONDOWN, self._drag_start)
-        self.add_event_cb(events.MOUSEMOTION, self._drag_move)
-        self.add_event_cb(events.MOUSEBUTTONUP, self._drag_end)
-        self.add_event_cb(events.MOUSEWHEEL, self._wheel)
+        self.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._drag_start)
+        self.add_event_cb(inputevents.MOUSEMOTION, self._drag_move)
+        self.add_event_cb(inputevents.MOUSEBUTTONUP, self._drag_end)
+        self.add_event_cb(inputevents.MOUSEWHEEL, self._wheel)
 
     def _drag_start(self, data=None, event=None):
         self._drag_y = event.pos[1]

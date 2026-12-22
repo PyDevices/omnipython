@@ -137,8 +137,8 @@ class WasmBackendTests(unittest.TestCase):
         self.assertEqual(bytes(registered_buf), b"\x00\xf8" * 8)
 
     def test_input_maps_pointer_touch_wheel_keyboard_and_gamepad(self):
-        from omnipython import events
-        from omnipython import keys
+        import inputevents
+        import keycodes
         from displaydev.wasmdisplay import WasmDevices
 
         self.bridge.events.extend(
@@ -180,16 +180,16 @@ class WasmBackendTests(unittest.TestCase):
         self.assertEqual(
             [item.type for item in output],
             [
-                events.FINGERDOWN,
-                events.MOUSEBUTTONDOWN,
-                events.MOUSEMOTION,
-                events.MOUSEWHEEL,
-                events.KEYDOWN,
-                events.JOYAXISMOTION,
-                events.JOYBUTTONDOWN,
+                inputevents.FINGERDOWN,
+                inputevents.MOUSEBUTTONDOWN,
+                inputevents.MOUSEMOTION,
+                inputevents.MOUSEWHEEL,
+                inputevents.KEYDOWN,
+                inputevents.JOYAXISMOTION,
+                inputevents.JOYBUTTONDOWN,
             ],
         )
-        self.assertEqual(output[4].key, keys.K_AC_BACK)
+        self.assertEqual(output[4].key, keycodes.K_AC_BACK)
 
     def test_audio_forwards_all_formats_and_channels(self):
         from audiodev import AudioFormat

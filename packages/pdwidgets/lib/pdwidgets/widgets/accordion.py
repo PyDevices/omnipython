@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Accordion — header + expandable body."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import ALIGN, PAD, TEXT_SIZE, TEXT_WIDTH
 from ..widget import Widget
@@ -50,7 +50,7 @@ class Accordion(Widget):
         body.visible = open_
         panel = {"title": title, "header": header, "body": body, "open": open_}
         self._panels.append(panel)
-        header.add_event_cb(events.MOUSEBUTTONDOWN, self._make_toggle(panel))
+        header.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._make_toggle(panel))
         self._relayout()
         return header
 

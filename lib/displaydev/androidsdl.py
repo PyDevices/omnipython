@@ -21,7 +21,7 @@ import _sdl2
 from displaydev import color_rgb
 from displaydev._desktop import maximized_auto_scale
 from displaydev.sdldisplay import SDLDisplay, retcheck
-from omnipython import keys
+import keycodes
 
 __all__ = ["AndroidSDLDisplay"]
 
@@ -239,7 +239,7 @@ def _wait_drawable_aspect(window, renderer, landscape, timeout_s=2.5):
 class AndroidSDLDisplay(SDLDisplay):
     """``SDLDisplay`` for Android: aspect → Activity lock, no RenderCopyEx rotate."""
 
-    quit_chord = (keys.K_AC_BACK, 0)
+    quit_chord = (keycodes.K_AC_BACK, 0)
 
     def __init__(
         self,

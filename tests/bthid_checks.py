@@ -25,8 +25,8 @@ sys.path.insert(0, _root + _sep + "packages" + _sep + "endpointkit")
 import asyncio
 
 import endpointkit
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 from bledev import hid
 from bledev.fake import Air, FakeBLE
 from endpointkit import hid as kinds
@@ -231,9 +231,9 @@ async def c_classic_pairs_chooses_and_types():
     bc.host.reports += [_keyboard_report(0x02, 0x0B), _keyboard_report(0), _keyboard_report(0, 0x0C),
                         _keyboard_report(0), bytes((hid.MOUSE_ID, 0, 5, 0xFD, 0))]
     got = bthid.read("keys")
-    typed = [(e.type, e.key) for e in got if e.key not in (keys.K_LSHIFT,)]
-    equal(typed, [(events.KEYDOWN, keys.K_h), (events.KEYUP, keys.K_h), (events.KEYDOWN, keys.K_i),
-                  (events.KEYUP, keys.K_i)], "what the keyboard typed")
+    typed = [(e.type, e.key) for e in got if e.key not in (keycodes.K_LSHIFT,)]
+    equal(typed, [(inputevents.KEYDOWN, keycodes.K_h), (inputevents.KEYUP, keycodes.K_h), (inputevents.KEYDOWN, keycodes.K_i),
+                  (inputevents.KEYUP, keycodes.K_i)], "what the keyboard typed")
     equal(bthid.read("pointer"), [], "the pointer isn't chosen, so its moves aren't kept")
     # A restart: the paired keyboard is listed from the file, and the radio stays off.
     bc2 = FakeClassic()
@@ -316,7 +316,7 @@ async def c_classic_gamepad_state():
     equal(pad.hats.get(0), 2, "the hat")
     equal(round(pad.axes.get(0x010030), 2), 1.0, "X")
     equal(round(pad.axes.get(0x010031), 2), -1.0, "Y")
-    equal(len([e for e in bthid.read("gamepad") if e.type == events.JOYBUTTONDOWN]), 2, "the pad's button events")
+    equal(len([e for e in bthid.read("gamepad") if e.type == inputevents.JOYBUTTONDOWN]), 2, "the pad's button events")
 
 
 async def _settle(n=20):
@@ -353,8 +353,8 @@ async def c_ble_finds_pairs_and_types():
     kb.send_report(bytes((0x02, 0, 0x0B, 0, 0, 0, 0, 0)))
     kb.send_report(bytes(8))
     await _settle()
-    got = [(e.type, e.key) for e in bthid.read("keys") if e.key != keys.K_LSHIFT]
-    equal(got, [(events.KEYDOWN, keys.K_h), (events.KEYUP, keys.K_h)], "what the BLE keyboard typed")
+    got = [(e.type, e.key) for e in bthid.read("keys") if e.key != keycodes.K_LSHIFT]
+    equal(got, [(inputevents.KEYDOWN, keycodes.K_h), (inputevents.KEYUP, keycodes.K_h)], "what the BLE keyboard typed")
     # It goes, and the link calls it again while it's chosen.
     await per.connection.disconnect()
     await _until(lambda: (reg.poll() or True) and reg.find(eps[0].id).state != "connected", "the keyboard to go")

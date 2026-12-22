@@ -9,6 +9,8 @@ metadata(
 )
 
 require("omnipython")
+require("audiodev")
+require("boarddev")
 require("es8388")
 require("keypad_gpio")
 

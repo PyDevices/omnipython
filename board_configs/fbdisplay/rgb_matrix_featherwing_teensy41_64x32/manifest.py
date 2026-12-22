@@ -9,6 +9,8 @@ metadata(
 )
 
 require("omnipython")
+require("boarddev")
+require("displaydev")
 
 module("board_config.py")
 module("board_peripherals.py")

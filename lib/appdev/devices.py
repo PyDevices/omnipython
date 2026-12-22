@@ -5,8 +5,8 @@
 
 import boarddev
 
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 
 try:
     from micropython import const
@@ -32,7 +32,7 @@ REVERSE_Y = const(0b100)
 
 def _key_name(key):
     """Human-readable name for a key code (never assume chr-safe)."""
-    name = keys.keyname(key)
+    name = keycodes.keyname(key)
     if name != "Unknown":
         return name
     if isinstance(key, int) and 32 <= key <= 126:
@@ -170,21 +170,21 @@ class Touch(Device):
         self._state = (x, y)
         if last_pos is not None:
             last_x, last_y = last_pos
-            return events.Motion(
-                events.MOUSEMOTION,
+            return inputevents.Motion(
+                inputevents.MOUSEMOTION,
                 self._state,
                 (x - last_x, y - last_y),
                 (1, 0, 0),
                 self._touch,
                 None,
             )
-        return events.Button(events.MOUSEBUTTONDOWN, self._state, 1, self._touch, None)
+        return inputevents.Button(inputevents.MOUSEBUTTONDOWN, self._state, 1, self._touch, None)
 
     def _emit_up(self):
         if self._state is not None:
             last_pos = self._state
             self._state = None
-            return events.Button(events.MOUSEBUTTONUP, last_pos, 1, self._touch, None)
+            return inputevents.Button(inputevents.MOUSEBUTTONUP, last_pos, 1, self._touch, None)
         return None
 
     def _finger_events(self, points):
@@ -203,14 +203,14 @@ class Touch(Device):
         evs = []
         for fid in was:
             if fid not in now:
-                evs.append(events.Finger(events.FINGERUP, was[fid], fid, None))
+                evs.append(inputevents.Finger(inputevents.FINGERUP, was[fid], fid, None))
         for fid in ids:
             pos = now[fid]
             old = was.get(fid)
             if old is None:
-                evs.append(events.Finger(events.FINGERDOWN, pos, fid, None))
+                evs.append(inputevents.Finger(inputevents.FINGERDOWN, pos, fid, None))
             elif old != pos:
-                evs.append(events.Finger(events.FINGERMOTION, pos, fid, None))
+                evs.append(inputevents.Finger(inputevents.FINGERMOTION, pos, fid, None))
         self._down = now
         return evs
 
@@ -263,12 +263,12 @@ class Keypad(Device):
         if released:
             for key in released:
                 self._state.remove(key)
-                eventlist.append(events.Key(events.KEYUP, _key_name(key), key, 0, 0, None))
+                eventlist.append(inputevents.Key(inputevents.KEYUP, _key_name(key), key, 0, 0, None))
         pressed = pressed_keys - self._state
         if pressed:
             for key in pressed:
                 self._state.add(key)
-                eventlist.append(events.Key(events.KEYDOWN, _key_name(key), key, 0, 0, None))
+                eventlist.append(inputevents.Key(inputevents.KEYDOWN, _key_name(key), key, 0, 0, None))
         self._notify_callbacks(eventlist, *args)
         return eventlist
 
@@ -334,16 +334,16 @@ class Mouse(Device):
             y = max(0, min(d.height - 1, self.y + int(dy)))
             if x != self.x or y != self.y:
                 held = (buttons & 1, (buttons >> 2) & 1, (buttons >> 1) & 1)
-                out.append(events.Motion(events.MOUSEMOTION, (x, y), (x - self.x, y - self.y), held, False, None))
+                out.append(inputevents.Motion(inputevents.MOUSEMOTION, (x, y), (x - self.x, y - self.y), held, False, None))
                 self.x, self.y = x, y
         changed = buttons ^ self.buttons
         self.buttons = buttons
         for bit, number in _HID_BUTTONS:
             if changed & bit:
-                kind = events.MOUSEBUTTONDOWN if buttons & bit else events.MOUSEBUTTONUP
-                out.append(events.Button(kind, (self.x, self.y), number, False, None))
+                kind = inputevents.MOUSEBUTTONDOWN if buttons & bit else inputevents.MOUSEBUTTONUP
+                out.append(inputevents.Button(kind, (self.x, self.y), number, False, None))
         if wheel:
-            out.append(events.Wheel(events.MOUSEWHEEL, False, 0, int(wheel), 0.0, float(wheel), False, None))
+            out.append(inputevents.Wheel(inputevents.MOUSEWHEEL, False, 0, int(wheel), 0.0, float(wheel), False, None))
         return out
 
     def poll(self, *args):
@@ -367,7 +367,7 @@ class Keyboard(Device):
     """A keyboard, posting ``KEYDOWN`` and ``KEYUP`` with key codes and modifiers.
 
     It is a `KEYPAD`, so LVGL takes it as a keypad and `App` posts its keys.
-    Keys come as ``omnipython.events.Key`` records, from *read* on each poll and from
+    Keys come as ``inputevents.Key`` records, from *read* on each poll and from
     `feed`; `feed_hid` takes a HID keyboard usage and modifier byte instead.
     Caps Lock is kept here, across every source: it adds ``KMOD_CAPS`` to
     the keys that follow, and *on_caps* hears it change, to light a
@@ -377,7 +377,7 @@ class Keyboard(Device):
 
     Args:
         read: called with no arguments on each poll, returning a list of
-            ``omnipython.events.Key``, or None.
+            ``inputevents.Key``, or None.
         on_caps: called with True or False when Caps Lock turns on or off.
     """
 
@@ -400,7 +400,7 @@ class Keyboard(Device):
         return bool(self._fifo)
 
     def feed(self, event):
-        """Queue one ``omnipython.events.Key``."""
+        """Queue one ``inputevents.Key``."""
         self._keys.append(event)
 
     def feed_hid(self, down, usage, modifiers=0):
@@ -411,26 +411,26 @@ class Keyboard(Device):
             modifiers: the report's modifier byte, after the key changed.
         """
         if 0xE0 <= usage <= 0xE7:
-            code = keys.HID_MODIFIERS[usage - 0xE0][1]
+            code = keycodes.HID_MODIFIERS[usage - 0xE0][1]
         else:
-            code = keys.hid_keycode(usage)
+            code = keycodes.hid_keycode(usage)
         if code is None:
             return
-        kind = events.KEYDOWN if down else events.KEYUP
-        self._keys.append(events.Key(kind, keys.keyname(code), code, keys.hid_modifiers(modifiers), usage, None))
+        kind = inputevents.KEYDOWN if down else inputevents.KEYUP
+        self._keys.append(inputevents.Key(kind, keycodes.keyname(code), code, keycodes.hid_modifiers(modifiers), usage, None))
 
     def _take(self, event):
-        if event.key == keys.K_CAPSLOCK:
-            if event.type == events.KEYDOWN:
+        if event.key == keycodes.K_CAPSLOCK:
+            if event.type == inputevents.KEYDOWN:
                 self.caps = not self.caps
                 if self.on_caps is not None:
                     self.on_caps(self.caps)
             return
-        mod = event.mod & ~keys.KMOD_CAPS
+        mod = event.mod & ~keycodes.KMOD_CAPS
         if self.caps:
-            mod |= keys.KMOD_CAPS
+            mod |= keycodes.KMOD_CAPS
         if mod != event.mod:
-            event = events.Key(event.type, event.name, event.key, mod, event.scancode, event.window)
+            event = inputevents.Key(event.type, event.name, event.key, mod, event.scancode, event.window)
         self._fifo.append(event)
 
     def poll(self, *args):
@@ -478,8 +478,8 @@ class Encoder(Device):
             if pressed != self._last_pressed:
                 self._last_pressed = pressed
                 eventlist.append(
-                    events.Button(
-                        events.MOUSEBUTTONDOWN if pressed else events.MOUSEBUTTONUP,
+                    inputevents.Button(
+                        inputevents.MOUSEBUTTONDOWN if pressed else inputevents.MOUSEBUTTONUP,
                         (0, 0),
                         self._button,
                         False,
@@ -496,11 +496,11 @@ class Encoder(Device):
             self._last_pos = pos
             if self._button % 2 == 0:
                 eventlist.append(
-                    events.Wheel(events.MOUSEWHEEL, False, 0, steps, 0, steps, False, None)
+                    inputevents.Wheel(inputevents.MOUSEWHEEL, False, 0, steps, 0, steps, False, None)
                 )
             else:
                 eventlist.append(
-                    events.Wheel(events.MOUSEWHEEL, False, steps, 0, steps, 0, False, None)
+                    inputevents.Wheel(inputevents.MOUSEWHEEL, False, steps, 0, steps, 0, False, None)
                 )
         self._notify_callbacks(eventlist, *args)
         return eventlist
@@ -542,23 +542,23 @@ class Joystick(Device):
 
         for i, (old, new) in enumerate(zip(self._state[0], new_state[0])):
             if old != new:
-                eventlist.append(events.JoyAxisMotion(events.JOYAXISMOTION, instance_id, i, new))
+                eventlist.append(inputevents.JoyAxisMotion(inputevents.JOYAXISMOTION, instance_id, i, new))
 
         for i, (old, new) in enumerate(zip(self._state[1], new_state[1])):
             if old != new:
                 eventlist.append(
-                    events.JoyButtonDown(events.JOYBUTTONDOWN, instance_id, i)
+                    inputevents.JoyButtonDown(inputevents.JOYBUTTONDOWN, instance_id, i)
                     if new
-                    else events.JoyButtonUp(events.JOYBUTTONUP, instance_id, i)
+                    else inputevents.JoyButtonUp(inputevents.JOYBUTTONUP, instance_id, i)
                 )
 
         for i, (old, new) in enumerate(zip(self._state[2], new_state[2])):
             if old != new:
-                eventlist.append(events.JoyHatMotion(events.JOYHATMOTION, instance_id, i, new))
+                eventlist.append(inputevents.JoyHatMotion(inputevents.JOYHATMOTION, instance_id, i, new))
 
         for i, (old, new) in enumerate(zip(self._state[3], new_state[3])):
             if old != new:
-                eventlist.append(events.JoyBallMotion(events.JOYBALLMOTION, instance_id, i, new))
+                eventlist.append(inputevents.JoyBallMotion(inputevents.JOYBALLMOTION, instance_id, i, new))
 
         if self.emulate_digital:
             axes = new_state[0]
@@ -569,8 +569,8 @@ class Joystick(Device):
             for i, (old, new) in enumerate(zip(self._state[4], emulated)):
                 if old != new:
                     eventlist.append(
-                        events.JoyHatMotion(
-                            events.JOYHATMOTION,
+                        inputevents.JoyHatMotion(
+                            inputevents.JOYHATMOTION,
                             instance_id,
                             i + self.driver.get_numhats(),
                             new,
@@ -593,7 +593,7 @@ class HostEvents(Device):
             raise TypeError("host_read must be callable")
         self._read = host_read
         self._display = display
-        self._filter = event_filter or events.filter
+        self._filter = event_filter or inputevents.filter
         self.scale = getattr(display, "touch_scale", 1) if display is not None else 1
         self._quit_chord_ok = hasattr(display, "quit_chord")
 
@@ -619,24 +619,24 @@ class HostEvents(Device):
         chord_key = quit_chord[0] if quit_chord else None
 
         for event in raw:
-            if event.type == events.KEYDOWN:
-                if keys.chord_matches(quit_chord, event.key, event.mod):
-                    event = events.Quit(events.QUIT)
-            elif event.type == events.KEYUP and quit_chord and event.key == chord_key:
+            if event.type == inputevents.KEYDOWN:
+                if keycodes.chord_matches(quit_chord, event.key, event.mod):
+                    event = inputevents.Quit(inputevents.QUIT)
+            elif event.type == inputevents.KEYUP and quit_chord and event.key == chord_key:
                 continue
 
             if event.type in self._filter:
                 if event.type in (
-                    events.MOUSEMOTION,
-                    events.MOUSEBUTTONDOWN,
-                    events.MOUSEBUTTONUP,
+                    inputevents.MOUSEMOTION,
+                    inputevents.MOUSEBUTTONDOWN,
+                    inputevents.MOUSEBUTTONUP,
                 ):
                     scale = self._touch_scale_for(getattr(event, "window", None))
                     if scale and scale != 1:
                         pos = (int(event.pos[0] // scale), int(event.pos[1] // scale))
-                        if event.type == events.MOUSEMOTION:
+                        if event.type == inputevents.MOUSEMOTION:
                             rel = (int(event.rel[0] // scale), int(event.rel[1] // scale))
-                            event = events.Motion(
+                            event = inputevents.Motion(
                                 event.type,
                                 pos,
                                 rel,
@@ -645,7 +645,7 @@ class HostEvents(Device):
                                 event.window,
                             )
                         else:
-                            event = events.Button(
+                            event = inputevents.Button(
                                 event.type,
                                 pos,
                                 event.button,
@@ -690,12 +690,12 @@ class TouchGrid:
         self._state = dict.fromkeys(self._keys, False)
         self._clicks = []
         self._app.on(
-            [events.MOUSEBUTTONDOWN, events.MOUSEBUTTONUP, events.KEYDOWN, events.KEYUP],
+            [inputevents.MOUSEBUTTONDOWN, inputevents.MOUSEBUTTONUP, inputevents.KEYDOWN, inputevents.KEYUP],
             self._handle_event,
         )
 
     def _handle_event(self, event):
-        if event.type in (events.MOUSEBUTTONDOWN, events.MOUSEBUTTONUP) and getattr(event, "button", 0) == 1:
+        if event.type in (inputevents.MOUSEBUTTONDOWN, inputevents.MOUSEBUTTONUP) and getattr(event, "button", 0) == 1:
             x, y = self._translate(event.pos)
             if x < self.x or x > self.x + self.w or y < self.y or y > self.y + self.h:
                 return
@@ -703,7 +703,7 @@ class TouchGrid:
             row = int((y - self.y) / self.key_height)
             try:
                 key = self._keys[row * self.cols + col]
-                pressed = event.type == events.MOUSEBUTTONDOWN
+                pressed = event.type == inputevents.MOUSEBUTTONDOWN
                 if pressed:
                     self._clicks.append(key)
                 self._state[key] = pressed
@@ -713,10 +713,10 @@ class TouchGrid:
             except IndexError:
                 return
 
-        elif event.type in (events.KEYDOWN, events.KEYUP):
+        elif event.type in (inputevents.KEYDOWN, inputevents.KEYUP):
             key = event.key
             if key in self._keys:
-                pressed = event.type == events.KEYDOWN
+                pressed = event.type == inputevents.KEYDOWN
                 if pressed:
                     self._clicks.append(key)
                 self._state[key] = pressed
@@ -751,13 +751,13 @@ class JoyMap:
             for b in j.get("buttons", {}).values():
                 self._state[b] = False
         self._app.on(
-            [events.JOYHATMOTION, events.JOYBUTTONDOWN, events.JOYBUTTONUP],
+            [inputevents.JOYHATMOTION, inputevents.JOYBUTTONDOWN, inputevents.JOYBUTTONUP],
             self._handle_event,
         )
 
     def _handle_event(self, event):
         if (
-            event.type == events.JOYHATMOTION
+            event.type == inputevents.JOYHATMOTION
             and (j := self._joymap.get(event.instance_id))
             and (h := j.get("hats", {}).get(event.hat))
         ):
@@ -768,11 +768,11 @@ class JoyMap:
             self._state[h[3]] = y == 1
             return
         if (
-            event.type in (events.JOYBUTTONDOWN, events.JOYBUTTONUP)
+            event.type in (inputevents.JOYBUTTONDOWN, inputevents.JOYBUTTONUP)
             and (j := self._joymap.get(event.instance_id))
             and (b := j.get("buttons", {}).get(event.button))
         ):
-            self._state[b] = event.type == events.JOYBUTTONDOWN
+            self._state[b] = event.type == inputevents.JOYBUTTONDOWN
 
     def read(self):
         """Return key codes currently held according to joymap."""

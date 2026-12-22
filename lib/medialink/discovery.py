@@ -12,7 +12,7 @@ the other, which hands back ``[(name, (ip, port))]`` for
 
 `Network` finds a peer on the network both are already on, by every way
 this device has: `MDNS` where the ``mdns`` module is, and `SSDP` where
-OmniPython's ``omnipython.ssdp`` module can advertise (MicroPython on ESP32 and rp2,
+OmniPython's ``boardssdp`` module can advertise (MicroPython on ESP32 and rp2,
 and a computer without zeroconf). Use it unless you need one of the two.
 
 `MDNS` finds a peer on the network both are already on. A peer
@@ -105,9 +105,9 @@ class SSDP:
     """
 
     def __init__(self):
-        from omnipython import ssdp
+        import boardssdp
 
-        self._ssdp = ssdp
+        self._ssdp = boardssdp
         self._entry = None
 
     def advertise(self, name, port):

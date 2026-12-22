@@ -10,7 +10,7 @@ opens URL.
 
 Needs: MicroPython on an ESP32 or a Pico W board on Wi-Fi, or CPython on a
 computer (from WSL, Windows' firewall drops the answers, so use Windows'
-own Python), with OmniPython's ssdp and multimer. CircuitPython with
+own Python), with boardssdp and multimer. CircuitPython with
 socketpool and Wi-Fi supports discovery only.
 
 Run it:
@@ -26,7 +26,7 @@ Waveshare ESP32-S31-Touch-LCD-4.3C, Unix MicroPython
 import sys
 
 import multimer
-from omnipython import ssdp
+import boardssdp
 
 # Change these to match your setup.
 NAME = "OmniPython example"  # the name the Network folder shows
@@ -37,14 +37,14 @@ SECONDS = 15  # how long to stay listed
 # Ask what's on the network and print each device that answers, once.
 seen = set()
 try:
-    devices = ssdp.search(seconds=3)
+    devices = boardssdp.search(seconds=3)
 except ImportError as error:
     print("Discovery needs sockets.", error)
     devices = []
 for found in devices:
     if found["host"] not in seen:
         seen.add(found["host"])
-        name = found.get(ssdp.NAME_HEADER.lower()) or found.get("server", "")
+        name = found.get(boardssdp.NAME_HEADER.lower()) or found.get("server", "")
         print("%-15s %s" % (found["host"], name))
 
 # CircuitPython can search but cannot join the multicast group to advertise.
@@ -53,7 +53,7 @@ if sys.implementation.name != "circuitpython":
 
     # Start the shared server before SSDP adds its description page.
     boardweb.start(port=PORT)
-    entry = ssdp.advertise(NAME, url=URL)
+    entry = boardssdp.advertise(NAME, url=URL)
     try:
         print("Listed as %r for %d seconds" % (NAME, SECONDS))
         print(entry.location())

@@ -5,7 +5,7 @@
 
 Each test copies *only* one package into a temporary directory and imports it
 in a fresh subprocess whose path contains nothing else from the repository.
-``displaydev`` also receives shared ``omnipython.events.py`` / ``omnipython.keys.py``, and
+``displaydev`` also receives shared ``inputevents.py`` / ``keycodes.py``, and
 ``boarddev.py``, whose environment helpers a driver reads when it starts.
 """
 
@@ -20,7 +20,7 @@ import unittest
 import _env
 
 _MULTIMER_SIBLINGS = ("displaydev", "appdev", "pygraphics", "palettes", "audiodev")
-_DISPLAYDEV_SIBLINGS = ("appdev", "pygraphics", "multimer", "palettes", "audiodev")
+_DISPLAYDEV_SIBLINGS = ("omnipython", "appdev", "pygraphics", "multimer", "palettes", "audiodev")
 
 _MULTIMER_CHILD = textwrap.dedent(
     """
@@ -68,8 +68,8 @@ _DISPLAYDEV_CHILD = textwrap.dedent(
     import sys
 
     import displaydev
-    from omnipython import events
-    from omnipython import keys
+    import inputevents
+    import keycodes
     from displaydev import (
         alloc_buffer,
         color332,
@@ -109,9 +109,9 @@ _DISPLAYDEV_CHILD = textwrap.dedent(
 
     assert "multimer" not in sys.modules, "displaydev imported multimer unexpectedly"
     assert "appdev" not in sys.modules, "displaydev imported appdev"
-    assert events.QUIT == 0x100
-    assert keys.K_q
-    assert key_to_keycode("BrowserBack", 0) == keys.K_AC_BACK
+    assert inputevents.QUIT == 0x100
+    assert keycodes.K_q
+    assert key_to_keycode("BrowserBack", 0) == keycodes.K_AC_BACK
 
     print("STANDALONE_OK")
     """
@@ -148,10 +148,8 @@ class TestStandalone(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix="displaydev_standalone_")
         try:
             shutil.copytree(_env.DISPLAYDEV_DIR, os.path.join(tmp, "displaydev"))
-            package = os.path.join(tmp, "omnipython")
-            os.mkdir(package)
-            for path in (os.path.join(os.path.dirname(_env.EVENTS_PY), "__init__.py"), _env.EVENTS_PY, _env.KEYS_PY):
-                shutil.copyfile(path, os.path.join(package, os.path.basename(path)))
+            for path in (_env.EVENTS_PY, _env.KEYS_PY):
+                shutil.copyfile(path, os.path.join(tmp, os.path.basename(path)))
             shutil.copyfile(
                 os.path.join(_env.ROOT, "lib", "boarddev.py"), os.path.join(tmp, "boarddev.py")
             )

@@ -8,7 +8,7 @@ as one of these small named tuples. A program looks at .type and reads the
 fields it needs. Here three events are made by hand, the way a display
 backend makes them, and handled in a loop.
 
-Needs: nothing but the events module, so no board or display.
+Needs: nothing but inputevents, so no board or display.
 
 Run it:
     micropython events_simpletest.py
@@ -25,23 +25,23 @@ firmware on a Waveshare ESP32-P4-WIFI6-DEV-KIT. And on OmniPython's
 CircuitPython 11 beta firmware on the same board.
 """
 
-from omnipython import events
+import inputevents
 
 # Add an event type of your own, with its own fields.
-events.register_event("ALARM", fields="type minutes")
+inputevents.register_event("ALARM", fields="type minutes")
 
 # A press and a release of the left mouse button, and the alarm.
 queue = [
-    events.Button(events.MOUSEBUTTONDOWN, (120, 80), 1, False, None),
-    events.Button(events.MOUSEBUTTONUP, (122, 81), 1, False, None),
-    events.Alarm(events.ALARM, 5),
+    inputevents.Button(inputevents.MOUSEBUTTONDOWN, (120, 80), 1, False, None),
+    inputevents.Button(inputevents.MOUSEBUTTONUP, (122, 81), 1, False, None),
+    inputevents.Alarm(inputevents.ALARM, 5),
 ]
 
 # Handle each one by its type.
 for event in queue:
-    if event.type == events.MOUSEBUTTONDOWN:
+    if event.type == inputevents.MOUSEBUTTONDOWN:
         print("Button %d pressed at %s" % (event.button, event.pos))
-    elif event.type == events.MOUSEBUTTONUP:
+    elif event.type == inputevents.MOUSEBUTTONUP:
         print("Button %d released at %s" % (event.button, event.pos))
-    elif event.type == events.ALARM:
+    elif event.type == inputevents.ALARM:
         print("Alarm after %d minutes" % event.minutes)

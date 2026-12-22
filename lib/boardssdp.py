@@ -8,13 +8,13 @@ Windows' File Explorer: a double click there opens the page the device
 names. `advertise` puts an entry of yours in that list, and `search` asks
 the network what's on it::
 
-    from omnipython import ssdp
+    import boardssdp
 
-    h = ssdp.advertise("Kitchen display", url="http://192.168.1.50/")
+    h = boardssdp.advertise("Kitchen display", url="http://192.168.1.50/")
     ...
     h.withdraw()  # gone from the folder at once
 
-    for found in ssdp.search(kind="board"):
+    for found in boardssdp.search(kind="board"):
         print(found["host"], found["location"])
 
 One service per board answers for every entry. The first `advertise`
@@ -51,7 +51,7 @@ import sys
 import time
 
 from multimer import every
-from omnipython.sockets import pool as _pool
+from netsockets import pool as _pool
 
 # MicroPython's ports for a computer.
 _DESKTOPS = ("linux", "win32", "darwin")

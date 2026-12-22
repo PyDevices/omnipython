@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Scrollbar widget."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import ALIGN, ICON_SIZE
 from .._themes import icon_theme
@@ -141,8 +141,8 @@ class ScrollBar(Widget):
 
         # Set button callbacks to adjust slider value
         self.neg_button.add_event_cb(
-            events.MOUSEBUTTONDOWN, lambda _, e: self.slider.adjust_value(-self.slider.step)
+            inputevents.MOUSEBUTTONDOWN, lambda _, e: self.slider.adjust_value(-self.slider.step)
         )
         self.pos_button.add_event_cb(
-            events.MOUSEBUTTONDOWN, lambda _, e: self.slider.adjust_value(self.slider.step)
+            inputevents.MOUSEBUTTONDOWN, lambda _, e: self.slider.adjust_value(self.slider.step)
         )

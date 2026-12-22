@@ -8,7 +8,7 @@ import boarddev
 
 import sys
 
-from omnipython import backends
+import backends
 
 
 def host_kind():
@@ -104,7 +104,7 @@ def select_backend():
     """Return the name of the first usable output backend.
 
     Search order: ``OMNIPYTHON_AUDIO`` if set, then the backends a
-    board config asked for with ``require`` (see `omnipython.backends`), then the ones in the box
+    board config asked for with ``require`` (see `backends`), then the ones in the box
     in the documented probe order: wasm, Web Audio, Windows, SDL2, pygame, then
     ALSA on a Linux machine with a sound card and neither SDL2 nor pygame.
     """

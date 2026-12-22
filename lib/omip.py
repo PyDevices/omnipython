@@ -461,6 +461,7 @@ class _Plan:
         # Packages with their own payload, or a deliberately empty one.
         self.records = []
         self.empty = []
+        self.umbrella_move = False
         # (package, its version, the package it needs, the oldest version that will do)
         self.needs = []
         # {dependency: (owner, exact version)} for a release installed as a set.
@@ -808,8 +809,22 @@ def _pick_native(spec, native, hashes, urls, needed):
     raise OSError("No native %s for %s, and it has no Python version. %s." % (spec, here, available))
 
 
-# The umbrella package and the complete families carried by omnipython-stock.
-_STOCK = dict.fromkeys(("omnipython", "alarm", "appdev", "boarddev", "multimer", "omnipython-core", "omnipython-web", "wifi_manager", "canio"), "omnipython-stock")
+_UMBRELLA_MODULES = (
+    "avmp4mux", "backends", "boardssdp", "boardweb", "inputevents",
+    "keycodes", "netsockets", "orientation",
+)
+_UMBRELLA_ALIASES = ("omnipython-core", "omnipython-mp4mux", "omnipython-web")
+
+# The complete index packages carried by omnipython-stock.
+_STOCK = dict.fromkeys(
+    ("omnipython", "alarm", "appdev", "boarddev", "multimer", "wifi_manager", "canio") + _UMBRELLA_ALIASES,
+    "omnipython-stock",
+)
+
+
+def _has_umbrella(paths):
+    names = _module_names(path.rpartition("/")[2] for path in paths)
+    return all(name in names for name in _UMBRELLA_MODULES)
 
 
 def _stock_record(plan, spec):
@@ -818,7 +833,7 @@ def _stock_record(plan, spec):
     if not stock or _forced(plan, spec):
         return None
     record = _read_record(_record_path(plan.libs, stock))
-    if spec in ("omnipython", "omnipython-web") and record is not None and not _has_boardweb(record):
+    if spec in (("omnipython",) + _UMBRELLA_ALIASES) and record is not None and not _has_umbrella(record[1]):
         return None
     return record
 
@@ -1173,6 +1188,8 @@ def _walk(plan, spec, version, indexes, owner=None):
     plan.versions[spec] = (entry[4], entry[1])
     hashes = body.get("hashes", ())
     urls = body.get("urls", ())
+    if spec == "omnipython":
+        plan.umbrella_move = _has_umbrella([path for path, _ in hashes] + [path for path, _ in urls])
     empty = not hashes and not urls and "native" not in body and "native_v2" not in body
     folder = body.get("target")
     if folder:
@@ -1534,10 +1551,21 @@ def _stage_records(plan, skipped, staged):
     """
     records = []
     replaced = {}
-    for entry in plan.records + plan.empty:
+    entries = plan.records + plan.empty
+    if plan.umbrella_move and not skipped:
+        umbrella = next((entry for entry in plan.records if entry[0] == "omnipython"), None)
+        if umbrella:
+            # Replacing the old payload records transfers their shared server
+            # and removes the dotted files in the same transaction.
+            entries += [
+                [name, umbrella[1], None, None, umbrella[4]]
+                for name in _UMBRELLA_ALIASES
+                if name not in plan.seen and _exists(_record_path(plan.libs, name))
+            ]
+    for entry in entries:
         if any(entry is p for p in skipped):
             continue
-        if skipped and any(entry is p for p in plan.empty):
+        if skipped and not any(entry is p for p in plan.records):
             # An old umbrella record still owns files a new family couldn't install.
             continue
         files = [

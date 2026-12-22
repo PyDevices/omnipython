@@ -26,7 +26,7 @@ omip.install("github:PyDevices/omnipython/board_configs/busdisplay/spi/esp32-p4x
 | `display_drv` | the 240x240 screen, 16-bit, backlight from 0 to 1 |
 | `encoder`, `encoder_read` | the knob, as a `machine.Encoder` count |
 | `encoder_button_read` | the knob's press |
-| `keypad`, `keypad_read` | menu, up and down, as `omnipython.keys.K_ESCAPE`, `omnipython.keys.K_UP` and `omnipython.keys.K_DOWN` |
+| `keypad`, `keypad_read` | menu, up and down, as `keycodes.K_ESCAPE`, `keycodes.K_UP` and `keycodes.K_DOWN` |
 | `sdcard_present()` | True while a card is in the slot |
 | `sdcard` | the microSD slot as `machine.SDCard`, powered on; mount it yourself |
 | `camera(**kw)` | the OV2710 through `cameraio`, powered on; keywords pass through |
@@ -38,12 +38,12 @@ omip.install("github:PyDevices/omnipython/board_configs/busdisplay/spi/esp32-p4x
 | `usb_device`, `wlan`, `ble` | the USB 2.0 port, and Wi-Fi and Bluetooth through the C6 |
 
 To turn the screen with the board, feed the accelerometer to
-`omnipython.orientation.Orientation` and set the rotation it returns:
+`orientation.Orientation` and set the rotation it returns:
 
 ```python
 import time
 import board_config
-from omnipython.orientation import Orientation
+from orientation import Orientation
 
 turn = Orientation()
 while True:

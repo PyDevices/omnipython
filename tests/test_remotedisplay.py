@@ -25,7 +25,7 @@ from unittest import mock
 import _env
 import _mprun
 import multimer
-from omnipython import events
+import inputevents
 
 try:
     import PIL
@@ -289,7 +289,7 @@ class TestOnCPython(unittest.TestCase):
         deadline = time.time() + 5
         got = []
         while not got and time.time() < deadline:
-            got = [e for e in self.d.get_events() if e.type == events.MOUSEBUTTONDOWN]
+            got = [e for e in self.d.get_events() if e.type == inputevents.MOUSEBUTTONDOWN]
             multimer.sleep_ms(10)
         self.assertEqual(got[0].pos, (12, 20))
         self.assertEqual(got[0].button, 1)

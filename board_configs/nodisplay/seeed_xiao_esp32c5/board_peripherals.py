@@ -62,11 +62,11 @@ def boot_button():
 
 def keypad():
     """The BOOT button as the Enter key, for a board config to give the app as ``keypad``."""
-    from omnipython import keys
+    import keycodes
     from keypad_gpio import GPIOButtons
     from machine import Pin
 
-    return GPIOButtons({"boot": (Pin(_BOOT, Pin.IN, Pin.PULL_UP), keys.K_RETURN)})
+    return GPIOButtons({"boot": (Pin(_BOOT, Pin.IN, Pin.PULL_UP), keycodes.K_RETURN)})
 
 
 def battery():

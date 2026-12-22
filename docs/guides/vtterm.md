@@ -334,7 +334,7 @@ async def main():
 asyncio.run(main())
 ```
 
-The other board runs `bledev.repl.start(name="mpy-repl")`. `omnipython.keys` is any
+The other board runs `bledev.repl.start(name="mpy-repl")`. `keycodes` is any
 object whose `read()` returns the bytes typed since the last call, or `None`.
 `run` returns when the link closes, or when an `asyncio.Event` you pass as
 `stop` is set. On MicroPython, `bledev.repl.connect` stops at the password
