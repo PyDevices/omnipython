@@ -118,8 +118,8 @@ the chip or board it talks to.
   Get it: firmware build, `mip svgio`. Runs on: OmniPython MP, Stock MP on Unix x64, Web.
 - [`svgio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/svgio.py): Use the `svgio` API on a desktop, over resvg-py and Pillow, or in a Pyodide page, over the browser's canvas.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop, Web.
-- [`pixelops`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/pixelops): Scale, rotate, mirror, crop, convert, fill and blend pictures in memory, in hardware on an ESP32-P4.\
-  Get it: firmware build. Runs on: OmniPython MP, CP, Web.
+- [`pixelops`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/pixelops): Scale, rotate, mirror, crop, convert, fill and blend pictures in memory, using software on stock MicroPython and the ESP32-P4 firmware accelerator where useful.\
+  Get it: firmware build, `mip pixelops`. Runs on: OmniPython MP, Stock MP on Unix x64, CP, Web.
 - [`offheap`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/offheap): Keep big pixel buffers outside the garbage-collected heap, so they don't slow every collection.\
   Get it: firmware build. Runs on: OmniPython MP on ESP32, desktop, browser.
 - [`pymunk`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/pymunk): Move and collide 2D rigid bodies, with pymunk's API, for games and simulations that draw to a screen.\
