@@ -9,6 +9,7 @@ metadata(
 )
 
 require("omnipython")
+require("displaydev")
 require("ssd1331")
 
 module("board_config.py")

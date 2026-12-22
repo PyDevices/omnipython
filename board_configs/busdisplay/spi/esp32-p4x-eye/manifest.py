@@ -9,6 +9,9 @@ metadata(
 )
 
 require("omnipython")
+require("audiodev")
+require("boarddev")
+require("displaydev")
 require("st7789")
 require("keypad_gpio")
 require("qma6100p")

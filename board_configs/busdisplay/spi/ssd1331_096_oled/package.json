@@ -13,6 +13,10 @@
     [
       "omnipython",
       "latest"
+    ],
+    [
+      "displaydev",
+      "latest"
     ]
   ],
   "version": "0.2",

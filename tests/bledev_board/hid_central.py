@@ -18,8 +18,8 @@ arriving to reaching the app. Ends with ``RESULT PASS`` or ``RESULT FAIL``
 """
 import asyncio, gc, sys, time
 
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 import bledev
 import bledev.hid as hid
 import hid_script
@@ -143,7 +143,7 @@ async def main():
             break
         arrived = host.last_report_us
         for e in evs:
-            if e.type == events.KEYDOWN and e.key == keys.K_a:
+            if e.type == inputevents.KEYDOWN and e.key == keycodes.K_a:
                 decode.append(hid.ticks_diff(hid.ticks_us(), arrived))
                 await host.set_leds(answered & 1)
                 answered += 1

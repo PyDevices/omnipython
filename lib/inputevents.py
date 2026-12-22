@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """SDL2/PyGame-style event types and namedtuple event classes.
 
-Import as ``import events`` and use ``omnipython.events.QUIT``, ``events.Button(...)``.
+Import as ``import inputevents`` and use ``inputevents.QUIT``, ``inputevents.Button(...)``.
 """
 
 from collections import namedtuple

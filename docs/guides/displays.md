@@ -92,7 +92,7 @@ PyScript browser canvas. Input (pointer/touch/pen, wheel, keyboard, gamepad) is 
 
 Display backends expose input without choosing an application coordinator.
 Applications using the optional [`appdev`](the-app-loop.md) app can drain the
-backend's [`omnipython.events`](the-app-loop.md) records through a **`HostEvents`**. The
+backend's [`inputevents`](the-app-loop.md) records through a **`HostEvents`**. The
 input source depends on what each platform exposes:
 
 | Backends | Input source | Wired via |
@@ -100,14 +100,14 @@ input source depends on what each platform exposes:
 | `SDLDisplay`, `PGDisplay`, `WinDisplay` | System-wide OS queue drain (module `get_events`, also on `display_drv.get_events`) | `appdev.App(..., host_read=display_drv.get_events)` |
 | `JNDisplay`, `PSDisplay` | Per-surface `PSDevices` / `JNDevices`, exposed as `display_drv.get_events` | `appdev.App(..., host_read=display_drv.get_events)` |
 
-With appdev, handlers see the same `omnipython.events` objects, so application code does
+With appdev, handlers see the same `inputevents` objects, so application code does
 not need to know which backend is active. LVGL instead connects these neutral
 backend capabilities through its own `appdev.lvgl` coordinator.
 
 ### Desktop (SDL2, PyGame)
 
 SDL2 and PyGame provide a real OS event queue. The driver module drains it and
-converts each event to an `omnipython.events` object:
+converts each event to an `inputevents` object:
 
 ```python
 from displaydev.sdldisplay import SDLDisplay
@@ -124,9 +124,9 @@ Use `poll_event()` only for optional manual single-event checks — not as the
 `host_read=` callback (it returns one event, not a list).
 
 Desktop hosts (`SDLDisplay`, `PGDisplay`, `WinDisplay`) set
-`display_drv.quit_chord` to **CTRL+Q** (`omnipython.keys.K_q` + `omnipython.keys.KMOD_CTRL`).
-`HostEvents` matches that chord with `omnipython.keys.chord_matches` and emits
-`omnipython.events.QUIT`. Window-close still emits `omnipython.events.QUIT` from SDL/PyGame.
+`display_drv.quit_chord` to **CTRL+Q** (`keycodes.K_q` + `keycodes.KMOD_CTRL`).
+`HostEvents` matches that chord with `keycodes.chord_matches` and emits
+`inputevents.QUIT`. Window-close still emits `inputevents.QUIT` from SDL/PyGame.
 MCU drivers leave `quit_chord` as `None`.
 
 Pointer coordinates use `display_drv.touch_scale` (see `capabilities()` per
@@ -140,7 +140,7 @@ launching — hot-plugging after startup is not handled.
 ### Browser / notebook (PyScript, Jupyter)
 
 `PSDevices` (PyScript) and `JNDevices` (Jupyter) capture all available input on
-the canvas/widget and turn it into the same `omnipython.events` objects. The
+the canvas/widget and turn it into the same `inputevents` objects. The
 display owns that drain as `get_events`:
 
 ```python
@@ -161,18 +161,18 @@ Each captures:
   touch, and pen all work (with the `touch` flag set for non-mouse pointers).
 - **Wheel** — `MOUSEWHEEL` (also consumed by encoder devices).
 - **Keyboard** — `KEYDOWN` / `KEYUP` with SDL-style key codes, names, and
-  modifier masks (incl. left/right modifier variants) via `omnipython.keys` and
+  modifier masks (incl. left/right modifier variants) via `keycodes` and
   displaydev DOM helpers.
 - **Gamepad** (PyScript only) — `JOYAXISMOTION` / `JOYBUTTONDOWN` /
   `JOYBUTTONUP`, polled from the Gamepad API on each `read()`.
 - **Quit** — `PSDisplay` / `JNDisplay` set `quit_chord` to browser/TV Back
-  (`omnipython.keys.K_AC_BACK`). `HostEvents` turns that KEYDOWN into `omnipython.events.QUIT`
+  (`keycodes.K_AC_BACK`). `HostEvents` turns that KEYDOWN into `inputevents.QUIT`
   (same as closing an SDL window). Reassign if the host intercepts Back:
 
 ```python
-from omnipython import keys
+import keycodes
 
-display_drv.quit_chord = (keys.K_c, keys.KMOD_CTRL)  # e.g. CTRL+C on Jupyter
+display_drv.quit_chord = (keycodes.K_c, keycodes.KMOD_CTRL)  # e.g. CTRL+C on Jupyter
 ```
 
 > **Caveat:** key events require the canvas/widget to be focused (click it
@@ -293,15 +293,15 @@ Known issues: Unix SDL rotation clears the screen; scrolling while rotated has e
 
 ## Write your own backend
 
-`AutoDisplay` (what the desktop board config calls) looks its backend up in a small registry, [`omnipython.backends`](https://github.com/PyDevices/omnipython/blob/main/lib/omnipython/backends.py). You can register one of your own.
+`AutoDisplay` (what the desktop board config calls) looks its backend up in a small registry, [`backends`](https://github.com/PyDevices/omnipython/blob/main/lib/backends.py). You can register one of your own.
 
 ```python
 # in your backend's package
-from omnipython import backends
+import backends
 backends.register("display", "hls", "castdisplay.hls_display:HlsDisplay", probe=have_ffmpeg)
 
 # board_config.py
-from omnipython import backends
+import backends
 backends.require("display", "hls", module="castdisplay.hls_display")
 display_drv = AutoDisplay(1280, 720, port=8091)   # extra keywords go to the winner
 ```
@@ -314,7 +314,7 @@ display_drv = AutoDisplay(1280, 720, port=8091)   # extra keywords go to the win
 2. the backends your config `require`d, in the order it asked, skipping any whose probe says no;
 3. the built-in backends for this host.
 
-A backend that isn't built in is never picked unless a config required it or you named it, so a backend that streams to a TV never chooses itself. A backend from outside the box is called as `Class(width=..., height=..., **extra)`, with whatever extra keywords you gave `AutoDisplay`. Its constructor takes `width` and `height`, optionally `rotation`, and whatever keywords of its own it documents. `AutoDisplay` passes `rotation` only when the caller asks for one: `AutoDisplay(1280, 720, rotation=90)` calls `Class(width=1280, height=720, rotation=90)`, and `AutoDisplay(1280, 720)` passes no rotation. A backend without a `rotation` parameter works until someone asks for a rotation; then Python raises a `TypeError` that names the backend. `scale`, `title`, `quiet` and `maximized` are window hints for the built-in window backends and are never passed to yours, so a config that sets them still works. It can raise `omnipython.backends.Decline` to hand the choice to the next one.
+A backend that isn't built in is never picked unless a config required it or you named it, so a backend that streams to a TV never chooses itself. A backend from outside the box is called as `Class(width=..., height=..., **extra)`, with whatever extra keywords you gave `AutoDisplay`. Its constructor takes `width` and `height`, optionally `rotation`, and whatever keywords of its own it documents. `AutoDisplay` passes `rotation` only when the caller asks for one: `AutoDisplay(1280, 720, rotation=90)` calls `Class(width=1280, height=720, rotation=90)`, and `AutoDisplay(1280, 720)` passes no rotation. A backend without a `rotation` parameter works until someone asks for a rotation; then Python raises a `TypeError` that names the backend. `scale`, `title`, `quiet` and `maximized` are window hints for the built-in window backends and are never passed to yours, so a config that sets them still works. It can raise `backends.Decline` to hand the choice to the next one.
 
 On MicroPython there is no scanning for installed backends: `require` is the only way in. A frozen module imports like any other, so what you freeze decides what is present and `require` decides what is used.
 

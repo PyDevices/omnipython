@@ -10,6 +10,9 @@ metadata(
 )
 
 require("omnipython")
+require("audiodev")
+require("boarddev")
+require("displaydev")
 require("ili9488_restouch")
 require("es8311")
 require("xpt2046")

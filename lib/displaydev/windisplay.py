@@ -13,8 +13,8 @@ import uwin32 as win
 
 from displaydev import _DESKTOP_WINDOW_CHROME_H, _windowicon
 from displaydev._desktop import DesktopDisplay, desktop_work_area, maximized_auto_scale
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 
 __all__ = ["WinDisplay", "get_events", "maximized_scale", "maximized_size", "poll_event"]
 
@@ -94,7 +94,7 @@ def _display_for_hwnd(wid):
 
 def _handle_close(display):
     if display is None or display is _displays[0] or len(_displays) <= 1:
-        return events.Quit(events.QUIT)
+        return inputevents.Quit(inputevents.QUIT)
     app = getattr(display, "app", None)
     if app is not None and callable(getattr(app, "remove_display", None)):
         app.remove_display(display)
@@ -139,7 +139,7 @@ def _wndproc(hwnd, msg, wparam, lparam):
             px, py = display._last_mouse
             rel = (x - px, y - py)
             display._last_mouse = (x, y)
-        _queue(events.Motion(events.MOUSEMOTION, (x, y), rel, _mouse_buttons(wparam), False, wid))
+        _queue(inputevents.Motion(inputevents.MOUSEMOTION, (x, y), rel, _mouse_buttons(wparam), False, wid))
         return 0
     if msg == win.WM_PAINT:
         hdc, ps = win.BeginPaint(hwnd)
@@ -160,20 +160,20 @@ def _wndproc(hwnd, msg, wparam, lparam):
     if button is not None:
         x, y = win.GET_X_LPARAM(lparam), win.GET_Y_LPARAM(lparam)
         x, y = _map_coords(display, x, y)
-        _queue(events.Button(events.MOUSEBUTTONDOWN, (x, y), button, False, wid))
+        _queue(inputevents.Button(inputevents.MOUSEBUTTONDOWN, (x, y), button, False, wid))
         return 0
     button = _BUTTON_UP.get(msg)
     if button is not None:
         x, y = win.GET_X_LPARAM(lparam), win.GET_Y_LPARAM(lparam)
         x, y = _map_coords(display, x, y)
-        _queue(events.Button(events.MOUSEBUTTONUP, (x, y), button, False, wid))
+        _queue(inputevents.Button(inputevents.MOUSEBUTTONUP, (x, y), button, False, wid))
         return 0
     if msg in (win.WM_MOUSEWHEEL, win.WM_MOUSEHWHEEL):
         delta = win.GET_WHEEL_DELTA_WPARAM(wparam) / float(win.WHEEL_DELTA)
         if msg == win.WM_MOUSEWHEEL:
-            _queue(events.Wheel(events.MOUSEWHEEL, False, 0, delta, 0.0, delta, False, wid))
+            _queue(inputevents.Wheel(inputevents.MOUSEWHEEL, False, 0, delta, 0.0, delta, False, wid))
         else:
-            _queue(events.Wheel(events.MOUSEWHEEL, False, delta, 0, delta, 0.0, False, wid))
+            _queue(inputevents.Wheel(inputevents.MOUSEWHEEL, False, delta, 0, delta, 0.0, False, wid))
         return 0
     if msg in _KEY_MSGS:
         down = msg in _KEY_DOWN_MSGS
@@ -181,11 +181,11 @@ def _wndproc(hwnd, msg, wparam, lparam):
             return 0
         vk = int(wparam) & 0xFF
         key = win.virtual_key_to_sdl(vk)
-        name = keys.keyname(key)
+        name = keycodes.keyname(key)
         if name == "Unknown":
             name = win.GetKeyNameTextW(lparam) or str(vk)
-        et = events.KEYDOWN if down else events.KEYUP
-        _queue(events.Key(et, name, key, win.modifier_mask(), vk, wid))
+        et = inputevents.KEYDOWN if down else inputevents.KEYUP
+        _queue(inputevents.Key(et, name, key, win.modifier_mask(), vk, wid))
         return 0
     return win.DefWindowProcW(hwnd, msg, wparam, lparam)
 
@@ -350,7 +350,7 @@ def _pump():
         if msg is None:
             break
         if msg.message == win.WM_QUIT:
-            _queue(events.Quit(events.QUIT))
+            _queue(inputevents.Quit(inputevents.QUIT))
             continue
         win.TranslateMessage(msg)
         win.DispatchMessageW(msg)
@@ -381,7 +381,7 @@ class WinDisplay(DesktopDisplay):
     """
 
     needs_refresh = True
-    quit_chord = (keys.K_q, keys.KMOD_CTRL)
+    quit_chord = (keycodes.K_q, keycodes.KMOD_CTRL)
 
     # Defaults at class level so teardown works on a half-built instance:
     # __init__ validates its arguments before binding anything, and the

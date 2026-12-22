@@ -32,7 +32,7 @@ from gamekit import hooks
 from gamekit.canvas import Canvas, _blend565
 from gamekit.colors import rgba
 from gamekit.text import KEYWORDS
-from omnipython import events as ev
+import inputevents as ev
 
 
 class FakeDisplay:
@@ -2208,7 +2208,7 @@ pgzrun.go()
 
 MP_DRIVER = """
 import gamekit
-from omnipython import events as ev
+import inputevents as ev
 
 
 class Disp:

@@ -34,6 +34,7 @@ for _a in sys.argv[1:]:
 import asyncio
 
 import bledev
+import inputevents
 from bledev import BLEError, GattError, INSUFFICIENT_ENCRYPTION, fake, hid, hidreport
 from bledev.fake import Air, FakeBLE
 from bledev.hidreport import INPUT, OUTPUT, ReportMap
@@ -206,11 +207,11 @@ async def c_reports_keep_the_order_they_were_sent(air):
             kbd.send_report(bytes((0, 0, 4 + j % 26, 0, 0, 0, 0, 0)))
         else:
             media.send_report(bytes((0xE9 + j % 2, 0)))
-    got = [e for e in await _collect(host, n) if e.type in (hidreport.events.MOUSEMOTION, hidreport.events.KEYDOWN)]
+    got = [e for e in await _collect(host, n) if e.type in (inputevents.MOUSEMOTION, inputevents.KEYDOWN)]
     seen = []
     keys = media_keys = 0
     for e in got:
-        if e.type == hidreport.events.MOUSEMOTION:
+        if e.type == inputevents.MOUSEMOTION:
             seen.append(3 * (e.pos[0] - 1))
         elif e.scancode >= 0x10000:
             seen.append(3 * media_keys + 2)

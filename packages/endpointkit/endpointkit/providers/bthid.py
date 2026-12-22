@@ -18,7 +18,7 @@ are listed under ``keys``, ``pointer`` and ``gamepad``, beside the USB ones::
     while True:
         endpointkit.poll()              # applibs.app's Shell does this for you
         for event in bthid.read("keys"):
-            print(event)                # events.Key, as a USB keyboard gives
+            print(event)                # inputevents.Key, as a USB keyboard gives
 
 A board with Bluetooth Classic (an ESP32 or an ESP32-S31, on firmware with
 btclassic) lists Classic devices under ``bt-keys``, ``bt-pointer`` and
@@ -32,7 +32,7 @@ say what it is is listed under all three until then.
 A device found by a scan needs pairing. Pairing connects to it, and once
 it's paired it is listed until the board forgets it. Choosing it connects to
 it, and it stays chosen: after a restart, or when it wakes from sleep, it
-connects again. Its reports are read as the same ``omnipython.events`` records a USB
+connects again. Its reports are read as the same ``inputevents`` records a USB
 keyboard, mouse or joystick gives, through `read`, and a gamepad's state is
 in `pad`.
 
@@ -66,9 +66,9 @@ except ImportError:  # a CircuitPython build without json
     json = None
 
 try:
-    from omnipython import events
+    import inputevents
 except ImportError:  # registering and listing work without it; reading needs it
-    events = None
+    inputevents = None
 
 #: How long a Bluetooth Classic scan looks, in milliseconds (1280 to 61440, in steps of 1280).
 INQUIRY_MS = 10240
@@ -108,9 +108,9 @@ def _colons(hexaddr):
 def _kind_of(event):
     """The kind an event read from a device belongs to."""
     t = event.type
-    if t == events.KEYDOWN or t == events.KEYUP:
+    if t == inputevents.KEYDOWN or t == inputevents.KEYUP:
         return "keys"
-    if t in (events.MOUSEMOTION, events.MOUSEBUTTONDOWN, events.MOUSEBUTTONUP, events.MOUSEWHEEL):
+    if t in (inputevents.MOUSEMOTION, inputevents.MOUSEBUTTONDOWN, inputevents.MOUSEBUTTONUP, inputevents.MOUSEWHEEL):
         return "pointer"
     return "gamepad"
 
@@ -121,7 +121,7 @@ class Pad:
     (hat number to 0 for up, clockwise to 7 for up-left, or -1 centred).
 
     ``layout`` is ``(buttons, axes, hats)``: every button number, every axis
-    usage and how many hats the report descriptor has. ``omnipython.events`` counts the
+    usage and how many hats the report descriptor has. ``inputevents`` counts the
     reports that changed anything.
     """
 
@@ -140,14 +140,14 @@ class Pad:
 
     def feed(self, event):
         t = event.type
-        if t == events.JOYBUTTONDOWN:
+        if t == inputevents.JOYBUTTONDOWN:
             self.buttons.add(event.button + 1)
-        elif t == events.JOYBUTTONUP:
+        elif t == inputevents.JOYBUTTONUP:
             self.buttons.discard(event.button + 1)
-        elif t == events.JOYAXISMOTION:
+        elif t == inputevents.JOYAXISMOTION:
             usage = self._usages[event.axis] if event.axis < len(self._usages) else 0x010030 + event.axis
             self.axes[usage] = event.value
-        elif t == events.JOYHATMOTION:
+        elif t == inputevents.JOYHATMOTION:
             self.hats[event.hat] = self._DIRECTIONS.get(tuple(event.value), -1)
         else:
             return
@@ -821,8 +821,8 @@ def links():
 
 
 def read(kind):
-    """The ``omnipython.events`` records the chosen devices of *kind* sent since the
-    last call, oldest first: ``omnipython.events.Key`` for ``omnipython.keys``, ``Motion``,
+    """The ``inputevents`` records the chosen devices of *kind* sent since the
+    last call, oldest first: ``inputevents.Key`` for ``keycodes``, ``Motion``,
     ``Button`` and ``Wheel`` for ``pointer``, and ``JoyAxisMotion``,
     ``JoyHatMotion`` and ``JoyButtonDown``/``Up`` for ``gamepad``.
 

@@ -6,12 +6,12 @@
 """Core input / keypad diagnostic (no LVGL required).
 
 Use this when debugging keyboard and hardware keypad behavior. It exercises
-the same ``omnipython.events.Key`` contract every displaydev backend must emit.
+the same ``inputevents.Key`` contract every displaydev backend must emit.
 
 ## Layers (fix at the lowest layer that owns the bug)
 
 1. **displaydev** (``sdldisplay`` / ``pygamedisplay`` / ``pyscriptdisplay`` / ``jupyterdisplay``)
-   — native → ``omnipython.events.Key`` conversion (repeat, scancode, mod, name).
+   — native → ``inputevents.Key`` conversion (repeat, scancode, mod, name).
 2. **appdev** (``HostEventsDevice``, ``KeypadDevice``, ``VirtualDevices``)
    — quit chords, hardware keypad, FIFO fan-out to virtual keypad.
 Applications consume these layers via ``app.poll()`` and
@@ -41,11 +41,11 @@ Ordered by layer. Each item is a targeted change with acceptance criteria.
 ### A. appdev — ``KeypadDevice`` name must not use ``chr(key)`` (multi-backend / HW)
 
 - **Where:** ``appdev/_keypad.py`` ``_poll``.
-- **Bug:** ``chr(keys.K_UP)`` etc. raises ``ValueError`` (SDL scancode-masked
-  codes). FunHouse ``board_config`` feeds ``omnipython.keys.K_UP`` / ``K_DOWN``.
-- **Fix:** Set ``name`` via ``keys.keyname(key)`` (or ``""`` / hex fallback),
+- **Bug:** ``chr(keycodes.K_UP)`` etc. raises ``ValueError`` (SDL scancode-masked
+  codes). FunHouse ``board_config`` feeds ``keycodes.K_UP`` / ``K_DOWN``.
+- **Fix:** Set ``name`` via ``keycodes.keyname(key)`` (or ``""`` / hex fallback),
   never ``chr(key)`` for arbitrary ints. Keep ``key`` as the int code.
-- **Accept:** ``KeypadDevice(read=lambda: {keys.K_UP}).poll()`` returns a
+- **Accept:** ``KeypadDevice(read=lambda: {keycodes.K_UP}).poll()`` returns a
   ``KEYDOWN``; FunHouse up/down no longer crash the auto-service tick.
 - **Tests:** ``--selftest`` case ``keypad_chr_safe``; board smoke if available.
 
@@ -58,7 +58,7 @@ Ordered by layer. Each item is a targeted change with acceptance criteria.
 - **Fix (choose one contract, apply consistently):**
   1. **Preferred for parity with browser:** drop OS auto-repeat at SDL/pygame
      convert (``if e.key.repeat: continue`` / pygame equivalent), **or**
-  2. Expose ``repeat`` on ``omnipython.events.Key`` (new field or reuse unused slot) and
+  2. Expose ``repeat`` on ``inputevents.Key`` (new field or reuse unused slot) and
      document that consumers must ignore repeats if they want edge semantics;
      then stop silently dropping only on browser.
 - **Accept:** Hold ``a`` for 2s → same ``KEYDOWN`` count on SDL and PyScript
@@ -98,13 +98,13 @@ Ordered by layer. Each item is a targeted change with acceptance criteria.
   ``SDL_GetKeyName`` → ASCII/control codes at **sdldisplay** (affects all
   consumers), not only in ``appdev.lvgl``.
 - **Accept:** Letter ``KEYDOWN`` ``event.key`` in 32..126 on that host;
-  ``omnipython.keys.keyname`` resolves; LVGL and non-LVGL typing both work.
+  ``keycodes.keyname`` resolves; LVGL and non-LVGL typing both work.
 
 ## What this probe prints
 
 Interactive lines::
 
-    KEYDOWN  key=97  keys.K_a  name='A'  mod=0x1  scancode=4  downs=1
+    KEYDOWN  key=97  keycodes.K_a  name='A'  mod=0x1  scancode=4  downs=1
 
 Counters expose OS repeat. ``--selftest`` runs automated core checks.
 """
@@ -119,8 +119,8 @@ for _p in (_src, _tools):
     if _p and _p not in sys.path:
         sys.path.insert(0, _p)
 
-from omnipython import events  # noqa: E402
-from omnipython import keys  # noqa: E402
+import inputevents  # noqa: E402
+import keycodes  # noqa: E402
 from displaydev._domkeys import enrich_mod, key_to_keycode, mod_mask  # noqa: E402
 from appdev import types  # noqa: E402
 from appdev._host import VirtualDevices  # noqa: E402
@@ -131,8 +131,8 @@ from appdev._keypad import KeypadDevice  # noqa: E402
 # Formatting
 # ---------------------------------------------------------------------------
 def _keys_const_name(code):
-    for name in dir(keys):
-        if name.startswith("K_") and getattr(keys, name, None) == code:
+    for name in dir(keycodes):
+        if name.startswith("K_") and getattr(keycodes, name, None) == code:
             return name
     return "?"
 
@@ -153,15 +153,15 @@ def _mod_parts(mod):
         "KMOD_CAPS",
         "KMOD_NUM",
     ):
-        bit = getattr(keys, name, 0)
+        bit = getattr(keycodes, name, 0)
         if bit and (mod & bit) == bit:
             bits.append(name.replace("KMOD_", ""))
     return "0x%x(%s)" % (mod, "|".join(bits) if bits else "?")
 
 
 def format_key_event(event, downs=None):
-    phase = "KEYDOWN" if event.type == events.KEYDOWN else "KEYUP"
-    if event.type not in (events.KEYDOWN, events.KEYUP):
+    phase = "KEYDOWN" if event.type == inputevents.KEYDOWN else "KEYUP"
+    if event.type not in (inputevents.KEYDOWN, inputevents.KEYUP):
         return repr(event)
     code = event.key
     parts = [
@@ -172,7 +172,7 @@ def format_key_event(event, downs=None):
         "mod=%s" % _mod_parts(getattr(event, "mod", 0) or 0),
         "scancode=%s" % getattr(event, "scancode", None),
     ]
-    if downs is not None and event.type == events.KEYDOWN:
+    if downs is not None and event.type == inputevents.KEYDOWN:
         parts.append("downs=%d" % downs.get(code, 0))
     # Heuristics that flag known bugs while probing
     if isinstance(code, int) and (code & 0x40000000) and _keys_const_name(code) == "?":
@@ -214,11 +214,11 @@ def run_selftest():
 
     # A — KeypadDevice must not crash on SDL-masked navigation codes
     for label, code in (
-        ("K_UP", keys.K_UP),
-        ("K_DOWN", keys.K_DOWN),
-        ("K_LEFT", keys.K_LEFT),
-        ("K_RIGHT", keys.K_RIGHT),
-        ("K_ESCAPE", keys.K_ESCAPE),
+        ("K_UP", keycodes.K_UP),
+        ("K_DOWN", keycodes.K_DOWN),
+        ("K_LEFT", keycodes.K_LEFT),
+        ("K_RIGHT", keycodes.K_RIGHT),
+        ("K_ESCAPE", keycodes.K_ESCAPE),
     ):
         held = {code}
 
@@ -230,7 +230,7 @@ def run_selftest():
             out = dev.poll()
             r.check(
                 "keypad_chr_safe_%s" % label,
-                len(out) == 1 and out[0].type == events.KEYDOWN and out[0].key == code,
+                len(out) == 1 and out[0].type == inputevents.KEYDOWN and out[0].key == code,
                 "got %r" % (out,),
             )
         except Exception as exc:
@@ -247,24 +247,24 @@ def run_selftest():
     r.check("keypad_ascii_a", len(out_a) == 1 and out_a[0].key == 97, repr(out_a))
     r.check(
         "keypad_up_name",
-        KeypadDevice(read=lambda: {keys.K_UP}).poll()[0].name
-        == keys.keyname(keys.K_UP),
+        KeypadDevice(read=lambda: {keycodes.K_UP}).poll()[0].name
+        == keycodes.keyname(keycodes.K_UP),
     )
 
     # D — bare mod_mask stays left-only; enrich_mod adds right bits from pressed keys
     m = mod_mask(True, True, True, True)
-    r.check("mod_mask_has_LSHIFT", bool(m & keys.KMOD_LSHIFT))
-    r.check("mod_mask_lacks_RSHIFT", not (m & keys.KMOD_RSHIFT), "hex=%s" % hex(m))
-    enriched = enrich_mod(m, {keys.K_RSHIFT, keys.K_RCTRL})
-    r.check("enrich_mod_RSHIFT", bool(enriched & keys.KMOD_RSHIFT))
-    r.check("enrich_mod_RCTRL", bool(enriched & keys.KMOD_RCTRL))
+    r.check("mod_mask_has_LSHIFT", bool(m & keycodes.KMOD_LSHIFT))
+    r.check("mod_mask_lacks_RSHIFT", not (m & keycodes.KMOD_RSHIFT), "hex=%s" % hex(m))
+    enriched = enrich_mod(m, {keycodes.K_RSHIFT, keycodes.K_RCTRL})
+    r.check("enrich_mod_RSHIFT", bool(enriched & keycodes.KMOD_RSHIFT))
+    r.check("enrich_mod_RCTRL", bool(enriched & keycodes.KMOD_RCTRL))
     r.check(
         "chord_matches_group_RCTRL",
-        keys.chord_matches((keys.K_q, keys.KMOD_CTRL), keys.K_q, keys.KMOD_RCTRL),
+        keycodes.chord_matches((keycodes.K_q, keycodes.KMOD_CTRL), keycodes.K_q, keycodes.KMOD_RCTRL),
     )
     r.check(
         "key_to_keycode_Shift_right",
-        key_to_keycode("Shift", 2) == keys.K_RSHIFT,
+        key_to_keycode("Shift", 2) == keycodes.K_RSHIFT,
     )
 
     # C — same-key KEYDOWN coalesce + KEYUP purge
@@ -277,31 +277,31 @@ def run_selftest():
     vd = VirtualDevices(_FakeHost())
     kp = vd._vd_keypad
     for _ in range(5):
-        kp.add_event(events.Key(events.KEYDOWN, "a", ord("a"), 0, 0, None))
+        kp.add_event(inputevents.Key(inputevents.KEYDOWN, "a", ord("a"), 0, 0, None))
     r.check("keypad_fifo_coalesce", len(kp._fifo) == 1, "len=%d" % len(kp._fifo))
-    kp.add_event(events.Key(events.KEYDOWN, "b", ord("b"), 0, 0, None))
+    kp.add_event(inputevents.Key(inputevents.KEYDOWN, "b", ord("b"), 0, 0, None))
     r.check(
         "keypad_fifo_rollover_order",
         len(kp._fifo) == 3
-        and kp._fifo[0].type == events.KEYDOWN
+        and kp._fifo[0].type == inputevents.KEYDOWN
         and kp._fifo[0].key == ord("a")
-        and kp._fifo[1].type == events.KEYUP
+        and kp._fifo[1].type == inputevents.KEYUP
         and kp._fifo[1].key == ord("a")
-        and kp._fifo[2].type == events.KEYDOWN
+        and kp._fifo[2].type == inputevents.KEYDOWN
         and kp._fifo[2].key == ord("b"),
         "fifo=%r" % (kp._fifo,),
     )
-    kp.add_event(events.Key(events.KEYUP, "a", ord("a"), 0, 0, None))
+    kp.add_event(inputevents.Key(inputevents.KEYUP, "a", ord("a"), 0, 0, None))
     r.check(
         "keypad_fifo_late_keyup_ignored",
         len(kp._fifo) == 3 and kp._fifo[-1].key == ord("b"),
         "fifo=%r" % (kp._fifo,),
     )
-    kp.add_event(events.Key(events.KEYUP, "b", ord("b"), 0, 0, None))
+    kp.add_event(inputevents.Key(inputevents.KEYUP, "b", ord("b"), 0, 0, None))
     r.check(
         "keypad_fifo_active_keyup_preserved",
         len(kp._fifo) == 4
-        and kp._fifo[-1].type == events.KEYUP
+        and kp._fifo[-1].type == inputevents.KEYUP
         and kp._fifo[-1].key == ord("b"),
         "fifo=%r" % (kp._fifo,),
     )
@@ -323,12 +323,12 @@ Ordered by layer. Each item is a targeted change with acceptance criteria.
 
 A. appdev — KeypadDevice name must not use chr(key) (multi-backend / HW)
    Where: appdev/_keypad.py _poll
-   Fix: keys.keyname(key) or "" / hex fallback — never chr(key) for arbitrary ints
-   Accept: KeypadDevice(read=lambda: {keys.K_UP}).poll() returns KEYDOWN
+   Fix: keycodes.keyname(key) or "" / hex fallback — never chr(key) for arbitrary ints
+   Accept: KeypadDevice(read=lambda: {keycodes.K_UP}).poll() returns KEYDOWN
 
 B. displaydev — unify key-repeat policy (SDL/pygame vs browser)
    Where: sdldisplay/pygamedisplay _convert vs pyscriptdisplay/jupyterdisplay (already drop repeat)
-   Fix: either drop OS repeat on desktop for parity, OR expose repeat on events.Key
+   Fix: either drop OS repeat on desktop for parity, OR expose repeat on inputevents.Key
         and stop silently dropping only on browser
    Accept: hold a key 2s → same KEYDOWN count on SDL and PyScript under chosen contract
 
@@ -367,24 +367,24 @@ def run_interactive():
     fifo_note = {"last_warn": 0}
 
     def _on_key(event):
-        if event.type == events.KEYDOWN:
+        if event.type == inputevents.KEYDOWN:
             downs[event.key] = downs.get(event.key, 0) + 1
             pressed.add(event.key)
-        elif event.type == events.KEYUP:
+        elif event.type == inputevents.KEYUP:
             pressed.discard(event.key)
         print(format_key_event(event, downs=downs))
         # Chord sample: Ctrl+Shift+letter
         mod = getattr(event, "mod", 0) or 0
         if (
-            event.type == events.KEYDOWN
-            and (mod & keys.KMOD_CTRL)
-            and (mod & keys.KMOD_SHIFT)
+            event.type == inputevents.KEYDOWN
+            and (mod & keycodes.KMOD_CTRL)
+            and (mod & keycodes.KMOD_SHIFT)
         ):
             print(
                 "  chord: Ctrl+Shift+%s  chord_matches(Ctrl)=%s"
                 % (
                     _keys_const_name(event.key),
-                    keys.chord_matches((event.key, keys.KMOD_CTRL), event.key, mod),
+                    keycodes.chord_matches((event.key, keycodes.KMOD_CTRL), event.key, mod),
                 )
             )
 
@@ -412,7 +412,7 @@ def run_interactive():
     )
     print("held keys / down counts update live.\n")
 
-    for et in (events.KEYDOWN, events.KEYUP):
+    for et in (inputevents.KEYDOWN, inputevents.KEYUP):
         app.on(et, _on_key)
     app.on_tick(_tick, period=200, async_=False)
     app.run()

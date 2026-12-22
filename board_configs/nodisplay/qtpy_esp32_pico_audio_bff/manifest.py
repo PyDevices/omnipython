@@ -9,5 +9,7 @@ metadata(
 )
 
 require("omnipython")
+require("audiodev")
+require("boarddev")
 
 module("board_peripherals.py")

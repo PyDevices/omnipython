@@ -2,8 +2,16 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""OmniPython's general-purpose modules, under one name so they can't clash.
+"""The release version for an OmniPython installation."""
 
-Import the one you want: ``from omnipython import events``. Importing the
-package itself loads nothing else.
-"""
+import sys
+
+if sys.implementation.name == "cpython":
+    def __dir__():
+        """List the same package attributes as the board interpreters."""
+        names = ["__class__", "__name__", "__dict__", "__file__", "__path__"]
+        if "__version__" in globals():
+            names.append("__version__")
+        return names
+
+del sys

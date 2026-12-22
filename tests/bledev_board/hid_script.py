@@ -17,8 +17,8 @@ decoder bug can't produce its own answer. `typed_text` reads the key
 events back into text, which is what a person at the other end would see.
 """
 
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 
 TEXT = "Hello, World! 1+1=2 (ok?) ~_~\n"
 
@@ -60,20 +60,20 @@ def _code(usage):
     # The keycode for the usages this script uses.
     for ch, u in _USAGE.items():
         if u == usage:
-            return {"\n": keys.K_RETURN, "\t": keys.K_TAB, " ": keys.K_SPACE}.get(ch, ord(ch))
-    return {0x3E: keys.K_F5}[usage]
+            return {"\n": keycodes.K_RETURN, "\t": keycodes.K_TAB, " ": keycodes.K_SPACE}.get(ch, ord(ch))
+    return {0x3E: keycodes.K_F5}[usage]
 
 
 _MODS = (  # report bit -> (KMOD, keycode, usage)
-    (0x01, keys.KMOD_LCTRL, keys.K_LCTRL, 0xE0), (0x02, keys.KMOD_LSHIFT, keys.K_LSHIFT, 0xE1),
-    (0x04, keys.KMOD_LALT, keys.K_LALT, 0xE2), (0x08, keys.KMOD_LGUI, keys.K_LGUI, 0xE3),
-    (0x10, keys.KMOD_RCTRL, keys.K_RCTRL, 0xE4), (0x20, keys.KMOD_RSHIFT, keys.K_RSHIFT, 0xE5),
-    (0x40, keys.KMOD_RALT, keys.K_RALT, 0xE6), (0x80, keys.KMOD_RGUI, keys.K_RGUI, 0xE7),
+    (0x01, keycodes.KMOD_LCTRL, keycodes.K_LCTRL, 0xE0), (0x02, keycodes.KMOD_LSHIFT, keycodes.K_LSHIFT, 0xE1),
+    (0x04, keycodes.KMOD_LALT, keycodes.K_LALT, 0xE2), (0x08, keycodes.KMOD_LGUI, keycodes.K_LGUI, 0xE3),
+    (0x10, keycodes.KMOD_RCTRL, keycodes.K_RCTRL, 0xE4), (0x20, keycodes.KMOD_RSHIFT, keycodes.K_RSHIFT, 0xE5),
+    (0x40, keycodes.KMOD_RALT, keycodes.K_RALT, 0xE6), (0x80, keycodes.KMOD_RGUI, keycodes.K_RGUI, 0xE7),
 )
 
 
 def _key(kind, code, mod, scancode):
-    return events.Key(kind, keys.keyname(code) if code is not None else "Unknown", code, mod, scancode, None)
+    return inputevents.Key(kind, keycodes.keyname(code) if code is not None else "Unknown", code, mod, scancode, None)
 
 
 def _chord(bits, usage):
@@ -83,15 +83,15 @@ def _chord(bits, usage):
             kmod |= km
     code = _code(usage)
     # Down: the key, then its modifiers. Up: the modifiers, then the key.
-    out = [_key(events.KEYDOWN, code, kmod, usage)]
-    out += [_key(events.KEYDOWN, kc, kmod, u) for bit, _, kc, u in _MODS if bits & bit]
-    out += [_key(events.KEYUP, kc, 0, u) for bit, _, kc, u in _MODS if bits & bit]
-    out.append(_key(events.KEYUP, code, 0, usage))
+    out = [_key(inputevents.KEYDOWN, code, kmod, usage)]
+    out += [_key(inputevents.KEYDOWN, kc, kmod, u) for bit, _, kc, u in _MODS if bits & bit]
+    out += [_key(inputevents.KEYUP, kc, 0, u) for bit, _, kc, u in _MODS if bits & bit]
+    out.append(_key(inputevents.KEYUP, code, 0, usage))
     return out
 
 
 _HAT = ((0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1))
-CONSUMER_KEYS = {0xE9: keys.K_VOLUMEUP, 0xCD: keys.K_AUDIOPLAY}
+CONSUMER_KEYS = {0xE9: keycodes.K_VOLUMEUP, 0xCD: keycodes.K_AUDIOPLAY}
 
 
 def expected(steps=STEPS, instance_id=0, has_gamepad=True):
@@ -109,45 +109,45 @@ def expected(steps=STEPS, instance_id=0, has_gamepad=True):
                 plain, shift = _plain(ch)
                 code, usage = _code(_USAGE[plain]), _USAGE[plain]
                 if shift:
-                    out.append(_key(events.KEYDOWN, keys.K_LSHIFT, keys.KMOD_LSHIFT, 0xE1))
-                    out.append(_key(events.KEYDOWN, code, keys.KMOD_LSHIFT, usage))
-                    out.append(_key(events.KEYUP, keys.K_LSHIFT, 0, 0xE1))
+                    out.append(_key(inputevents.KEYDOWN, keycodes.K_LSHIFT, keycodes.KMOD_LSHIFT, 0xE1))
+                    out.append(_key(inputevents.KEYDOWN, code, keycodes.KMOD_LSHIFT, usage))
+                    out.append(_key(inputevents.KEYUP, keycodes.K_LSHIFT, 0, 0xE1))
                 else:
-                    out.append(_key(events.KEYDOWN, code, 0, usage))
-                out.append(_key(events.KEYUP, code, 0, usage))
+                    out.append(_key(inputevents.KEYDOWN, code, 0, usage))
+                out.append(_key(inputevents.KEYUP, code, 0, usage))
         elif kind == "chord":
             out += _chord(step[1], step[2])
         elif kind == "consumer":
             u = step[1]
-            out.append(_key(events.KEYDOWN, CONSUMER_KEYS[u], 0, 0x000C0000 | u))
-            out.append(_key(events.KEYUP, CONSUMER_KEYS[u], 0, 0x000C0000 | u))
+            out.append(_key(inputevents.KEYDOWN, CONSUMER_KEYS[u], 0, 0x000C0000 | u))
+            out.append(_key(inputevents.KEYUP, CONSUMER_KEYS[u], 0, 0x000C0000 | u))
         elif kind == "mouse":
             dx, dy, wheel = step[1], step[2], step[3]
             if dx or dy:
                 pos = (pos[0] + dx, pos[1] + dy)
-                out.append(events.Motion(events.MOUSEMOTION, pos, (dx, dy), (0, 0, 0), False, None))
+                out.append(inputevents.Motion(inputevents.MOUSEMOTION, pos, (dx, dy), (0, 0, 0), False, None))
             if wheel:
-                out.append(events.Wheel(events.MOUSEWHEEL, False, 0, wheel, 0.0, float(wheel), False, None))
+                out.append(inputevents.Wheel(inputevents.MOUSEWHEEL, False, 0, wheel, 0.0, float(wheel), False, None))
         elif kind == "click":
-            out.append(events.Button(events.MOUSEBUTTONDOWN, pos, step[1], False, None))
-            out.append(events.Button(events.MOUSEBUTTONUP, pos, step[1], False, None))
+            out.append(inputevents.Button(inputevents.MOUSEBUTTONDOWN, pos, step[1], False, None))
+            out.append(inputevents.Button(inputevents.MOUSEBUTTONUP, pos, step[1], False, None))
         elif kind == "pad" and has_gamepad:
             new_axes, new_buttons, new_hat = step[1], step[2], step[3]
             for i in range(4):
                 v = 2.0 * (new_axes[i] + 127) / 254 - 1.0
                 if v != axes[i]:
                     axes[i] = v
-                    out.append(events.JoyAxisMotion(events.JOYAXISMOTION, instance_id, i, v))
+                    out.append(inputevents.JoyAxisMotion(inputevents.JOYAXISMOTION, instance_id, i, v))
             h = (0, 0) if new_hat is None else _HAT[new_hat]
             if h != hat:
                 hat = h
-                out.append(events.JoyHatMotion(events.JOYHATMOTION, instance_id, 0, h))
+                out.append(inputevents.JoyHatMotion(inputevents.JOYHATMOTION, instance_id, 0, h))
             for b in range(16):
                 if buttons & (1 << b) and not new_buttons & (1 << b):
-                    out.append(events.JoyButtonUp(events.JOYBUTTONUP, instance_id, b))
+                    out.append(inputevents.JoyButtonUp(inputevents.JOYBUTTONUP, instance_id, b))
             for b in range(16):
                 if new_buttons & (1 << b) and not buttons & (1 << b):
-                    out.append(events.JoyButtonDown(events.JOYBUTTONDOWN, instance_id, b))
+                    out.append(inputevents.JoyButtonDown(inputevents.JOYBUTTONDOWN, instance_id, b))
             buttons = new_buttons
     return out
 
@@ -156,19 +156,19 @@ def typed_text(evs):
     """What the key events spell, reading Shift the way a US keyboard does."""
     text = ""
     for e in evs:
-        if e.type != events.KEYDOWN or e.key is None:
+        if e.type != inputevents.KEYDOWN or e.key is None:
             continue
-        if e.mod & ~keys.KMOD_SHIFT:
+        if e.mod & ~keycodes.KMOD_SHIFT:
             continue  # a chord, not typing
-        if e.key == keys.K_RETURN:
+        if e.key == keycodes.K_RETURN:
             ch = "\n"
-        elif e.key == keys.K_TAB:
+        elif e.key == keycodes.K_TAB:
             ch = "\t"
         elif 32 <= e.key < 127:
             ch = chr(e.key)
         else:
             continue
-        if e.mod & keys.KMOD_SHIFT:
+        if e.mod & keycodes.KMOD_SHIFT:
             i = _UNSHIFTED.find(ch)
             ch = _SHIFTED[i] if i >= 0 else ch
         text += ch

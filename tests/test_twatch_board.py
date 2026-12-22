@@ -82,7 +82,7 @@ def _board(lost=False):
     fakes = {
         "board_peripherals": peripherals,
         "machine": machine,
-        "keys": mock.MagicMock(),
+        "keycodes": mock.MagicMock(),
         "ft6x36": types.SimpleNamespace(FT6x36=_Touch),
         "keypad_gpio": mock.MagicMock(),
         "spibus": mock.MagicMock(),

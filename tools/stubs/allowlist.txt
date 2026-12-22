@@ -22,5 +22,5 @@ midiports\.windows
 # pdwidgets.Area is pygraphics' C type: its constructor takes a rectangle in several
 # shapes, and introspection only sees `(self)`.
 pdwidgets\.Area\.__init__
-# mp4mux has no stub; listing the omnipython package walks into it.
-omnipython\.mp4mux(\..*)?
+# The package lists the module dictionary in dir() on board and desktop Python.
+omnipython\.__dict__

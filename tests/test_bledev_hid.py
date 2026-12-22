@@ -9,7 +9,7 @@ host over the fake radio. Each runs under CPython, under a unix
 ``micropython`` when one is found (the same search as ``test_bledev.py``), and
 once per planted fault, each of which must make it fail.
 
-The keyboard table is ``omnipython.keys.hid_keycode``'s alone, so a BLE keyboard and a
+The keyboard table is ``keycodes.hid_keycode``'s alone, so a BLE keyboard and a
 USB one name their keys the same way; this checks hidreport hasn't grown a
 copy.
 """
@@ -115,11 +115,11 @@ class HidSuites(unittest.TestCase):
 
 class OneKeyboardTable(unittest.TestCase):
     def test_one_keyboard_table(self):
-        from omnipython import keys
+        import keycodes
         from bledev import hidreport
 
-        self.assertIs(hidreport.keycode, keys.hid_keycode)
-        self.assertIs(hidreport.modifier_mask, keys.hid_modifiers)
+        self.assertIs(hidreport.keycode, keycodes.hid_keycode)
+        self.assertIs(hidreport.modifier_mask, keycodes.hid_modifiers)
 
 
 if __name__ == "__main__":

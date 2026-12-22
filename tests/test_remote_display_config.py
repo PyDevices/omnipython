@@ -48,10 +48,10 @@ def _peripherals(with_keypad):
     if with_keypad:
 
         def keypad():
-            from omnipython import keys
+            import keycodes
             from keypad_gpio import GPIOButtons
 
-            return GPIOButtons({"a": (mod.pin, keys.K_RETURN)})
+            return GPIOButtons({"a": (mod.pin, keycodes.K_RETURN)})
 
         mod.keypad = keypad
     return mod
@@ -171,13 +171,13 @@ class RemoteDisplayConfigTests(unittest.TestCase):
         self.assertEqual(self.made, [])
 
     def test_board_buttons_become_keypad(self):
-        from omnipython import keys
+        import keycodes
 
         peripherals = _peripherals(True)
         config = self._load(peripherals, webrepl_pass="secret")
         self.assertEqual(config.keypad_read(), [])
         peripherals.pin.level = 0
-        self.assertEqual(config.keypad_read(), [keys.K_RETURN])
+        self.assertEqual(config.keypad_read(), [keycodes.K_RETURN])
 
     def test_missing_board_peripherals_says_what_to_install(self):
         with self.assertRaises(ImportError) as caught:
@@ -194,7 +194,7 @@ class RemoteDisplayConfigTests(unittest.TestCase):
         self.assertIn("no_such_driver", str(caught.exception))
 
     def test_bare_qtpy_esp32_pico_runs_remote_display(self):
-        from omnipython import keys
+        import keycodes
 
         machine = _FakeMachine()
         with mock.patch.dict(sys.modules, {"machine": machine}):
@@ -207,7 +207,7 @@ class RemoteDisplayConfigTests(unittest.TestCase):
             self.assertEqual(config.PERIPHERALS, frozenset({"pixels", "boot_button", "i2c", "wlan", "ble"}))
             self.assertEqual(config.keypad_read(), [])
             machine.pins[0].level = 0  # Boot held down
-            self.assertEqual(config.keypad_read(), [keys.K_RETURN])
+            self.assertEqual(config.keypad_read(), [keycodes.K_RETURN])
             self.assertEqual(peripherals.i2c().args, (1,))
             self.assertEqual((peripherals.i2c().kwargs["sda"].id, peripherals.i2c().kwargs["scl"].id), (22, 19))
 

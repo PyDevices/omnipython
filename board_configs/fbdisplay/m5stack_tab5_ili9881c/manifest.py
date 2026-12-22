@@ -9,6 +9,9 @@ metadata(
 )
 
 require("omnipython")
+require("audiodev")
+require("boarddev")
+require("displaydev")
 require("gt911")
 require("pi4ioe5v")
 require("tab5_ili9881c_init")

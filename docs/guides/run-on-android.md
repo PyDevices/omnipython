@@ -201,7 +201,7 @@ Phone defaults stay portrait 720×1280.
 
 **Remote → appdev** (SDL's Android keyboard map; no extra remap needed):
 
-| TV remote | `omnipython.keys` |
+| TV remote | `keycodes` |
 |---|---|
 | D-pad | `K_UP` / `K_DOWN` / `K_LEFT` / `K_RIGHT` |
 | Center / Enter | `K_RETURN` |

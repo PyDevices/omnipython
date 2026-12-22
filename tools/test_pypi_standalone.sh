@@ -85,9 +85,9 @@ test_package() {
 # install exercising every module it should have delivered -- rather than six
 # installs of distributions that no longer exist separately.
 test_package omnipython "
-import events, keys, displaydev, audiodev, appdev, boarddev, multimer
-print('events', events.KEYDOWN)
-print('keys', keys.keyname(keys.K_UP))
+import inputevents, keycodes, displaydev, audiodev, appdev, boarddev, multimer
+print('inputevents', inputevents.KEYDOWN)
+print('keycodes', keycodes.keyname(keycodes.K_UP))
 print('multimer', multimer.Timer)
 print('displaydev', displaydev.DisplayDriver.__name__)
 print('audiodev', audiodev.AudioFormat.__name__)

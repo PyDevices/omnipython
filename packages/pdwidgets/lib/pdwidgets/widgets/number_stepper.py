@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Numeric stepper widget."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import ALIGN, ICON_SIZE, PAD
 from .._themes import icon_theme
@@ -102,8 +102,8 @@ class NumberStepper(Widget):
             bg=bg,
             format="^",
         )
-        self.neg_button.add_event_cb(events.MOUSEBUTTONDOWN, lambda d, e: self._step(-1))
-        self.pos_button.add_event_cb(events.MOUSEBUTTONDOWN, lambda d, e: self._step(1))
+        self.neg_button.add_event_cb(inputevents.MOUSEBUTTONDOWN, lambda d, e: self._step(-1))
+        self.pos_button.add_event_cb(inputevents.MOUSEBUTTONDOWN, lambda d, e: self._step(1))
 
     def _step(self, direction):
         """Adjust the value by ``step`` in the given direction (+1 / -1)."""

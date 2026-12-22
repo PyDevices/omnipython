@@ -19,9 +19,7 @@ globals().update(configure(
     source_dirs=["../lib", "../utils", "../packages/vtterm", "../packages/endpointkit",
                  "../packages/usb/usbdev-device-endpoints"],
     api_packages=["displaydev", "audiodev", "appdev", "multimer", "bledev", "vtterm",
-                  "hmilink", "medialink",
-                  # A path, so only the mp4mux package gets pages; modules.md covers the rest.
-                  "omnipython/mp4mux"],
+                  "hmilink", "medialink"],
     mock_imports=["bleak", "winrt", "dbus_fast", "_bleio", "bluetooth", "IPython", "pygame", "js",
                   "pyodide", "_wasm_bridge", "uwin32", "aioble", "PIL", "lvgl",
                   # vtterm draws with pygraphics and colors from palettes.

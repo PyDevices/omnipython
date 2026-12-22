@@ -26,7 +26,7 @@ omnipython-lvgl.
 
 ```python
 import omip
-omip.install("omnipython")  # displaydev, appdev (with appdev.lvgl) and the rest of lib/
+omip.install("appdev")
 omip.install("github:PyDevices/omnipython/board_configs/<your_board>")
 ```
 
@@ -61,10 +61,10 @@ for you.
 ## `appdev.lvgl`
 
 [`appdev/lvgl.py`](https://github.com/PyDevices/omnipython/blob/main/lib/appdev/lvgl.py) is the LVGL coordinator. It
-lives in this repository's `lib/` and ships with `omnipython` (the mip package,
-the wheel, and the frozen module in a omnipython-builds build), beside the
-`board_config` idiom, `appdev`, `omnipython.events`, `omnipython.keys` and `multimer` it needs. The
-sister projects carry only `lvgl` and `fs_driver`
+lives in this repository's `lib/`. It ships in the `appdev` MIP package, the
+`omnipython` wheel, and OmniPython firmware. It uses the board's display and
+input together with `inputevents`, `keycodes` and `multimer`. The sister
+projects provide the `lvgl` binding and `fs_driver`
 ([loading fonts at runtime](https://github.com/PyDevices/omnipython-lvgl/blob/main/docs/reference/fonts.md)).
 
 With `appdev.lvgl`, LVGL input is wired automatically through its own

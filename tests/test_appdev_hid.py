@@ -27,8 +27,8 @@ from unittest import mock
 
 import _env
 
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 
 import appdev
 from appdev import App, Keyboard, Mouse
@@ -54,7 +54,7 @@ class MouseTest(unittest.TestCase):
         self.assertEqual((mouse.x, mouse.y), (50, 25))
         mouse.feed(0, 5, -3)
         (moved,) = mouse.poll()
-        self.assertEqual(moved.type, events.MOUSEMOTION)
+        self.assertEqual(moved.type, inputevents.MOUSEMOTION)
         self.assertEqual((moved.pos, moved.rel, moved.touch), ((55, 22), (5, -3), False))
 
     def test_it_stops_at_the_edges(self):
@@ -71,18 +71,18 @@ class MouseTest(unittest.TestCase):
         mouse.feed(0x04)  # middle only
         got = [(e.type, e.button) for e in mouse.poll()]
         self.assertEqual(got, [
-            (events.MOUSEBUTTONDOWN, 1),
-            (events.MOUSEBUTTONDOWN, 3),
-            (events.MOUSEBUTTONUP, 1),
-            (events.MOUSEBUTTONDOWN, 2),
-            (events.MOUSEBUTTONUP, 3),
+            (inputevents.MOUSEBUTTONDOWN, 1),
+            (inputevents.MOUSEBUTTONDOWN, 3),
+            (inputevents.MOUSEBUTTONUP, 1),
+            (inputevents.MOUSEBUTTONDOWN, 2),
+            (inputevents.MOUSEBUTTONUP, 3),
         ])
 
     def test_the_wheel(self):
         mouse = Mouse(_Display())
         mouse.feed(0, 0, 0, -2)
         (wheel,) = mouse.poll()
-        self.assertEqual((wheel.type, wheel.y, wheel.touch), (events.MOUSEWHEEL, -2, False))
+        self.assertEqual((wheel.type, wheel.y, wheel.touch), (inputevents.MOUSEWHEEL, -2, False))
 
     def test_lvgl_reads_one_event_at_a_time(self):
         # A quick click: the press and release in one poll of the source.
@@ -90,12 +90,12 @@ class MouseTest(unittest.TestCase):
         heard = []
         mouse.subscribe(lambda e, *args: heard.append(e.type))
         first = mouse.poll("indev", "data")
-        self.assertEqual(_types(first), [events.MOUSEBUTTONDOWN])
+        self.assertEqual(_types(first), [inputevents.MOUSEBUTTONDOWN])
         self.assertTrue(mouse.has_pending)
         second = mouse.poll("indev", "data")
-        self.assertEqual(_types(second), [events.MOUSEBUTTONUP])
+        self.assertEqual(_types(second), [inputevents.MOUSEBUTTONUP])
         self.assertFalse(mouse.has_pending)
-        self.assertEqual(heard, [events.MOUSEBUTTONDOWN, events.MOUSEBUTTONUP])
+        self.assertEqual(heard, [inputevents.MOUSEBUTTONDOWN, inputevents.MOUSEBUTTONUP])
 
     def test_it_needs_a_display(self):
         with self.assertRaises(ValueError):
@@ -108,14 +108,14 @@ class KeyboardTest(unittest.TestCase):
         kb.feed_hid(True, 0x04, 0x02)  # a, with left Shift held
         kb.feed_hid(False, 0x04, 0x02)
         down, up = kb.poll()
-        self.assertEqual((down.type, down.key, down.mod), (events.KEYDOWN, keys.K_a, keys.KMOD_LSHIFT))
-        self.assertEqual((up.type, up.key), (events.KEYUP, keys.K_a))
+        self.assertEqual((down.type, down.key, down.mod), (inputevents.KEYDOWN, keycodes.K_a, keycodes.KMOD_LSHIFT))
+        self.assertEqual((up.type, up.key), (inputevents.KEYUP, keycodes.K_a))
 
     def test_a_modifier_key_is_its_own_key(self):
         kb = Keyboard()
         kb.feed_hid(True, 0xE1, 0x02)
         (down,) = kb.poll()
-        self.assertEqual(down.key, keys.K_LSHIFT)
+        self.assertEqual(down.key, keycodes.K_LSHIFT)
 
     def test_caps_lock_is_kept_across_keys(self):
         lights = []
@@ -124,12 +124,12 @@ class KeyboardTest(unittest.TestCase):
         kb.feed_hid(False, 0x39)
         kb.feed_hid(True, 0x04)
         (a,) = kb.poll()
-        self.assertEqual(a.mod & keys.KMOD_CAPS, keys.KMOD_CAPS)
+        self.assertEqual(a.mod & keycodes.KMOD_CAPS, keycodes.KMOD_CAPS)
         self.assertEqual(lights, [True])
         kb.feed_hid(True, 0x39)
         kb.feed_hid(True, 0x04)
         (a,) = kb.poll()
-        self.assertEqual(a.mod & keys.KMOD_CAPS, 0)
+        self.assertEqual(a.mod & keycodes.KMOD_CAPS, 0)
         self.assertEqual(lights, [True, False])
 
     def test_lvgl_reads_one_event_at_a_time(self):
@@ -329,8 +329,8 @@ class FollowerTest(unittest.TestCase):
         mouse = self.follower.mouse
         self.assertIn(mouse, self.app.devices)
         got = [(e.type, getattr(e, "pos", None)) for e in self.app.poll()]
-        self.assertEqual(got[0], (events.MOUSEMOTION, (53, 29)))
-        self.assertEqual([t for t, _ in got[1:]], [events.MOUSEBUTTONDOWN, events.MOUSEBUTTONUP])
+        self.assertEqual(got[0], (inputevents.MOUSEMOTION, (53, 29)))
+        self.assertEqual([t for t, _ in got[1:]], [inputevents.MOUSEBUTTONDOWN, inputevents.MOUSEBUTTONUP])
         self.pull(ep)
         self.assertNotIn(mouse, self.app.devices)
         self.assertTrue(_HidDevice.opened[0].closed)
@@ -340,8 +340,8 @@ class FollowerTest(unittest.TestCase):
         kb = self.follower.keyboard
         self.assertIn(kb, self.app.devices)
         evs = self.app.poll()
-        self.assertEqual([(e.type, e.key) for e in evs], [(events.KEYDOWN, keys.K_a)])
-        self.assertTrue(evs[0].mod & keys.KMOD_CAPS)
+        self.assertEqual([(e.type, e.key) for e in evs], [(inputevents.KEYDOWN, keycodes.K_a)])
+        self.assertTrue(evs[0].mod & keycodes.KMOD_CAPS)
         self.assertEqual(_HidDevice.opened[0].leds, [0x02])
 
     def test_a_keyboard_pulled_out_mid_read_is_let_go(self):
@@ -410,11 +410,11 @@ class FollowerTest(unittest.TestCase):
         link = types.SimpleNamespace(chosen={"pointer": ["bt"], "keys": ["bt"]})
         queue = {
             "pointer": [
-                events.Motion(events.MOUSEMOTION, (0, 0), (4, 1), (0, 0, 0), False, None),
-                events.Button(events.MOUSEBUTTONDOWN, (0, 0), 1, False, None),
-                events.Wheel(events.MOUSEWHEEL, False, 0, 1, 0.0, 1.0, False, None),
+                inputevents.Motion(inputevents.MOUSEMOTION, (0, 0), (4, 1), (0, 0, 0), False, None),
+                inputevents.Button(inputevents.MOUSEBUTTONDOWN, (0, 0), 1, False, None),
+                inputevents.Wheel(inputevents.MOUSEWHEEL, False, 0, 1, 0.0, 1.0, False, None),
             ],
-            "keys": [events.Key(events.KEYDOWN, "b", keys.K_b, 0, 5, None)],
+            "keys": [inputevents.Key(inputevents.KEYDOWN, "b", keycodes.K_b, 0, 5, None)],
         }
         bthid = types.ModuleType("bthid")
         bthid.registered = lambda: True
@@ -426,7 +426,7 @@ class FollowerTest(unittest.TestCase):
             self.assertIn(self.follower.keyboard, self.app.devices)
             evs = self.app.poll()
         got = [e.type for e in evs]
-        self.assertEqual(got, [events.MOUSEMOTION, events.MOUSEBUTTONDOWN, events.MOUSEWHEEL, events.KEYDOWN])
+        self.assertEqual(got, [inputevents.MOUSEMOTION, inputevents.MOUSEBUTTONDOWN, inputevents.MOUSEWHEEL, inputevents.KEYDOWN])
         self.assertEqual(evs[0].rel, (4, 1))
 
     def test_bthid_half_imported_waits_for_the_next_look(self):
@@ -604,7 +604,7 @@ def _driver_namespace(made):
     lv = types.SimpleNamespace(point_t=_Point,
                                INDEV_STATE=types.SimpleNamespace(PRESSED="pressed", RELEASED="released"),
                                obj=types.SimpleNamespace(FLAG=types.SimpleNamespace(HIDDEN=1)))
-    ns = {"lv": lv, "events": events, "appdev": appdev, "MOUSE": appdev.MOUSE,
+    ns = {"lv": lv, "inputevents": inputevents, "appdev": appdev, "MOUSE": appdev.MOUSE,
           "_drivers": [types.SimpleNamespace(lv_display="display")]}
 
     def create_devices(devs, lv_display):
@@ -641,14 +641,14 @@ class DisplayDriverMouseTest(unittest.TestCase):
 
     def test_only_the_left_button_presses(self):
         cb = self.ns["_make_mouse_cb"](Mouse(_Display()))
-        e = events
+        e = inputevents
         self.assertEqual(self.read(cb, e.Button(e.MOUSEBUTTONDOWN, (5, 5), 3, False, None))[1], "released")
         self.assertEqual(self.read(cb, e.Button(e.MOUSEBUTTONDOWN, (5, 5), 1, False, None))[1], "pressed")
         self.assertEqual(self.read(cb, e.Button(e.MOUSEBUTTONUP, (5, 5), 1, False, None))[1], "released")
 
     def test_the_wheel_scrolls_once(self):
         cb = self.ns["_make_mouse_cb"](Mouse(_Display()))
-        up = events.Wheel(events.MOUSEWHEEL, False, 0, 1, 0.0, 1.0, False, None)
+        up = inputevents.Wheel(inputevents.MOUSEWHEEL, False, 0, 1, 0.0, 1.0, False, None)
         self.assertEqual(self.read(cb, up)[2], -1, "away from you scrolls up, as LVGL counts it")
         self.assertEqual(self.read(cb, None)[2], 0)
 

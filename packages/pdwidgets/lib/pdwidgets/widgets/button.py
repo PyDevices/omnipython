@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Button widget with optional icon and label."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import ALIGN, ICON_SIZE, PAD, TEXT_SIZE, TEXT_WIDTH
 from ..widget import Widget
@@ -165,8 +165,8 @@ class Button(Widget):
         return self._style
 
     def _register_callbacks(self):
-        self.add_event_cb(events.MOUSEBUTTONDOWN, self.press)
-        self.add_event_cb(events.MOUSEBUTTONUP, self.release)
+        self.add_event_cb(inputevents.MOUSEBUTTONDOWN, self.press)
+        self.add_event_cb(inputevents.MOUSEBUTTONUP, self.release)
 
     def _draw_face(self, pressed=False):
         pa = self.padded_area

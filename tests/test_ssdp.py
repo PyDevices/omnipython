@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "lib")]
 
-from omnipython import ssdp  # noqa: E402
+import boardssdp  # noqa: E402
 
 NS = {"u": "urn:schemas-upnp-org:device-1-0"}
 
@@ -37,13 +37,13 @@ class FakeUdp:
 
 def _service(sock):
     # A service around a fake socket, with no timer and no web server.
-    s = ssdp._Service.__new__(ssdp._Service)
+    s = boardssdp._Service.__new__(boardssdp._Service)
     s._sock = sock
-    s._dest = (ssdp.GROUP, ssdp.PORT)
+    s._dest = (boardssdp.GROUP, boardssdp.PORT)
     s._buf = bytearray(1536)
     s._web = None
     s.entries = []
-    s._last_announce = ssdp._now_ms()
+    s._last_announce = boardssdp._now_ms()
     s._timer = None
     return s
 
@@ -54,7 +54,7 @@ def _msearch(st):
 
 class Description(unittest.TestCase):
     def test_fields(self):
-        e = ssdp.Entry(None, "Kitchen <display>", "/", "display", 80, "/description.xml", "RemoteDisplay", None)
+        e = boardssdp.Entry(None, "Kitchen <display>", "/", "display", 80, "/description.xml", "RemoteDisplay", None)
         root = ET.fromstring(e.description("10.0.0.5"))
         dev = root.find("u:device", NS)
         self.assertEqual(dev.find("u:friendlyName", NS).text, "Kitchen <display>")
@@ -64,22 +64,22 @@ class Description(unittest.TestCase):
         self.assertEqual(e.location("10.0.0.5"), "http://10.0.0.5/description.xml")
 
     def test_no_page(self):
-        e = ssdp.Entry(None, "Board", None, "board", None, "/description.xml", None, None)
+        e = boardssdp.Entry(None, "Board", None, "board", None, "/description.xml", None, None)
         dev = ET.fromstring(e.description("10.0.0.5")).find("u:device", NS)
         self.assertIsNone(dev.find("u:presentationURL", NS))
         # The board's web server serves it, on port 80.
         self.assertEqual(e.location("10.0.0.5"), "http://10.0.0.5/ssdp/%s.xml" % e.uuid)
 
     def test_page_on_another_port_and_elsewhere(self):
-        e = ssdp.Entry(None, "B", ":8266/", "board", 80, "/d.xml", None, None)
+        e = boardssdp.Entry(None, "B", ":8266/", "board", 80, "/d.xml", None, None)
         self.assertIn(b"<presentationURL>http://10.0.0.5:8266/</presentationURL>", e.description("10.0.0.5"))
-        e = ssdp.Entry(None, "B", "https://example.org/x", "board", 80, "/d.xml", None, None)
+        e = boardssdp.Entry(None, "B", "https://example.org/x", "board", 80, "/d.xml", None, None)
         self.assertIn(b"<presentationURL>https://example.org/x</presentationURL>", e.description("10.0.0.5"))
 
     def test_uuid_is_stable_and_differs_by_name(self):
-        a = ssdp._uuid_for("board", "one")
-        self.assertEqual(a, ssdp._uuid_for("board", "one"))
-        self.assertNotEqual(a, ssdp._uuid_for("board", "two"))
+        a = boardssdp._uuid_for("board", "one")
+        self.assertEqual(a, boardssdp._uuid_for("board", "one"))
+        self.assertNotEqual(a, boardssdp._uuid_for("board", "two"))
         self.assertEqual([len(p) for p in a.split("-")], [8, 4, 4, 4, 12])
 
     def test_a_computer_without_unique_id_or_uuid_still_has_an_id(self):
@@ -87,29 +87,29 @@ class Description(unittest.TestCase):
         from unittest import mock
 
         with mock.patch.dict(sys.modules, {"machine": object(), "microcontroller": None, "uuid": None}):
-            first = ssdp._uuid_for("chess")
-            self.assertEqual(first, ssdp._uuid_for("chess"))
+            first = boardssdp._uuid_for("chess")
+            self.assertEqual(first, boardssdp._uuid_for("chess"))
         with mock.patch.dict(sys.modules, {"machine": object(), "microcontroller": None, "uuid": None}), mock.patch(
             "builtins.open", side_effect=OSError
         ), mock.patch.dict(os.environ, {"COMPUTERNAME": "DESK-1"}):
-            self.assertEqual(ssdp._computer_id(), b"DESK-1")
+            self.assertEqual(boardssdp._computer_id(), b"DESK-1")
 
     def test_device_type(self):
-        self.assertEqual(ssdp.device_type("board"), "urn:omnipython-org:device:board:1")
-        self.assertEqual(ssdp.device_type("urn:x:device:y:1"), "urn:x:device:y:1")
+        self.assertEqual(boardssdp.device_type("board"), "urn:omnipython-org:device:board:1")
+        self.assertEqual(boardssdp.device_type("urn:x:device:y:1"), "urn:x:device:y:1")
 
 
 class OwnAddress(unittest.TestCase):
     def setUp(self):
         self._network = sys.modules.get("network")
-        self._routed = ssdp._routed_address
+        self._routed = boardssdp._routed_address
 
     def tearDown(self):
         if self._network is None:
             sys.modules.pop("network", None)
         else:
             sys.modules["network"] = self._network
-        ssdp._routed_address = self._routed
+        boardssdp._routed_address = self._routed
 
     def test_wifi_off_on_an_esp32_without_ethernet_has_no_address(self):
         # An ESP32's LAN() wants its PHY settings, so making one bare raises.
@@ -128,27 +128,27 @@ class OwnAddress(unittest.TestCase):
         network.WLAN = WLAN
         network.LAN = LAN
         sys.modules["network"] = network
-        ssdp._routed_address = lambda: None
-        self.assertIsNone(ssdp.own_address())
+        boardssdp._routed_address = lambda: None
+        self.assertIsNone(boardssdp.own_address())
 
 
 class Answers(unittest.TestCase):
     def setUp(self):
-        self._own = ssdp.own_address
-        ssdp.own_address = lambda: "10.0.0.5"
+        self._own = boardssdp.own_address
+        boardssdp.own_address = lambda: "10.0.0.5"
         self.sock = FakeUdp()
         self.svc = _service(self.sock)
-        self.entry = ssdp.Entry(self.svc, "Den display", "/", "display", 80, "/description.xml", None, None)
+        self.entry = boardssdp.Entry(self.svc, "Den display", "/", "display", 80, "/description.xml", None, None)
         self.svc.entries.append(self.entry)
 
     def tearDown(self):
-        ssdp.own_address = self._own
+        boardssdp.own_address = self._own
 
     def _ask(self, st):
         self.sock.sent = []
         self.sock.inbox = [(_msearch(st), ("10.0.0.9", 50000))]
         self.svc._poll()
-        return [ssdp._headers(d)[1] for d, _ in self.sock.sent], [to for _, to in self.sock.sent]
+        return [boardssdp._headers(d)[1] for d, _ in self.sock.sent], [to for _, to in self.sock.sent]
 
     def test_all(self):
         answers, to = self._ask("ssdp:all")
@@ -173,7 +173,7 @@ class Answers(unittest.TestCase):
         self.svc.close = lambda: setattr(self, "closed", True)
         self.entry.withdraw()
         self.assertFalse(self.entry.advertised)
-        kinds = {ssdp._headers(d)[1]["nts"] for d, _ in self.sock.sent}
+        kinds = {boardssdp._headers(d)[1]["nts"] for d, _ in self.sock.sent}
         self.assertEqual(kinds, {"ssdp:byebye"})
         self.assertTrue(getattr(self, "closed", False))
 
@@ -190,12 +190,12 @@ class Answers(unittest.TestCase):
         self.assertEqual(len(self._ask(self.entry.type)[0]), 1)
         self.sock.sent = []
         self.svc.notify(self.entry, "ssdp:alive")
-        self.assertEqual([ssdp._headers(d)[1]["nt"] for d, _ in self.sock.sent], [self.entry.type])
+        self.assertEqual([boardssdp._headers(d)[1]["nt"] for d, _ in self.sock.sent], [self.entry.type])
 
     def test_search_reads_what_the_service_answers(self):
         answers, _ = self._ask("ssdp:all")
         replies = [(d, ("10.0.0.5", 1900)) for d, _ in self.sock.sent]
-        q = ssdp.Search("ssdp:all", sock=FakeUdp(replies + [(b"NOTIFY * HTTP/1.1\r\n\r\n", ("10.0.0.7", 1900))]))
+        q = boardssdp.Search("ssdp:all", sock=FakeUdp(replies + [(b"NOTIFY * HTTP/1.1\r\n\r\n", ("10.0.0.7", 1900))]))
         found = q.read()
         self.assertEqual(len(found), 3)
         self.assertTrue(all(f["host"] == "10.0.0.5" for f in found))
@@ -242,15 +242,15 @@ class SearchOnAComputer(unittest.TestCase):
     """Search from the routed address with whatever multicast options the port's socket names."""
 
     def setUp(self):
-        self._saved = ssdp._pool, ssdp._routed_address
-        ssdp._routed_address = lambda: "192.168.1.20"
+        self._saved = boardssdp._pool, boardssdp._routed_address
+        boardssdp._routed_address = lambda: "192.168.1.20"
 
     def tearDown(self):
-        ssdp._pool, ssdp._routed_address = self._saved
+        boardssdp._pool, boardssdp._routed_address = self._saved
 
     def _search(self, pool):
-        ssdp._pool = lambda: pool
-        q = ssdp.Search("roku:ecp")
+        boardssdp._pool = lambda: pool
+        q = boardssdp.Search("roku:ecp")
         q.send()
         return pool.made[0]
 

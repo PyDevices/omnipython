@@ -9,9 +9,9 @@ sockets come from a ``socketpool.SocketPool`` made on the Wi-Fi radio, which
 carries the same ``socket()``, ``getaddrinfo()`` and constants. `pool` gives
 whichever this port has, so one line opens a socket on all three::
 
-    from omnipython import sockets
+    import netsockets
 
-    pool = sockets.pool()
+    pool = netsockets.pool()
     s = pool.socket(pool.AF_INET, pool.SOCK_STREAM)
     s.connect(pool.getaddrinfo("example.com", 80)[0][-1])
 

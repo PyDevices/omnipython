@@ -212,6 +212,35 @@ class Updates(_Releases, _ResetSet, Indexes):
         self.assertTrue(self.install("omnipython"))
         self.assertFalse((self.target / "boardweb.py").exists())
 
+    def test_umbrella_upgrade_moves_legacy_alias_files_and_transfers_the_server(self):
+        aliases = {
+            "omnipython-core": ("omnipython/events.py", "omnipython/keys.py"),
+            "omnipython-web": ("omnipython/ssdp.py", "boardweb.py"),
+            "omnipython-mp4mux": ("omnipython/mp4mux/__init__.py",),
+        }
+        for name, paths in aliases.items():
+            self.release(name, "1.0", dict.fromkeys(paths, "OLD = True\n"))
+        self.release("omnipython", "1.0", {"omnipython/__init__.py": ""}, deps=list(aliases))
+        self.assertTrue(self.install("omnipython"))
+        self.release("omnipython", "2.0", {
+            "omnipython/__init__.py": "",
+            "backends.py": "",
+            "boardweb.py": "NEW = True\n",
+            "boardssdp.py": "",
+            "inputevents.py": "",
+            "keycodes.py": "",
+            "avmp4mux.py": "",
+            "orientation.py": "",
+            "netsockets.py": "",
+        })
+        self.assertTrue(self.install("omnipython"))
+        for name, paths in aliases.items():
+            for path in paths:
+                if path != "boardweb.py":
+                    self.assertFalse((self.target / path).exists(), path)
+            self.quiet(self.omip.uninstall, name, target=str(self.target))
+        self.assertEqual(self.text("boardweb.py"), "NEW = True\n")
+
     def test_an_exact_pin_skips_a_matching_frozen_package_and_refuses_a_mismatch(self):
         self.firmware({"applibs.ui": "1.0"})
         sys.path.insert(0, ".frozen")

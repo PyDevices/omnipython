@@ -1,4 +1,4 @@
-# mp4mux
+# avmp4mux
 
 Record H.264 video and 16-bit PCM sound into an MP4 file that plays
 everywhere. Hand the writer each frame from an encoder and each block from a
@@ -6,9 +6,9 @@ microphone, with the time each was captured, and close it when you stop.
 Pure Python, for MicroPython, CircuitPython and CPython.
 
 ```python
-from omnipython import mp4mux
+import avmp4mux
 
-mp4 = mp4mux.Writer("/sd/clip.mp4", 1280, 720, fps_hint=25, audio_rate=16000)
+mp4 = avmp4mux.Writer("/sd/clip.mp4", 1280, 720, fps_hint=25, audio_rate=16000)
 mp4.add_video(access_unit, pts_ms, keyframe)   # Annex B, as h264enc gives it
 mp4.add_audio(pcm_block, pts_ms)               # 16-bit little-endian
 mp4.close()                                    # writes the index
@@ -27,12 +27,12 @@ so measure the frame rate it keeps before you rely on it.
 import time
 import board_config
 import h264enc
-from omnipython import mp4mux
+import avmp4mux
 
 camera = board_config.camera()              # set up for 1280x720 RGB565
 mic = board_config.pcm_in().open()          # 16 kHz, 16-bit mono
 encoder = h264enc.Encoder(1280, 720, fps=25, gop=25)
-mp4 = mp4mux.Writer("/sd/clip.mp4", 1280, 720, fps_hint=25)
+mp4 = avmp4mux.Writer("/sd/clip.mp4", 1280, 720, fps_hint=25)
 block = bytearray(640)                      # 20 ms of sound
 start = time.ticks_ms()
 heard_ms = 0
@@ -86,7 +86,7 @@ instead, and a recording cut off anywhere still plays up to its last whole
 fragment:
 
 ```python
-mp4 = mp4mux.Writer("/sd/clip.mp4", 1280, 720, fps_hint=25, fragment_ms=2000)
+mp4 = avmp4mux.Writer("/sd/clip.mp4", 1280, 720, fps_hint=25, fragment_ms=2000)
 ```
 
 Each fragment is written once that many milliseconds have gathered, at the

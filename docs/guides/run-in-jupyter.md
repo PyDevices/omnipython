@@ -43,7 +43,7 @@ widget*, not the cell chrome. `JNDevices` captures mouse (motion, buttons), whee
 and keyboard input on it via `ipyevents`, mapping them to the same event API as
 hardware. The widget must be focused to receive key events, and the notebook
 front end may consume some keys. Quit uses `JNDisplay.quit_chord`
-(**Back** / `omnipython.keys.K_AC_BACK`); reassign it if the front end intercepts it.
+(**Back** / `keycodes.K_AC_BACK`); reassign it if the front end intercepts it.
 
 **Limitation:** a mouse click arrives as `MOUSEBUTTONDOWN` / `MOUSEMOTION` /
 `MOUSEBUTTONUP`, which the app treats as touch. There is no encoder

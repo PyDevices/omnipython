@@ -328,7 +328,7 @@ if __name__ == "__main__":
 
 
 class FakeSsdp(types.ModuleType):
-    """``omnipython.ssdp`` with no network: advertise records, search returns canned answers."""
+    """``boardssdp`` with no network: advertise records, search returns canned answers."""
 
     NAME_HEADER = "NAME.OMNIPYTHON.ORG"
 
@@ -353,17 +353,9 @@ class FakeSsdp(types.ModuleType):
 
 @contextlib.contextmanager
 def ssdp_as(fake):
-    """Stand *fake* in for ``omnipython.ssdp``; None makes it missing."""
-    import omnipython
-
-    real = omnipython.__dict__.pop("ssdp", None)
-    try:
-        with mock.patch.dict(sys.modules, {"omnipython.ssdp": fake}):
-            yield
-    finally:
-        omnipython.__dict__.pop("ssdp", None)
-        if real is not None:
-            omnipython.ssdp = real
+    """Stand *fake* in for ``boardssdp``; None makes it missing."""
+    with mock.patch.dict(sys.modules, {"boardssdp": fake}):
+        yield
 
 
 def _answer(name, host, port, usn="uuid:x"):

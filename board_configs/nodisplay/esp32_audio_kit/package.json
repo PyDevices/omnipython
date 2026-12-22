@@ -17,6 +17,14 @@
     [
       "omnipython",
       "latest"
+    ],
+    [
+      "audiodev",
+      "latest"
+    ],
+    [
+      "boarddev",
+      "latest"
     ]
   ],
   "version": "0.1.0",

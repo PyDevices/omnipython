@@ -59,30 +59,31 @@ class FamilyPackages(unittest.TestCase):
     def closure(self, name, visiting=()):
         self.assertNotIn(name, visiting, " -> ".join((*visiting, name)))
         found = {name}
-        for dep in self.manifests[name].deps:
+        for dep in libbuild.index_dependencies(self.tree, name, self.manifests[name]):
             found.update(self.closure(dep, (*visiting, name)))
         return found
 
     def paths(self, names):
         return {item.target_path for name in names for item in self.manifests[name].files}
 
-    def test_umbrella_keeps_the_previous_device_files_and_adds_endpointkit(self):
-        # The old publisher shipped every lib/ module except host backends and bledev.
-        lib = ROOT / "lib"
-        before = {
-            path.relative_to(lib).as_posix()
-            for path in lib.rglob("*.py")
-            if not path.is_relative_to(lib / "bledev")
-        }
-        before.difference_update(
-            f"{name}/{module}.py"
-            for name, section in self.split.items() if not section.get("top-level")
-            for module in section.get("host-only", ())
+    def build_umbrella_index(self, index):
+        names = self.closure("omnipython") | set(libbuild.UMBRELLA_ALIASES)
+        repo = libbuild.Tree(
+            self.tree.path,
+            packages={name: self.tree.packages[name] for name in names},
+            needs=self.tree.needs, index_aliases=self.tree.index_aliases,
         )
+        libbuild.compile_index(repo, index, [], self.library, None, 8)
+
+    def test_install_umbrella_owns_eight_imports_and_brings_their_dependencies(self):
         self.assertEqual(set(libbuild.family_names(ROOT, self.split)), FAMILIES)
+        # The firmware manifest still freezes the full board library.
         self.assertEqual(set(self.manifests["omnipython"].deps), FAMILIES - {"bledev"} | {"endpointkit"})
-        self.assertEqual(self.paths({"omnipython"}), {"omnipython/__init__.py", "boardweb.py"})
-        self.assertEqual(self.paths(self.closure("omnipython")), before | self.paths({"endpointkit"}))
+        self.assertEqual(self.paths({"omnipython"}), {
+            "omnipython/__init__.py", "boardweb.py", "backends.py", "inputevents.py", "keycodes.py",
+            "avmp4mux.py", "orientation.py", "netsockets.py", "boardssdp.py",
+        })
+        self.assertEqual(self.closure("omnipython"), {"omnipython", "boarddev", "multimer"})
         for name in FAMILIES | {"omnipython", "endpointkit"}:
             self.assertEqual(self.manifests[name]._metadata[0]["version"], self.version)
 
@@ -93,13 +94,13 @@ class FamilyPackages(unittest.TestCase):
 
     def test_wifi_brings_board_settings_timers_and_the_setup_web_server(self):
         closure = self.closure("wifi_manager")
-        self.assertEqual(closure, {"wifi_manager", "boarddev", "multimer", "omnipython-web", "omnipython-core"})
+        self.assertEqual(closure, {"wifi_manager", "boarddev", "multimer", "omnipython"})
         self.assertEqual(self.paths({"wifi_manager"}), {"wifi.py", "wifi_manager.py"})
-        self.assertTrue({"boardweb.py", "omnipython/sockets.py", "omnipython/ssdp.py"} <= self.paths(closure))
+        self.assertTrue({"boardweb.py", "netsockets.py", "boardssdp.py"} <= self.paths(closure))
 
-    def test_standalone_ssdp_uses_the_umbrella_server_without_requiring_all_families(self):
-        self.assertEqual(self.paths({"omnipython-web"}), {"boardweb.py", "omnipython/ssdp.py"})
-        self.assertEqual(self.closure("omnipython-web"), {"omnipython-web", "multimer", "omnipython-core"})
+    def test_ssdp_freeze_is_selective_and_the_index_alias_installs_omnipython(self):
+        self.assertEqual(self.paths({"omnipython-web"}), {"boardweb.py", "boardssdp.py"})
+        self.assertEqual(self.closure("omnipython-web"), {"omnipython-web", "omnipython", "boarddev", "multimer"})
         for name in ("omnipython", "omnipython-web"):
             server = next(file for file in self.manifests[name].files if file.target_path == "boardweb.py")
             self.assertEqual(server.full_path, self.tree.path / "omnipython" / "boardweb.py")
@@ -112,9 +113,7 @@ class FamilyPackages(unittest.TestCase):
             bootstrap.mkdir()
             shutil.copyfile(ROOT / "lib" / "omip.py", bootstrap / "omip.py")
             index = folder / "index"
-            repo = libbuild.Tree(self.tree.path)
-            repo.packages = {name: self.tree.packages[name] for name in self.closure("omnipython")}
-            libbuild.compile_index(repo, index, [], self.library, None, 8)
+            self.build_umbrella_index(index)
             server, url = serve(index)
             try:
                 script = f"""
@@ -167,6 +166,12 @@ finally:
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                 self.assertIn("HTTP 200, hello from boardweb", run.stdout)
                 package = json.loads((index / "package/py/omnipython/latest.json").read_text())
+                self.assertEqual(set(dict(package["hashes"])), self.paths({"omnipython"}))
+                self.assertEqual(set(dict(package["deps"])), {"boarddev", "multimer"})
+                for alias in libbuild.UMBRELLA_ALIASES:
+                    body = json.loads((index / "package/py" / alias / "latest.json").read_text())
+                    self.assertEqual(body["hashes"], [])
+                    self.assertEqual(body["deps"], [["omnipython", "latest"]])
                 boardweb = dict(package["hashes"])["boardweb.py"]
                 self.assertEqual(server.requests.count(f"/file/{boardweb[:2]}/{boardweb}"), 1)
             finally:
@@ -179,6 +184,38 @@ finally:
         paths.update(Path(url).name for url, _ in stock["micropython"])
         complete = {name for name in FAMILIES | {"omnipython"} if self.paths({name}) <= paths}
         self.assertEqual(set(libbuild._omip()._STOCK), complete)
+
+    def test_stock_mip_installs_omnipython_and_its_legacy_entry_points(self):
+        interpreter = _mprun.need_stock_micropython(self)
+        with tempfile.TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            index = folder / "index"
+            self.build_umbrella_index(index)
+            server, url = serve(index)
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            for name in ("omnipython", *sorted(libbuild.UMBRELLA_ALIASES)):
+                target = folder / name
+                script = f"""
+import mip
+import os
+import sys
+
+target = {str(target)!r}
+mip.install({name!r}, index={url!r}, target=target, mpy=False)
+sys.path.insert(0, target)
+import omnipython
+import avmp4mux, backends, boardssdp, boardweb, inputevents, keycodes, netsockets, orientation
+assert omnipython.__version__ == {self.version!r}
+assert dir(omnipython) == ["__class__", "__name__", "__dict__", "__file__", "__path__", "__version__"]
+assert os.listdir(target + "/omnipython") == ["__init__.py"]
+"""
+                with self.subTest(package=name):
+                    run = subprocess.run(
+                        [interpreter, "-c", script], cwd=folder, env=dict(os.environ, MICROPYPATH=".frozen"),
+                        capture_output=True, text=True, timeout=10,
+                    )
+                    self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
     def test_check_rejects_a_lib_module_missing_from_all_manifests(self):
         with tempfile.TemporaryDirectory() as scratch:

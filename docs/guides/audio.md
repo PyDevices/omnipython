@@ -421,10 +421,10 @@ command above; direct raw `write()`/`readinto()` remains independent.
 
 ### Write your own transport
 
-`audiodev.auto` looks its transport up in the same small registry as `AutoDisplay` ([`omnipython.backends`](https://github.com/PyDevices/omnipython/blob/main/lib/omnipython/backends.py), explained in [Displays](displays.md#write-your-own-backend)). A transport is a module that provides `pcm_out` and `pcm_in`:
+`audiodev.auto` looks its transport up in the same small registry as `AutoDisplay` ([`backends`](https://github.com/PyDevices/omnipython/blob/main/lib/backends.py), explained in [Displays](displays.md#write-your-own-backend)). A transport is a module that provides `pcm_out` and `pcm_in`:
 
 ```python
-from omnipython import backends
+import backends
 backends.register("audio", "mine", "my_audio", probe=lambda: my_card_present())
 
 # board_config.py

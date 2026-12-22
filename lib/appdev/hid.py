@@ -31,7 +31,7 @@ import boarddev
 import errno
 import sys
 
-from omnipython import events
+import inputevents
 import multimer
 
 from .devices import Keyboard, Mouse
@@ -396,16 +396,16 @@ class Follower:
             mouse = self.mouse
             for e in self._bthid.read("pointer"):
                 t = e.type
-                if t == events.MOUSEMOTION:
+                if t == inputevents.MOUSEMOTION:
                     mouse.feed(self._bt_buttons, e.rel[0], e.rel[1])
-                elif t == events.MOUSEBUTTONDOWN or t == events.MOUSEBUTTONUP:
+                elif t == inputevents.MOUSEBUTTONDOWN or t == inputevents.MOUSEBUTTONUP:
                     bit = _BUTTON_BITS.get(e.button, 0)
-                    if t == events.MOUSEBUTTONDOWN:
+                    if t == inputevents.MOUSEBUTTONDOWN:
                         self._bt_buttons |= bit
                     else:
                         self._bt_buttons &= ~bit
                     mouse.feed(self._bt_buttons)
-                elif t == events.MOUSEWHEEL and e.y:
+                elif t == inputevents.MOUSEWHEEL and e.y:
                     mouse.feed(self._bt_buttons, 0, 0, e.y)
 
     def _read_keyboards(self):

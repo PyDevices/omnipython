@@ -12,8 +12,8 @@ metadata(
 # Backend lookup can use boarddev if installed. CircuitPython supplies its own wifi.
 # omnipython/__init__.py holds only its docstring and ships in the omnipython package.
 
-package(
-    "omnipython",
-    files=("backends.py", "events.py", "keys.py", "orientation.py", "sockets.py"),
-    base_path="../../lib",
-)
+module("backends.py", base_path="../../lib")
+module("inputevents.py", base_path="../../lib")
+module("keycodes.py", base_path="../../lib")
+module("orientation.py", base_path="../../lib")
+module("netsockets.py", base_path="../../lib")

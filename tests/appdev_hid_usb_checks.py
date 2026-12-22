@@ -230,13 +230,13 @@ def typed(app):
     out = ""
     for dev in app.of(KEYPAD):
         for e in dev.poll():
-            if e.type != events.KEYDOWN or not (32 <= e.key < 127):
+            if e.type != inputevents.KEYDOWN or not (32 <= e.key < 127):
                 continue
             ch = chr(e.key)
-            upper = bool(e.mod & keys.KMOD_SHIFT) != bool(e.mod & keys.KMOD_CAPS)
+            upper = bool(e.mod & keycodes.KMOD_SHIFT) != bool(e.mod & keycodes.KMOD_CAPS)
             if "a" <= ch <= "z":
                 ch = ch.upper() if upper else ch
-            elif e.mod & keys.KMOD_SHIFT:
+            elif e.mod & keycodes.KMOD_SHIFT:
                 ch = _SHIFTED.get(ch, ch)
             out += ch
     return out
@@ -247,11 +247,11 @@ def moved(app):
     out = []
     for dev in app.of(MOUSE):
         for e in dev.poll():
-            if e.type == events.MOUSEMOTION:
+            if e.type == inputevents.MOUSEMOTION:
                 out.append(("move", tuple(e.pos)))
-            elif e.type in (events.MOUSEBUTTONDOWN, events.MOUSEBUTTONUP):
-                out.append(("down" if e.type == events.MOUSEBUTTONDOWN else "up", e.button))
-            elif e.type == events.MOUSEWHEEL:
+            elif e.type in (inputevents.MOUSEBUTTONDOWN, inputevents.MOUSEBUTTONUP):
+                out.append(("down" if e.type == inputevents.MOUSEBUTTONDOWN else "up", e.button))
+            elif e.type == inputevents.MOUSEWHEEL:
                 out.append(("wheel", e.y))
     return out
 
@@ -402,7 +402,7 @@ def main():
     fake.pull(mouse_id)
     look(f)
     got = [e.type for e in f.mouse.poll()] if f.mouse is not None else []
-    check(events.MOUSEBUTTONUP in got, "a mouse pulled out mid-press lets go: %r" % (got,))
+    check(inputevents.MOUSEBUTTONUP in got, "a mouse pulled out mid-press lets go: %r" % (got,))
     check(not app.of(MOUSE), "and the Mouse goes")
 
     # -- a receiver with both -------------------------------------------------------
@@ -430,8 +430,8 @@ try:
         sys.path.insert(0, _p)
 
     import endpointkit
-    from omnipython import events
-    from omnipython import keys
+    import inputevents
+    import keycodes
     import usb.core
     from usbdev.host import endpoints
 

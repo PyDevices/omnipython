@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Keyboard focus ring for pdwidgets (Tab / Shift-Tab / arrows)."""
 
-from omnipython import events, keys
+import inputevents
+import keycodes
 
 
 class FocusManager:
@@ -104,18 +105,18 @@ class FocusManager:
         Returns:
             bool: ``True`` if the event was consumed as a focus-change key.
         """
-        if not self._widgets or event.type != events.KEYDOWN:
+        if not self._widgets or event.type != inputevents.KEYDOWN:
             return False
         key = event.key
         mod = getattr(event, "mod", 0) or 0
-        shift = bool(mod & keys.KMOD_SHIFT)
-        if key == keys.K_TAB:
+        shift = bool(mod & keycodes.KMOD_SHIFT)
+        if key == keycodes.K_TAB:
             self.focus_next(reverse=shift)
             return True
-        if key in (keys.K_DOWN, keys.K_RIGHT):
+        if key in (keycodes.K_DOWN, keycodes.K_RIGHT):
             self.focus_next(reverse=False)
             return True
-        if key in (keys.K_UP, keys.K_LEFT):
+        if key in (keycodes.K_UP, keycodes.K_LEFT):
             self.focus_next(reverse=True)
             return True
         return False

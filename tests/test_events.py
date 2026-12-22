@@ -1,35 +1,35 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Tests for the ``omnipython.events`` module types/classes and ``register_event``."""
+"""Tests for the ``inputevents`` module types/classes and ``register_event``."""
 
 import unittest
 
 import _env  # noqa: F401
 
-from omnipython import events
+import inputevents
 
 
 class TestEventTypes(unittest.TestCase):
     def test_type_constants_are_ints(self):
         for name in ("QUIT", "KEYDOWN", "KEYUP", "MOUSEMOTION", "MOUSEBUTTONDOWN"):
-            self.assertIsInstance(getattr(events, name), int)
+            self.assertIsInstance(getattr(inputevents, name), int)
 
     def test_filter_contains_known_types(self):
-        self.assertIn(events.KEYDOWN, events.filter)
-        self.assertIn(events.MOUSEWHEEL, events.filter)
-        self.assertIn(events.QUIT, events.filter)
+        self.assertIn(inputevents.KEYDOWN, inputevents.filter)
+        self.assertIn(inputevents.MOUSEWHEEL, inputevents.filter)
+        self.assertIn(inputevents.QUIT, inputevents.filter)
 
     def test_namedtuple_fields(self):
-        self.assertEqual(events.Key._fields, ("type", "name", "key", "mod", "scancode", "window"))
+        self.assertEqual(inputevents.Key._fields, ("type", "name", "key", "mod", "scancode", "window"))
         self.assertEqual(
-            events.Motion._fields, ("type", "pos", "rel", "buttons", "touch", "window")
+            inputevents.Motion._fields, ("type", "pos", "rel", "buttons", "touch", "window")
         )
-        self.assertEqual(events.Button._fields, ("type", "pos", "button", "touch", "window"))
+        self.assertEqual(inputevents.Button._fields, ("type", "pos", "button", "touch", "window"))
 
     def test_key_namedtuple_roundtrip(self):
-        ev = events.Key(events.KEYDOWN, "A", 65, 0, 0, None)
-        self.assertEqual(ev.type, events.KEYDOWN)
+        ev = inputevents.Key(inputevents.KEYDOWN, "A", 65, 0, 0, None)
+        self.assertEqual(ev.type, inputevents.KEYDOWN)
         self.assertEqual(ev.name, "A")
         self.assertEqual(ev.key, 65)
 
@@ -40,11 +40,11 @@ class TestCustomType(unittest.TestCase):
         self._added_classes = []
 
     def tearDown(self):
-        # register_event() mutates the shared ``omnipython.events`` module; undo it so the
+        # register_event() mutates the shared ``inputevents`` module; undo it so the
         # tests stay independent and idempotent within a single process.
         for name in self._added_types + self._added_classes:
-            if hasattr(events, name):
-                delattr(events, name)
+            if hasattr(inputevents, name):
+                delattr(inputevents, name)
 
     def _add_type(self, name, value):
         self._added_types.append(name)
@@ -57,32 +57,32 @@ class TestCustomType(unittest.TestCase):
     def test_create_type_and_class(self):
         tname, tval = self._add_type("MYEVT", 0x9100)
         cname = self._add_class("Myevt")
-        events.register_event(types={tname: tval}, classes={cname: "type a b"})
+        inputevents.register_event(types={tname: tval}, classes={cname: "type a b"})
 
-        self.assertEqual(events.MYEVT, 0x9100)
-        instance = events.Myevt(events.MYEVT, 1, 2)
-        self.assertEqual(instance.type, events.MYEVT)
+        self.assertEqual(inputevents.MYEVT, 0x9100)
+        instance = inputevents.Myevt(inputevents.MYEVT, 1, 2)
+        self.assertEqual(instance.type, inputevents.MYEVT)
         self.assertEqual(instance.a, 1)
         self.assertEqual(instance.b, 2)
 
     def test_auto_allocated_value_uses_user_base(self):
-        base = events._USER_TYPE_BASE
+        base = inputevents._USER_TYPE_BASE
         tname, _ = self._add_type("MYAUTO", 0)  # value 0/None -> auto allocate
-        events.register_event(types={tname: 0})
-        self.assertEqual(events.MYAUTO, base)
-        self.assertEqual(events._USER_TYPE_BASE, base + 1)
+        inputevents.register_event(types={tname: 0})
+        self.assertEqual(inputevents.MYAUTO, base)
+        self.assertEqual(inputevents._USER_TYPE_BASE, base + 1)
 
     def test_duplicate_type_raises(self):
         tname, tval = self._add_type("MYDUP", 0x9200)
-        events.register_event(types={tname: tval})
+        inputevents.register_event(types={tname: tval})
         with self.assertRaises(ValueError):
-            events.register_event(types={tname: tval})
+            inputevents.register_event(types={tname: tval})
 
     def test_duplicate_class_raises(self):
         cname = self._add_class("Mydupcls")
-        events.register_event(classes={cname: "type a"})
+        inputevents.register_event(classes={cname: "type a"})
         with self.assertRaises(ValueError):
-            events.register_event(classes={cname: "type a"})
+            inputevents.register_event(classes={cname: "type a"})
 
 
 if __name__ == "__main__":

@@ -9,6 +9,8 @@ metadata(
 )
 
 require("omnipython")
+require("boarddev")
+require("displaydev")
 require("ili9341")
 
 module("board_config.py")

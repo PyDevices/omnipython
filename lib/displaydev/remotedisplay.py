@@ -29,7 +29,7 @@ other service. One browser at a time: a second one takes over, and the
 first page says so. Computers on the network also list the display in
 their Network folder (Windows' File Explorer), named after the board, and a
 double click there opens the page; pass ``advertise=False`` to leave it
-out. That's `omnipython.ssdp`.
+out. That's `boardssdp`.
 
 To watch without a browser, open ``http://<the board's address>/display/stream.mjpg``
 in VLC (Media > Open Network Stream) or any player that takes Motion JPEG.
@@ -52,8 +52,8 @@ import json
 
 import boardweb
 from multimer import every, ticks_diff, ticks_ms
-from omnipython import events
-from omnipython import sockets
+import inputevents
+import netsockets
 
 from displaydev import alloc_buffer
 from displaydev._domkeys import (
@@ -634,7 +634,7 @@ class RemoteServer:
         if conn.done:
             return "keep" if conn.out else "close"
         try:
-            data = sockets.recv(conn.sock, 1024)
+            data = netsockets.recv(conn.sock, 1024)
         except OSError as e:
             return "keep" if _again(e) else "close"
         if not data:
@@ -679,7 +679,7 @@ class RemoteServer:
         self._let_go()
         self._view = conn
         self._pressed = set()
-        pool = sockets.pool()
+        pool = netsockets.pool()
         try:
             # Let small display messages go out without waiting for an ACK.
             conn.sock.setsockopt(pool.IPPROTO_TCP, pool.TCP_NODELAY, 1)
@@ -760,7 +760,7 @@ class RemoteServer:
     def _read_view(self):
         view = self._view
         try:
-            data = sockets.recv(view.sock, 1024)
+            data = netsockets.recv(view.sock, 1024)
         except OSError as e:
             if not _again(e):
                 self._drop_view()
@@ -809,10 +809,10 @@ class RemoteServer:
             self._last_pos = pos
             down = kind == "d"
             if touch:
-                q.append(events.Finger(events.FINGERDOWN if down else events.FINGERUP, pos, finger, None))
+                q.append(inputevents.Finger(inputevents.FINGERDOWN if down else inputevents.FINGERUP, pos, finger, None))
             q.append(
-                events.Button(
-                    events.MOUSEBUTTONDOWN if down else events.MOUSEBUTTONUP, pos, button, bool(touch), None
+                inputevents.Button(
+                    inputevents.MOUSEBUTTONDOWN if down else inputevents.MOUSEBUTTONUP, pos, button, bool(touch), None
                 )
             )
         elif kind == "m":
@@ -821,10 +821,10 @@ class RemoteServer:
             old = self._last_pos
             self._last_pos = pos
             if touch:
-                q.append(events.Finger(events.FINGERMOTION, pos, finger, None))
+                q.append(inputevents.Finger(inputevents.FINGERMOTION, pos, finger, None))
             q.append(
-                events.Motion(
-                    events.MOUSEMOTION,
+                inputevents.Motion(
+                    inputevents.MOUSEMOTION,
                     pos,
                     (x - old[0], y - old[1]),
                     _buttons_tuple(buttons),
@@ -834,7 +834,7 @@ class RemoteServer:
             )
         elif kind == "w":
             _, dx, dy = a
-            q.append(events.Wheel(events.MOUSEWHEEL, False, dx, dy, dx, dy, False, None))
+            q.append(inputevents.Wheel(inputevents.MOUSEWHEEL, False, dx, dy, dx, dy, False, None))
         elif kind == "k":
             _, down, key, location, ctrl, shift, alt, meta = a
             code = key_to_keycode(key, location)
@@ -843,14 +843,14 @@ class RemoteServer:
             else:
                 self._pressed.discard(code)
             mod = enrich_mod(mod_mask(ctrl, shift, alt, meta), self._pressed) | _caps(key, shift)
-            from omnipython import keys
+            import keycodes
 
             q.append(
-                events.Key(events.KEYDOWN if down else events.KEYUP, keys.keyname(code), code, mod, 0, None)
+                inputevents.Key(inputevents.KEYDOWN if down else inputevents.KEYUP, keycodes.keyname(code), code, mod, 0, None)
             )
 
     def read(self):
-        """The browser's input since the last call, as ``omnipython.events`` records.
+        """The browser's input since the last call, as ``inputevents`` records.
 
         Give it to the app as the board's ``host_read``.
         """
@@ -964,7 +964,7 @@ def _own_address():
     except (ImportError, AttributeError):
         pass
     try:
-        pool = sockets.pool()
+        pool = netsockets.pool()
         s = pool.socket(pool.AF_INET, pool.SOCK_DGRAM)
         try:
             s.connect(pool.getaddrinfo("10.255.255.255", 1)[0][-1])

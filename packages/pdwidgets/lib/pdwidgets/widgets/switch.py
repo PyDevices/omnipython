@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """On/off switch widget."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import ICON_SIZE
 from ..widget import Widget
@@ -66,7 +66,7 @@ class Switch(Widget):
         super().__init__(parent, x, y, w, h, align, align_to, fg, bg, visible, value, padding)
 
     def _register_callbacks(self):
-        self.add_event_cb(events.MOUSEBUTTONDOWN, self.toggle)
+        self.add_event_cb(inputevents.MOUSEBUTTONDOWN, self.toggle)
 
     def toggle(self, data=None, event=None):
         """Flip the switch between on and off."""

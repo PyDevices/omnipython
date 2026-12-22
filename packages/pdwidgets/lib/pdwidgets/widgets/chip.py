@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Chip — compact selectable filter chip (Badge stays status-only)."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import PAD, TEXT_SIZE, TEXT_WIDTH
 from ..widget import Widget
@@ -68,7 +68,7 @@ class Chip(Widget):
         return self._style
 
     def _register_callbacks(self):
-        self.add_event_cb(events.MOUSEBUTTONDOWN, self._toggle)
+        self.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._toggle)
 
     def _toggle(self, data=None, event=None):
         self.value = not self._value

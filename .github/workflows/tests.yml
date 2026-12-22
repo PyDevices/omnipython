@@ -363,6 +363,17 @@ jobs:
         timeout-minutes: 5
         run: python -m unittest discover -s tests -p 'test_webserver.py' -v
 
+      - name: Installed OmniPython imports on CPython and MicroPython
+        working-directory: omnipython
+        env:
+          OMNIPYTHON_MICROPYTHON: >-
+            ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
+          OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
+        timeout-minutes: 1
+        run: |
+          python -m unittest discover -s tests -p 'test_omnipython_imports.py' -v
+          python -m unittest discover -s tests -p 'test_family_packages.py' -k stock_mip -v
+
       - name: Open SDL audio devices on MicroPython
         working-directory: omnipython
         env:

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Dropdown selection widget."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import ALIGN, ICON_SIZE, PAD
 from .._themes import icon_theme
@@ -113,7 +113,7 @@ class Dropdown(Widget):
         # otherwise inherit the parent's bg and repaint the whole screen); the
         # overlay is a transparent, click-catching modal layer only.
         self._overlay.bg = None
-        self._overlay.add_event_cb(events.MOUSEBUTTONDOWN, self._on_overlay)
+        self._overlay.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._on_overlay)
         option_h = ICON_SIZE.LARGE
         self._panel = Card(
             self._overlay,
@@ -138,11 +138,11 @@ class Dropdown(Widget):
                 bg=self._panel.bg,
                 text_color=fg,
             )
-            btn.add_event_cb(events.MOUSEBUTTONDOWN, self._make_select(opt))
+            btn.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._make_select(opt))
             self._option_buttons.append(btn)
 
     def _register_callbacks(self):
-        self.add_event_cb(events.MOUSEBUTTONDOWN, self._toggle_open)
+        self.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._toggle_open)
 
     def _make_select(self, option):
         """Return a callback that selects ``option`` and closes the popup."""

@@ -69,7 +69,7 @@ This bundle installs:
 - `audiodev/` (package)
 - `_sdl2.py`
 - `uwin32.py` (Windows CPython)
-- plus `displaydev`, `omnipython.events`, `omnipython.keys`, `multimer`, and `utils` (`byteswap`, `mip`, …) from the OmniPython MIP index / this repo's GitHub packages
+- plus `displaydev`, `inputevents`, `keycodes`, `multimer`, and `utils` (`byteswap`, `mip`, …) from the OmniPython MIP index / this repo's GitHub packages
 
 Install the optional MIP package `appdev` for non-LVGL applications that use
 the example application coordinator above.

@@ -16,8 +16,8 @@ that wants to block.
 import boarddev
 import sys
 
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 import multimer
 from multimer import _hostloop
 
@@ -209,8 +209,8 @@ class App:
     """Application coordinator: devices, event dispatch, display refresh, lifecycle."""
 
     _current = None
-    events = events
-    keys = keys
+    events = inputevents
+    keys = keycodes
     HOST = HOST
     POINTER = POINTER
     ENCODER = ENCODER
@@ -674,7 +674,7 @@ class App:
             if dev_events:
                 eventlist.extend(dev_events)
                 for event in dev_events:
-                    if event.type == events.QUIT:
+                    if event.type == inputevents.QUIT:
                         self._handle_quit()
                     callbacks = self._event_callbacks.get(event.type)
                     if callbacks:

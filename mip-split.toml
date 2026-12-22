@@ -113,7 +113,7 @@ top-level = true
 # Index-only dependencies are installed by mip but not frozen into firmware.
 [pdwidgets]
 top-level = true
-index-deps = ["omnipython-core", "pygraphics", "palettes"]
+index-deps = ["omnipython", "appdev", "pygraphics", "palettes"]
 
 [midiports]
 top-level = true
@@ -136,7 +136,7 @@ pypi-desktop = true
 # it would hide Python's own enum.
 [gamekit]
 top-level = true
-index-deps = ["omnipython-core", "pygraphics"]
+index-deps = ["omnipython", "displaydev", "pygraphics"]
 pypi-desktop = true
 
 [gamekit-compat]
@@ -144,7 +144,7 @@ top-level = true
 
 [vtterm]
 top-level = true
-index-deps = ["pygraphics", "palettes", "omnipython-core"]
+index-deps = ["pygraphics", "palettes", "omnipython"]
 pypi-desktop = true
 
 [usb-core]

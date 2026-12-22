@@ -10,7 +10,7 @@
 import sys
 import time
 
-from omnipython import events as ev
+import inputevents as ev
 
 from . import audio as _audio
 from .actor import Actor
@@ -163,7 +163,7 @@ class Game:
         base (str): The folder holding ``images/``, ``sounds/``, ``music/`` and ``fonts/``.
         display (displaydev.DisplayDriver | None): Where to show it. If omitted, the board's
             ``board_config.display_drv``, or a desktop window of the game's own size.
-        events (callable | None): Returns a list of ``omnipython.events`` or None. If omitted,
+        events (callable | None): Returns a list of ``inputevents`` or None. If omitted,
             the display's ``get_events``.
         touch (bool): Treat touches as the arrows and space.
         source (str | None): The script's text, to read its ``def`` lines.
@@ -265,7 +265,7 @@ class Game:
             self._hook("on_key_up", key=code, mod=mod)
 
     def handle_event(self, e):
-        """Update input state and call the hook for one ``omnipython.events`` event."""
+        """Update input state and call the hook for one ``inputevents`` event."""
         kind = e.type
         if kind == ev.QUIT:
             self.running = False
@@ -540,7 +540,7 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
         target (str | module | dict): A path to the script, a module, or a namespace dict.
         display (displaydev.DisplayDriver | None): Where to show it. If omitted, the board's
             display or a desktop window.
-        events (callable | None): Returns a list of ``omnipython.events`` or None.
+        events (callable | None): Returns a list of ``inputevents`` or None.
         touch (bool): Treat touches as the arrows and space.
         base (str | None): Folder holding ``images/`` and friends, the script's folder if omitted.
         fps (int): Frames a second to aim for.

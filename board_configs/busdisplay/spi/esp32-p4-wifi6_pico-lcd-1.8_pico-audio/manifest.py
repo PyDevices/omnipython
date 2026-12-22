@@ -10,6 +10,9 @@ metadata(
 )
 
 require("omnipython")
+require("audiodev")
+require("boarddev")
+require("displaydev")
 require("st7735r_1")
 require("es8311")
 require("camera_sensors")

@@ -94,12 +94,12 @@ def battery():
 
 def keypad():
     """SW38 as the Enter key, for a board config to give the app as ``keypad``."""
-    from omnipython import keys
+    import keycodes
     from keypad_gpio import GPIOButtons
     from machine import Pin
 
     # GPIO38 has no internal pull-up; the board's own resistor holds it high.
-    return GPIOButtons({"sw38": (Pin(_BUTTON, Pin.IN), keys.K_RETURN)})
+    return GPIOButtons({"sw38": (Pin(_BUTTON, Pin.IN), keycodes.K_RETURN)})
 
 
 def wlan():

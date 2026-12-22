@@ -23,7 +23,7 @@ try:
 except (NameError, IndexError):
     pass
 
-from omnipython import mp4mux  # noqa: E402
+import avmp4mux  # noqa: E402
 
 FRAME_MS = (30, 40, 50)
 AUDIO_BLOCK = 320  # frames, 20 ms at 16 kHz
@@ -58,7 +58,7 @@ def main(video_path, pcm_path, out_path, fragment_ms=0, skip=0, width=320, heigh
         video = f.read()
     with open(pcm_path, "rb") as f:
         pcm = f.read()
-    mp4 = mp4mux.Writer(out_path, width, height, 25, audio_rate=16000, audio_channels=1, fragment_ms=int(fragment_ms))
+    mp4 = avmp4mux.Writer(out_path, width, height, 25, audio_rate=16000, audio_channels=1, fragment_ms=int(fragment_ms))
     if int(skip):
         mp4._f.seek(int(skip), 1)
         mp4._pos += int(skip)

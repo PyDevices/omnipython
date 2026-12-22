@@ -15,6 +15,7 @@ import sys
 import time
 
 import boardweb
+import netsockets
 
 try:
     from time import ticks_diff, ticks_ms
@@ -72,8 +73,8 @@ def portal_control(req):
     if req.subpath == "/owned":
         srv.add("/setup", quiet)
     # The real TCP listener is already open. Only captive DNS is faked.
-    pool = boardweb.sockets.pool
-    boardweb.sockets.pool = lambda: _DNS
+    pool = netsockets.pool
+    netsockets.pool = lambda: _DNS
     try:
         wm.networks = lambda: {}
         address = "192.168.4.1" if req.subpath == "/other-network" else "127.0.0.1"
@@ -83,7 +84,7 @@ def portal_control(req):
         req.reply(str(exc), status=500)
         return
     finally:
-        boardweb.sockets.pool = pool
+        netsockets.pool = pool
     req.reply("ok")
 
 
@@ -149,8 +150,8 @@ def check_fallback(port):
             return socket.getaddrinfo(host, {80: port, 8080: 0}[requested])
 
     tried = []
-    pool = boardweb.sockets.pool
-    boardweb.sockets.pool = Ports
+    pool = netsockets.pool
+    netsockets.pool = Ports
     try:
         try:
             boardweb.start(80, bind="127.0.0.1")
@@ -168,7 +169,7 @@ def check_fallback(port):
     finally:
         if boardweb.server() is not None:
             boardweb.server().close()
-        boardweb.sockets.pool = pool
+        netsockets.pool = pool
     say("port fallback checks passed")
 
 

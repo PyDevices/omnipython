@@ -22,7 +22,7 @@ kinds are:
 ========================  =====================================================
 ``audio.out``, ``audio.in``  a USB Audio speaker, headset or interface
 ``midi.in``, ``midi.out``    a USB MIDI keyboard, controller or interface
-``omnipython.keys``                     a keyboard
+``keycodes``                     a keyboard
 ``pointer``                  a mouse, trackball or touchpad
 ``gamepad``                  a gamepad or joystick
 ``camera``                   a USB Video (UVC) webcam

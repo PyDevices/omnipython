@@ -11,7 +11,11 @@
   ],
   "deps": [
     [
-      "omnipython",
+      "boarddev",
+      "latest"
+    ],
+    [
+      "displaydev",
       "latest"
     ]
   ],

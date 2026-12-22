@@ -19,7 +19,7 @@
   ],
   "deps": [
     [
-      "omnipython",
+      "displaydev",
       "latest"
     ]
   ],

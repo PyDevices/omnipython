@@ -44,7 +44,7 @@ class StockRomfsOnMicroPython(unittest.TestCase):
                 manifest = libbuild.read_manifest(library, tree.path, name, None)
                 self.assertEqual(record_version, manifest._metadata[0]["version"])
                 self.assertEqual(set(paths), {str(Path(item.target_path).with_suffix(".mpy")) for item in manifest.files})
-                deps = set(manifest.deps) | set(manifest.left_out) | set(tree.lock_deps.get(name, ()))
+                deps = set(libbuild.index_dependencies(tree, name, manifest))
                 for dep in deps - records.keys():
                     # The portable image leaves native-only dependencies for omip.
                     self.assertIn(dep, lock.pinned)
@@ -61,7 +61,7 @@ class StockRomfsOnMicroPython(unittest.TestCase):
         versions = {
             name: version
             for name in (
-                "omnipython-core", "omnipython-web",
+                "omnipython",
                 "displaydev", "audiodev", "appdev", "multimer", "boarddev", "omip", "endpointkit",
             )
         }
@@ -105,16 +105,18 @@ sys.path[:] = ["", ".frozen", "/rom", "/rom/lib", {str(target)!r}]
 import omnipython, omip
 from audiodev import auto, bytequeue, emulated_audio, endpoints, pump
 from displaydev import auto as display_auto, endpoints as display_endpoints
-import boardweb
-from omnipython import events, ssdp
+import avmp4mux, backends, boardssdp, boardweb, inputevents, keycodes, netsockets, orientation
 for mod in (omnipython, omip, auto, bytequeue, emulated_audio, endpoints, pump,
-            display_auto, display_endpoints, events, ssdp, boardweb):
+            display_auto, display_endpoints, avmp4mux, backends, boardssdp, boardweb,
+            inputevents, keycodes, netsockets, orientation):
     assert mod.__file__.startswith("/rom/lib/"), mod.__file__
+assert dir(omnipython) == ["__class__", "__name__", "__dict__", "__file__", "__path__", "__version__"]
+assert omnipython.__version__ == {version!r}
 expected = {versions!r}
 versions = omip.versions()
 for name in expected:
     assert versions.get(name) == expected[name], (name, versions)
-assert "omnipython" not in versions and "omnipython-stock" not in versions
+assert "omnipython-stock" not in versions
 records = {{}}
 for name in versions:
     with open("/rom/lib/.omip-installed/" + name) as f:
@@ -129,7 +131,7 @@ def unexpected(*args, **kwargs):
     raise AssertionError("install contacted the index")
 omip._read_json = unexpected
 omip.connect = unexpected
-for name in ("appdev", "audiodev", "displaydev", "pdwidgets", "pygraphics"):
+for name in ("omnipython", "appdev", "audiodev", "displaydev", "pdwidgets", "pygraphics"):
     assert omip.install(name)
 assert "lib" not in os.listdir({str(out)!r})
 sys.path.remove({str(target)!r})

@@ -28,7 +28,7 @@ so the system clock starts from it here, when it has a time it can trust.
 
 import time
 
-from omnipython import keys
+import keycodes
 from ft6x36 import FT6x36
 from keypad_gpio import GPIOButtons
 from machine import I2C, Pin
@@ -125,7 +125,7 @@ display_drv.sleep_mode = _sleep_mode
 # events. (The BOOT button inside the case is the boot_button role.)
 from axp2101 import PowerKey
 
-keypad = GPIOButtons({"crown": (PowerKey(_pmu), keys.K_RETURN)})
+keypad = GPIOButtons({"crown": (PowerKey(_pmu), keycodes.K_RETURN)})
 keypad_read = keypad.read
 
 from board_peripherals import PERIPHERALS, load_peripherals

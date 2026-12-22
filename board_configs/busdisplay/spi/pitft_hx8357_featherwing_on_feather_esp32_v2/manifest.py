@@ -9,6 +9,8 @@ metadata(
 )
 
 require("omnipython")
+require("boarddev")
+require("displaydev")
 require("battery_adc")
 require("keypad_gpio")
 require("ili9341")

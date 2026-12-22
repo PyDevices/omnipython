@@ -46,8 +46,8 @@ sys.path.insert(0, _dir + _sep + ".." + _sep + "lib")
 
 from binascii import unhexlify
 
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 from bledev import hidreport
 from bledev.hidreport import INPUT, OUTPUT, Decoder, HIDParseError, ReportMap
 
@@ -110,25 +110,25 @@ WHEEL_MOUSE = _h("""
 06 c0 c0
 """)
 
-KD, KU = events.KEYDOWN, events.KEYUP
-MM, MD, MU, MW = events.MOUSEMOTION, events.MOUSEBUTTONDOWN, events.MOUSEBUTTONUP, events.MOUSEWHEEL
+KD, KU = inputevents.KEYDOWN, inputevents.KEYUP
+MM, MD, MU, MW = inputevents.MOUSEMOTION, inputevents.MOUSEBUTTONDOWN, inputevents.MOUSEBUTTONUP, inputevents.MOUSEWHEEL
 
 
 def motion(pos, rel, buttons=(0, 0, 0)):
-    return events.Motion(MM, pos, rel, buttons, False, None)
+    return inputevents.Motion(MM, pos, rel, buttons, False, None)
 
 
 def button(kind, pos, n):
-    return events.Button(kind, pos, n, False, None)
+    return inputevents.Button(kind, pos, n, False, None)
 
 
 def wheel(x, y):
-    return events.Wheel(MW, False, x, y, float(x), float(y), False, None)
-LSHIFT = keys.KMOD_LSHIFT
+    return inputevents.Wheel(MW, False, x, y, float(x), float(y), False, None)
+LSHIFT = keycodes.KMOD_LSHIFT
 
 
 def key(kind, code, mod, scancode):
-    return events.Key(kind, keys.keyname(code) if code is not None else "Unknown", code, mod, scancode, None)
+    return inputevents.Key(kind, keycodes.keyname(code) if code is not None else "Unknown", code, mod, scancode, None)
 
 
 class Failed(Exception):
@@ -271,13 +271,13 @@ def t_boot_keyboard_events():
     # "H": Left Shift (bit 1) and usage 0x0B ('h'). The key goes down before
     # the modifier, as usbif and SDL order a chord.
     equal(d.feed(bytes([0x02, 0, 0x0B, 0, 0, 0, 0, 0])), (
-        key(KD, keys.K_h, LSHIFT, 0x0B),
-        key(KD, keys.K_LSHIFT, LSHIFT, 0xE1),
+        key(KD, keycodes.K_h, LSHIFT, 0x0B),
+        key(KD, keycodes.K_LSHIFT, LSHIFT, 0xE1),
     ), "shift+h")
     # Release both: modifier up first, then the key.
     equal(d.feed(bytes(8)), (
-        key(KU, keys.K_LSHIFT, 0, 0xE1),
-        key(KU, keys.K_h, 0, 0x0B),
+        key(KU, keycodes.K_LSHIFT, 0, 0xE1),
+        key(KU, keycodes.K_h, 0, 0x0B),
     ), "release")
     # "1" is usage 0x1E and "0" is 0x27, last in HID and first in ASCII.
     equal(d.feed(bytes([0, 0, 0x27, 0x1E, 0, 0, 0, 0])), (
@@ -291,31 +291,31 @@ def t_boot_keyboard_events():
     equal(d.feed(bytes([0, 0, 0x28, 0x3E, 0x52, 0, 0, 0])), (
         key(KU, ord("1"), 0, 0x1E),
         key(KU, ord("0"), 0, 0x27),
-        key(KD, keys.K_RETURN, 0, 0x28),
-        key(KD, keys.K_F5, 0, 0x3E),
-        key(KD, keys.K_UP, 0, 0x52),
+        key(KD, keycodes.K_RETURN, 0, 0x28),
+        key(KD, keycodes.K_F5, 0, 0x3E),
+        key(KD, keycodes.K_UP, 0, 0x52),
     ), "enter, F5, up")
     # Right Alt is bit 6.
-    equal(d.feed(bytes([0x40, 0, 0, 0, 0, 0, 0, 0]))[-1], key(KD, keys.K_RALT, keys.KMOD_RALT, 0xE6), "right alt")
+    equal(d.feed(bytes([0x40, 0, 0, 0, 0, 0, 0, 0]))[-1], key(KD, keycodes.K_RALT, keycodes.KMOD_RALT, 0xE6), "right alt")
 
 
 def t_esp32_media_keys():
     d = Decoder(ReportMap(ESP32_BLE_KEYBOARD))
     # Bit 5 of report 2 is Volume Increment.
-    equal(d.feed(bytes([0x20, 0x00]), report_id=2), (key(KD, keys.K_VOLUMEUP, 0, 0x000C00E9),), "volume up")
+    equal(d.feed(bytes([0x20, 0x00]), report_id=2), (key(KD, keycodes.K_VOLUMEUP, 0, 0x000C00E9),), "volume up")
     # Bit 3 (Play/Pause) instead: volume up is released first.
     equal(d.feed(bytes([0x08, 0x00]), report_id=2), (
-        key(KU, keys.K_VOLUMEUP, 0, 0x000C00E9),
-        key(KD, keys.K_AUDIOPLAY, 0, 0x000C00CD),
+        key(KU, keycodes.K_VOLUMEUP, 0, 0x000C00E9),
+        key(KD, keycodes.K_AUDIOPLAY, 0, 0x000C00CD),
     ), "play")
     # Byte 1 bit 0 is My Computer (0x194); bit 7 is Mail (0x18A).
     equal(d.feed(bytes([0x00, 0x81]), report_id=2), (
-        key(KU, keys.K_AUDIOPLAY, 0, 0x000C00CD),
-        key(KD, keys.K_MAIL, 0, 0x000C018A),
-        key(KD, keys.K_COMPUTER, 0, 0x000C0194),
+        key(KU, keycodes.K_AUDIOPLAY, 0, 0x000C00CD),
+        key(KD, keycodes.K_MAIL, 0, 0x000C018A),
+        key(KD, keycodes.K_COMPUTER, 0, 0x000C0194),
     ), "computer and mail, sorted by usage")
     # The keyboard report on the same map, HOGP-style (no ID byte).
-    equal(d.feed(bytes([0, 0, 0x04, 0, 0, 0, 0, 0]), report_id=1), (key(KD, keys.K_a, 0, 0x04),), "keyboard 'a'")
+    equal(d.feed(bytes([0, 0, 0x04, 0, 0, 0, 0, 0]), report_id=1), (key(KD, keycodes.K_a, 0, 0x04),), "keyboard 'a'")
     # A report ID the map doesn't have is ignored.
     equal(d.feed(bytes([0xFF, 0xFF]), report_id=9), (), "unknown report id")
 
@@ -323,13 +323,13 @@ def t_esp32_media_keys():
 def t_cp_consumer_events():
     d = Decoder(ReportMap(CP_CONSUMER))
     # USB style: the ID leads the report.
-    equal(d.feed(bytes([0x03, 0xE9, 0x00])), (key(KD, keys.K_VOLUMEUP, 0, 0x000C00E9),), "volume up")
+    equal(d.feed(bytes([0x03, 0xE9, 0x00])), (key(KD, keycodes.K_VOLUMEUP, 0, 0x000C00E9),), "volume up")
     equal(d.feed(bytes([0x03, 0xEA, 0x00])), (
-        key(KU, keys.K_VOLUMEUP, 0, 0x000C00E9),
-        key(KD, keys.K_VOLUMEDOWN, 0, 0x000C00EA),
+        key(KU, keycodes.K_VOLUMEUP, 0, 0x000C00E9),
+        key(KD, keycodes.K_VOLUMEDOWN, 0, 0x000C00EA),
     ), "volume down")
     # 0 is below Logical Minimum 1: nothing held.
-    equal(d.feed(bytes([0x03, 0x00, 0x00])), (key(KU, keys.K_VOLUMEDOWN, 0, 0x000C00EA),), "release")
+    equal(d.feed(bytes([0x03, 0x00, 0x00])), (key(KU, keycodes.K_VOLUMEDOWN, 0, 0x000C00EA),), "release")
     # AC Send (0x28C) has no key constant.
     equal(d.feed(bytes([0x03, 0x8C, 0x02])), (key(KD, None, 0, 0x000C028C),), "unmapped usage")
 
@@ -338,8 +338,8 @@ def t_adafruit_events():
     d = Decoder(ReportMap(ADAFRUIT_BLE))
     # Shift + 'a' through report 1, with the USB-style leading ID.
     equal(d.feed(bytes([0x01, 0x02, 0x00, 0x04, 0, 0, 0, 0, 0])), (
-        key(KD, keys.K_a, LSHIFT, 0x04),
-        key(KD, keys.K_LSHIFT, LSHIFT, 0xE1),
+        key(KD, keycodes.K_a, LSHIFT, 0x04),
+        key(KD, keycodes.K_LSHIFT, LSHIFT, 0xE1),
     ), "shift+a")
     # Report 2 is the mouse: button 1 down, X = 5, Y = 0xFB (-5), wheel 0.
     # Motion comes first, carrying the buttons held BEFORE this report.
@@ -400,15 +400,15 @@ def t_adafruit_gamepad_events():
     equal((d.num_axes, d.num_hats, d.num_buttons), (4, 0, 16), "counts")
     # Buttons 2 and 9 (bits 1 and 8); X = 0x81 (-127), Y = 64, Z = 0, Rz = 127.
     ev = d.feed(bytes([0x02, 0x01, 0x81, 0x40, 0x00, 0x7F]), report_id=5)
-    JA = events.JoyAxisMotion
+    JA = inputevents.JoyAxisMotion
     equal(ev, (
-        JA(events.JOYAXISMOTION, 0, 0, -1.0),
+        JA(inputevents.JOYAXISMOTION, 0, 0, -1.0),
         # Logical -127..127: (64 + 127) / 254 * 2 - 1 = 64 / 127.
-        JA(events.JOYAXISMOTION, 0, 1, 2.0 * (64 + 127) / 254 - 1.0),
+        JA(inputevents.JOYAXISMOTION, 0, 1, 2.0 * (64 + 127) / 254 - 1.0),
         # Z stays at 0.0, where every axis starts: no event.
-        JA(events.JOYAXISMOTION, 0, 3, 1.0),
-        events.JoyButtonDown(events.JOYBUTTONDOWN, 0, 1),
-        events.JoyButtonDown(events.JOYBUTTONDOWN, 0, 8),
+        JA(inputevents.JOYAXISMOTION, 0, 3, 1.0),
+        inputevents.JoyButtonDown(inputevents.JOYBUTTONDOWN, 0, 1),
+        inputevents.JoyButtonDown(inputevents.JOYBUTTONDOWN, 0, 8),
     ), "gamepad report")
 
 
@@ -432,19 +432,19 @@ def t_xbox_events():
     r[14] = 0x40
     r[15] = 0x01
     ev = d.feed(bytes(r), report_id=1)
-    JA, JH = events.JoyAxisMotion, events.JoyHatMotion
+    JA, JH = inputevents.JoyAxisMotion, inputevents.JoyHatMotion
     # Axes by usage: X 0, Y 1, Z 2, Rz 3, accelerator 4, brake 5.
     want = (
         key(KD, None, 0, 0x000C00B2),
-        JA(events.JOYAXISMOTION, 7, 0, 1.0),
-        JA(events.JOYAXISMOTION, 7, 1, -1.0),
-        JA(events.JOYAXISMOTION, 7, 2, 2.0 * 32768 / 65535 - 1.0),
-        JA(events.JOYAXISMOTION, 7, 3, 2.0 * 32767 / 65535 - 1.0),
-        JA(events.JOYAXISMOTION, 7, 4, 2.0 * 512 / 1023 - 1.0),
-        JA(events.JOYAXISMOTION, 7, 5, 1.0),
-        JH(events.JOYHATMOTION, 7, 0, (1, 0)),
-        events.JoyButtonDown(events.JOYBUTTONDOWN, 7, 0),
-        events.JoyButtonDown(events.JOYBUTTONDOWN, 7, 14),
+        JA(inputevents.JOYAXISMOTION, 7, 0, 1.0),
+        JA(inputevents.JOYAXISMOTION, 7, 1, -1.0),
+        JA(inputevents.JOYAXISMOTION, 7, 2, 2.0 * 32768 / 65535 - 1.0),
+        JA(inputevents.JOYAXISMOTION, 7, 3, 2.0 * 32767 / 65535 - 1.0),
+        JA(inputevents.JOYAXISMOTION, 7, 4, 2.0 * 512 / 1023 - 1.0),
+        JA(inputevents.JOYAXISMOTION, 7, 5, 1.0),
+        JH(inputevents.JOYHATMOTION, 7, 0, (1, 0)),
+        inputevents.JoyButtonDown(inputevents.JOYBUTTONDOWN, 7, 0),
+        inputevents.JoyButtonDown(inputevents.JOYBUTTONDOWN, 7, 14),
     )
     equal(ev, want, "first report")
     # Same report again: nothing changed, nothing to say.
@@ -454,8 +454,8 @@ def t_xbox_events():
     r[13] = 0x00
     ev = d.feed(bytes(r), report_id=1)
     equal(ev, (
-        JH(events.JOYHATMOTION, 7, 0, (0, 0)),
-        events.JoyButtonUp(events.JOYBUTTONUP, 7, 0),
+        JH(inputevents.JOYHATMOTION, 7, 0, (0, 0)),
+        inputevents.JoyButtonUp(inputevents.JOYBUTTONUP, 7, 0),
     ), "hat centred, button up")
     equal(d.axis(5), 1.0, "brake held")
 

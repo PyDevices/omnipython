@@ -23,7 +23,7 @@ def _has(module: str) -> bool:
 HAS_JN = _has("IPython") and _has("PIL") and _has("ipywidgets") and _has("ipyevents")
 
 if HAS_JN:
-    from omnipython import events
+    import inputevents
     from displaydev.jupyterdisplay import JNDevices, JNDisplay
 
 
@@ -47,7 +47,7 @@ class TestJNDisplayDevices(unittest.TestCase):
             dev._on_dom_event({"type": "mousedown", "button": 0, "dataX": 50, "dataY": 60})
             evs = dev.read()
             self.assertEqual(len(evs), 1)
-            self.assertEqual(evs[0].type, events.MOUSEBUTTONDOWN)
+            self.assertEqual(evs[0].type, inputevents.MOUSEBUTTONDOWN)
             self.assertEqual(evs[0].pos, (50, 60))
             self.assertEqual(evs[0].button, 1)
 
@@ -55,7 +55,7 @@ class TestJNDisplayDevices(unittest.TestCase):
             dev._on_dom_event({"type": "mousemove", "dataX": 55, "dataY": 65, "movementX": 5, "movementY": 5, "buttons": 1})
             evs = dev.read()
             self.assertEqual(len(evs), 1)
-            self.assertEqual(evs[0].type, events.MOUSEMOTION)
+            self.assertEqual(evs[0].type, inputevents.MOUSEMOTION)
             self.assertEqual(evs[0].pos, (55, 65))
             self.assertEqual(evs[0].buttons, (1, 0, 0))
 
@@ -63,7 +63,7 @@ class TestJNDisplayDevices(unittest.TestCase):
             dev._on_dom_event({"type": "mouseup", "button": 0, "dataX": 55, "dataY": 65})
             evs = dev.read()
             self.assertEqual(len(evs), 1)
-            self.assertEqual(evs[0].type, events.MOUSEBUTTONUP)
+            self.assertEqual(evs[0].type, inputevents.MOUSEBUTTONUP)
 
     def test_touch_events(self):
         with mock.patch("displaydev.jupyterdisplay.display"):
@@ -76,7 +76,7 @@ class TestJNDisplayDevices(unittest.TestCase):
             })
             evs = dev.read()
             self.assertEqual(len(evs), 1)
-            self.assertEqual(evs[0].type, events.MOUSEBUTTONDOWN)
+            self.assertEqual(evs[0].type, inputevents.MOUSEBUTTONDOWN)
             self.assertEqual(evs[0].pos, (100, 120))
             self.assertEqual(evs[0].button, 1)
 
@@ -87,7 +87,7 @@ class TestJNDisplayDevices(unittest.TestCase):
             })
             evs = dev.read()
             self.assertEqual(len(evs), 1)
-            self.assertEqual(evs[0].type, events.MOUSEMOTION)
+            self.assertEqual(evs[0].type, inputevents.MOUSEMOTION)
             self.assertEqual(evs[0].pos, (105, 125))
             self.assertEqual(evs[0].buttons, (1, 0, 0))
 
@@ -98,7 +98,7 @@ class TestJNDisplayDevices(unittest.TestCase):
             })
             evs = dev.read()
             self.assertEqual(len(evs), 1)
-            self.assertEqual(evs[0].type, events.MOUSEBUTTONUP)
+            self.assertEqual(evs[0].type, inputevents.MOUSEBUTTONUP)
             self.assertEqual(evs[0].pos, (105, 125))
 
 

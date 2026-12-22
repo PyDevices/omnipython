@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """PinPad — numeric button grid emitting digits into a field / callback."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import ALIGN, PAD, TEXT_SIZE
 from ..widget import Widget
@@ -60,7 +60,7 @@ class PinPad(Widget):
                 text_color=self.color_theme.on_primary if key == "OK" else self.fg,
                 radius=6,
             )
-            btn.add_event_cb(events.MOUSEBUTTONDOWN, self._make_key(key))
+            btn.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._make_key(key))
 
     def _make_key(self, key):
         def cb(data=None, event=None):

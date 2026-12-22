@@ -2,20 +2,20 @@
 #
 # SPDX-License-Identifier: MIT
 """HID report descriptors, and the reports they describe, as OmniPython events."""
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 from collections.abc import Iterable
 from typing import TypeAlias
 
 _Event: TypeAlias = (
-    events.Key
-    | events.Motion
-    | events.Button
-    | events.Wheel
-    | events.JoyAxisMotion
-    | events.JoyHatMotion
-    | events.JoyButtonDown
-    | events.JoyButtonUp
+    inputevents.Key
+    | inputevents.Motion
+    | inputevents.Button
+    | inputevents.Wheel
+    | inputevents.JoyAxisMotion
+    | inputevents.JoyHatMotion
+    | inputevents.JoyButtonDown
+    | inputevents.JoyButtonUp
 )
 
 INPUT: int
@@ -115,11 +115,11 @@ class ReportMap:
     def inputs(self) -> list[Report]:
         """The input reports, in report ID order."""
 
-keycode = keys.hid_keycode
-modifier_mask = keys.hid_modifiers
+keycode = keycodes.hid_keycode
+modifier_mask = keycodes.hid_modifiers
 
 def consumer_keycode(usage: int) -> int | None:
-    """The `keys.K_*` code for a consumer-page usage (`0xE9`, not extended), or `None`."""
+    """The `keycodes.K_*` code for a consumer-page usage (`0xE9`, not extended), or `None`."""
 
 class Decoder:
     """Turns one device's input reports into OmniPython events."""

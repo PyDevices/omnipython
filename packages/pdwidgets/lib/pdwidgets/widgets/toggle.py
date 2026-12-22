@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Icon toggle base class."""
 
-from omnipython import events
+import inputevents
 
 from ..widget import Widget
 from .icon_button import IconButton
@@ -64,7 +64,7 @@ class Toggle(IconButton):
         self.changed()
 
     def _register_callbacks(self):
-        self.add_event_cb(events.MOUSEBUTTONDOWN, self.toggle)
+        self.add_event_cb(inputevents.MOUSEBUTTONDOWN, self.toggle)
 
     def toggle(self, data=None, event=None):
         """Toggle the on/off state of the button."""

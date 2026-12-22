@@ -56,7 +56,7 @@ flowchart TB
 | `board_peripherals.py` / `boarddev` | Board Contract extension: provides lazy, on-demand access to extra hardware (sensors, battery monitors, external storage). |
 | `displaydev` | Cross-platform display interfaces (`BusDisplay`, `FBDisplay`, `SDLDisplay`, `PSDisplay`). |
 | `audiodev` | Cross-platform audio output/input interfaces (`I2SPCMOutput`, `SDLPCMOutput`, …). |
-| `omnipython.events` / `omnipython.keys` | Neutral event definitions, key codes, modifier keys, and touch gestures. |
+| `inputevents` / `keycodes` | Neutral event definitions, key codes, modifier keys, and touch gestures. |
 | `multimer` | One `machine.Timer`-shaped `Timer` on every host, with the clock, `sleep_ms`, `schedule`, `hold` and `report`. |
 | `appdev` | Optional event traffic controller and input queue for applications using native OmniPython dispatch. |
 | `appdev.lvgl` | LVGL coordinator bridging LVGL widgets to `displaydev` and `multimer`. |

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Internal helpers for pdwidgets."""
 
-from omnipython import events
+import inputevents
 
 
 def _log(*args, **kwargs):
@@ -28,16 +28,16 @@ def _cond_always(child, event, point):
 # Input event types delivered to the widget tree (QUIT is handled by the
 # app itself, so it is intentionally excluded).
 _WIDGET_EVENTS = (
-    events.KEYDOWN,
-    events.KEYUP,
-    events.MOUSEMOTION,
-    events.MOUSEBUTTONDOWN,
-    events.MOUSEBUTTONUP,
-    events.MOUSEWHEEL,
+    inputevents.KEYDOWN,
+    inputevents.KEYUP,
+    inputevents.MOUSEMOTION,
+    inputevents.MOUSEBUTTONDOWN,
+    inputevents.MOUSEBUTTONUP,
+    inputevents.MOUSEWHEEL,
 )
 
 
-_POINTER_EVENTS = (events.MOUSEBUTTONDOWN, events.MOUSEBUTTONUP, events.MOUSEMOTION)
+_POINTER_EVENTS = (inputevents.MOUSEBUTTONDOWN, inputevents.MOUSEBUTTONUP, inputevents.MOUSEMOTION)
 
 
 _display_drv_get_attrs = {

@@ -20,6 +20,7 @@ audiodev.sample_out
 audiodev.sdl2_audio
 audiodev.web_audio
 audiodev.worklet_audio
+avmp4mux
 bledev
 bledev.auto
 bledev.battery
@@ -103,12 +104,12 @@ midiports.webmidi
 multimer
 omip
 omnipython
-omnipython.backends
-omnipython.events
-omnipython.keys
-omnipython.orientation
-omnipython.sockets
-omnipython.ssdp
+backends
+inputevents
+keycodes
+orientation
+netsockets
+boardssdp
 palettes
 palettes.ansi
 palettes.cube

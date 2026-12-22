@@ -26,7 +26,9 @@ class Imports(unittest.TestCase):
             [interpreter, "-c", """
 import boardweb
 import omnipython
-from omnipython import events, sockets, ssdp
+import inputevents
+import netsockets
+import boardssdp
 
 assert boardweb.PORT == 80
 assert "boardweb" not in dir(omnipython) and "webserver" not in dir(omnipython)
@@ -305,16 +307,16 @@ class Descriptions(unittest.TestCase):
     """ssdp's entries and the board's own are served from the board's one server."""
 
     def setUp(self):
-        from omnipython import ssdp
+        import boardssdp
 
-        self.ssdp = ssdp
+        self.ssdp = boardssdp
         self.port = _free_port()
         self.srv = boardweb.start(self.port)
-        self.entry = ssdp.Entry(None, "Peer", None, "medialink", None, "/description.xml", None, None)
-        self.board = ssdp.Entry(None, "Board", "/", "board", self.port, "/description.xml", None, None)
-        self._entries = ssdp.entries
-        ssdp.entries = lambda: [self.entry]
-        self.route = boardweb.route("/ssdp", ssdp._describe)
+        self.entry = boardssdp.Entry(None, "Peer", None, "medialink", None, "/description.xml", None, None)
+        self.board = boardssdp.Entry(None, "Board", "/", "board", self.port, "/description.xml", None, None)
+        self._entries = boardssdp.entries
+        boardssdp.entries = lambda: [self.entry]
+        self.route = boardweb.route("/ssdp", boardssdp._describe)
         self.srv._entry = self.board
 
     def tearDown(self):

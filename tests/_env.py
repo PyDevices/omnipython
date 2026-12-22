@@ -33,5 +33,5 @@ PATH_ENTRIES = [
 DISPLAYDEV_DIR = str(ROOT / "lib" / "displaydev")
 MULTIMER_DIR = str(ROOT / "lib" / "multimer")
 APPDEV_DIR = str(ROOT / "lib" / "appdev")
-EVENTS_PY = str(ROOT / "lib" / "omnipython" / "events.py")
-KEYS_PY = str(ROOT / "lib" / "omnipython" / "keys.py")
+EVENTS_PY = str(ROOT / "lib" / "inputevents.py")
+KEYS_PY = str(ROOT / "lib" / "keycodes.py")

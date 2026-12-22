@@ -9,6 +9,9 @@ metadata(
 )
 
 require("omnipython")
+require("boarddev")
+require("canio")
+require("displaydev")
 require("ch422g")
 require("gt911")
 require("sdcard")  # micropython-lib's: frozen into OmniPython firmware, or mip.install("sdcard") first

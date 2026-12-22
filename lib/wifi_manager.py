@@ -83,13 +83,11 @@ tries it at every boot even though scans can't see it.
 
 Install
 -------
-It is part of the ``omnipython`` package, so a firmware that freezes
-OmniPython already has it.  Otherwise, on MicroPython::
+OmniPython firmware includes ``wifi_manager``. On other MicroPython or
+CircuitPython firmware, connect to Wi-Fi and install it::
 
     import omip
-    omip.install("omnipython")
-
-CircuitPython: copy this file to ``/lib``.
+    omip.install("wifi_manager")
 
 ``docs/guides/wifi.md`` shows it in three kinds of app: one that needs the
 network, one that works without it, and one that turns Wi-Fi on only for
@@ -1610,7 +1608,7 @@ class _Setup:
 
     def _open_sockets(self, ap_ip):
         import boardweb
-        from omnipython import sockets
+        import netsockets
 
         web = boardweb.start()
         for route in web.routes:
@@ -1621,7 +1619,7 @@ class _Setup:
         self.ap_prefix = ap_ip.rsplit(".", 1)[0] + "."
         self.route = web.add("/setup", self._respond, max_body=2048)
 
-        pool = sockets.pool()
+        pool = netsockets.pool()
         self.dns = pool.socket(pool.AF_INET, pool.SOCK_DGRAM)
         self.dns.bind(pool.getaddrinfo("0.0.0.0", 53)[0][-1])
         self.dns.setblocking(False)

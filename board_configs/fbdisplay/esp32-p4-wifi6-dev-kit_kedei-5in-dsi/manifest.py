@@ -9,6 +9,9 @@ metadata(
 )
 
 require("omnipython", version=">=0.8.3.dev4")  # displaydev with backlight=
+require("audiodev")
+require("boarddev")
+require("displaydev")
 require("ft6x36")
 require("es8311")
 require("camera_sensors")

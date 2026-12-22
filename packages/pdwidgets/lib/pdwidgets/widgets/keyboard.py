@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """On-screen keyboard widget."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import ALIGN, PAD, TEXT_SIZE
 from .._util import _root_screen
@@ -41,7 +41,7 @@ class Keyboard(Widget):
         On-screen QWERTY keyboard that feeds the focused field.
 
         Attach to a screen, call `show` when an input is focused (or pass
-        ``target``). Keys synthesize ``omnipython.events.Key`` and forward them to the
+        ``target``). Keys synthesize ``inputevents.Key`` and forward them to the
         target's ``_key`` handler. The default target is
         ``display.focus_manager.focused`` (with ``TextInput._focused`` as
         fallback).
@@ -93,7 +93,7 @@ class Keyboard(Widget):
                     text_color=self.fg,
                 )
                 btn.value = ch
-                btn.add_event_cb(events.MOUSEBUTTONDOWN, self._make_char_cb(ch))
+                btn.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._make_char_cb(ch))
         # Bottom row: shift, space, backspace, enter
         y = 3 * self.row_height
         specials = [
@@ -121,13 +121,13 @@ class Keyboard(Widget):
                 else self.fg,
             )
             if code == "shift":
-                btn.add_event_cb(events.MOUSEBUTTONDOWN, self._toggle_shift)
+                btn.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._toggle_shift)
             elif code == " ":
-                btn.add_event_cb(events.MOUSEBUTTONDOWN, self._make_char_cb(" "))
+                btn.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._make_char_cb(" "))
             elif code == "bksp":
-                btn.add_event_cb(events.MOUSEBUTTONDOWN, self._make_key_cb(8))
+                btn.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._make_key_cb(8))
             elif code == "enter":
-                btn.add_event_cb(events.MOUSEBUTTONDOWN, self._make_key_cb(13))
+                btn.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._make_key_cb(13))
             x += kw
 
     def _toggle_shift(self, data=None, event=None):
@@ -154,8 +154,8 @@ class Keyboard(Widget):
             target = TextInput._focused
         if target is None:
             return
-        ev = events.Key(
-            events.KEYDOWN, name or chr(keycode) if 32 <= keycode < 127 else "", keycode, 0, 0, 0
+        ev = inputevents.Key(
+            inputevents.KEYDOWN, name or chr(keycode) if 32 <= keycode < 127 else "", keycode, 0, 0, 0
         )
         target._key(target, ev)
 

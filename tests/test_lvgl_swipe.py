@@ -27,7 +27,7 @@ except ImportError:
 CHILD = r'''
 import os, sys
 import lvgl as lv
-from omnipython import events
+import inputevents
 from appdev import lvgl
 lvgl.start()
 
@@ -45,14 +45,14 @@ def pump(n=1):
 
 # One finger, 120 px down at 6 px a read, each position read twice.
 x, y = 160, 40
-ptr.add_event(events.Button(events.MOUSEBUTTONDOWN, (x, y), 1, True, None))
+ptr.add_event(inputevents.Button(inputevents.MOUSEBUTTONDOWN, (x, y), 1, True, None))
 pump(2)
 for _ in range(20):
     y += 6
     for _ in range(2):
-        ptr.add_event(events.Motion(events.MOUSEMOTION, (x, y), (0, 6), (1, 0, 0), True, None))
+        ptr.add_event(inputevents.Motion(inputevents.MOUSEMOTION, (x, y), (0, 6), (1, 0, 0), True, None))
         pump()
-ptr.add_event(events.Button(events.MOUSEBUTTONUP, (x, y), 1, True, None))
+ptr.add_event(inputevents.Button(inputevents.MOUSEBUTTONUP, (x, y), 1, True, None))
 pump(3)
 print("SWIPE", [g for g in got if g == lv.INDEV_GESTURE.NONE])
 
@@ -61,16 +61,16 @@ print("SWIPE", [g for g in got if g == lv.INDEV_GESTURE.NONE])
 del got[:]
 a, b = [120, 100], [200, 100]
 for fid, p in ((0, a), (1, b)):
-    vd._route(events.Finger(events.FINGERDOWN, tuple(p), fid, None))
+    vd._route(inputevents.Finger(inputevents.FINGERDOWN, tuple(p), fid, None))
     pump()
 for _ in range(30):
     a[1] += 4
     b[1] += 4
     for fid, p in ((0, a), (1, b)):
-        vd._route(events.Finger(events.FINGERMOTION, tuple(p), fid, None))
+        vd._route(inputevents.Finger(inputevents.FINGERMOTION, tuple(p), fid, None))
     pump(2)
 for fid, p in ((1, b), (0, a)):
-    vd._route(events.Finger(events.FINGERUP, tuple(p), fid, None))
+    vd._route(inputevents.Finger(inputevents.FINGERUP, tuple(p), fid, None))
     pump()
 pump(3)
 print("TWO", got == [int(lv.INDEV_GESTURE.TWO_FINGERS_SWIPE)], got)

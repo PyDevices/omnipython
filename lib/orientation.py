@@ -6,7 +6,7 @@
 Feed it readings every few hundred milliseconds and set the rotation it
 returns::
 
-    from omnipython.orientation import Orientation
+    from orientation import Orientation
 
     turn = Orientation()
     rotation = turn.update(*accel.acceleration)

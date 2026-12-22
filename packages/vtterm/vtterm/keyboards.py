@@ -4,13 +4,13 @@
 """Keyboards on the USB host port, over BLE and on the display itself, read from a timer.
 
 Each source has ``poll()``, which never waits and returns a list of
-``omnipython.events.Key`` records (possibly empty), ``status``, a line saying what it's
+``inputevents.Key`` records (possibly empty), ``status``, a line saying what it's
 connected to, and ``close()``. Sources look for a keyboard on their own and
 find it again after it's unplugged or switched off.
 """
 
-from omnipython import events
-from omnipython import keys
+import inputevents
+import keycodes
 
 # Imported once here: on MicroPython, importing a built-in module such as
 # time inside a function looks for a file of that name on every call, which
@@ -71,14 +71,14 @@ class UsbKeyboard:
                 kind, usage = ev[0], ev[1]
                 if kind != KEY_DOWN and kind != KEY_UP:
                     continue
-                pressed = events.KEYDOWN if kind == KEY_DOWN else events.KEYUP
-                mod = keys.hid_modifiers(ev[2])
+                pressed = inputevents.KEYDOWN if kind == KEY_DOWN else inputevents.KEYUP
+                mod = keycodes.hid_modifiers(ev[2])
                 if 0xE0 <= usage <= 0xE7:
-                    code = keys.HID_MODIFIERS[usage - 0xE0][1]
+                    code = keycodes.HID_MODIFIERS[usage - 0xE0][1]
                 else:
-                    code = keys.hid_keycode(usage)
+                    code = keycodes.hid_keycode(usage)
                 if code is not None:
-                    out.append(events.Key(pressed, keys.keyname(code), code, mod, usage, None))
+                    out.append(inputevents.Key(pressed, keycodes.keyname(code), code, mod, usage, None))
         except self._core.USBError:
             # Unplugged: look again.
             self._drop()

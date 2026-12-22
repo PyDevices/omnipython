@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Drawer — side panel + scrim."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import ALIGN
 from .._util import _root_screen
@@ -47,7 +47,7 @@ class Drawer(Widget):
             title=title,
             shadow=4,
         )
-        self.add_event_cb(events.MOUSEBUTTONDOWN, self._scrim_tap)
+        self.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._scrim_tap)
 
     @property
     def content(self):

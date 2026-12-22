@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Application title bar."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import ALIGN, ICON_SIZE, PAD, TEXT_SIZE
 from .._themes import icon_theme
@@ -64,7 +64,7 @@ class AppBar(Widget):
                 fg=fg,
                 bg=bg,
             )
-            self.back_button.add_event_cb(events.MOUSEBUTTONDOWN, self._back)
+            self.back_button.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._back)
             title_x = self.back_button.width + PAD
 
         self.title_label = Label(

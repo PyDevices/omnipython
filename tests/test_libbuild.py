@@ -388,7 +388,9 @@ for name in names:
             self.assertIn("board_config.mpy", compiled)
 
     def test_a_board_package_depends_on_its_drivers_and_brings_no_copies(self):
-        self.assertEqual(self.deps("esp32-s3-touch-lcd-4_3"), ["omnipython", "ch422g", "gt911", "rs485", "canbus"])
+        self.assertEqual(self.deps("esp32-s3-touch-lcd-4_3"), [
+            "omnipython", "boarddev", "canio", "displaydev", "ch422g", "gt911", "rs485", "canbus",
+        ])
         self.assertEqual(sorted(self.paths("esp32-s3-touch-lcd-4_3")), ["board_config.py", "board_peripherals.py"])
         self.assertEqual(self.paths("gt911"), ["gt911.py"])
         self.assertIn("esp32-s3-touch-lcd-4_3 requires sdcard", self.report.getvalue())
@@ -437,7 +439,8 @@ for name in names:
                     self.assertTrue(text.endswith(f"\n\n__version__ = {self.version_of(name)!r}\n"))
 
     def test_host_only_modules_ship_in_the_desktop_package_not_the_device_one(self):
-        device = {path for name in (*self.deps("omnipython"), "bledev") for path in self.paths(name)}
+        device_names = (*libbuild.family_names(ROOT, _split()), "omnipython")
+        device = {path for name in device_names for path in self.paths(name)}
         desktop = set(self.paths("omnipython-desktop"))
         for package, section in _split().items():
             if section.get("top-level"):
@@ -450,12 +453,13 @@ for name in names:
         self.assertIn("displaydev/auto.py", device)
 
     def test_desktop_brings_omnipython_with_it(self):
-        self.assertEqual(self.deps("omnipython-desktop"), ["omnipython", "midiports-desktop"])
+        families = set(libbuild.family_names(ROOT, _split())) - libbuild.UMBRELLA_ALIASES - {"bledev"}
+        self.assertEqual(set(self.deps("omnipython-desktop")), families | {"omnipython", "midiports-desktop", "endpointkit"})
 
     def test_standalone_index_deps_do_not_freeze_pygraphics(self):
         for name in ("vtterm", "pdwidgets"):
             with self.subTest(package=name):
-                self.assertTrue({"pygraphics", "palettes", "omnipython-core"} <= set(self.deps(name)))
+                self.assertTrue({"pygraphics", "palettes", "omnipython"} <= set(self.deps(name)))
                 manifest = libbuild.read_manifest("omnipython-lib", self.out / "library", name, None)
                 self.assertNotIn("pygraphics", manifest.deps + manifest.left_out)
 
@@ -486,7 +490,7 @@ for name in names:
         # require()s the package passes opt= and every file it freezes takes it.
         manifest = (self.out / "library" / "omnipython-core" / "manifest.py").read_text(encoding="utf-8")
         self.assertIn("options.defaults(opt=None)", manifest)
-        calls = [line for line in manifest.splitlines() if line.startswith(("package(", "module("))]
+        calls = [line for line in manifest.splitlines() if line.startswith(("package(", "module(", "include("))]
         self.assertTrue(calls)
         self.assertTrue(all(line.endswith("opt=options.opt)") for line in calls), calls)
 
@@ -519,7 +523,7 @@ for name in names:
         # manifest, a CircuitPython firmware freezing bledev would look for it.
         self.assertNotIn("aioble/core.py", self.paths("bledev"))
         # Board identity and HID key events are shared with other families.
-        self.assertEqual(self.deps("bledev"), ["boarddev", "omnipython-core"])
+        self.assertEqual(self.deps("bledev"), ["boarddev", "omnipython"])
         manifest = (self.out / "library" / "bledev" / "manifest.py").read_text(encoding="utf-8")
         self.assertNotIn('require("aioble")', manifest)
         for kind in ("py", "6"):
@@ -585,12 +589,12 @@ for name in names:
             self.assertEqual(libbuild.main(["compare", str(index), str(index)]), 0)
         changed = self.scratch / "changed"
         shutil.copytree(index, changed)
-        target = changed / "package" / "py" / "omnipython-core" / "latest.json"
+        target = changed / "package" / "py" / "omnipython" / "latest.json"
         body = json.loads(target.read_text())
         body["hashes"][0][1] = "00000000"
         target.write_text(json.dumps(body))
         with redirect_stdout(StringIO()) as out:
-            self.assertEqual(libbuild.main(["compare", str(index), str(changed), "--package", "omnipython-core"]), 1)
+            self.assertEqual(libbuild.main(["compare", str(index), str(changed), "--package", "omnipython"]), 1)
         self.assertIn("different content", out.getvalue())
 
 
@@ -1846,8 +1850,8 @@ class StandaloneDependencies(unittest.TestCase):
     def test_packages_declare_their_index_dependencies(self):
         split = libbuild.read_split(ROOT)
         for name, expected in {
-            "vtterm": {"omnipython-core", "pygraphics", "palettes"},
-            "pdwidgets": {"omnipython-core", "pygraphics", "palettes"},
+            "vtterm": {"omnipython", "pygraphics", "palettes"},
+            "pdwidgets": {"omnipython", "appdev", "pygraphics", "palettes"},
         }.items():
             with self.subTest(package=name):
                 manifest = libbuild.read_manifest("omnipython-lib", ROOT / "packages", name, None)

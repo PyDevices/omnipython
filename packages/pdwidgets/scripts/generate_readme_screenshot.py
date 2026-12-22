@@ -20,7 +20,7 @@ from types import SimpleNamespace
 
 import appdev
 import board_config
-from omnipython import events
+import inputevents
 import pdwidgets as pd
 from PIL import Image
 
@@ -45,7 +45,7 @@ button.add_event_cb(pd.events.MOUSEBUTTONUP, on_tap)
 pd.tick()
 pos = (button.x + button.width // 2, button.y + button.height // 2)
 for _ in range(3):
-    for kind in (events.MOUSEBUTTONDOWN, events.MOUSEBUTTONUP):
+    for kind in (inputevents.MOUSEBUTTONDOWN, inputevents.MOUSEBUTTONUP):
         display.handle_event(SimpleNamespace(type=kind, pos=pos, button=1))
     pd.tick()
     pd.tick()

@@ -60,7 +60,7 @@ class TestWebInputTouchMotion(unittest.TestCase):
         self._mods.stop()
 
     def test_touch_drag_gives_motion_with_touch_flag_and_rel(self):
-        from omnipython import events
+        import inputevents
 
         self.input._on_pointer_down(_Ev(10, 20))
         self.input._on_pointer_move(_Ev(14, 27))
@@ -69,12 +69,12 @@ class TestWebInputTouchMotion(unittest.TestCase):
         self.assertEqual(
             [e.type for e in got],
             [
-                events.FINGERDOWN,
-                events.MOUSEBUTTONDOWN,
-                events.FINGERMOTION,
-                events.MOUSEMOTION,
-                events.FINGERUP,
-                events.MOUSEBUTTONUP,
+                inputevents.FINGERDOWN,
+                inputevents.MOUSEBUTTONDOWN,
+                inputevents.FINGERMOTION,
+                inputevents.MOUSEMOTION,
+                inputevents.FINGERUP,
+                inputevents.MOUSEBUTTONUP,
             ],
         )
         motion = got[3]
@@ -85,11 +85,11 @@ class TestWebInputTouchMotion(unittest.TestCase):
         self.assertTrue(got[1].touch and got[5].touch)
 
     def test_mouse_motion_is_not_touch(self):
-        from omnipython import events
+        import inputevents
 
         self.input._on_pointer_move(_Ev(5, 6, pointer_type="mouse", pointer_id=0, buttons=0))
         (motion,) = self.input.read()
-        self.assertEqual(motion.type, events.MOUSEMOTION)
+        self.assertEqual(motion.type, inputevents.MOUSEMOTION)
         self.assertFalse(motion.touch)
 
 
@@ -110,26 +110,26 @@ class TestWasmTouchMotion(unittest.TestCase):
         self._path.stop()
 
     def test_finger_move_from_the_bridge_is_followed_by_touch_motion(self):
-        from omnipython import events
+        import inputevents
         from displaydev.wasmdisplay import WasmDevices
 
         dev = WasmDevices("display_canvas")
         # What the C bridge hands over for a touch: Finger records only.
         self.batch = [
-            events.Finger(events.FINGERDOWN, (1, 1), 2, None),
-            events.Button(events.MOUSEBUTTONDOWN, (1, 1), 1, True, None),
-            events.Finger(events.FINGERMOTION, (4, 6), 2, None),
-            events.Finger(events.FINGERUP, (4, 6), 2, None),
+            inputevents.Finger(inputevents.FINGERDOWN, (1, 1), 2, None),
+            inputevents.Button(inputevents.MOUSEBUTTONDOWN, (1, 1), 1, True, None),
+            inputevents.Finger(inputevents.FINGERMOTION, (4, 6), 2, None),
+            inputevents.Finger(inputevents.FINGERUP, (4, 6), 2, None),
         ]
         out = dev.read()
         self.assertEqual(
             [e.type for e in out],
             [
-                events.FINGERDOWN,
-                events.MOUSEBUTTONDOWN,
-                events.FINGERMOTION,
-                events.MOUSEMOTION,
-                events.FINGERUP,
+                inputevents.FINGERDOWN,
+                inputevents.MOUSEBUTTONDOWN,
+                inputevents.FINGERMOTION,
+                inputevents.MOUSEMOTION,
+                inputevents.FINGERUP,
             ],
         )
         motion = out[3]
@@ -138,11 +138,11 @@ class TestWasmTouchMotion(unittest.TestCase):
         self.assertEqual(dev._finger_pos, {})
 
     def test_mouse_motion_gets_no_extra_event(self):
-        from omnipython import events
+        import inputevents
         from displaydev.wasmdisplay import WasmDevices
 
         dev = WasmDevices("display_canvas")
-        self.batch = [events.Motion(events.MOUSEMOTION, (4, 6), (1, 1), (0, 0, 0), False, None)]
+        self.batch = [inputevents.Motion(inputevents.MOUSEMOTION, (4, 6), (1, 1), (0, 0, 0), False, None)]
         self.assertEqual(len(dev.read()), 1)
 
 

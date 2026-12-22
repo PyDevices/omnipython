@@ -19,7 +19,15 @@
   ],
   "deps": [
     [
-      "omnipython",
+      "boarddev",
+      "latest"
+    ],
+    [
+      "canio",
+      "latest"
+    ],
+    [
+      "displaydev",
       "latest"
     ]
   ],

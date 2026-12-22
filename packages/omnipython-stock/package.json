@@ -125,40 +125,44 @@
       "github:PyDevices/omnipython/lib/omnipython/__init__.py"
     ],
     [
-      "omnipython/backends.py",
-      "github:PyDevices/omnipython/lib/omnipython/backends.py"
+      "avmp4mux.py",
+      "github:PyDevices/omnipython/lib/avmp4mux.py"
     ],
     [
-      "omnipython/events.py",
-      "github:PyDevices/omnipython/lib/omnipython/events.py"
+      "backends.py",
+      "github:PyDevices/omnipython/lib/backends.py"
     ],
     [
-      "omnipython/keys.py",
-      "github:PyDevices/omnipython/lib/omnipython/keys.py"
-    ],
-    [
-      "boarddev.py",
-      "github:PyDevices/omnipython/lib/boarddev.py"
-    ],
-    [
-      "omnipython/sockets.py",
-      "github:PyDevices/omnipython/lib/omnipython/sockets.py"
-    ],
-    [
-      "omnipython/ssdp.py",
-      "github:PyDevices/omnipython/lib/omnipython/ssdp.py"
+      "boardssdp.py",
+      "github:PyDevices/omnipython/lib/boardssdp.py"
     ],
     [
       "boardweb.py",
       "github:PyDevices/omnipython/lib/boardweb.py"
     ],
     [
-      "wifi_manager.py",
-      "github:PyDevices/omnipython/lib/wifi_manager.py"
+      "inputevents.py",
+      "github:PyDevices/omnipython/lib/inputevents.py"
     ],
     [
-      "omnipython/orientation.py",
-      "github:PyDevices/omnipython/lib/omnipython/orientation.py"
+      "keycodes.py",
+      "github:PyDevices/omnipython/lib/keycodes.py"
+    ],
+    [
+      "netsockets.py",
+      "github:PyDevices/omnipython/lib/netsockets.py"
+    ],
+    [
+      "orientation.py",
+      "github:PyDevices/omnipython/lib/orientation.py"
+    ],
+    [
+      "boarddev.py",
+      "github:PyDevices/omnipython/lib/boarddev.py"
+    ],
+    [
+      "wifi_manager.py",
+      "github:PyDevices/omnipython/lib/wifi_manager.py"
     ],
     [
       "pdwidgets/__init__.py",

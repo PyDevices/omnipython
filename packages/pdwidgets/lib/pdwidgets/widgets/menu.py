@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Menu — popup action list (labels → callbacks)."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import ALIGN, PAD, TEXT_SIZE, TEXT_WIDTH
 from .._util import _root_screen
@@ -71,7 +71,7 @@ class Menu(Widget):
                 text_color=fg,
                 radius=4,
             )
-            btn.add_event_cb(events.MOUSEBUTTONDOWN, self._make_action(cb))
+            btn.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._make_action(cb))
 
     def _make_action(self, callback):
         def handler(data=None, event=None):

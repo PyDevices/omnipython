@@ -4,7 +4,7 @@
 
 """SDL-style key codes, names, and modifier masks.
 
-Import as ``import keys`` and use ``omnipython.keys.K_a``, ``omnipython.keys.KMOD_CTRL``,
+Import as ``import keycodes`` and use ``keycodes.K_a``, ``keycodes.KMOD_CTRL``,
 ``keys.keyname(code)``, ``keys.chord_matches(...)``.
 """
 

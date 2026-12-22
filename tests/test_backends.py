@@ -12,7 +12,7 @@ from unittest import mock
 
 import _env  # noqa: F401
 
-from omnipython import backends
+import backends
 import boarddev
 from audiodev import auto as audio_auto
 from displaydev import auto as ad
@@ -90,13 +90,13 @@ class TestRequire(RegistryCase):
         self.addCleanup(sys.modules.pop, name, None)
 
     def test_require_imports_the_module_which_registers(self):
-        self.write("bk_hls", "from omnipython import backends\nbackends.register('display', 'hls', 'bk_hls:Hls')\nclass Hls: pass\n")
+        self.write("bk_hls", "import backends\nbackends.register('display', 'hls', 'bk_hls:Hls')\nclass Hls: pass\n")
         backends.require("display", "hls", module="bk_hls")
         self.assertIn("bk_hls", sys.modules)
         self.assertEqual(self.order("display")[0], "hls")
 
     def test_module_defaults_to_the_name(self):
-        self.write("bk_same", "from omnipython import backends\nbackends.register('display', 'bk_same', 'bk_same:X')\n")
+        self.write("bk_same", "import backends\nbackends.register('display', 'bk_same', 'bk_same:X')\n")
         backends.require("display", "bk_same")
         self.assertIn("bk_same", backends._required["display"])
 

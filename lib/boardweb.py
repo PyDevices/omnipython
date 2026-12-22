@@ -30,7 +30,7 @@ timer. Nothing here blocks.
 
 `announce` puts the board in computers' Network folder once, pointing at
 the list at ``/``, instead of each service announcing itself. That's
-`omnipython.ssdp`.
+`boardssdp`.
 
 The pieces a server needs are here for any service to share: query and form
 decoding (`parse_query`), the WebSocket handshake and framing (`WebSocket`,
@@ -49,8 +49,8 @@ except ImportError:  # Some ports omit errno.
     _errno = None
 
 from multimer import every, ticks_diff, ticks_ms
-from omnipython import sockets
-from omnipython.sockets import _again as again
+import netsockets
+from netsockets import _again as again
 
 #: The first port `start` tries when no port is given.
 PORT = 80
@@ -304,7 +304,7 @@ class Connection:
         if self.closed:
             return False
         try:
-            data = sockets.recv(self.sock, n)
+            data = netsockets.recv(self.sock, n)
         except OSError as e:
             if again(e):
                 return True
@@ -577,7 +577,7 @@ class Server:
     """
 
     def __init__(self, port=PORT, bind="0.0.0.0"):
-        pool = sockets.pool()
+        pool = netsockets.pool()
         s = pool.socket(pool.AF_INET, pool.SOCK_STREAM)
         try:
             try:
@@ -606,7 +606,7 @@ class Server:
 
     def url(self, path="/"):
         """``http://<address>[:port]<path>`` on this board, as best it knows its own address."""
-        from omnipython.ssdp import own_address
+        from boardssdp import own_address
 
         return "http://%s%s%s" % (own_address() or "localhost", "" if self.port == 80 else ":%d" % self.port, path)
 
@@ -680,7 +680,7 @@ class Server:
             # Let requests queue until the server has its first handler.
             return
         while True:
-            accepted = sockets._accept(self._listener)
+            accepted = netsockets._accept(self._listener)
             if accepted is None:
                 break
             sock, peer = accepted
@@ -726,7 +726,7 @@ class Server:
 
     def _read(self, conn):
         try:
-            data = sockets.recv(conn.sock, 1024)
+            data = netsockets.recv(conn.sock, 1024)
         except OSError as e:
             if again(e):
                 return
@@ -839,7 +839,7 @@ class Server:
         if self._listener is not None:
             if self._called:
                 try:
-                    self._listener.setsockopt(sockets.pool().SOL_SOCKET, 20, None)
+                    self._listener.setsockopt(netsockets.pool().SOL_SOCKET, 20, None)
                 except (OSError, TypeError):
                     pass
             try:
@@ -937,17 +937,17 @@ def announce(name=None):
         name (str): The name shown. Default the board's (``boarddev.name()``).
 
     Returns:
-        ssdp.Entry: The entry, or None where SSDP can't advertise
+        boardssdp.Entry: The entry, or None where SSDP can't advertise
         (CircuitPython, UDP port 1900 taken); it says why.
     """
     srv = start()
     if srv._entry is not None:
         return srv._entry
     try:
-        from omnipython import ssdp
+        import boardssdp
 
         url = ("" if srv.port == 80 else ":%d" % srv.port) + "/"
-        srv._entry = ssdp.advertise(name or _board_name(), url=url, kind="board", port=srv.port, model="OmniPython")
+        srv._entry = boardssdp.advertise(name or _board_name(), url=url, kind="board", port=srv.port, model="OmniPython")
     except (ImportError, OSError) as e:
         print("webserver: not in the Network folder: %s" % e)
     return srv._entry

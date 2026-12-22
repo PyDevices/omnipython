@@ -9,7 +9,7 @@ Core names are always imported; widget classes load on first access.
 from collections.abc import Callable, Iterator
 from typing import Any
 
-from omnipython import events
+import inputevents as events
 from palettes import get_palette as get_palette
 from typing_extensions import disjoint_base
 

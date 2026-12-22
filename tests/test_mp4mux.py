@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""mp4mux's files, read back by ffprobe and decoded by ffmpeg.
+"""avmp4mux files, read back by ffprobe and decoded by ffmpeg.
 
 ffmpeg makes the H.264 (baseline, as the ESP32-P4's encoder gives, and high)
 and a 440 Hz sine; tests/mp4mux_file.py muxes them on CPython and
@@ -55,9 +55,9 @@ def _pcm(n, channels, seed):
     return bytes((seed + 3 * k) & 0xFF for k in range(2 * channels * n))
 
 
-def _write_baseline(mp4mux, path, **options):
+def _write_baseline(avmp4mux, path, **options):
     """Video from 0 ms at varying frame times; sound from 100 ms with a hole."""
-    mp4 = mp4mux.Writer(path, 320, 240, 25, audio_rate=16000, audio_channels=1, **options)
+    mp4 = avmp4mux.Writer(path, 320, 240, 25, audio_rate=16000, audio_channels=1, **options)
     mp4.add_video(_access_unit(0, _SPS_BASELINE, False), 0, False)  # dropped: no keyframe yet
     t = 0
     for i in range(60):
@@ -69,9 +69,9 @@ def _write_baseline(mp4mux, path, **options):
     mp4.close()
 
 
-def _write_high(mp4mux, path, **options):
+def _write_high(avmp4mux, path, **options):
     """Stereo 48 kHz sound from 0 ms, video from 250 ms at a steady 25 fps."""
-    mp4 = mp4mux.Writer(path, 640, 360, 25, audio_rate=48000, audio_channels=2, max_seconds=1, **options)
+    mp4 = avmp4mux.Writer(path, 640, 360, 25, audio_rate=48000, audio_channels=2, max_seconds=1, **options)
     for k in range(150):
         mp4.add_audio(array("h", _pcm(480, 2, k)), k * 10)
         if k >= 25 and k % 4 == 1:
@@ -252,9 +252,9 @@ class TestDefaultBytes(unittest.TestCase):
 
     def setUp(self):
         sys.path.insert(0, LIB)
-        from omnipython import mp4mux
+        import avmp4mux
 
-        self.mp4mux = mp4mux
+        self.mp4mux = avmp4mux
         self.path = tempfile.mktemp(suffix=".mp4")
 
     def tearDown(self):
@@ -274,9 +274,9 @@ class TestDefaultBytes(unittest.TestCase):
 class TestWriter(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, LIB)
-        from omnipython import mp4mux
+        import avmp4mux
 
-        self.mp4mux = mp4mux
+        self.mp4mux = avmp4mux
         self.path = tempfile.mktemp(suffix=".mp4")
 
     def tearDown(self):

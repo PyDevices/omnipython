@@ -28,7 +28,7 @@ firmware on a Waveshare ESP32-P4-WIFI6-DEV-KIT.
 
 import board_config
 import appdev
-from omnipython import events
+import inputevents
 from displaydev import color565
 
 # Change these to taste.
@@ -57,7 +57,7 @@ def on_frame(timer=None):
 
 
 # A tap or a click moves the box to where it landed.
-@app.on(events.MOUSEBUTTONDOWN)
+@app.on(inputevents.MOUSEBUTTONDOWN)
 def on_touch(event):
     draw_box(BACKGROUND)
     state["x"] = min(event.pos[0], display.width - SIZE)
@@ -65,7 +65,7 @@ def on_touch(event):
 
 
 # Any key picks the next color.
-@app.on(events.KEYDOWN)
+@app.on(inputevents.KEYDOWN)
 def on_key(event):
     state["color"] = (state["color"] + 1) % len(COLORS)
 

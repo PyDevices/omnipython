@@ -9,6 +9,14 @@
     [
       "omnipython",
       "latest"
+    ],
+    [
+      "boarddev",
+      "latest"
+    ],
+    [
+      "displaydev",
+      "latest"
     ]
   ],
   "version": "0.1.1",

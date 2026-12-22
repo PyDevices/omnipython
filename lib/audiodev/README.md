@@ -34,7 +34,7 @@ configs construct one by wrapping a concrete transport or
 `audiodev.auto.select_backend()` probes MicroPython wasm, CPython/Pyodide Web
 Audio, Windows `uwin32`, `_sdl2`, then pygame-ce. It raises an actionable
 transport error if none are available. It is a lookup in the same
-[`omnipython.backends`](../backends.py) registry as `AutoDisplay`, which you can add to:
+[`backends`](../backends.py) registry as `AutoDisplay`, which you can add to:
 see [Portable audio](../../docs/guides/audio.md#write-your-own-transport). `pygamedisplay`/`pyscriptdisplay` may still
 import concrete transports directly.
 

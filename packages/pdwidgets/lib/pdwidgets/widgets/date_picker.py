@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """DatePicker — month calendar grid; value is (y, m, d) or ISO string."""
 
-from omnipython import events
+import inputevents
 
 from .._constants import PAD, TEXT_SIZE, TEXT_WIDTH
 from ..widget import Widget
@@ -94,9 +94,9 @@ class DatePicker(Widget):
             text_color=fg,
             radius=4,
         )
-        self._prev.add_event_cb(events.MOUSEBUTTONDOWN, self._go_prev)
-        self._next.add_event_cb(events.MOUSEBUTTONDOWN, self._go_next)
-        self.add_event_cb(events.MOUSEBUTTONDOWN, self._tap_day)
+        self._prev.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._go_prev)
+        self._next.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._go_next)
+        self.add_event_cb(inputevents.MOUSEBUTTONDOWN, self._tap_day)
 
     def _title_text(self):
         return f"{self._year}-{self._month:02d}"

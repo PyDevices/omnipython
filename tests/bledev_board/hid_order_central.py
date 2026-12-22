@@ -12,7 +12,7 @@ and ends with ``RESULT PASS`` or ``RESULT FAIL``.
 """
 import asyncio, gc
 
-from omnipython import events
+import inputevents
 import bledev
 import bledev.mpble
 import bledev.hid as hid
@@ -34,9 +34,9 @@ def log(*parts):
 
 def index_of(event, counts):
     """Which report (its number in the stream) a decoded event came from, or None."""
-    if event.type == events.MOUSEMOTION:
+    if event.type == inputevents.MOUSEMOTION:
         return 3 * (event.pos[0] - 1)
-    if event.type == events.KEYDOWN:
+    if event.type == inputevents.KEYDOWN:
         if event.scancode >= 0x10000:  # a media key
             j = counts[2]
             counts[2] += 1

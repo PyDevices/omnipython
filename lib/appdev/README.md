@@ -2,7 +2,7 @@
 
 `appdev` is the optional **application coordinator, hardware input aggregator, timer manager, display refresh controller, and main run loop** for Python applications in the OmniPython ecosystem (MicroPython, CircuitPython, CPython, PyScript, and Jupyter).
 
-It bridges neutral hardware definitions (`board_config`), timer backends (`multimer`), standard SDL2/PyGame event types (`omnipython.events`, `omnipython.keys`), and display drivers (`displaydev`) into an intuitive, zero-async-boilerplate application lifecycle.
+It bridges neutral hardware definitions (`board_config`), timer backends (`multimer`), standard SDL2/PyGame event types (`inputevents`, `keycodes`), and display drivers (`displaydev`) into an intuitive, zero-async-boilerplate application lifecycle.
 
 ---
 
@@ -13,11 +13,11 @@ For a complete program to start from, see [appdev_simpletest.py](https://github.
 ```python
 import board_config
 import appdev
-from omnipython import events
+import inputevents
 
 app = appdev.App(board_config)
 
-@app.on(events.KEYDOWN)
+@app.on(inputevents.KEYDOWN)
 def on_key(e):
     print("Key pressed:", e.key)
 
@@ -62,11 +62,11 @@ Instantiates the application coordinator.
 Subscribe a callback to one or more event types. Can be used as a direct method call or as a decorator.
 ```python
 # Direct method call:
-app.on(events.KEYDOWN, on_key)
-app.on([events.MOUSEBUTTONDOWN, events.MOUSEBUTTONUP], on_touch)
+app.on(inputevents.KEYDOWN, on_key)
+app.on([inputevents.MOUSEBUTTONDOWN, inputevents.MOUSEBUTTONUP], on_touch)
 
 # Decorator:
-@app.on(events.QUIT)
+@app.on(inputevents.QUIT)
 def on_quit(e):
     print("Quitting...")
 ```
@@ -74,7 +74,7 @@ def on_quit(e):
 #### `app.off(event_type_or_list, callback)`
 Unsubscribe a previously registered callback from one or more event types.
 ```python
-app.off(events.KEYDOWN, on_key)
+app.off(inputevents.KEYDOWN, on_key)
 ```
 
 ---
@@ -171,7 +171,7 @@ Polls all registered devices, pumps timer queues, dispatches pending events to l
 * **`app.on_device(callback)`** / **`app.off_device(callback)`** &rarr; calls `callback(dev, added)` as a device is registered or unregistered.
 
 #### Mice and keyboards
-`appdev.Mouse(display, read=None)` keeps a position on the display from `(buttons, dx, dy, wheel)` reports and posts `MOUSEMOTION`, `MOUSEBUTTONDOWN`/`UP` and `MOUSEWHEEL`. `appdev.Keyboard(read=None, on_caps=None)` posts `KEYDOWN`/`KEYUP` from `omnipython.events.Key` records or HID usages (`feed_hid`), and keeps Caps Lock.
+`appdev.Mouse(display, read=None)` keeps a position on the display from `(buttons, dx, dy, wheel)` reports and posts `MOUSEMOTION`, `MOUSEBUTTONDOWN`/`UP` and `MOUSEWHEEL`. `appdev.Keyboard(read=None, on_caps=None)` posts `KEYDOWN`/`KEYUP` from `inputevents.Key` records or HID usages (`feed_hid`), and keeps Caps Lock.
 
 On a board, `App(board_config)` adds them for you while a mouse or keyboard on the USB host port, or a chosen Bluetooth one, is in use (`appdev.hid`, reached as `app.hid`). The [app loop guide](../../docs/guides/the-app-loop.md#mice-and-keyboards-on-a-board) says which boards.
 

@@ -6,7 +6,7 @@
 require() it from another manifest.
 
 It carries everything in ``lib/`` at top level, so ``appdev``, ``audiodev``,
-``bledev``, ``displaydev``, ``multimer``, ``boarddev``, ``omnipython.events``, ``omnipython.keys``
+``bledev``, ``displaydev``, ``multimer``, ``boarddev``, ``inputevents``, ``keycodes``
 and ``wifi`` import under their own names, exactly as they do after a ``mip``
 install. The list is read from ``lib/`` itself, so a new module there is
 included without anyone editing this file. ``utils/`` is not: its modules
@@ -21,8 +21,8 @@ omnipython-builds' desktop and browser variants also include
 ``board_configs/desktop``, whose own manifest freezes the desktop board config
 and the pure-Python SDL2 and Win32 bindings.
 
-For MIP, each family has a manifest under `packages/`. Install a family by
-name, or install `omnipython` to get all the board families except `bledev`.
+For MIP, install `omnipython` for the shared top-level modules, then install
+each additional family your program uses by name.
 The desktop package also brings the host modules listed in `mip-split.toml`
 and the helpers in `utils/`.
 
