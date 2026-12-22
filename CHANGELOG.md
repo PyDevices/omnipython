@@ -1,3 +1,11 @@
+## v0.10.0rc22 (2026-12-22)
+
+- lib-lock: pin the svgio native module at svgio-v0.1.0 (#1460)
+- docs: add ESP32-P4, S31, and S3 board performance table for gamekit (#1459)
+- lib-lock: pin the jpegio native module at jpegio-v0.1.0 (#1457)
+- Stack: show how to install tsmux and picotts on stock MicroPython (#1456)
+- docs: note direct-painter buffer sync in FBDisplay.framebuffers() (#1455)
+
 ## v0.10.0rc21 (2026-12-22)
 
 - Package index: pin native tsmux for stock MicroPython (#1453)
