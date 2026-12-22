@@ -61,6 +61,48 @@ def captive(req):
         boardweb.server().captive(None)
 
 
+def portal_control(req):
+    import wifi_manager as wm
+
+    srv = boardweb.server()
+    if req.subpath == "/stop":
+        portal._close_sockets()
+        req.reply(str(portal.pending))
+        return
+    if req.subpath == "/owned":
+        srv.add("/setup", quiet)
+    # The real TCP listener is already open. Only captive DNS is faked.
+    pool = boardweb.sockets.pool
+    boardweb.sockets.pool = lambda: _DNS
+    try:
+        wm.networks = lambda: {}
+        assert portal._open_sockets("hotspot1") == srv.port
+    finally:
+        boardweb.sockets.pool = pool
+    req.reply("ok")
+
+
+class _DNS:
+    AF_INET = SOCK_DGRAM = 0
+
+    @staticmethod
+    def socket(*args):
+        return _DNS()
+
+    @staticmethod
+    def getaddrinfo(host, port):
+        return [(0, 0, 0, "", (host, port))]
+
+    def bind(self, address):
+        assert address == ("0.0.0.0", 53)
+
+    def setblocking(self, on):
+        assert not on
+
+    def close(self):
+        pass
+
+
 def captive_control(req):
     srv = boardweb.server()
     srv.captive(None if req.subpath == "/off" else captive)
@@ -201,6 +243,11 @@ def main():
     boardweb.route("/quiet", quiet)
     boardweb.route("/captive", captive_control)
     boardweb.route("/guard", guarded)
+    from wifi_manager import _Setup
+
+    global portal
+    portal = _Setup(None, None, 5, False)
+    boardweb.route("/portal", portal_control)
     say("ready")
     t0 = ticks_ms()
     while ticks_diff(ticks_ms(), t0) < secs * 1000:

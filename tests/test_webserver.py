@@ -131,6 +131,28 @@ class _Served:
         _, body = _get(self.port, "/quiet/")
         self.assertEqual(body, b"shh")
 
+    def test_wifi_portal_shares_the_listener_and_releases_its_route(self):
+        self.assertEqual(_get(self.port, "/captive/on")[1], b"ok")
+        self.assertEqual(_get(self.port, "/portal/start")[1], b"ok")
+        for path in ("/", "/generate_204", "/hotspot-detect.html", "/setup/"):
+            head, body = _get(self.port, path)
+            self.assertEqual(head[0], b"HTTP/1.1 200 OK")
+            self.assertIn(b"action=/setup/join", body)
+        self.assertEqual(_get(self.port, "/quiet/")[1], b"shh")
+        form = b"other=Guest+%26+Co&password=a%2Bb"
+        post = b"POST /setup/join HTTP/1.1\r\nContent-Length: %d\r\n" % len(form)
+        self.assertEqual(_ask(self.port, post + b"\r\n" + form)[0][0], b"HTTP/1.1 401 Unauthorized")
+        head, body = _ask(self.port, post + b"Authorization: Basic " + base64.b64encode(b"u:hotspot1") + b"\r\n\r\n" + form)
+        self.assertEqual(head[0], b"HTTP/1.1 200 OK")
+        self.assertIn(b"Joining Guest &amp; Co", body)
+        self.assertEqual(_get(self.port, "/portal/stop")[1], b"('Guest & Co', 'a+b', True)")
+        self.assertEqual(_get(self.port, "/")[1], b"captive /")
+        self.assertEqual(_get(self.port, "/portal/owned")[1], b"ok")
+        self.assertIn(b"Location: /setup/", _get(self.port, "/generate_204")[0])
+        self.assertEqual(_get(self.port, "/setup/")[1], b"shh")
+        _get(self.port, "/portal/stop")
+        self.assertEqual(_get(self.port, "/setup/")[1], b"shh")
+
     def test_what_nobody_serves(self):
         self.assertEqual(_get(self.port, "/nothing")[0][0], b"HTTP/1.1 404 Not Found")
         self.assertEqual(_get(self.port, "/echoes/")[0][0], b"HTTP/1.1 404 Not Found", "a path is matched whole, not as a prefix of a word")
