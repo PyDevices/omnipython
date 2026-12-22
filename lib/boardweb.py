@@ -4,8 +4,8 @@
 
 """Serve every page a board offers from one port, each under its own path.
 
-A board runs one web server, on port 80. Each service registers the path it
-answers under, and a browser needs only the board's address::
+A board runs one web server, on port 80 by default. Each service registers the
+path it answers under, and a browser needs only the board's address::
 
     import boardweb
 
@@ -43,12 +43,20 @@ usually needs an administrator: `start` takes another port first.
 import binascii
 import hashlib
 
+try:
+    import errno as _errno
+except ImportError:  # Some ports omit errno.
+    _errno = None
+
 from multimer import every, ticks_diff, ticks_ms
 from omnipython import sockets
 from omnipython.sockets import _again as again
 
-#: The port the board's web server listens on unless `start` is given another.
+#: The first port `start` tries when no port is given.
 PORT = 80
+_FALLBACK_PORT = 8080
+# Include lwIP, newlib and Winsock codes for ports with a partial errno module.
+_ADDR_IN_USE = (getattr(_errno, "EADDRINUSE", 98), 98, 112, 10048)
 #: The most bytes of request line and headers the server reads.
 MAX_HEADER = 4096
 #: The most bytes of body the server reads for a service, unless its `route` says more.
@@ -371,7 +379,7 @@ class WebSocket(Connection):
 
 
 class Request:
-    """One request, handed to the service whose path matched.
+    """One request, handed to a route or the captive handler.
 
     The service answers it with `reply` (or `redirect`), or keeps the
     connection with `take` or `websocket`. A service that does none of these
@@ -417,6 +425,39 @@ class Request:
     def reply(self, body=b"", status=200, type="text/html; charset=utf-8", headers=None):
         """Answer with *body* and close the connection once it's sent. See `response`."""
         self._answer(response(status, body, type, headers))
+
+    def authorize(self, password, *, allow_open=False):
+        """Check the board password using HTTP Basic authentication.
+
+        Args:
+            password (str | None): The password to check. Any username is
+                accepted. Use None or an empty string when no password is set.
+            allow_open (bool): Allow access when no password is set.
+
+        Returns:
+            bool: True if you can continue handling the request. On refusal
+                this sends a 401 response and returns False.
+        """
+        if password is not None and not isinstance(password, str):
+            raise TypeError("password must be a string or None")
+        if password:
+            scheme, _, token = self.headers.get("authorization", "").partition(" ")
+            if scheme.lower() == "basic":
+                encoded = token.lstrip().encode()
+                try:
+                    pair = binascii.a2b_base64(encoded)
+                except ValueError:
+                    pair = b""
+                # Some decoders silently discard characters outside Base64.
+                if binascii.b2a_base64(pair).strip() == encoded:
+                    _, colon, supplied = pair.partition(b":")
+                    if colon and supplied == password.encode():
+                        return True
+        elif allow_open:
+            return True
+
+        self.reply(b"", 401, None, {"WWW-Authenticate": 'Basic realm="board", charset="UTF-8"'})
+        return False
 
     def redirect(self, location, status=303):
         """Send the browser to *location*."""
@@ -539,15 +580,21 @@ class Server:
         pool = sockets.pool()
         s = pool.socket(pool.AF_INET, pool.SOCK_STREAM)
         try:
-            s.setsockopt(pool.SOL_SOCKET, pool.SO_REUSEADDR, 1)
-        except (OSError, AttributeError):
-            pass
-        s.bind(pool.getaddrinfo(bind, port)[0][-1])
-        s.listen(4)
-        s.setblocking(False)
+            try:
+                s.setsockopt(pool.SOL_SOCKET, pool.SO_REUSEADDR, 1)
+            except (OSError, AttributeError):
+                pass
+            s.bind(pool.getaddrinfo(bind, port)[0][-1])
+            s.listen(4)
+            s.setblocking(False)
+        except Exception:
+            s.close()
+            raise
         self._listener = s
         self.port = port
         self.routes = []
+        self._captive = None
+        self._waiting_for_handler = True
         self._pending = []
         self._entry = None
         self._timer = None
@@ -573,12 +620,26 @@ class Server:
         route = Route(self, path, handler, title, max_body)
         self.routes.append(route)
         self.routes.sort(key=lambda r: -len(r.path))
+        self._waiting_for_handler = False
         return route
+
+    def captive(self, handler):
+        """Handle requests that match no route, including requests to ``/``.
+
+        Args:
+            handler (callable | None): Called with a `Request` whose
+                `Request.path` is the requested path. Pass None to restore
+                the built-in index and 404 response.
+        """
+        if handler is not None and not callable(handler):
+            raise TypeError("captive handler must be callable or None")
+        self._captive = handler
+        self._waiting_for_handler = False
 
     def _remove(self, route):
         if route in self.routes:
             self.routes.remove(route)
-        if not self.routes:
+        if not self.routes and self._captive is None:
             self.close()
 
     def _match(self, path):
@@ -593,7 +654,7 @@ class Server:
         if self._listener is None:
             return
         self.poll()
-        if self._timer is None and (self._pending or not self.routes):
+        if self._timer is None and (self._pending or self._waiting_for_handler):
             self._timer = every(POLL_MS, self.poll, name="webserver")
 
     def _sleep(self):
@@ -603,9 +664,8 @@ class Server:
 
     def poll(self, _timer=None):
         """Accept connections, read requests and send replies. The server's own timer calls this."""
-        if self._listener is None or not self.routes:
-            # Between start and the first route, a request waits in the
-            # listen queue rather than getting a 404 for a service on its way.
+        if self._listener is None or self._waiting_for_handler:
+            # Let requests queue until the server has its first handler.
             return
         while True:
             accepted = sockets._accept(self._listener)
@@ -703,17 +763,21 @@ class Server:
     def _dispatch(self, conn, route, method, target, headers, body):
         req = Request(self, conn, method, target, headers, body, conn.peer)
         if route is None:
-            self._builtin(req)
-            return
-        if req.path == route.path:
-            # A page's relative links resolve against its folder.
-            req.redirect(route.path + "/" + ("?" + req.query if req.query else ""), 301)
-            return
-        req.subpath = req.path[len(route.path) :]
+            handler = self._captive
+            if handler is None:
+                self._builtin(req)
+                return
+        else:
+            if req.path == route.path:
+                # A page's relative links resolve against its folder.
+                req.redirect(route.path + "/" + ("?" + req.query if req.query else ""), 301)
+                return
+            req.subpath = req.path[len(route.path) :]
+            handler = route.handler
         try:
-            route.handler(req)
+            handler(req)
         except Exception as e:  # a service's bug mustn't stop the board's server
-            print("webserver: %s on %s: %r" % (route.path, req.path, e))
+            print("webserver: %s on %s: %r" % (route.path if route else "captive", req.path, e))
             if not req.answered:
                 req.reply(b"", 500, None)
             return
@@ -759,6 +823,7 @@ class Server:
         for r in self.routes:
             r._server = None
         self.routes = []
+        self._captive = None
         if self._listener is not None:
             if self._called:
                 try:
@@ -793,19 +858,19 @@ _server = None
 def start(port=None, bind="0.0.0.0"):
     """Start the board's web server, or return it if it's running.
 
-    `route` starts it on `PORT` by itself; call this first only for another
-    port, as on a computer where port 80 needs an administrator.
+    The default start, including the first `route`, tries port 80 and then
+    8080 if 80 is already in use. Pass a port to listen on that port only.
 
     Args:
-        port (int): The port to listen on. Default `PORT`, or whichever
-            the server runs on already.
+        port (int | None): The port to listen on. Use None to try the default
+            ports or keep the port the server runs on already.
         bind (str): The address to listen on. Default all of them.
 
     Returns:
         Server: The server.
 
     Raises:
-        OSError: The port is taken.
+        OSError: The requested listener could not be opened.
         ValueError: The server is running on another port.
     """
     global _server
@@ -813,7 +878,12 @@ def start(port=None, bind="0.0.0.0"):
         if port is not None and port != _server.port:
             raise ValueError("the board's web server runs on port %d already" % _server.port)
         return _server
-    _server = Server(PORT if port is None else port, bind)
+    try:
+        _server = Server(PORT if port is None else port, bind)
+    except OSError as e:
+        if port is not None or not e.args or e.args[0] not in _ADDR_IN_USE:
+            raise
+        _server = Server(_FALLBACK_PORT, bind)
     return _server
 
 
