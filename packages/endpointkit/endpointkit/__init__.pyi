@@ -16,6 +16,7 @@ SETTINGS: str
 OTHER_GROUP: str
 USE: str
 OFFER: str
+# Screen uses cast.target and has no offer kinds.
 SERVICES: dict[str, dict[str, tuple[str, ...]]]
 GROUP: dict[str, str]
 AVAILABLE: str
