@@ -464,6 +464,13 @@ def t_register():
     check(ep.id == "usb-device-keys-out:0" and ep.label == "Connected USB host", "the endpoint is the connected USB host: %r" % ep)
     check(ep.caps.get("role") == "device" and ep.state == endpointkit.AVAILABLE, "a device role, not on yet")
     check(len(FakeUsbd.starts) == before, "registering leaves the port alone")
+    devices = reg.devices("usb")
+    check([(d.id, d.name) for d in devices] == [("usb:local", "USB port")], "the board offers one USB port")
+    services = reg.services("usb:local")
+    check({s.kind for s in services} == set(kinds), "every offered kind is on the USB port")
+    check(all(s.role == endpointkit.OFFER and s.endpoint.label not in ("Off", "Not shared") for s in services),
+          "the port offers USB roles and omits their off choices")
+
     kept = [ep.id for p in made for ep in reg.endpoints(p.kind) if p.keeps(ep.local_id)]
     check(kept == ["usb-device-storage-out:0"], "only the card as a drive is kept across a restart: %r" % kept)
     endpoints["unregister"](reg, made)

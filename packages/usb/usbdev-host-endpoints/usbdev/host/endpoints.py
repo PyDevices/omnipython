@@ -251,7 +251,7 @@ class Host:
 
     def __init__(self):
         self.generation = 0
-        self.found = {}   # kind -> list of (local id, label, caps, Device, interface)
+        self.found = {}   # kind -> list of (local id, label, caps, Device, interface, device id)
         self._counters = None
 
     def update(self):
@@ -262,6 +262,7 @@ class Host:
         self._counters = counters
         found = {}
         seen = {}
+        identities = {}
         for dev in usb.core.attached() if counters else ():
             try:
                 blob = dev.configuration_descriptor()
@@ -270,16 +271,24 @@ class Host:
             except (OSError, usb.core.USBError):
                 continue  # gone again, or not answering: the next change looks again
             key = _key(dev, _safe(serial) if serial else None)
-            # Two of the same device without serial numbers: number the second.
-            seen[key] = seen.get(key, 0) + 1
-            if seen[key] > 1:
-                key = "%s-%d" % (key, seen[key])
-                label = "%s (%d)" % (label, seen[key])
+            # Keep endpoint IDs based on the interface and device IDs based on the peer.
+            count = seen.get(key, 0) + 1
+            seen[key] = count
+            if count > 1:
+                key = "%s-%d" % (key, count)
+                label = "%s (%d)" % (label, count)
+            serial_part = (serial or "").replace("%", "%25").replace(":", "%3A")
+            device_id = "usb:%04x:%04x:%s" % (dev.idVendor, dev.idProduct, serial_part)
+            count = identities.get(device_id, 0) + 1
+            identities[device_id] = count
+            if count > 1:
+                device_id = "%s:%d" % (device_id, count)
             for kind, number in kinds_of(dev, blob):
                 rows = found.setdefault(kind, [])
                 local = "%s-i%d" % (key, number)
-                caps = {"vid": dev.idVendor, "pid": dev.idProduct, "interface": number, "speed": dev.speed}
-                rows.append((local, label, caps, dev, number))
+                caps = {"vid": dev.idVendor, "pid": dev.idProduct, "interface": number, "speed": dev.speed,
+                        "device_name": label}
+                rows.append((local, label, caps, dev, number, device_id))
         # A device serving one kind twice (two MIDI ports) gets its labels numbered.
         for rows in found.values():
             labels = [row[1] for row in rows]
@@ -298,6 +307,9 @@ class UsbProvider(endpointkit.Provider):
     port; the registry polls providers in the order they registered, so the
     rest see what it found in the same poll.
     """
+
+    transport = "usb"
+    role = endpointkit.USE
 
     def __init__(self, kind, host, leader=False):
         endpointkit.Provider.__init__(self, kind, "usb-" + kind.replace(".", "-"))
@@ -322,10 +334,10 @@ class UsbProvider(endpointkit.Provider):
         self._generation = self.host.generation
         self.devices = {}
         found = []
-        for local, label, caps, dev, number in self.host.found.get(self.kind, ()):
+        for local, label, caps, dev, number, device_id in self.host.found.get(self.kind, ()):
             self.devices[local] = (dev, number)
             state = endpointkit.CONNECTED if local in self.chosen else endpointkit.AVAILABLE
-            found.append(self.endpoint(local, label, state, caps))
+            found.append(self.endpoint(local, label, state, caps, device=device_id))
         return found
 
     def apply(self, endpoint, chosen):
@@ -427,7 +439,7 @@ class UsbNet(UsbProvider):
         self.devices = {}
         found = []
         seen = []
-        for local, label, caps, dev, number in self.host.found.get(self.kind, ()):
+        for local, label, caps, dev, number, device_id in self.host.found.get(self.kind, ()):
             self.devices[local] = (dev, number)
             link = self._kinds.get(local)
             if link is None:
@@ -446,7 +458,7 @@ class UsbNet(UsbProvider):
             if address:
                 label = "%s %s" % (label, address)
             state = endpointkit.CONNECTED if address else endpointkit.AVAILABLE
-            found.append(self.endpoint(local, label, state, caps))
+            found.append(self.endpoint(local, label, state, caps, device=device_id))
         for local in list(self.links):
             if local not in self.devices:
                 # Pulled out: its interface goes down with it.

@@ -175,6 +175,9 @@ endpointkit.select("storage.out", "usb-device-storage-out:0")      # or the SD c
 endpointkit.select("storage.out", "usb-device-storage-out:off")    # stop sharing
 ```
 
+Call `endpointkit.find_device("usb:local")` to get the board's **USB port**
+and the roles it offers. Each role keeps its own endpoint and selection.
+
 A board whose config has an `audio_out` or a `pcm_in` is also listed under
 `soundcard.out`: "Speaker", "Microphone", or "Headset" for both as one
 device, the way a call app on the computer expects them. One is on at a time,
@@ -541,6 +544,11 @@ while True:
             for ep in endpointkit.endpoints(kind):
                 print(kind, ep.label)
 ```
+
+Call `endpointkit.devices("usb")` to see the USB devices and their services.
+Interfaces on the same plugged-in device share a `usb:<vid>:<pid>:<serial>`
+device ID. The serial field is empty when the device has no serial number.
+If attached devices have identical IDs, later ones get a numeric suffix.
 
 A headset shows up under `audio.out` and `audio.in`, a keyboard with a
 touchpad under `keys` and `pointer`, a flash drive, or a phone or camera

@@ -255,6 +255,8 @@ class DeviceProvider(endpointkit.Provider):
     """
 
     remember = False
+    transport = "usb"
+    role = endpointkit.OFFER
 
     def __init__(self, kind, port):
         devside.add(kind)
@@ -283,7 +285,13 @@ class DeviceProvider(endpointkit.Provider):
     def scan(self):
         self._seen = self.open()
         state = endpointkit.CONNECTED if self._seen else endpointkit.AVAILABLE
-        return [self.endpoint("0", devside.USB_LABEL, state, {"role": devside.ROLE})]
+        return [self._offer("0", devside.USB_LABEL, state)]
+
+    def _offer(self, local_id, label, state, protocol=None, resources=None):
+        caps = {"role": devside.ROLE, "device_name": "USB port"}
+        if protocol is not None:
+            caps["protocol"] = protocol
+        return self.endpoint(local_id, label, state, caps, resources, device="usb:local")
 
     def poll(self):
         if self.displaced():
@@ -440,7 +448,7 @@ class StorageOut(DeviceProvider):
 
     def _endpoint(self, local_id, label, protocol, resources):
         state = endpointkit.CONNECTED if self._seen and self.mode == local_id else endpointkit.AVAILABLE
-        return self.endpoint(local_id, label, state, {"role": devside.ROLE, "protocol": protocol}, resources)
+        return self._offer(local_id, label, state, protocol, resources)
 
     def poll(self):
         if self.displaced():
@@ -712,7 +720,7 @@ class CameraOut(_TaskOut):
     def scan(self):
         self._seen = self.open()
         state = endpointkit.CONNECTED if self._seen else endpointkit.AVAILABLE
-        return [self.endpoint(self.ON, devside.USB_LABEL, state, {"role": devside.ROLE, "protocol": "uvc"}),
+        return [self._offer(self.ON, devside.USB_LABEL, state, "uvc"),
                 self.endpoint(self.OFF, "Off", endpointkit.AVAILABLE, {"role": devside.ROLE})]
 
     def off_id(self):
@@ -968,7 +976,7 @@ class SoundCardOut(_TaskOut):
         found = []
         for way in self.ways():
             state = endpointkit.CONNECTED if self._seen and self.mode == way else endpointkit.AVAILABLE
-            found.append(self.endpoint(way, self.LABELS[way], state, {"role": devside.ROLE, "protocol": "uac"}))
+            found.append(self._offer(way, self.LABELS[way], state, "uac"))
         found.append(self.endpoint(self.OFF, "Off", endpointkit.AVAILABLE, {"role": devside.ROLE}))
         return found
 
