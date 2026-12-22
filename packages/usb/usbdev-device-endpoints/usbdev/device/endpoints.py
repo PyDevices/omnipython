@@ -97,7 +97,6 @@ import sys
 
 import endpointkit
 from endpointkit import device as devside
-
 import multimer
 from multimer import asleep_ms, background, hold, sleep_ms, ticks_add, ticks_diff, ticks_ms
 import usb.device
