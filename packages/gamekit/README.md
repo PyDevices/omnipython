@@ -98,7 +98,9 @@ must be in Pyodide's file system, and PNG files need the `pillow` package.
   board; draw it at the size you need.
 
 Games written for Pygame Zero that import `pgzrun` or a bit of `pygame` run
-too: see [gamekit-compat](../gamekit-compat/README.md).
+too: see [gamekit-compat](../gamekit-compat/README.md). Measured frame times
+and free memory on ESP32-P4, ESP32-S31, and ESP32-S3 boards are in
+[gamekit on ESP32 boards](../../docs/how-it-works/gamekit-on-boards.md).
 
 ## Test
 

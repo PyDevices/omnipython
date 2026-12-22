@@ -74,6 +74,7 @@ boards, a desktop, a browser and an Android phone.
 - [multimer internals: the dispatcher and the wake sources](how-it-works/multimer-internals.md)
 - [bledev internals: writing a backend](how-it-works/bledev-internals.md)
 - [vtterm internals](how-it-works/vtterm-internals.md)
+- [gamekit on ESP32 boards](how-it-works/gamekit-on-boards.md)
 - [How casting works](https://github.com/PyDevices/apps/blob/main/docs/how-it-works/casting.md)
 
 ## Changelog

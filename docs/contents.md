@@ -83,6 +83,7 @@ how-it-works/displaydev-internals
 how-it-works/multimer-internals
 how-it-works/bledev-internals
 how-it-works/vtterm-internals
+how-it-works/gamekit-on-boards
 ```
 
 ```{toctree}
