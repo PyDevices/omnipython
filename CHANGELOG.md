@@ -1,3 +1,15 @@
+## v0.10.0rc20 (2026-12-22)
+
+- Package index: pin native releases with verified representations (#1445)
+- canio: OmniPython's ESP32 firmware has machine.CAN from 0.10.0rc10 (#1446)
+- gamekit: non-blocking browser host loop via multimer (#1444)
+- gamekit: add gamekit game engine and gamekit-compat packages (#1437)
+- Tests: the stock bytecode test runs on a stock interpreter (#1441)
+- omip: match native packages to the firmware object representation (#1440)
+- ttfio: pin the native module for the package index (#1438)
+- P4X-EYE: a deep sleep that raises gives the camera and C6 enables back (#1434)
+- svgio: add angle parameter to desktop and browser open() (#1435)
+
 ## v0.10.0rc19 (2026-12-21)
 
 - alarm: sleep until a time or a pin on MicroPython, as on CircuitPython (#1428)
