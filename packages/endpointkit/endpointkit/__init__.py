@@ -315,10 +315,11 @@ class Endpoint:
 
 
 class Device:
-    """A device found through one or more endpoints in the registry.
+    """A device with live endpoints or a saved name in the registry.
 
     Its id is the shared endpoint device id. The name and transport come
     from its first endpoint, and the state reflects its most ready endpoint.
+    A saved device without endpoints is `UNAVAILABLE` and has no services.
     """
 
     def __init__(self, id, name, transport, state, services):
@@ -619,10 +620,12 @@ class Registry:
                 return ep
         return None
 
-    def devices(self, transport=None):
+    def devices(self, transport=None, *, include_saved=False):
         """List devices in provider and endpoint order.
 
-        Pass a transport name to list only devices on that transport.
+        Args:
+            transport (str or None): limit the list to this transport.
+            include_saved (bool): append named devices that are absent.
         """
         groups = {}
         order = []
@@ -631,12 +634,27 @@ class Registry:
                 groups[ep.device] = []
                 order.append(ep.device)
             groups[ep.device].append(ep)
-        return [self._device(groups[device_id]) for device_id in order]
+        devices = [self._device(groups[device_id]) for device_id in order]
+        if include_saved:
+            found = groups if transport is None else {ep.device for ep in self._device_endpoints()}
+            for device_id in self._device_settings:
+                if device_id not in found:
+                    device = self._saved_device(device_id)
+                    if device and (transport is None or device.transport == transport):
+                        devices.append(device)
+        return devices
 
-    def find_device(self, id):
-        """Return the device with this id, or None while it isn't found."""
+    def find_device(self, id, *, include_saved=False):
+        """Return one device, or None if it is outside the requested view.
+
+        Args:
+            id (str): the device's stable id.
+            include_saved (bool): include a named device while it is absent.
+        """
         endpoints = [ep for ep in self._device_endpoints() if ep.device == id]
-        return self._device(endpoints) if endpoints else None
+        if endpoints:
+            return self._device(endpoints)
+        return self._saved_device(id) if include_saved else None
 
     def services(self, device_id):
         """List the services on this device, or an empty list if it isn't found."""
@@ -700,6 +718,11 @@ class Registry:
                 services.append(Service(key, role, ep.kind, ep, enabled, ep.state))
         name = first.caps.get("device_name", first.label)
         return Device(first.device, name, first.provider.transport, state, services)
+
+    def _saved_device(self, device_id):
+        name = self.device_setting(device_id, "name")
+        if name:
+            return Device(device_id, name, device_id.split(":", 1)[0], UNAVAILABLE, [])
 
     def pair(self, endpoint_id, secret=None):
         """Pair with or join the endpoint *endpoint_id* through its provider,
@@ -923,19 +946,44 @@ class Registry:
             else:
                 settings[device_id] = old
             raise
+        if key == "name" and (old.get(key) if isinstance(old, dict) else None) != value:
+            self._notify(DEVICES, None)
 
-    def set_store(self, path):
-        """Save and load choices, enabled ids and device settings in *path* (JSON).
+    def set_store(self, path, *, on_save=None):
+        """Restore choices, enabled ids and device settings without saving.
 
-        Loaded lists replace the ones in memory for the kinds they name.
-        Choices are always enabled, including those from older stores, and
-        providers start saved choices as they are found if `Provider.keeps`
-        allows them. Device settings are available before discovery.
+        Args:
+            path (str or dict): a JSON file path or a decoded store. A file
+                applies provider retention rules to choices and enabled ids.
+                A decoded store adds its enabled ids to the in-memory ticks
+                as supplied, and merges device settings by key.
+            on_save (callable or None): write a full snapshot on each save
+                or once at the end of a batch that saves. A file path sets a
+                file writer by default. A dict alone keeps the current writer.
+
+        A conflicting choice is skipped. Saved choices wait for their
+        providers and start if `Provider.keeps` allows them.
         """
-        self._store = path
-        saved = _load(path)
+        decoded = isinstance(path, dict)
+        saved = path if decoded else _load(path)
+        if on_save is not None or not decoded:
+            self._store = on_save if on_save is not None else path
+        with self.batch():
+            self._import_store(saved, decoded)
+
+    def _import_store(self, saved, decoded):
+        old_devices = self._device_settings
         devices = saved.get("devices", {})
-        self._device_settings = devices if isinstance(devices, dict) else {}
+        self._device_settings = dict(old_devices) if decoded else {}
+        if isinstance(devices, dict):
+            for device_id, settings in devices.items():
+                if isinstance(settings, dict):
+                    previous = self._device_settings.get(device_id, {})
+                    self._device_settings[device_id] = dict(previous)
+                    self._device_settings[device_id].update(_copy_settings(settings))
+        if any(self.device_setting(device_id, "name") != old_devices.get(device_id, {}).get("name")
+               for device_id in _with_ids(old_devices, self._device_settings)):
+            self._notify(DEVICES, None)
         choices = saved.get("selection")
         enabled = saved.get("enabled")
         choices = choices if isinstance(choices, dict) else {}
@@ -947,14 +995,21 @@ class Registry:
                 continue
             if isinstance(chosen, list):
                 ids, pending = _restore_ids(by_name, chosen)
-                self._chosen[kind] = ids[:1] if KINDS.get(kind) == ONE else ids
-                self._restored_choices[kind] = pending.intersection(self._chosen[kind])
+                ids = _with_ids((), ids[:1] if KINDS.get(kind) == ONE else ids)
+                if kind in KINDS and self.conflicts(kind, ids)[0]:
+                    chosen = None
+                else:
+                    self._chosen[kind] = ids
+                    self._restored_choices[kind] = pending.intersection(ids)
             before = self._enabled.get(kind, [])
+            ids = before
+            pending = self._restored_enabled.get(kind, set())
             if isinstance(allowed, list):
-                ids, pending = _restore_ids(by_name, allowed)
-            else:
-                ids = before
-                pending = self._restored_enabled.get(kind, set())
+                if decoded:
+                    ids = _with_ids(before, allowed)
+                    pending = pending.difference(allowed)
+                else:
+                    ids, pending = _restore_ids(by_name, allowed)
             self._enabled[kind] = _with_ids(ids, self._chosen.get(kind, ()))
             # Older stores have choices without a separate enabled list.
             self._restored_enabled[kind] = pending.union(
@@ -1237,12 +1292,26 @@ class Registry:
         if self._batch_depth:
             self._batch_save = True
             return
-        if self._store:
+        if callable(self._store):
+            self._store({
+                "selection": {kind: list(ids) for kind, ids in self._chosen.items()},
+                "enabled": {kind: list(ids) for kind, ids in self._enabled.items()},
+                "devices": _copy_settings(self._device_settings),
+            })
+        elif self._store:
             by_name = {p.name: p for p in self._providers}
             data = {"devices": self._device_settings}
             for key, source in (("selection", self._chosen), ("enabled", self._enabled)):
                 data[key] = {kind: [i for i in ids if _kept(by_name, i)] for kind, ids in source.items()}
             _dump(self._store, data)
+
+
+def _copy_settings(value):
+    if isinstance(value, dict):
+        return {key: _copy_settings(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_copy_settings(item) for item in value]
+    return value
 
 
 def _with_ids(ids, added):
