@@ -184,6 +184,9 @@ or `micropython packages/endpointkit/tests/run.py`.
 
 Providers can set `caps["device_name"]` when the device name differs from the
 endpoint label, such as when a media endpoint names the current track.
+Endpoints on one device conflict with each other; a provider whose endpoints
+share one role across peers sets `resource_group` to a name, and only
+endpoints with the same group conflict.
 
 ## Providers
 

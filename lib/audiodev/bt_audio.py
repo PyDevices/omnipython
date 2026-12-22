@@ -552,7 +552,7 @@ class BluetoothIn(endpointkit.Provider):
 
     transport = "bt"
     role = endpointkit.OFFER
-    _resource_group = _SINK_GROUP
+    resource_group = _SINK_GROUP
 
     def __init__(self, module=None, finder=None, buffer_ms=SINK_BUFFER_MS):
         endpointkit.Provider.__init__(self, "audio.in", "bt-in", ("bt.a2dp",))
@@ -766,7 +766,7 @@ class BluetoothRemote(endpointkit.Provider):
 
     transport = "bt"
     role = endpointkit.USE
-    _resource_group = _SINK_GROUP
+    resource_group = _SINK_GROUP
 
     def __init__(self, sink):
         endpointkit.Provider.__init__(self, MEDIA, "bt-remote", ("bt.a2dp",))

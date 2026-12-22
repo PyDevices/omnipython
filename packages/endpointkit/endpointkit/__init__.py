@@ -364,11 +364,17 @@ class Provider:
     Set ``transport`` to a transport name such as "usb", ``role`` to `USE`
     or `OFFER`, and ``pairs`` to True if the provider can discover peers for
     pairing. These attributes are optional.
+
+    Endpoints on the same device conflict with each other. A provider whose
+    endpoints share one role across peers sets ``resource_group`` to a name
+    instead; endpoints with the same group conflict, and endpoints on one
+    device with different groups don't.
     """
 
     kind = None
     name = None
     resources = ()
+    resource_group = None
     remember = True
     scan_on_register = True
     transport = None
@@ -1069,7 +1075,8 @@ def _with_ids(ids, added):
 
 def _resource_group(endpoint):
     # One physical peer can take several independent roles on this board.
-    return getattr(endpoint.provider, "_resource_group", endpoint.device)
+    group = endpoint.provider.resource_group
+    return endpoint.device if group is None else group
 
 
 def _shares_resources(first, second):

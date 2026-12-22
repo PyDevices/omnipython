@@ -110,6 +110,7 @@ class Provider:
     kind: str | None
     name: str | None
     resources: tuple[str, ...]
+    resource_group: str | None
     remember: bool
     transport: str | None
     role: str | None
