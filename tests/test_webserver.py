@@ -142,9 +142,11 @@ class _Served:
         form = b"other=Guest+%26+Co&password=a%2Bb"
         post = b"POST /setup/join HTTP/1.1\r\nContent-Length: %d\r\n" % len(form)
         self.assertEqual(_ask(self.port, post + b"\r\n" + form)[0][0], b"HTTP/1.1 401 Unauthorized")
-        head, body = _ask(self.port, post + b"Authorization: Basic " + base64.b64encode(b"u:hotspot1") + b"\r\n\r\n" + form)
+        authorized = post + b"Authorization: Basic " + base64.b64encode(b"u:hotspot1") + b"\r\n\r\n"
+        head, body = _ask(self.port, authorized + form)
         self.assertEqual(head[0], b"HTTP/1.1 200 OK")
         self.assertIn(b"Joining Guest &amp; Co", body)
+        self.assertEqual(_ask(self.port, authorized + form)[0][0], b"HTTP/1.1 503 Service Unavailable")
         self.assertEqual(_get(self.port, "/portal/stop")[1], b"('Guest & Co', 'a+b', True)")
         self.assertEqual(_get(self.port, "/")[1], b"captive /")
         self.assertEqual(_get(self.port, "/portal/owned")[1], b"ok")

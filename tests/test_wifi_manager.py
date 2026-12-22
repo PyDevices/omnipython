@@ -2134,7 +2134,7 @@ class LogTest(_Patched):
                 self.assertEqual(real_record(), [])
 
         # A setup form whose password isn't valid UTF-8.
-        setup = wm._Setup.__new__(wm._Setup)
+        setup = wm._Setup(None, None, 5, False)
         from boardweb import Request
 
         server = mock.Mock()

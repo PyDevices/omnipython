@@ -1487,6 +1487,7 @@ class _Setup:
         self.seen = {}
         self.message = ""
         self.pending = None
+        self.joining_known = False
         self.dns = None
         self.web = None
         self.route = None
@@ -1532,7 +1533,11 @@ class _Setup:
                 if not self.pending and self.rescan and _ticks_diff(_ticks_ms(), last_scan) > RESCAN_S * 1000:
                     ui.status("Looking for a known network...")
                     # No waits here: the setup page has to keep answering.
-                    ip = _join_known(radio, self.timeout, retry_s=0)
+                    self.joining_known = True
+                    try:
+                        ip = _join_known(radio, self.timeout, retry_s=0)
+                    finally:
+                        self.joining_known = False
                     if ip:
                         ui.status("Connected  %s" % ip, ok=True)
                         _sleep_ms(2000)
@@ -1573,9 +1578,11 @@ class _Setup:
                         decoder = None
                 if self.pending:
                     ssid, password, hidden = self.pending
-                    self.pending = None
                     ui.status("Joining network...")
-                    ip, _ = _join_one(radio, ssid, password, hidden, self.timeout, self.seen, private=from_qr)
+                    try:
+                        ip, _ = _join_one(radio, ssid, password, hidden, self.timeout, self.seen, private=from_qr)
+                    finally:
+                        self.pending = None
                     if from_qr and not ip:
                         failed_qr = credentials
                     from_qr = False
@@ -1657,6 +1664,9 @@ class _Setup:
                 return
             # The listener also serves other interfaces while the hotspot is up.
             if not req.authorize(self.password, allow_open=False):
+                return
+            if self.pending or self.joining_known:
+                req.reply("A join is in progress. Try again when it finishes.", status=503)
                 return
             try:
                 form = req.form() if req.body else {}
