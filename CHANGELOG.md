@@ -1,3 +1,9 @@
+## v0.10.0rc26 (2026-12-22)
+
+- endpointkit: list devices and their services (#1483)
+- lib-lock: pin the qrio native module at qrio-v0.1.0
+- endpointkit: describe provider roles and service kinds (#1482)
+
 ## v0.10.0rc25 (2026-12-22)
 
 - CircuitPython: carry the LVGL 9.6 screen and transition fixes (#1480)
