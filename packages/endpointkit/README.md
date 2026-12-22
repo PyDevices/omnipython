@@ -129,6 +129,15 @@ its provider, which keeps it; `select` it after. A program can `pin` a kind
 for itself while it runs. Set a
 file with `set_store` and choices survive a restart.
 
+`SERVICES` maps names like "Audio" and "Keyboard" to tuples of endpoint kinds
+for each role. `USE` means using a service on a peer, and `OFFER` means
+providing a service to it. Call `service_of(kind)` to look up the name, or
+get `None` for a kind outside the table. These names are also on `Registry`.
+
+Providers can declare a `transport` such as `"usb"`, a `role` of `USE` or
+`OFFER`, and `pairs = True` if they can discover peers for pairing. The
+transport and role start as `None`, and `pairs` starts as `False`.
+
 Install on a board with `mip`:
 
 ```python

@@ -151,6 +151,33 @@ GROUP = {
     "soundcard.out": SETTINGS,
 }
 
+#: Device service roles. A provider uses a service on a peer or offers one to it.
+USE = "use"
+OFFER = "offer"
+
+#: For each service name, the endpoint kinds for each role.
+SERVICES = {
+    "Audio": {USE: ("audio.out", "audio.in"), OFFER: ("audio.in", "soundcard.out")},
+    "Now Playing": {USE: ("media",), OFFER: ()},
+    "Keyboard": {USE: ("keys",), OFFER: ("keys.out",)},
+    "Mouse": {USE: ("pointer",), OFFER: ("pointer.out",)},
+    "Storage": {USE: ("storage",), OFFER: ("storage.out",)},
+    "Gamepad": {USE: ("gamepad",), OFFER: ("gamepad.out",)},
+    "MIDI": {USE: ("midi.in", "midi.out"), OFFER: ("midi.in", "midi.out")},
+    "Network": {USE: ("net",), OFFER: ("net.out",)},
+    "Camera": {USE: ("camera",), OFFER: ("camera.out",)},
+    "Serial": {USE: ("serial",), OFFER: ()},
+}
+
+
+def service_of(kind):
+    """Return the service name for *kind*, or None if it has no service."""
+    for name, roles in SERVICES.items():
+        if kind in roles[USE] or kind in roles[OFFER]:
+            return name
+    return None
+
+
 # The kinds in the order they became known: a picker lists them this way.
 # Written out, because a MicroPython dict keeps no order.
 _ORDER = [
@@ -298,6 +325,10 @@ class Provider:
     that keeps some of its endpoints and not others writes `keeps`.
     Set ``scan_on_register`` to False to wait for an explicit refresh before
     scanning.
+
+    Set ``transport`` to a transport name such as "usb", ``role`` to `USE`
+    or `OFFER`, and ``pairs`` to True if the provider can discover peers for
+    pairing. These attributes are optional.
     """
 
     kind = None
@@ -305,6 +336,9 @@ class Provider:
     resources = ()
     remember = True
     scan_on_register = True
+    transport = None
+    role = None
+    pairs = False
 
     def __init__(self, kind=None, name=None, resources=None):
         if kind is not None:
@@ -378,6 +412,11 @@ class Registry:
         store (str or None): a JSON file the choices are saved in and loaded
             from. `set_store` sets it later.
     """
+
+    USE = USE
+    OFFER = OFFER
+    SERVICES = SERVICES
+    service_of = staticmethod(service_of)
 
     def __init__(self, store=None):
         self._providers = []

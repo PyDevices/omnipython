@@ -14,6 +14,9 @@ OTHER_ICON: str
 GROUPS: tuple[str, ...]
 SETTINGS: str
 OTHER_GROUP: str
+USE: str
+OFFER: str
+SERVICES: dict[str, dict[str, tuple[str, ...]]]
 GROUP: dict[str, str]
 AVAILABLE: str
 CONNECTED: str
@@ -39,6 +42,8 @@ def icon(kind: str) -> str:
     """`kind`'s icon, a Material Symbols name; `OTHER_ICON` when it has none."""
 def group(kind: str) -> str:
     """Where a person finds `kind`: one of `GROUPS`, `SETTINGS`, or `OTHER_GROUP`."""
+def service_of(kind: str) -> str | None:
+    """The service name for a kind, or None if it has no service."""
 def grouped(group_name: str) -> list[str]:
     """The kinds known in `group_name`, in the order `kinds` lists them."""
 
@@ -84,6 +89,9 @@ class Provider:
     name: str | None
     resources: tuple[str, ...]
     remember: bool
+    transport: str | None
+    role: str | None
+    pairs: bool
     def __init__(self, kind: str | None = None, name: str | None = None, resources: Iterable[str] | None = None) -> None: ...
     def keeps(self, local_id: str) -> bool: ...
     def endpoint(
@@ -113,6 +121,11 @@ class Provider:
 class Registry:
     """Every provider's endpoints, the device's choices, the pins and the subscribers."""
 
+    USE: str
+    OFFER: str
+    SERVICES: dict[str, dict[str, tuple[str, ...]]]
+    @staticmethod
+    def service_of(kind: str) -> str | None: ...
     def __init__(self, store: str | None = None) -> None: ...
     def register(self, provider: Any) -> Any: ...
     def unregister(self, provider: Provider) -> None: ...

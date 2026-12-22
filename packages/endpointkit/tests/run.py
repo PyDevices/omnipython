@@ -382,6 +382,26 @@ def t_groups():
           "grouped lists a group's kinds in their order: %r" % (endpointkit.grouped("Screens"),))
 
 
+def t_service_kinds():
+    use, offer = endpointkit.USE, endpointkit.OFFER
+    provider = endpointkit.Provider("audio.in", "plain")
+    check(provider.transport is None and provider.role is None and not provider.pairs,
+          "providers opt in to transport, role and pairing")
+    check(use != offer, "use and offer are distinct roles")
+    check(endpointkit.SERVICES["Audio"][use] == ("audio.out", "audio.in")
+          and endpointkit.SERVICES["Audio"][offer] == ("audio.in", "soundcard.out"),
+          "a kind can be used and offered under the same service")
+    check(endpointkit.SERVICES["MIDI"][use] == endpointkit.SERVICES["MIDI"][offer]
+          == ("midi.in", "midi.out"), "MIDI uses the same kinds in both roles")
+    for service, roles in endpointkit.SERVICES.items():
+        for kinds in roles.values():
+            for kind in kinds:
+                check(endpointkit.service_of(kind) == service, "%s belongs to %s" % (kind, service))
+    check(endpointkit.service_of("keys.out") == "Keyboard"
+          and endpointkit.service_of("media") == "Now Playing"
+          and endpointkit.service_of("assistant") is None, "look up offer, use and unmapped kinds")
+
+
 def t_pairing():
     r = Registry()
     fakes = bench(r, delay=0)
