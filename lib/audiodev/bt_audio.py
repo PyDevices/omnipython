@@ -122,8 +122,9 @@ MEDIA = "media"
 MEDIA_TITLE = "Now playing"
 MEDIA_ICON = "play_circle"
 
-# The sink and its remote control are one device: choosing one doesn't stop the other.
-_SINK_DEVICE = "bt-sink"
+# The sink and the remote share one A2DP role, even as senders change.
+_SINK_GROUP = "bt-sink"
+_LOCAL_DEVICE = "bt:local"
 
 # The major device class of headphones, speakers and car stereos (bits 8 to 12).
 _AUDIO_VIDEO = 4
@@ -327,6 +328,9 @@ class BluetoothOut(endpointkit.Provider):
         finder: the scan it shares with the other providers; its own when None.
     """
 
+    transport = "bt"
+    role = endpointkit.USE
+
     def __init__(self, module=None, inquiry_ms=INQUIRY_MS, finder=None):
         endpointkit.Provider.__init__(self, "audio.out", "bt-out", ("bt.a2dp",))
         self.bc = module or btclassic
@@ -361,8 +365,8 @@ class BluetoothOut(endpointkit.Provider):
         for addr, name in self.known:
             state = endpointkit.CONNECTED if peer == addr else endpointkit.AVAILABLE
             found.append(self.endpoint(_hex(addr), name or "Bluetooth audio " + _colons(addr), state,
-                                       caps={"address": _colons(addr)}))
-        self._seen = [(ep.id, ep.label, ep.state) for ep in found]
+                                       caps={"address": _colons(addr)}, device="bt:" + _hex(addr)))
+        self._seen = [(ep.id, ep.label, ep.state, ep.device) for ep in found]
         return found
 
     def _adopt(self):
@@ -422,7 +426,8 @@ class BluetoothOut(endpointkit.Provider):
         if paired is None or addr not in [bytes(a) for a in paired()]:
             return None
         self.finder.learn(addr, None)
-        return self.endpoint(local_id, self.finder.label(addr), caps={"address": _colons(addr)})
+        return self.endpoint(local_id, self.finder.label(addr), caps={"address": _colons(addr)},
+                             device="bt:" + _hex(addr))
 
     def apply(self, endpoint, chosen):
         if chosen:
@@ -483,7 +488,7 @@ def _player(pcm, latency, kwargs):
 
 def _changed(provider, found):
     """*found* when its ids, labels or states differ from what *provider* last listed, else None."""
-    seen = [(ep.id, ep.label, ep.state) for ep in found]
+    seen = [(ep.id, ep.label, ep.state, ep.device) for ep in found]
     if seen == provider._seen:
         return None
     provider._seen = seen
@@ -545,6 +550,10 @@ class BluetoothIn(endpointkit.Provider):
         buffer_ms (int): how much music the sink holds.
     """
 
+    transport = "bt"
+    role = endpointkit.OFFER
+    _resource_group = _SINK_GROUP
+
     def __init__(self, module=None, finder=None, buffer_ms=SINK_BUFFER_MS):
         endpointkit.Provider.__init__(self, "audio.in", "bt-in", ("bt.a2dp",))
         self.bc = module or btclassic
@@ -580,13 +589,15 @@ class BluetoothIn(endpointkit.Provider):
             if sink.peer_name:
                 self.names[peer] = sink.peer_name
             label = "Bluetooth: %s" % (sink.peer_name or _colons(peer))
-            caps = {"address": _colons(peer), "rate": sink.sample_rate, "channels": 2}
-            return [self.endpoint("sink", label, endpointkit.CONNECTED, caps=caps, device=_SINK_DEVICE)]
-        return [self.endpoint("sink", "Bluetooth: a phone plays here", device=_SINK_DEVICE)]
+            caps = {"address": _colons(peer), "rate": sink.sample_rate, "channels": 2,
+                    "device_name": sink.peer_name or _colons(peer)}
+            return [self.endpoint("sink", label, endpointkit.CONNECTED, caps=caps, device="bt:" + _hex(peer))]
+        return [self.endpoint("sink", "Bluetooth: a phone plays here",
+                              caps={"device_name": "This board over Bluetooth"}, device=_LOCAL_DEVICE)]
 
     def scan(self):
         found = self._endpoints()
-        self._seen = [(ep.id, ep.label, ep.state) for ep in found]
+        self._seen = [(ep.id, ep.label, ep.state, ep.device) for ep in found]
         return found
 
     def poll(self):
@@ -753,6 +764,10 @@ class BluetoothRemote(endpointkit.Provider):
         sink (BluetoothIn): the sink it shares.
     """
 
+    transport = "bt"
+    role = endpointkit.USE
+    _resource_group = _SINK_GROUP
+
     def __init__(self, sink):
         endpointkit.Provider.__init__(self, MEDIA, "bt-remote", ("bt.a2dp",))
         self.sink = sink
@@ -761,21 +776,23 @@ class BluetoothRemote(endpointkit.Provider):
     def _endpoints(self):
         s = self.sink.sink
         if s is not None and s.connected and s.peer:
-            who = s.peer_name or _colons(bytes(s.peer))
+            peer = bytes(s.peer)
+            who = s.peer_name or _colons(peer)
             title = s.title
             label = "%s on %s" % (title, who) if title else "Playing on %s" % who
             remote = Remote(s)
             caps = remote.track()
             del caps["position"]  # read it live from the Remote: it moves every second
-            caps["address"] = _colons(bytes(s.peer))
+            caps["address"] = _colons(peer)
+            caps["device_name"] = who
             caps["playing"] = remote.playing
             caps["volume"] = remote.volume
-            return [self.endpoint("sink", label, endpointkit.CONNECTED, caps=caps, device=_SINK_DEVICE)]
-        return [self.endpoint("sink", "Bluetooth: a phone plays here", device=_SINK_DEVICE)]
+            return [self.endpoint("sink", label, endpointkit.CONNECTED, caps=caps, device="bt:" + _hex(peer))]
+        return [self.endpoint("sink", "Bluetooth: a phone plays here")]
 
     def _key(self, found):
         # Pausing or a new volume changes caps but not the label.
-        return [(ep.id, ep.label, ep.state, ep.caps.get("playing"), ep.caps.get("volume")) for ep in found]
+        return [(ep.id, ep.label, ep.state, ep.device, ep.caps.get("playing"), ep.caps.get("volume")) for ep in found]
 
     def scan(self):
         found = self._endpoints()
@@ -1020,43 +1037,47 @@ class _Role:
 class _CallProvider(endpointkit.Provider):
     """A phone's calls under one kind, through the board's ``HandsFree``."""
 
+    transport = "bt"
+    role = endpointkit.USE
+
     def __init__(self, kind, name, role, sink=None):
         endpointkit.Provider.__init__(self, kind, name)
-        self.role = role
+        self._unit_role = role
         self.sink = sink         # the BluetoothIn whose sender names the phone
         self._seen = None
 
     def _endpoints(self):
-        unit = self.role.unit
+        unit = self._unit_role.unit
         if unit is None or not unit.connected or not unit.peer:
             return [self.endpoint("phone", "Phone calls over Bluetooth")]
         peer = bytes(unit.peer)
         name = (self.sink.peer_name(peer) if self.sink is not None else None) or _colons(peer)
-        live = self.role.live()
-        caps = {"address": _colons(peer)}
+        live = self._unit_role.live()
+        caps = {"address": _colons(peer), "device_name": name}
         if live is not None:
             caps["rate"] = live.sample_rate
         return [self.endpoint("phone", "Calls on %s" % name,
-                              endpointkit.CONNECTED if live is not None else endpointkit.AVAILABLE, caps=caps)]
+                              endpointkit.CONNECTED if live is not None else endpointkit.AVAILABLE,
+                              caps=caps, device="bt:" + _hex(peer))]
 
     def scan(self):
         found = self._endpoints()
-        self._seen = [(ep.id, ep.label, ep.state) for ep in found]
+        self._seen = [(ep.id, ep.label, ep.state, ep.device) for ep in found]
         return found
 
     def poll(self):
-        self.role.follow(self.sink)
+        self._unit_role.follow(self.sink)
         return _changed(self, self._endpoints())
 
     def apply(self, endpoint, chosen):
         if chosen:
-            self.role.start(self.kind, endpoint.local_id)
+            self._unit_role.start(self.kind, endpoint.local_id)
             return
-        self.role.stop(self.kind, endpoint.local_id)
+        self._unit_role.stop(self.kind, endpoint.local_id)
         endpoint.state = endpointkit.AVAILABLE
 
     def stop(self):
-        self.role.stop(self.kind)
+        self._unit_role.stop(self.kind)
 
 
 class CallIn(_CallProvider):
@@ -1084,7 +1105,7 @@ class CallIn(_CallProvider):
             OSError: the call's audio isn't up.
             ValueError: *format* isn't the call's.
         """
-        live = self.role.live()
+        live = self._unit_role.live()
         if live is None:
             raise OSError("%s has no call's audio up" % endpoint.label)
         return CallInput(live, format, **kwargs)
@@ -1117,7 +1138,7 @@ class CallOut(_CallProvider):
             ValueError: *format* isn't the call's.
         """
         check_latency(latency)
-        live = self.role.live()
+        live = self._unit_role.live()
         if live is None:
             raise OSError("%s has no call's audio up" % endpoint.label)
         return _player(CallOutput(live, format, **_pcm_kwargs(kwargs)), latency, kwargs)
@@ -1127,44 +1148,48 @@ class _HeadsetProvider(endpointkit.Provider):
     """Headsets under one kind, through the board's ``AudioGateway``: the
     audio devices a scan finds, as the board's own phone would list them."""
 
+    transport = "bt"
+    role = endpointkit.USE
+
     def __init__(self, kind, name, role):
         endpointkit.Provider.__init__(self, kind, name)
-        self.role = role
+        self._unit_role = role
         self.want = None         # the headset chosen, in hex
         self._asked = False      # audio asked for on this link
         self._scans = 0
         self._seen = None
 
     def _peer(self):
-        unit = self.role.unit
+        unit = self._unit_role.unit
         return _hex(unit.peer) if unit is not None and unit.connected and unit.peer else None
 
     def _endpoints(self):
         peer = self._peer()
-        live = self.role.live()
+        live = self._unit_role.live()
         found = []
-        for addr, _name in self.role.finder.known:
+        for addr, _name in self._unit_role.finder.known:
             local = _hex(addr)
             on = live is not None and local == peer
-            caps = {"address": _colons(addr)}
+            caps = {"address": _colons(addr), "device_name": self._unit_role.finder.label(addr)}
             if on:
                 caps["rate"] = live.sample_rate
-            found.append(self.endpoint(local, "%s, as a headset" % self.role.finder.label(addr),
-                                       endpointkit.CONNECTED if on else endpointkit.AVAILABLE, caps=caps))
+            found.append(self.endpoint(local, "%s, as a headset" % caps["device_name"],
+                                       endpointkit.CONNECTED if on else endpointkit.AVAILABLE,
+                                       caps=caps, device="bt:" + local))
         return found
 
     def scan(self):
         # As the speakers' scan: the first, from register(), only lists.
         self._scans += 1
         if self._scans > 1:
-            self.role.finder.look()
+            self._unit_role.finder.look()
         found = self._endpoints()
-        self._seen = [(ep.id, ep.label, ep.state) for ep in found]
+        self._seen = [(ep.id, ep.label, ep.state, ep.device) for ep in found]
         return found
 
     def poll(self):
-        self.role.finder.poll()
-        unit = self.role.unit
+        self._unit_role.finder.poll()
+        unit = self._unit_role.unit
         if unit is None or not unit.connected:
             self._asked = False
         elif self.want is not None and self._peer() == self.want and not unit.audio and not self._asked:
@@ -1175,22 +1200,22 @@ class _HeadsetProvider(endpointkit.Provider):
 
     def apply(self, endpoint, chosen):
         if chosen:
-            unit = self.role.start(self.kind, endpoint.local_id)
+            unit = self._unit_role.start(self.kind, endpoint.local_id)
             if self._peer() != endpoint.local_id:
                 unit.connect(bytes.fromhex(endpoint.local_id))
             self.want = endpoint.local_id
             return
         if self.want == endpoint.local_id:
             self.want = None
-        self.role.stop(self.kind, endpoint.local_id)
+        self._unit_role.stop(self.kind, endpoint.local_id)
         endpoint.state = endpointkit.AVAILABLE
 
     def stop(self):
         self.want = None
-        self.role.stop(self.kind)
+        self._unit_role.stop(self.kind)
 
     def _live(self, endpoint):
-        live = self.role.live()
+        live = self._unit_role.live()
         if live is None or self._peer() != endpoint.local_id:
             raise OSError("%s has no audio up" % endpoint.label)
         return live

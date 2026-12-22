@@ -52,6 +52,15 @@ Family invariants (template for later displaydev / multimer):
 
 For a complete program to start from, see [audiodev_simpletest.py](https://github.com/PyDevices/omnipython/blob/main/examples/audiodev_simpletest.py).
 
+## Bluetooth audio devices
+
+On firmware with `btclassic`, register `audiodev.bt_audio` and call
+`endpointkit.devices("bt")` to see the Bluetooth audio devices. Profiles on
+the same peer share its `bt:<address>` device ID. Playing to a speaker,
+using a headset, handling calls and controlling playback use services on
+the peer. The board offers audio input as **This board over Bluetooth**
+until a sender connects, then shows that offer on the sender's device.
+
 ## Buffering options
 
 Because a board forwards its keyword arguments to whichever backend it picks,
