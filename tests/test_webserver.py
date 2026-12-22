@@ -25,9 +25,11 @@ class Imports(unittest.TestCase):
         result = _mprun.run(
             [interpreter, "-c", """
 import boardweb
+import omnipython
 from omnipython import events, sockets, ssdp
 
 assert boardweb.PORT == 80
+assert "boardweb" not in dir(omnipython) and "webserver" not in dir(omnipython)
 try:
     import omnipython.webserver
 except ImportError:
@@ -133,6 +135,52 @@ class _Served:
         self.assertEqual(_get(self.port, "/nothing")[0][0], b"HTTP/1.1 404 Not Found")
         self.assertEqual(_get(self.port, "/echoes/")[0][0], b"HTTP/1.1 404 Not Found", "a path is matched whole, not as a prefix of a word")
 
+    def test_captive_answers_unmatched_paths_until_cleared(self):
+        self.assertEqual(_get(self.port, "/captive/on")[1], b"ok")
+        for path in ("/", "/generate_204", "/hotspot-detect.html", "/connecttest.txt", "/elsewhere"):
+            with self.subTest(path=path):
+                head, body = _get(self.port, path)
+                self.assertEqual(head[0], b"HTTP/1.1 200 OK")
+                self.assertEqual(body, b"captive " + path.encode())
+        self.assertEqual(_get(self.port, "/quiet")[0][0], b"HTTP/1.1 301 Moved Permanently")
+        self.assertEqual(_get(self.port, "/quiet/")[1], b"shh")
+        self.assertEqual(_get(self.port, "/captive/off")[1], b"ok")
+        self.assertEqual(_get(self.port, "/elsewhere")[0][0], b"HTTP/1.1 404 Not Found")
+        self.assertIn(b'<a href="/echo/">', _get(self.port, "/")[1])
+
+    def test_captive_can_be_the_only_handler(self):
+        self.assertEqual(_get(self.port, "/captive/alone")[1], b"ok")
+        self.assertEqual(_get(self.port, "/")[1], b"captive /")
+        self.assertEqual(_get(self.port, "/clear")[1], b"captive /clear")
+        # With no routes and no captive handler left, the server stops.
+        with self.assertRaises(OSError):
+            _connect(self.port, timeout=1).close()
+
+    def _check_authorize(self, path, credentials, allowed):
+        request = b"GET %s HTTP/1.1\r\nHost: x\r\n" % path
+        if credentials is not None:
+            request += b"Authorization: " + credentials + b"\r\n"
+        head, body = _ask(self.port, request + b"\r\n")
+        if allowed:
+            self.assertEqual(head[0], b"HTTP/1.1 200 OK")
+            self.assertEqual(body, b"authorized")
+        else:
+            self.assertEqual(head[0], b"HTTP/1.1 401 Unauthorized")
+            self.assertTrue(any(h.startswith(b"WWW-Authenticate: Basic ") for h in head), head)
+        self.assertEqual(_get(self.port, "/guard/result")[1], b"True" if allowed else b"False")
+
+    def test_authorize_requires_the_configured_password(self):
+        correct = base64.b64encode(b"user:board:pass")
+        self._check_authorize(b"/guard/password", b"basic " + correct, True)
+        for credentials in (None, b"Basic " + base64.b64encode(b"user:wrong"), b"Basic %%%", b"Basic " + correct + b"!", b"Bearer " + correct):
+            with self.subTest(credentials=credentials):
+                self._check_authorize(b"/guard/password", credentials, False)
+
+    def test_authorize_without_password_uses_the_route_boot_window(self):
+        for elapsed, allowed in ((0, True), (899, True), (900, False), (901, False)):
+            with self.subTest(elapsed=elapsed):
+                self._check_authorize(b"/guard/open?elapsed=%d" % elapsed, None, allowed)
+
     def test_a_service_that_raises_answers_500_and_the_server_goes_on(self):
         self.assertEqual(_get(self.port, "/echo/boom")[0][0], b"HTTP/1.1 500 Internal Server Error")
         self.assertEqual(_get(self.port, "/quiet/")[1], b"shh")
@@ -190,6 +238,26 @@ class Accepting(unittest.TestCase):
         self._check(sys.executable)
 
     def test_aborted_clients_and_closed_listener_on_micropython(self):
+        self._check(_mprun.need_micropython(self))
+
+
+class PortFallback(unittest.TestCase):
+    def _check(self, interpreter):
+        with socket.socket() as busy:
+            busy.bind(("127.0.0.1", 0))
+            busy.listen(1)
+            result = _mprun.run(
+                [interpreter, "webserver_server.py", str(busy.getsockname()[1]), "--check-fallback"],
+                timeout=10,
+                env={"MICROPYPATH": str(_mprun.LIB)},
+            )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.strip(), "port fallback checks passed")
+
+    def test_default_port_fallback_on_cpython(self):
+        self._check(sys.executable)
+
+    def test_default_port_fallback_on_micropython(self):
         self._check(_mprun.need_micropython(self))
 
 

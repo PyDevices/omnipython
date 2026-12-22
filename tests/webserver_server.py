@@ -54,6 +54,77 @@ def quiet(req):
     req.reply("shh", type="text/plain")
 
 
+def captive(req):
+    req.reply("captive " + req.path, type="text/plain")
+    if req.path == "/clear":
+        # Reply first: clearing the last handler stops the server.
+        boardweb.server().captive(None)
+
+
+def captive_control(req):
+    srv = boardweb.server()
+    srv.captive(None if req.subpath == "/off" else captive)
+    if req.subpath == "/alone":
+        for route in list(srv.routes):
+            route.remove()
+    req.reply("ok")
+
+
+_authorized = None
+
+
+def guarded(req):
+    global _authorized
+    if req.subpath == "/result":
+        req.reply(str(_authorized))
+        return
+    if req.subpath == "/password":
+        # An open window still requires credentials when a password is set.
+        _authorized = req.authorize("board:pass", allow_open=True)
+    else:
+        # The test sets the elapsed boot time in seconds.
+        now = int(req.args()["elapsed"])
+        _authorized = req.authorize(None, allow_open=now < 15 * 60)
+    if _authorized is True:
+        req.reply("authorized")
+
+
+def check_fallback(port):
+    import errno
+    import socket
+
+    class Ports:
+        def __getattr__(self, name):
+            return getattr(socket, name)
+
+        def getaddrinfo(self, host, requested):
+            tried.append(requested)
+            return socket.getaddrinfo(host, {80: port, 8080: 0}[requested])
+
+    tried = []
+    pool = boardweb.sockets.pool
+    boardweb.sockets.pool = Ports
+    try:
+        try:
+            boardweb.start(80, bind="127.0.0.1")
+        except OSError as e:
+            assert e.args[0] == errno.EADDRINUSE, e
+        else:
+            raise AssertionError("an explicit port must fail if busy")
+        assert tried == [80], tried
+        assert boardweb.server() is None
+
+        srv = boardweb.start(bind="127.0.0.1")
+        assert tried == [80, 80, 8080], tried
+        assert srv.port == 8080 and srv.url().endswith(":8080/")
+        assert boardweb.start() is srv
+    finally:
+        if boardweb.server() is not None:
+            boardweb.server().close()
+        boardweb.sockets.pool = pool
+    say("port fallback checks passed")
+
+
 class _AbortedAccept:
     def __init__(self, code):
         self.code = code
@@ -120,11 +191,16 @@ def main():
     if sys.argv[2] == "--check-accept":
         check_accept(port)
         return
+    if sys.argv[2] == "--check-fallback":
+        check_fallback(port)
+        return
     secs = int(sys.argv[2])
     boardweb.start(port)
     boardweb.route("/echo", echo, title="Echo <one>")
     boardweb.route("/also", quiet, title="Also")
     boardweb.route("/quiet", quiet)
+    boardweb.route("/captive", captive_control)
+    boardweb.route("/guard", guarded)
     say("ready")
     t0 = ticks_ms()
     while ticks_diff(ticks_ms(), t0) < secs * 1000:

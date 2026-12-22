@@ -89,6 +89,8 @@ class Request:
         """The address the browser used for this board."""
     def reply(self, body: bytes | str = b"", status: int = 200, type: str | None = "text/html; charset=utf-8", headers: dict[str, str] | None = None) -> None:
         """Answer and close the connection once it's sent."""
+    def authorize(self, password: str | None, *, allow_open: bool = False) -> bool:
+        """Check the board password and send a 401 response on refusal."""
     def redirect(self, location: str, status: int = 303) -> None:
         """Send the browser to *location*."""
     def take(self) -> Connection:
@@ -119,6 +121,8 @@ class Server:
     def url(self, path: str = "/") -> str:
         """``http://<address>[:port]<path>`` on this board."""
     def add(self, path: str, handler: Callable[[Request], None], title: str | None = None, max_body: int = 8192) -> Route: ...
+    def captive(self, handler: Callable[[Request], None] | None) -> None:
+        """Handle requests that match no route, including requests to ``/``."""
     def poll(self, _timer: Any = None) -> None:
         """Accept connections, read requests and send replies."""
     def close(self) -> None:

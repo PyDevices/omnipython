@@ -4,6 +4,10 @@ The modules that are a single file rather than a package. `appdev.lvgl`
 sets up LVGL as it is imported, so it is described in [LVGL](guides/lvgl.md)
 instead.
 
+Use {py:meth}`boardweb.Server.captive` to answer requests that match no route.
+Use {py:meth}`boardweb.Request.authorize` to check a password before handling a
+request.
+
 ```{eval-rst}
 .. automodule:: omnipython.backends
 
