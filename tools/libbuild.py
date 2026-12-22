@@ -78,8 +78,9 @@ PYPI_DISTRIBUTIONS = frozenset({"omnipython", "omnipython-desktop"})
 #: build, so a misspelt ``host-only`` can't quietly put desktop code on a board.
 MIP_SPLIT_KEYS = frozenset({"host-only", "pypi-extras", "pypi-desktop", "top-level", "index-deps"})
 
-#: What the omnipython package itself holds; the families it requires have the rest.
+#: The umbrella initializer and the top-level modules it owns directly.
 UMBRELLA_FILE = "omnipython/__init__.py"
+UMBRELLA_MODULES = ("boardweb.py",)
 
 #: The desktop package ships utils/ plus this board config, whole.
 DESKTOP_BOARD_DIR = "board_configs/desktop"
@@ -575,6 +576,11 @@ def assemble_family(root: Path, name: str, destination: Path, available: set[str
     payloads = []
     for item in manifest.files:
         target = item.target_path
+        if target in UMBRELLA_MODULES and item.full_path == (root / "lib" / target).resolve():
+            # A standalone family can bring the same module without requiring the
+            # whole umbrella. Both manifests freeze it through the same include.
+            payloads.append(f'include("../omnipython/{target}.manifest", opt=options.opt)')
+            continue
         if target not in available or item.full_path != (root / "lib" / target).resolve():
             raise BuildError(f"packages/{name}/manifest.py ships {target}, which is outside lib/, host-only, or already shipped")
         available.remove(target)
@@ -633,21 +639,30 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
     for name in families:
         destination = _claim(tree, name, f"packages/{name}/")
         assemble_family(root, name, destination, available, version, library, local)
-    # The umbrella's one file. Firmware that froze the library has it, which is
-    # how omip there knows that its own omnipython runs ahead of a newer one.
-    available.discard(UMBRELLA_FILE)
+    available.difference_update((UMBRELLA_FILE, *UMBRELLA_MODULES))
     if available:
         raise BuildError(f"lib/ modules missing from family manifests: {', '.join(sorted(available))}")
 
     package = _claim(tree, "omnipython", "lib/")
     _copy(lib / UMBRELLA_FILE, package / UMBRELLA_FILE)
+    for module in UMBRELLA_MODULES:
+        source = lib / module
+        check_source_version(source)
+        _copy(source, package / module)
+        (package / f"{module}.manifest").write_text(
+            f'options.defaults(opt=None)\nmodule("{module}", opt=options.opt)\n',
+            encoding="utf-8",
+        )
     (package / "manifest.py").write_text(
         render_manifest(
             description=lock.repo["omnipython"]["description"],
             version=version,
             pypi="omnipython",
             requires=tuple(name for name in families if name != "bledev") + ("endpointkit",),
-            payloads=(_files_payload("omnipython", ["__init__.py"]),),
+            payloads=(
+                _files_payload("omnipython", ["__init__.py"]),
+                *(f'include("{module}.manifest", opt=options.opt)' for module in UMBRELLA_MODULES),
+            ),
             library=library,
             local=local,
         ),
@@ -1726,8 +1741,10 @@ class ManifestFile:
 
 
 class _Options:
-    """The ``options`` an included manifest reads: here only the defaults a
-    manifest declares, since nothing in the index is built with options."""
+    """The options an included manifest reads, with defaults for unset values."""
+
+    def __init__(self, **kwargs) -> None:
+        self.__dict__.update(kwargs)
 
     def defaults(self, **kwargs) -> None:
         for name, value in kwargs.items():
@@ -1783,11 +1800,9 @@ class Manifest:
             self.left_out.append(name)
 
     def include(self, manifest_path, is_require: bool = False, **kwargs) -> None:
-        if kwargs:
-            raise BuildError(f"include() options are not supported ({', '.join(kwargs)})")
         if not isinstance(manifest_path, (str, Path)):
             for item in manifest_path:
-                self.include(item)
+                self.include(item, **kwargs)
             return
         path = self._resolve(manifest_path)
         if path.is_dir():
@@ -1810,7 +1825,7 @@ class Manifest:
                     "package": self.package,
                     "module": self.module,
                     **({"c_module": lambda *args, **kwargs: None} if self.native_companions else {}),
-                    "options": _Options(),
+                    "options": _Options(**kwargs),
                     "open": self._open,
                 },
             )

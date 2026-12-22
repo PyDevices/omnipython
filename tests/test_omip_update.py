@@ -163,6 +163,50 @@ class Updates(_Releases, _ResetSet, Indexes):
         with self.assertRaisesRegex(OSError, "omnipython-stock 1.1 .* stands in for it"):
             self.install("stock-client")
 
+    def test_old_stock_does_not_stand_in_for_the_top_level_web_server(self):
+        self.release("omnipython-stock", "1.0", {"omnipython/webserver.py": "OLD = True\n"})
+        self.release("omnipython-web", "2.0", {"boardweb.py": "NEW = True\n"})
+        self.release("stock-client", "2.0", {"client.py": "import boardweb\n"}, deps=["omnipython-web"])
+        self.assertTrue(self.install("omnipython-stock"))
+        self.assertTrue(self.install("stock-client"))
+        self.assertEqual(self.text("boardweb.py"), "NEW = True\n")
+        self.release("omnipython-stock", "2.0", {"boardweb.py": "NEW = True\n"})
+        self.assertTrue(self.install("omnipython-stock"))
+        self.assertFalse((self.target / "omnipython/webserver.py").exists())
+
+    def test_umbrella_upgrade_moves_the_server_and_cleans_up_the_legacy_module(self):
+        self.release("omnipython-web", "1.0", {"omnipython/webserver.py": "OLD = True\n"})
+        self.release("omnipython", "1.0", {"omnipython/__init__.py": ""}, deps=["omnipython-web"])
+        self.assertTrue(self.install("omnipython"))
+
+        server = "NEW = True\n"
+        self.release("omnipython-web", "2.0", {"boardweb.py": server, "omnipython/ssdp.py": ""})
+        self.release("omnipython", "2.0", {"omnipython/__init__.py": "", "boardweb.py": server}, deps=["omnipython-web"])
+        changed = self.quiet(self.omip.update, "omnipython", target=str(self.target), prompt=False)
+        self.assertIn(("omnipython", "1.0", "2.0", False), changed)
+        self.assertFalse((self.target / "omnipython/webserver.py").exists())
+        self.assertEqual(self.text("boardweb.py"), server)
+        self.quiet(self.omip.uninstall, "omnipython-web", target=str(self.target))
+        self.assertEqual(self.text("boardweb.py"), server)
+
+    def test_umbrella_installs_boardweb_if_firmware_only_froze_the_initializer(self):
+        self.firmware({"omnipython": "1.0"})
+        frozen = self.home / ".frozen"
+        (frozen / "omnipython").mkdir()
+        (frozen / "omnipython/__init__.py").write_text("")
+        sys.path.insert(0, ".frozen")
+        self.release("omnipython", "2.0", {"omnipython/__init__.py": "", "boardweb.py": "NEW = True\n"})
+        self.assertTrue(self.install("omnipython"))
+        self.assertEqual(self.text("boardweb.py"), "NEW = True\n")
+        self.assertFalse((self.target / "omnipython/__init__.py").exists())
+
+        self.quiet(self.omip.uninstall, "omnipython", target=str(self.target))
+        (frozen / "_omip_left_out.py").write_text("MODULES = ('boardweb',)\n")
+        self.release("omnipython-web", "2.0", {"boardweb.py": "NEW = True\n", "omnipython/ssdp.py": ""})
+        self.release("omnipython", "2.0", {"omnipython/__init__.py": "", "boardweb.py": "NEW = True\n"}, deps=["omnipython-web"])
+        self.assertTrue(self.install("omnipython"))
+        self.assertFalse((self.target / "boardweb.py").exists())
+
     def test_an_exact_pin_skips_a_matching_frozen_package_and_refuses_a_mismatch(self):
         self.firmware({"applibs.ui": "1.0"})
         sys.path.insert(0, ".frozen")

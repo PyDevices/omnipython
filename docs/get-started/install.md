@@ -97,9 +97,17 @@ import omip
 omip.install("wifi_manager")
 ```
 
-Use `omip.install("omnipython-web")` for the shared HTTP server and SSDP discovery.
-In your code, use `import boardweb` for the server and
-`from omnipython import ssdp` for discovery.
+Install `omnipython` to use the shared HTTP server on your board.
+
+```python
+import omip
+
+omip.install("omnipython")
+```
+
+In your program, use `import boardweb` for the server and
+`from omnipython import ssdp` for discovery. On CPython, `pip install omnipython`
+provides the same imports.
 
 Board installers live in this repository. Select the matching directory and
 install it from GitHub; `omip` finds its `omnipython` dependency on the index:

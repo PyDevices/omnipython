@@ -688,6 +688,9 @@ def _frozen_part(plan, spec, paths):
     # A module the firmware has built in counts when the rest is frozen: CircuitPython's own
     # wifi, say, beside a frozen library. Built in alone doesn't, as a package may extend one.
     if "frozen" not in found:
+        # SSDP can bring the umbrella's server even when neither is frozen.
+        if spec == "omnipython-web" and "boardweb" in names and "boardweb" in _left_out():
+            return ["boardweb"], False
         return [], False
     left_out = _left_out()
     missing = [n for n, f in zip(names, found) if f is None and n.split(".")[0] not in left_out]
@@ -809,12 +812,27 @@ def _pick_native(spec, native, hashes, urls, needed):
 _STOCK = dict.fromkeys(("omnipython", "alarm", "appdev", "boarddev", "multimer", "omnipython-core", "omnipython-web", "wifi_manager", "canio"), "omnipython-stock")
 
 
+def _stock_record(plan, spec):
+    """Find a stock substitute that carries the package's current imports."""
+    stock = _STOCK.get(spec)
+    if not stock or _forced(plan, spec):
+        return None
+    record = _read_record(_record_path(plan.libs, stock))
+    if spec in ("omnipython", "omnipython-web") and record is not None and not _has_boardweb(record):
+        return None
+    return record
+
+
+def _has_boardweb(record):
+    """Older stock images carried the server under omnipython.webserver."""
+    return any(path.rpartition("/")[2] in ("boardweb.py", "boardweb.mpy") for path in record[1])
+
+
 def _skip_for_stock(plan, spec):
     """Whether spec is met by the stock package for it, installed in the library folder."""
-    stock = _STOCK.get(spec)
-    if not stock or _forced(plan, spec) or _read_record(_record_path(plan.libs, stock)) is None:
+    if _stock_record(plan, spec) is None:
         return False
-    print("Skipping %s: %s is installed in %s and stands in for it. force=True installs it anyway." % (spec, stock, plan.libs))
+    print("Skipping %s: %s is installed in %s and stands in for it. force=True installs it anyway." % (spec, _STOCK[spec], plan.libs))
     return True
 
 
@@ -826,6 +844,8 @@ def _romfs_copy(spec, version, target):
         if folder in _ROMFS and not _ahead_of_frozen(target, [folder]):
             record = _read_record(_record_path(folder, spec))
             if record is not None and version in (None, "latest", record[0]):
+                if spec == "omnipython-web" and _exists(_in(folder, _STOCK_ROMFS_MARKER)) and not _has_boardweb(record):
+                    continue
                 return record[0], folder
     return None
 
@@ -999,7 +1019,7 @@ def _check_needs(plan):
         wanted = "%s %s needs %s %s or newer. " % (who, who_version, spec, need)
         flash = "Flash a firmware with %s %s or newer" % (spec, need)
         stock = _STOCK.get(spec)
-        record = _read_record(_record_path(plan.libs, stock)) if stock and not _forced(plan, spec) else None
+        record = _stock_record(plan, spec)
         if spec in plan.builtins:
             have = plan.builtins[spec] or firmware.get(spec, "")
             if _newer_than(have, need):
@@ -1066,7 +1086,7 @@ def _pinned_copy(plan, spec):
             print("Skipping %s: %s is frozen into this firmware." % (name, version))
             return True
     stock = _STOCK.get(name)
-    record = _read_record(_record_path(plan.libs, stock)) if stock and not _forced(plan, spec) else None
+    record = _stock_record(plan, name) if not _forced(plan, spec) else None
     if record is not None:
         if record[0] != version:
             raise OSError("%s needs %s exactly at %s. %s %s in %s stands in for it" % (owner, name, version, stock, record[0], plan.libs))
@@ -2376,6 +2396,19 @@ def _apply(plan):
     for root in plan.roots:
         if root[3]:
             _check_writable(root[3])
+
+    # SSDP carries the same server for standalone installs. When both packages
+    # land together, the umbrella owns the one copy and stages it only once.
+    servers = {
+        (_in(plan.folder(owner), path), short)
+        for path, _, short, owner, entry in plan.files
+        if entry[0] == "omnipython" and path in ("boardweb.py", "boardweb.mpy") and short
+    }
+    if servers:
+        plan.files[:] = [
+            item for item in plan.files
+            if item[4][0] != "omnipython-web" or (_in(plan.folder(item[3]), item[0]), item[2]) not in servers
+        ]
 
     # What isn't there already, by hash. The copies it replaces stay until the
     # new ones are down, so there has to be room for both.
