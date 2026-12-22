@@ -1,3 +1,7 @@
+## v0.10.0rc29 (2026-12-22)
+
+- All Apps: build with applibs from Apps 0.2.1rc28 (#1504)
+
 ## v0.10.0rc28 (2026-12-22)
 
 - interpreters: pin omnipython-builds at e89cdfbf for Wasm Asyncify fix (#1502)
