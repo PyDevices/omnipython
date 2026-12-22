@@ -1,3 +1,13 @@
+## v0.10.0rc30 (2026-12-22)
+
+- endpointkit: restore saved ticks and list absent devices (#1511)
+- boardweb: add captive routing and request authorization (#1508)
+- Release: hold OmniPython index and page dispatches (#1512)
+- Stack: list boardweb at its top-level import (#1509)
+- midiports: exercise the RTP-MIDI default name (#1507)
+- usbdev: reconnect once for grouped USB roles (#1497)
+- BLE MIDI: run the WebAssembly fake-radio checks under Node (#1500)
+
 ## v0.10.0rc29 (2026-12-22)
 
 - All Apps: build with applibs from Apps 0.2.1rc28 (#1504)
