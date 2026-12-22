@@ -131,6 +131,10 @@ the chip or board it talks to.
   Get it: `mip appdev`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web, Android.
 - [`multimer`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/timers.md): Use one `machine.Timer`-shaped timer and one clock on every interpreter.\
   Get it: `mip multimer`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web, Android.
+- [`gamekit`](https://github.com/PyDevices/omnipython/blob/main/packages/gamekit/README.md): Write `draw()` and `update()` and get a game, in the shape of Pygame Zero: actors, sprites, sound and keyboard, mouse or gamepad input, scaled to the screen it finds.\
+  Get it: `mip gamekit`, `pip omnipython-desktop`. Runs on: OmniPython MP on a board with a framebuffer screen, Desktop, Web.
+- [`gamekit-compat`](https://github.com/PyDevices/omnipython/blob/main/packages/gamekit-compat/README.md): Run a Pygame Zero script that imports `pgzrun`, `pgzero` or a small slice of `pygame` on a board, with little or no change.\
+  Get it: `mip gamekit-compat`. Runs on: OmniPython MP on a board with a framebuffer screen.
 - [`omnipython.events`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Handle input as SDL2 and PyGame-style event types.\
   Get it: `mip omnipython-core`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web, Android.
 - [`omnipython.keys`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Name keys with SDL-style key codes and modifier masks.\
@@ -547,7 +551,7 @@ the chip or board it talks to.
 - **D:** [`Display drivers`](#drive-a-chip), [`displaydev`](#draw-on-a-screen), [`displayif`](#draw-on-a-screen)
 - **E:** [`endpointkit`](#connect-devices), [`endpointkit.providers.boardserial`](#connect-devices), [`endpointkit.providers.bt`](#connect-devices), [`endpointkit.providers.btdevice`](#connect-devices), [`endpointkit.providers.bthid`](#connect-devices), [`endpointkit.providers.espnow`](#connect-devices), [`endpointkit.providers.eth`](#connect-devices), [`endpointkit.providers.lora`](#connect-devices), [`endpointkit.providers.thread`](#connect-devices), [`endpointkit.providers.webserial`](#connect-devices), [`endpointkit.providers.wifi`](#connect-devices), [`Environment sensors`](#drive-a-chip), [`Eye Camera`](#run-a-finished-app)
 - **F:** [`Files`](#run-a-finished-app), [`FM Synth`](#run-a-finished-app), [`frame_recorder`](#draw-on-a-screen), [`frequencyio`](#drive-a-chip), [`fs_driver`](#draw-on-a-screen)
-- **G:** [`Gallery`](#run-a-finished-app), [`Gamepad`](#run-a-finished-app), [`gifio`](#draw-on-a-screen), [`gifio for CPython`](#draw-on-a-screen)
+- **G:** [`Gallery`](#run-a-finished-app), [`gamekit`](#write-an-app), [`gamekit-compat`](#write-an-app), [`Gamepad`](#run-a-finished-app), [`gifio`](#draw-on-a-screen), [`gifio for CPython`](#draw-on-a-screen)
 - **H:** [`h264enc`](#use-cameras-video-and-ai-on-a-board), [`Haptics`](#drive-a-chip), [`hmilink`](#connect-devices), [`Home`](#run-a-finished-app), [`Home Assistant`](#run-a-finished-app), [`hostcamera`](#connect-devices), [`hostnet`](#connect-devices), [`Huey`](#run-a-finished-app), [`Huey's Perch`](#run-a-finished-app)
 - **I:** [`I/O expanders`](#drive-a-chip), [`icons`](#draw-on-a-screen), [`IMUs`](#drive-a-chip), [`Info`](#run-a-finished-app), [`Infrared`](#drive-a-chip), [`Internet radio`](#run-a-finished-app)
 - **J:** [`Joysticks`](#drive-a-chip), [`jpegio`](#draw-on-a-screen), [`jpegio for CPython`](#draw-on-a-screen), [`jupyter.py`](#run-somewhere-other-than-a-board)
