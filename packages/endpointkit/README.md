@@ -182,6 +182,13 @@ mip.install("github:PyDevices/omnipython/packages/endpointkit")
 Run its checks from the repo root with `python packages/endpointkit/tests/run.py`
 or `micropython packages/endpointkit/tests/run.py`.
 
+Providers can set `caps["device_name"]` when the device name differs from the
+endpoint label, such as when a media endpoint names the current track.
+Set `resource_group` to a name when endpoints share a role across peers.
+Endpoints that need the same resource conflict unless they belong to the
+same group. When `resource_group` is `None`, each endpoint uses its device
+as its group.
+
 ## Providers
 
 `endpointkit.providers` holds the providers that put a board's real

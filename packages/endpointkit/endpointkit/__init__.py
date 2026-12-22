@@ -364,11 +364,17 @@ class Provider:
     Set ``transport`` to a transport name such as "usb", ``role`` to `USE`
     or `OFFER`, and ``pairs`` to True if the provider can discover peers for
     pairing. These attributes are optional.
+
+    Set ``resource_group`` to a name when endpoints share a role across
+    peers. Endpoints that need the same resource conflict unless they
+    belong to the same group. If ``resource_group`` is None, the endpoint's
+    device is its group.
     """
 
     kind = None
     name = None
     resources = ()
+    resource_group = None
     remember = True
     scan_on_register = True
     transport = None
@@ -656,7 +662,8 @@ class Registry:
             if key is not None and ep.kind in SERVICES[key].get(role, ()):
                 enabled = ep.id in self._enabled.get(ep.kind, ())
                 services.append(Service(key, role, ep.kind, ep, enabled, ep.state))
-        return Device(first.device, first.label, first.provider.transport, state, services)
+        name = first.caps.get("device_name", first.label)
+        return Device(first.device, name, first.provider.transport, state, services)
 
     def pair(self, endpoint_id, secret=None):
         """Pair with or join the endpoint *endpoint_id* through its provider,
@@ -728,8 +735,7 @@ class Registry:
         count, on both sides.
         """
         ids = self._ids(kind, ids)
-        # Two endpoints of one choice that need the same resource can't both
-        # run, unless they're parts of one device: the later one wins.
+        # When two endpoints in the choice conflict, keep the later one.
         stops = []
         shared = []
         kept = []
@@ -737,25 +743,26 @@ class Registry:
             ep = self.find(i)
             if ep is None:
                 continue
-            hit = [r for r in ep.resources if any(r in k.resources and (k.device is None or k.device != ep.device) for k in kept)]
+            hit = [r for r in ep.resources if any(r in k.resources and not _shares_resources(k, ep) for k in kept)]
             if hit:
                 stops.insert(0, ep)
                 shared.extend(r for r in hit if r not in shared)
             else:
                 kept.append(ep)
         taking = []
-        devices = []
+        groups = []
         for ep in reversed(kept):
             taking.extend(r for r in ep.resources if r not in taking)
-            if ep.device is not None:
-                devices.append(ep.device)
+            group = _resource_group(ep)
+            if group is not None:
+                groups.append(group)
         replacing = self.selection(kind)
         for other in KINDS:
             for i in self.selection(other):
                 if other == kind and (i in ids or i in replacing):
                     continue
                 ep = self.find(i)
-                if ep is None or (ep.device is not None and ep.device in devices):
+                if ep is None or _resource_group(ep) in groups:
                     continue
                 hit = [r for r in ep.resources if r in taking]
                 if hit:
@@ -1065,8 +1072,19 @@ def _with_ids(ids, added):
     return out
 
 
+def _resource_group(endpoint):
+    # One physical peer can take several independent roles on this board.
+    group = endpoint.provider.resource_group
+    return endpoint.device if group is None else group
+
+
+def _shares_resources(first, second):
+    group = _resource_group(first)
+    return group is not None and group == _resource_group(second)
+
+
 def _device_rows(endpoints):
-    return [(ep.device, ep.id, ep.label, ep.state) for ep in endpoints if ep.device]
+    return [(ep.device, ep.id, ep.label, ep.state, ep.caps.get("device_name")) for ep in endpoints if ep.device]
 
 
 def _kept(by_name, endpoint_id):

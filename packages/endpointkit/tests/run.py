@@ -430,16 +430,40 @@ def t_pairing():
 class _DevicePart(endpointkit.Provider):
     transport = "bt"
 
-    def __init__(self, kind, name, role, state=endpointkit.AVAILABLE, device="bt:AABBCC"):
+    def __init__(self, kind, name, role, state=endpointkit.AVAILABLE, device="bt:AABBCC", caps=None):
         super().__init__(kind, name)
         self.role = role
-        self.items = [self.endpoint("peer", name, state, device=device)]
+        self.items = [self.endpoint("peer", name, state, device=device, caps=caps)]
 
     def scan(self):
         return self.items
 
     def poll(self):
         return self.items
+
+
+def t_resource_groups():
+    r = Registry()
+    for name, device, group in (
+        ("receive", "bt:AABBCC", "receive"),
+        ("send", "bt:AABBCC", "send"),
+        ("remote", "bt:DDEEFF", "receive"),
+        ("legacy-a", "bt:AABBCC", None),
+        ("legacy-b", "bt:AABBCC", None),
+    ):
+        part = _DevicePart("audio.out", name, endpointkit.USE, device=device)
+        if group is not None:
+            part.resource_group = group
+        part.items = [part.endpoint("peer", name, device=device, resources=("radio.bt",))]
+        r.register(part)
+
+    stops, shared = r.conflicts("audio.out", ["receive:peer", "send:peer"])
+    check(ids(stops) == ["receive:peer"] and shared == ["radio.bt"],
+          "different groups on one device conflict over a shared resource")
+    check(r.conflicts("audio.out", ["receive:peer", "remote:peer"]) == ([], []),
+          "the same group can share a resource across devices")
+    check(r.conflicts("audio.out", ["legacy-a:peer", "legacy-b:peer"]) == ([], []),
+          "providers with no group still share resources on one device")
 
 
 def t_device_services():
@@ -560,6 +584,30 @@ def t_enabled_store_and_forget():
     check(Registry(path).enabled("audio.in") == ["OtherMic:peer", "Mic:peer"],
           "a choice missing from an enabled list is enabled on load")
     os.remove(path)
+
+
+def t_device_name():
+    r = Registry()
+    r.register(_DevicePart("audio.out", "Speaker", endpointkit.USE, caps={"device_name": "Headset"}))
+    r.register(_DevicePart("keys", "Keyboard", endpointkit.USE, device="bt:DDEEFF"))
+    check([d.name for d in r.devices()] == ["Headset", "Keyboard"],
+          "a device uses its advertised name or falls back to the endpoint label")
+
+
+def t_device_name_event():
+    r = Registry()
+    part = r.register(_DevicePart("audio.out", "Speaker", endpointkit.USE, caps={"device_name": "Headset"}))
+    events = []
+
+    def changed(event, kind):
+        events.append((event, kind, r.find_device("bt:AABBCC").name))
+
+    r.subscribe("audio.out", changed)
+    part.items = [part.endpoint("peer", "Speaker", device="bt:AABBCC", caps={"device_name": "Office headset"})]
+    polled = r.poll()
+    quiet = not r.poll()
+    check(polled and quiet and events == [(endpointkit.DEVICES, "audio.out", "Office headset")],
+          "a name-only update raises one device event with the new name")
 
 
 def t_device_events():
