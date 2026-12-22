@@ -412,6 +412,9 @@ class Provider:
         Raise to refuse; the registry records the message on the endpoint.
         """
 
+    def settled(self):
+        """Finish work shared by the provider's endpoints after a batch."""
+
     def pair(self, endpoint, secret=None):
         """Pair with or join *endpoint*, with the *secret* its ``asks`` named.
 
@@ -435,6 +438,36 @@ class Provider:
 
     def stop(self):
         """Release whatever the provider holds; called by `Registry.unregister`."""
+
+
+_batch_settlers = None
+
+
+def _defer_settlement(shared):
+    # Providers can share work even if they come from different packages.
+    if _batch_settlers is None:
+        return False
+    if shared not in _batch_settlers:
+        _batch_settlers.append(shared)
+    return True
+
+
+class _Batch:
+    def __init__(self, registry):
+        self.registry = registry
+
+    def __enter__(self):
+        reg = self.registry
+        if reg._batch_events is None:
+            reg._batch_events = []
+        reg._batch_depth += 1
+        return reg
+
+    def __exit__(self, *_exc):
+        reg = self.registry
+        reg._batch_depth -= 1
+        if reg._batch_depth == 0:
+            reg._flush_batch()
 
 
 class Registry:
@@ -465,6 +498,10 @@ class Registry:
         self._applied = {}  # kind -> list of ids the providers have started
         self._subs = []  # (kind or None, callback)
         self._store = None
+        self._batch_depth = 0
+        self._batch_kinds = []
+        self._batch_events = None
+        self._batch_save = False
         if store:
             self.set_store(store)
 
@@ -722,6 +759,15 @@ class Registry:
                     shared.extend(r for r in hit if r not in shared)
         return stops, shared
 
+    def batch(self):
+        """Apply a group of choices when the outermost ``with`` block exits.
+
+        Choices are recorded as you make them, including before an exception
+        leaves the block. Providers apply the final choices, finish shared
+        work, then subscribers hear about the changes.
+        """
+        return _Batch(self)
+
     def select(self, kind, ids, confirm=False):
         """Choose *ids* (one id, a list, or None for nothing) for *kind*, for the whole device.
 
@@ -845,17 +891,33 @@ class Registry:
 
     def _settle(self, kind):
         """Start and stop endpoints so the providers match the selection, then tell subscribers."""
+        if self._batch_depth:
+            if kind not in self._batch_kinds:
+                self._batch_kinds.append(kind)
+            return
+        want = self._wanted(kind)
+        stopped = self._stop_unwanted(kind, want)
+        self._start_wanted(kind, want, stopped)
+
+    def _wanted(self, kind):
         for i in self.selection(kind):
             if self.find(i) is None:
                 self._recall(i)
-        want = [i for i in self.selection(kind) if self.find(i) is not None]
-        had = self._applied.get(kind, [])
+        return [i for i in self.selection(kind) if self.find(i) is not None]
+
+    def _stop_unwanted(self, kind, want):
         errors = False
+        had = self._applied.get(kind, [])
         for i in had:
             if i not in want:
                 ep = self.find(i)
                 if ep is not None:
                     errors = self._apply(ep, False) or errors
+        self._applied[kind] = [i for i in had if i in want]
+        return errors
+
+    def _start_wanted(self, kind, want, errors):
+        had = self._applied[kind]
         applied = []
         for i in want:
             ep = self.find(i)
@@ -869,6 +931,49 @@ class Registry:
         self._notify(SELECTION, kind)
         if errors:
             self._notify(ERROR, kind)
+
+    def _flush_batch(self):
+        global _batch_settlers
+        kinds = self._batch_kinds
+        self._batch_kinds = []
+        previous = _batch_settlers
+        _batch_settlers = []
+        try:
+            if self._batch_save:
+                self._batch_save = False
+                self._save()
+            before = {i for ids in self._applied.values() for i in ids}
+            wants = [self._wanted(kind) for kind in kinds]
+            errors = [self._stop_unwanted(kind, want) for kind, want in zip(kinds, wants)]
+            for kind, want, error in zip(kinds, wants, errors):
+                self._start_wanted(kind, want, error)
+            shared, _batch_settlers = _batch_settlers, previous
+            for target in shared:
+                target.settled()
+            if kinds:
+                for provider in list(self._providers):
+                    self._settled(provider, before)
+        finally:
+            _batch_settlers = previous
+            events, self._batch_events = self._batch_events, None
+        for event, kind in events:
+            self._notify(event, kind)
+
+    def _settled(self, provider, before):
+        settled = getattr(provider, "settled", None)
+        if settled is None:
+            return
+        try:
+            settled()
+        except Exception as exc:  # noqa: BLE001 - other providers can still settle
+            applied = self._applied.get(provider.kind, [])
+            message = str(exc) or exc.__class__.__name__
+            for ep in self._found.get(provider.name, ()):
+                if ep.id in applied or ep.id in before:
+                    ep.error = message
+                    if ep.id in applied:
+                        applied.remove(ep.id)
+            self._notify(ERROR, provider.kind)
 
     def _recall(self, endpoint_id):
         """Ask the provider of a chosen id it hasn't found for its endpoint."""
@@ -946,6 +1051,11 @@ class Registry:
         return list_changed or state_changed or devices_changed
 
     def _notify(self, event, kind):
+        if self._batch_events is not None:
+            notice = (event, kind)
+            if notice not in self._batch_events:
+                self._batch_events.append(notice)
+            return
         for k, callback in list(self._subs):
             if k is None or k == kind:
                 try:
@@ -954,6 +1064,9 @@ class Registry:
                     _report("subscriber", kind, exc)
 
     def _save(self):
+        if self._batch_depth:
+            self._batch_save = True
+            return
         if self._store:
             by_name = {p.name: p for p in self._providers}
             keep = {}
@@ -1036,6 +1149,7 @@ selection = registry.selection
 selected = registry.selected
 conflicts = registry.conflicts
 select = registry.select
+batch = registry.batch
 pin = registry.pin
 unpin = registry.unpin
 subscribe = registry.subscribe
