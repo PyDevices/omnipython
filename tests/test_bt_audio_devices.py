@@ -48,10 +48,13 @@ class TestBluetoothDevices(unittest.TestCase):
         gateway = bt_audio._Role(self.bc, out.finder, "AudioGateway")
         for provider in (out, bt_audio.HeadsetIn(gateway), bt_audio.HeadsetOut(gateway)):
             self.registry.register(provider)
-        services = self.registry.services("bt:" + SPEAKER.hex())
+        device = self.registry.find_device("bt:" + SPEAKER.hex())
+        self.assertEqual(device.name, "Headset")
+        services = device.services
         self.assertEqual({s.endpoint.provider.name for s in services},
                          {"bt-out", "bt-headset-in", "bt-headset-out"})
         self.assertEqual({s.role for s in services}, {endpointkit.USE})
+        self.assertEqual([s.endpoint.caps.get("device_name") for s in services], ["Headset"] * 3)
 
     def test_source_and_sink_conflict_even_for_the_same_peer(self):
         reg = self.registry

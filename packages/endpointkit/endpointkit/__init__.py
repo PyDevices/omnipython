@@ -365,10 +365,10 @@ class Provider:
     or `OFFER`, and ``pairs`` to True if the provider can discover peers for
     pairing. These attributes are optional.
 
-    Endpoints on the same device conflict with each other. A provider whose
-    endpoints share one role across peers sets ``resource_group`` to a name
-    instead; endpoints with the same group conflict, and endpoints on one
-    device with different groups don't.
+    Set ``resource_group`` to a name when endpoints share a role across
+    peers. Endpoints that need the same resource conflict unless they
+    belong to the same group. If ``resource_group`` is None, the endpoint's
+    device is its group.
     """
 
     kind = None
@@ -735,8 +735,7 @@ class Registry:
         count, on both sides.
         """
         ids = self._ids(kind, ids)
-        # Two endpoints of one choice that need the same resource can't both
-        # run, unless they're parts of one device: the later one wins.
+        # When two endpoints in the choice conflict, keep the later one.
         stops = []
         shared = []
         kept = []

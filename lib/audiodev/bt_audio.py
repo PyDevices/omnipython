@@ -362,10 +362,11 @@ class BluetoothOut(endpointkit.Provider):
         if peer is not None:
             self.finder.learn(peer, src.peer_name)
         found = []
-        for addr, name in self.known:
+        for addr, _name in self.known:
             state = endpointkit.CONNECTED if peer == addr else endpointkit.AVAILABLE
-            found.append(self.endpoint(_hex(addr), name or "Bluetooth audio " + _colons(addr), state,
-                                       caps={"address": _colons(addr)}, device="bt:" + _hex(addr)))
+            label = self.finder.label(addr)
+            caps = {"address": _colons(addr), "device_name": label}
+            found.append(self.endpoint(_hex(addr), label, state, caps=caps, device="bt:" + _hex(addr)))
         self._seen = [(ep.id, ep.label, ep.state, ep.device) for ep in found]
         return found
 
