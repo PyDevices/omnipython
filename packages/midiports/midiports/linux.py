@@ -162,6 +162,11 @@ def available(proc=PROC_ASOUND):
     return tuple(found)
 
 
+def _device_port(info):
+    # Raw MIDI and sequencer IDs carry the direction before the port address.
+    return info.id.split(":", 1)[1]
+
+
 def find(name, direction=None, proc=PROC_ASOUND):
     """Ports whose name contains ``name``, case-insensitively."""
     needle = name.lower()

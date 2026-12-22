@@ -86,9 +86,11 @@ class Link:
 
     #: The endpoints' local ids are the ports' ``id``, not their names.
     LOCAL_IDS = True
+    _offers_midi = True
 
     def __init__(self, name, label, opener, closer, caps=None, pump=False):
         self.__name__ = name
+        self._fixed_device = "usb:local" if name == "usb-device" else None
         self.label = label
         self.CAPS = caps
         self.REMEMBER = not (caps and caps.get("role") == DEVICE["role"])

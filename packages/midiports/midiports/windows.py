@@ -66,6 +66,9 @@ _CLASS_NAME = "midiports_sink"
 _sinks = {}               # a hidden window's handle -> the port it feeds
 
 
+_directional_ids = True
+
+
 def available():
     """Every MIDI port Windows offers, both directions, as ``PortInfo``."""
     found = []

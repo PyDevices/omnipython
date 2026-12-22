@@ -286,6 +286,7 @@ class LinuxPort(unittest.TestCase):
         found = linux.available(self.proc)
         self.assertEqual({p.id for p in found}, {"in:0:0", "out:0:0"})
         self.assertEqual({p.name for p in found}, {"DONNER DMK25Pro"})
+        self.assertEqual({linux._device_port(p) for p in found}, {"0:0"})
         for p in found:
             self.assertIsInstance(p, midiports.PortInfo)
 
@@ -427,6 +428,7 @@ class LinuxSequencer(unittest.TestCase):
         self.assertEqual(ids, ["out:seq:14:0", "in:seq:14:0", "out:seq:128:0", "in:seq:128:0", "in:seq:129:0"])
         found = linux.find("thmi", proc=self.proc)
         self.assertEqual({(p.id, p.direction) for p in found}, {("in:seq:128:0", IN), ("out:seq:128:0", OUT)})
+        self.assertEqual({linux._device_port(p) for p in found}, {"seq:128:0"})
         self.assertEqual(linux._seq_name(128, 0, self.proc), "THMI-MIDI Bluetooth")
         self.assertEqual(linux._seq_name(200, 1, self.proc), "sequencer 200:1")
 
