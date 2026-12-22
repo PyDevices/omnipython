@@ -197,7 +197,7 @@ PIN = "pin"
 
 #: Subscription events: the list of a kind's endpoints changed.
 ENDPOINTS = "endpoints"
-#: A kind's device endpoints, labels or states changed.
+#: A kind's device endpoints, labels, states or enabled choices changed.
 DEVICES = "devices"
 #: An endpoint's state changed.
 STATE = "state"
@@ -422,6 +422,9 @@ class Provider:
         """
         raise ValueError("%s can't pair" % self.name)
 
+    def forget(self, local_id):
+        """Forget a peer's pairing if the provider keeps one."""
+
     def recall(self, local_id):
         """An endpoint for *local_id*, chosen before, that `scan` hasn't
         found, or None to leave the choice waiting (the default).
@@ -461,6 +464,7 @@ class Registry:
         self._next = 0  # where a spread poll carries on
         self._found = {}  # provider name -> list of Endpoint
         self._chosen = {}  # kind -> list of ids, the device's choice
+        self._enabled = {}  # kind -> list of ids allowed in the choice
         self._pins = {}  # kind -> list of (owner, ids), the newest last
         self._applied = {}  # kind -> list of ids the providers have started
         self._subs = []  # (kind or None, callback)
@@ -597,6 +601,38 @@ class Registry:
         device = self.find_device(device_id)
         return device.services if device else []
 
+    def enable(self, device_id, service, role, on=True, confirm=False):
+        """Turn a device's service on or off for the given role.
+
+        Turning it on chooses its endpoints for a MANY kind or an empty
+        ONE kind. Turning it off removes them from the choice. Raises
+        `Conflict` if choosing would stop another endpoint and *confirm*
+        is False, or ValueError if the device has no such service.
+        """
+        by_kind = {}
+        for item in self.services(device_id):
+            if item.key == service and item.role == role:
+                by_kind.setdefault(item.kind, []).append(item.endpoint.id)
+        if not by_kind:
+            raise ValueError("%s has no %s service for %s" % (device_id, service, role))
+        self._toggle(by_kind, on, confirm)
+
+    def forget(self, device_id):
+        """Clear a listed device's enabled and chosen endpoints and ask
+        its providers to forget it. An unknown device raises ValueError.
+        """
+        endpoints = [ep for ep in self._device_endpoints() if ep.device == device_id]
+        if not endpoints:
+            raise ValueError("%s isn't found" % device_id)
+        by_kind = {}
+        for ep in endpoints:
+            by_kind.setdefault(ep.kind, []).append(ep.id)
+        self._toggle(by_kind, False)
+        for ep in endpoints:
+            forget = getattr(ep.provider, "forget", None)
+            if forget is not None:
+                forget(ep.local_id)
+
     def _device_endpoints(self, transport=None):
         for provider in self._providers:
             name = getattr(provider, "transport", None)
@@ -618,7 +654,7 @@ class Registry:
             key = service_of(ep.kind)
             role = getattr(ep.provider, "role", None)
             if key is not None and ep.kind in SERVICES[key].get(role, ()):
-                enabled = ep.id in self._chosen.get(ep.kind, ())
+                enabled = ep.id in self._enabled.get(ep.kind, ())
                 services.append(Service(key, role, ep.kind, ep, enabled, ep.state))
         return Device(first.device, first.label, first.provider.transport, state, services)
 
@@ -647,6 +683,11 @@ class Registry:
         return self.find(endpoint_id) or ep
 
     # -- choices ---------------------------------------------------------------
+
+    def enabled(self, kind):
+        """The enabled endpoint ids for *kind*, including those waiting to be found."""
+        _known(kind)
+        return list(self._enabled.get(kind, ()))
 
     def chosen(self, kind):
         """The device's choice for *kind* as a list of ids, found or not, ignoring pins."""
@@ -726,7 +767,7 @@ class Registry:
         """Choose *ids* (one id, a list, or None for nothing) for *kind*, for the whole device.
 
         The providers start the new endpoints and stop the old ones, the
-        choice is saved, and subscribers hear about it. While a pin is in
+        choice is saved and its endpoints enabled. While a pin is in
         force the choice is saved but the pin's endpoints stay in use.
 
         Args:
@@ -740,9 +781,14 @@ class Registry:
             ValueError: more than one id for a `ONE` kind.
         """
         ids = self._make_room(kind, self._ids(kind, ids), confirm)
+        enabled = self.enabled(kind)
+        self._enabled[kind] = _with_ids(enabled, ids)
         self._chosen[kind] = ids
         self._save()
         self._settle(kind)
+        if enabled != self._enabled[kind] and any(
+                ep.kind == kind and ep.id in ids and ep.id not in enabled for ep in self._device_endpoints()):
+            self._notify(DEVICES, kind)
 
     def pin(self, kind, ids, owner, confirm=False):
         """Use *ids* for *kind* while *owner* (an app's name) runs, whatever the device's choice.
@@ -788,21 +834,70 @@ class Registry:
     # -- the store -------------------------------------------------------------
 
     def set_store(self, path):
-        """Save choices in *path* (JSON), and load the ones saved there.
+        """Save and load choices and enabled endpoint ids in *path* (JSON).
 
-        Loaded choices replace the ones in memory for the kinds they name,
-        and providers start them as their endpoints are found.
+        Loaded lists replace the ones in memory for the kinds they name.
+        Choices are always enabled, including those from older stores, and
+        providers start them as their endpoints are found.
         """
         self._store = path
         saved = _load(path)
-        for kind, ids in saved.get("selection", {}).items():
-            if kind in KINDS and isinstance(ids, list):
-                if KINDS[kind] == ONE:
-                    ids = ids[:1]
+        choices = saved.get("selection")
+        enabled = saved.get("enabled")
+        choices = choices if isinstance(choices, dict) else {}
+        enabled = enabled if isinstance(enabled, dict) else {}
+        for kind in _with_ids(choices, enabled):
+            if kind not in KINDS:
+                continue
+            chosen, allowed = choices.get(kind), enabled.get(kind)
+            if not isinstance(chosen, list) and not isinstance(allowed, list):
+                continue
+            if isinstance(chosen, list):
+                ids = chosen[:1] if KINDS[kind] == ONE else chosen
                 self._chosen[kind] = [str(i) for i in ids]
+            before = self.enabled(kind)
+            ids = [str(i) for i in allowed] if isinstance(allowed, list) else before
+            self._enabled[kind] = _with_ids(ids, self._chosen.get(kind, ()))
+            if isinstance(chosen, list):
                 self._settle(kind)
+            if before != self._enabled[kind]:
+                self._notify(DEVICES, kind)
 
     # -- inside ----------------------------------------------------------------
+
+    def _toggle(self, by_kind, on, confirm=False):
+        choices = {}
+        for kind, ids in by_kind.items():
+            chosen = self.chosen(kind)
+            if not on:
+                want = [i for i in chosen if i not in ids]
+            elif KINDS[kind] == MANY:
+                want = _with_ids(chosen, ids)
+            else:
+                want = chosen or ids[:1]
+            if want != chosen:
+                choices[kind] = want
+        if on and not confirm:
+            # A tick can choose more than one kind. Check for refusals first.
+            for kind, want in choices.items():
+                self._make_room(kind, want, False)
+        changed = []
+        for kind, ids in by_kind.items():
+            before = self.enabled(kind)
+            after = _with_ids(before, ids) if on else [i for i in before if i not in ids]
+            if before != after:
+                self._enabled[kind] = after
+                changed.append(kind)
+        if on and confirm:
+            for kind, want in choices.items():
+                self._chosen[kind] = self._make_room(kind, want, True)
+        else:
+            self._chosen.update(choices)
+        self._save()
+        for kind in choices:
+            self._settle(kind)
+        for kind in changed:
+            self._notify(DEVICES, kind)
 
     def _ids(self, kind, ids):
         _known(kind)
@@ -956,10 +1051,18 @@ class Registry:
     def _save(self):
         if self._store:
             by_name = {p.name: p for p in self._providers}
-            keep = {}
-            for kind, ids in self._chosen.items():
-                keep[kind] = [i for i in ids if _kept(by_name, i)]
-            _dump(self._store, {"selection": keep})
+            data = {}
+            for key, source in (("selection", self._chosen), ("enabled", self._enabled)):
+                data[key] = {kind: [i for i in ids if _kept(by_name, i)] for kind, ids in source.items()}
+            _dump(self._store, data)
+
+
+def _with_ids(ids, added):
+    out = list(ids)
+    for i in added:
+        if i not in out:
+            out.append(i)
+    return out
 
 
 def _device_rows(endpoints):
@@ -1030,6 +1133,9 @@ find = registry.find
 devices = registry.devices
 find_device = registry.find_device
 services = registry.services
+enable = registry.enable
+enabled = registry.enabled
+forget = registry.forget
 chosen = registry.chosen
 pinned = registry.pinned
 selection = registry.selection

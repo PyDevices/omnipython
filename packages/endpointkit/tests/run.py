@@ -479,6 +479,89 @@ def t_device_services():
     check(r.find_device(dev.id).services[0].enabled, "the saved choice enables a service")
 
 
+def t_enabled_choices():
+    r = Registry()
+    use = endpointkit.USE
+    first, second = "bt:AABBCC", "bt:DDEEFF"
+    r.register(_DevicePart("audio.in", "Mic", use))
+    r.register(_DevicePart("audio.out", "Speaker", use))
+    r.register(_DevicePart("audio.in", "OtherMic", use, device=second))
+    r.register(_DevicePart("audio.out", "OtherSpeaker", use, device=second))
+    r.register(_DevicePart("audio.in", "Sink", endpointkit.OFFER, device=second))
+    events = []
+    r.subscribe("audio.in", lambda e, k: events.append((e, r.enabled(k))))
+    r.enable(first, "Audio", use)
+    r.enable(second, "Audio", use)
+    check(r.chosen("audio.in") == ["Mic:peer"] and r.enabled("audio.in") == ["Mic:peer", "OtherMic:peer"],
+          "a second ONE device is enabled without replacing the first")
+    check(r.chosen("audio.out") == ["Speaker:peer", "OtherSpeaker:peer"], "MANY selects both devices")
+    check([(s.role, s.enabled) for s in r.services(second) if s.kind == "audio.in"]
+          == [(use, True), (endpointkit.OFFER, False)], "a tick applies only to its role")
+    check((endpointkit.DEVICES, ["Mic:peer", "OtherMic:peer"]) in events, "enabling alone sends DEVICES")
+    r.select("audio.in", "Sink:peer")
+    check("Sink:peer" in r.enabled("audio.in"), "select ticks a service that was off")
+    r.enable(second, "Audio", use, on=False)
+    check(r.chosen("audio.out") == ["Speaker:peer"] and r.enabled("audio.in") == ["Mic:peer", "Sink:peer"],
+          "unticking clears that device's selections and keeps the other role")
+    r.select("audio.in", None)
+    check(r.enabled("audio.in") == ["Mic:peer", "Sink:peer"], "clearing a choice leaves its tick")
+    check(raises(ValueError, r.enable, second, "Keyboard", use) is not None, "unknown service refused")
+
+
+def t_enable_conflict():
+    r = Registry()
+    use = endpointkit.USE
+    peer = "bt:DDEEFF"
+    r.register(_DevicePart("audio.out", "Speaker", use, device=peer))
+    sink = _DevicePart("keys", "Keys", use)
+    mic = _DevicePart("audio.in", "Mic", use, device=peer)
+    sink.items[0].resources = mic.items[0].resources = ("bt.a2dp",)
+    r.register(sink)
+    r.register(mic)
+    r.select("audio.in", None)
+    r.select("audio.out", "waiting:speaker")
+    r.pin("keys", "Keys:peer", "recorder")
+    check(raises(endpointkit.Conflict, r.enable, peer, "Audio", use) is not None,
+          "a tick that would stop a pinned endpoint asks")
+    check(r.enabled("audio.out") == ["waiting:speaker"] and not r.enabled("audio.in"),
+          "a refused multi-kind tick changes neither kind")
+    r.enable(peer, "Audio", use, confirm=True)
+    check("Speaker:peer" in r.chosen("audio.out") and r.chosen("audio.in") == ["Mic:peer"],
+          "confirm keeps the saved choices for both kinds")
+
+
+def t_enabled_store_and_forget():
+    path = tmpfile("enabled")
+    with open(path, "w") as f:
+        f.write('{"selection":{"audio.in":["Mic:peer"]}}')
+    r = Registry(path)
+    check(r.enabled("audio.in") == ["Mic:peer"], "old stores load their choices as enabled before providers")
+    use = endpointkit.USE
+    first, second = "bt:AABBCC", "bt:DDEEFF"
+    mic = r.register(_DevicePart("audio.in", "Mic", use))
+    r.register(_DevicePart("audio.in", "OtherMic", use, device=second))
+    ephemeral = _DevicePart("audio.out", "Ephemeral", use, device=second)
+    ephemeral.remember = False
+    r.register(ephemeral)
+    r.enable(second, "Audio", use)
+    restored = Registry(path)
+    check(restored.enabled("audio.in") == ["Mic:peer", "OtherMic:peer"]
+          and restored.chosen("audio.in") == ["Mic:peer"], "a saved tick survives without becoming a choice")
+    check(not restored.enabled("audio.out") and not restored.chosen("audio.out"), "non-kept endpoints are never saved")
+    forgotten = []
+    mic.forget = forgotten.append
+    r.forget(first)
+    check(forgotten == ["peer"] and not r.chosen("audio.in") and r.enabled("audio.in") == ["OtherMic:peer"],
+          "forget clears both lists and gives the provider the local id")
+    check(Registry(path).enabled("audio.in") == ["OtherMic:peer"], "forget is saved")
+    check(raises(ValueError, r.forget, "bt:unknown") is not None, "an unknown device cannot be forgotten")
+    with open(path, "w") as f:
+        f.write('{"selection":{"audio.in":["Mic:peer"]},"enabled":{"audio.in":["OtherMic:peer"]}}')
+    check(Registry(path).enabled("audio.in") == ["OtherMic:peer", "Mic:peer"],
+          "a choice missing from an enabled list is enabled on load")
+    os.remove(path)
+
+
 def t_device_events():
     r = Registry()
     part = _DevicePart("audio.out", "Speaker", endpointkit.USE)
@@ -510,6 +593,10 @@ def t_module_devices():
         check(any(d.id == dev.id for d in endpointkit.devices("bt"))
               and endpointkit.services(dev.id)[0].endpoint is part.items[0],
               "the module device functions read the module registry")
+        endpointkit.enable(dev.id, "Keyboard", endpointkit.USE)
+        check(part.items[0].id in endpointkit.enabled("keys"), "the module enables a service")
+        endpointkit.forget(dev.id)
+        check(part.items[0].id not in endpointkit.enabled("keys"), "the module forgets a device")
         check(Registry.Device is endpointkit.Device and Registry.Service is endpointkit.Service
               and Registry.DEVICES == endpointkit.DEVICES, "the Registry exposes the device types and event")
     finally:
