@@ -8,12 +8,12 @@ pdwidgets is one pure-Python package. The pip package is called
 for you.
 
 pdwidgets 0.0.27rc2 uses the top-level `inputevents` and `keycodes` modules
-from OmniPython 0.10.0rc31 or later.
+from OmniPython 0.10.0rc32 or later.
 
 ## On a desktop (CPython)
 
 ```bash
-pip install --pre "omnipython-pdwidgets>=0.0.27rc2" "omnipython-desktop>=0.10.0rc31"
+pip install --pre "omnipython-pdwidgets>=0.0.27rc2" "omnipython-desktop>=0.10.0rc32"
 ```
 
 `omnipython-desktop` supplies `board_config`, the module that opens a window and

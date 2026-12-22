@@ -98,7 +98,7 @@ omip.install("wifi_manager")
 
 Install `omnipython` to use `boardweb`, `backends`, `inputevents`, `keycodes`,
 `avmp4mux`, `orientation`, `netsockets` and `boardssdp` as top-level imports.
-OmniPython 0.10.0rc31 is the first release that provides all eight.
+OmniPython 0.10.0rc32 is the first release that provides all eight.
 
 ```python
 import omip
@@ -194,7 +194,7 @@ One command installs the complete desktop stack: all portable OmniPython
 components, the desktop board configuration, and the bundled utility modules.
 
 ```bash
-python -m pip install --pre "omnipython-desktop>=0.10.0rc31"
+python -m pip install --pre "omnipython-desktop>=0.10.0rc32"
 ```
 
 `omnipython-desktop` depends on `omnipython`; no extra is required. Verify the
@@ -203,14 +203,14 @@ board and utility entry points in a fresh environment:
 ```bash
 python -m venv .venv
 . .venv/bin/activate
-python -m pip install --pre "omnipython-desktop>=0.10.0rc31"
+python -m pip install --pre "omnipython-desktop>=0.10.0rc32"
 python -c "import board_config, micropython, mip; print(board_config.__file__)"
 ```
 
 Install only the portable libraries when no desktop board is wanted:
 
 ```bash
-python -m pip install --pre "omnipython>=0.10.0rc31"
+python -m pip install --pre "omnipython>=0.10.0rc32"
 ```
 
 ## Install again to update
