@@ -7,10 +7,13 @@ pdwidgets is one pure-Python package. The pip package is called
 [pygraphics](https://docs.omnipython.org/en/latest/pygraphics/), and pip installs all three
 for you.
 
+pdwidgets 0.0.27rc2 uses the top-level `inputevents` and `keycodes` modules
+from OmniPython 0.10.0rc31 or later.
+
 ## On a desktop (CPython)
 
 ```bash
-pip install omnipython-pdwidgets omnipython-desktop
+pip install --pre "omnipython-pdwidgets>=0.0.27rc2" "omnipython-desktop>=0.10.0rc31"
 ```
 
 `omnipython-desktop` supplies `board_config`, the module that opens a window and
@@ -61,7 +64,7 @@ In PyScript or Pyodide, install the wheel with `micropip` and import it:
 
 ```python
 import micropip
-await micropip.install("omnipython-pdwidgets")
+await micropip.install("omnipython-pdwidgets>=0.0.27rc2", pre=True)
 
 import pdwidgets as pd
 ```

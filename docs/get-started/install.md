@@ -96,8 +96,9 @@ import omip
 omip.install("wifi_manager")
 ```
 
-Install `omnipython` for `boardweb`, `backends`, `inputevents`, `keycodes`,
-`avmp4mux`, `orientation`, `netsockets` and `boardssdp`.
+Install `omnipython` to use `boardweb`, `backends`, `inputevents`, `keycodes`,
+`avmp4mux`, `orientation`, `netsockets` and `boardssdp` as top-level imports.
+OmniPython 0.10.0rc31 is the first release that provides all eight.
 
 ```python
 import omip
@@ -105,14 +106,14 @@ import omip
 omip.install("omnipython")
 ```
 
-Import those modules by their top-level names. `omnipython.__version__` gives
-the installed version. On CPython, `pip install omnipython` provides the same
-imports.
+`omnipython.__version__` gives the installed version. On CPython, the
+[pip install below](#desktop-with-pip) provides the same imports.
 
 If your writable installation still uses dotted imports, install the current
 `omip` and restart the interpreter before updating `omnipython` and the other
-installed families together. If you installed `omnipython-stock`, update that
-package to replace its complete set of files.
+installed families together. Pass `pre=True` to `omip.update()` to include
+release candidates. If you installed `omnipython-stock`, update that package
+to replace its complete set of files.
 
 Board installers live in this repository. Select the matching directory and
 install it from GitHub. `omip` finds its library dependencies on the index:
@@ -193,8 +194,7 @@ One command installs the complete desktop stack: all portable OmniPython
 components, the desktop board configuration, and the bundled utility modules.
 
 ```bash
-python -m pip install \
-  omnipython-desktop
+python -m pip install --pre "omnipython-desktop>=0.10.0rc31"
 ```
 
 `omnipython-desktop` depends on `omnipython`; no extra is required. Verify the
@@ -203,16 +203,14 @@ board and utility entry points in a fresh environment:
 ```bash
 python -m venv .venv
 . .venv/bin/activate
-python -m pip install \
-  omnipython-desktop
+python -m pip install --pre "omnipython-desktop>=0.10.0rc31"
 python -c "import board_config, micropython, mip; print(board_config.__file__)"
 ```
 
 Install only the portable libraries when no desktop board is wanted:
 
 ```bash
-python -m pip install \
-  omnipython
+python -m pip install --pre "omnipython>=0.10.0rc31"
 ```
 
 ## Install again to update

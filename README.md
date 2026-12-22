@@ -8,7 +8,7 @@ and the same program on MicroPython-compatible boards, CircuitPython-compatible
 boards, a desktop, a browser and an Android phone.
 
 ```bash
-pip install omnipython-desktop
+pip install --pre "omnipython-desktop>=0.10.0rc31"
 ```
 
 ```python
