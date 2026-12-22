@@ -20,13 +20,10 @@ firmware.
 | `flappybird.py` (60 frames) | 794 ms, 1.3 fps | 527 ms, 1.9 fps | 645 ms, 1.6 fps |
 
 - **20 sprites and text:** measured on a 400 x 240 game. On the P4, moving
-  sprites allocate enough short-lived objects that a garbage-collection sweep
-  across the 26.7 MB heap lands on more than half the frames: frames without a
-  collection draw in about 34 ms, while collection frames spike to about 700 ms,
-  so expect roughly 449 ms/frame on average (375 ms median). On the S31 and S3,
-  moving matches still (117 ms and 176 ms) because `gamekit` redraws and flips
-  the full canvas every frame regardless of motion, and their smaller heaps
-  collect much faster.
+  sprites trigger garbage-collection pauses across the 26.7 MB heap, pushing
+  the frame time to 375 ms median (449 ms mean). On the S31 and S3, moving
+  matches still (117 ms and 176 ms) because `gamekit` redraws and flips the
+  full canvas every frame regardless of motion.
 - **Rotated SVG:** decoded once, then rotated and scaled per frame with
   `pygraphics.FrameBuffer.blit_blend` (2.9, 4.5, and 7.7 ms for the blit itself
   on the P4, S31, and S3).
