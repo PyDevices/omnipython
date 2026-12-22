@@ -359,6 +359,15 @@ jobs:
         timeout-minutes: 5
         run: python -m unittest discover -s tests -p 'test_usb_device_endpoints.py' -k OnMicroPython -v
 
+      - name: usbdev.host.endpoints on MicroPython
+        working-directory: omnipython
+        env:
+          OMNIPYTHON_MICROPYTHON: >-
+            ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
+          OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
+        timeout-minutes: 5
+        run: python -m unittest discover -s tests -p 'test_usb_host_endpoints.py' -k OnMicroPython -v
+
       - name: multimer background tasks on MicroPython
         working-directory: omnipython
         env:
