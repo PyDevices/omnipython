@@ -162,6 +162,11 @@ its services or an empty list. A `Service` has `key`, `role`, `kind`,
 `endpoint`, `enabled` and `state`. Each endpoint with a mapped kind and
 role contributes one service. `Service.enabled` reflects the endpoint's saved tick.
 
+Pass `include_saved=True` to `devices` or `find_device` to include absent
+devices with a saved `name` setting. Each has state `UNAVAILABLE`, an empty
+service list and a transport taken from its id prefix. Clearing the saved
+name removes the absent row.
+
 Call `enable(device_id, service, role)` to turn on a service, using a name
 from `SERVICES` such as `"Audio"` and a role of `USE` or `OFFER`. It chooses
 the endpoint for a `MANY` kind or when a `ONE` kind has no choice yet. A
@@ -178,11 +183,19 @@ These functions are also on `Registry`.
 
 The JSON store has an `enabled` map beside `selection`, both keyed by kind.
 Older stores enable their saved choices when loaded. The provider's
-retention rules apply to both maps.
+retention rules apply to both maps in a file store.
+
+Pass a decoded store with `selection`, `enabled` and `devices` to
+`set_store` to restore state from your own storage. It adds the saved
+ticks to the current ones, including ticks for absent endpoints. Choices
+that conflict are skipped while their saved ticks are kept. Pass
+`on_save=save` to receive the full store as a dict on each save, once for
+a batch that saves. Importing alone makes no writes, and a dict passed
+without a callback keeps the existing writer.
 
 Subscribe to a kind, or pass `None` for all kinds, and watch for `DEVICES`
-when a kind's device endpoints, labels or states change. These names are
-also on `Registry`.
+when a kind's device endpoints, labels or states change. A saved name
+change sends `DEVICES` with kind `None` to subscribers watching all kinds.
 
 Install on a board with `mip`:
 

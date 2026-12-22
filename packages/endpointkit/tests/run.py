@@ -261,6 +261,80 @@ def t_store_filters_restored_ids():
         os.remove(path)
 
 
+def t_import_store():
+    r = Registry()
+    r.register(FakeProvider("keys", "keys", [("peer", "Keyboard")], ("radio",)))
+    speaker = r.register(FakeProvider("audio.out", "speaker", [("peer", "Speaker")], ("radio",)))
+    r.select("keys", "keys:peer")
+    r.select("midi.in", "runtime:peer")
+    snapshots = []
+    r.set_store({
+        "selection": {"audio.out": ["speaker:peer"], "midi.in": ["late:peer"]},
+        "enabled": {"audio.out": ["speaker:peer"], "midi.in": ["late:peer", "absent:tick"]},
+        "devices": {"bt:peer": {"name": "Studio"}},
+    }, on_save=snapshots.append)
+    check(not snapshots and not speaker.started and not r.chosen("audio.out"),
+          "import skips a conflicting choice without saving or starting it")
+    check(r.chosen("keys") == ["keys:peer"] and r.enabled("audio.out") == ["speaker:peer"],
+          "import keeps the existing choice and restores the rejected choice's tick")
+    check(r.chosen("midi.in") == ["late:peer"]
+          and r.enabled("midi.in") == ["runtime:peer", "late:peer", "absent:tick"],
+          "decoded ticks are unioned with existing ones, including absent ids")
+    late = FakeProvider("midi.in", "late", [("peer", "Pad")])
+    late.keeps = lambda local_id: False
+    r.register(late)
+    check(not late.started and not r.chosen("midi.in") and "late:peer" in r.enabled("midi.in"),
+          "a late provider can reject a restored choice while its decoded tick remains")
+    r.set_store({"devices": {"bt:peer": {"gain": 1}}})
+    check(not snapshots, "a second import makes no writes")
+    with r.batch():
+        r.set_device_setting("bt:peer", "gain", 2)
+        r.select("midi.in", "runtime:peer")
+    check(len(snapshots) == 1 and snapshots[0]["selection"]["midi.in"] == ["runtime:peer"]
+          and snapshots[0]["enabled"]["midi.in"] == ["runtime:peer", "late:peer", "absent:tick"]
+          and snapshots[0]["devices"] == {"bt:peer": {"name": "Studio", "gain": 2}},
+          "a batch sends one full snapshot to the existing writer")
+    r.set_device_setting("bt:peer", "gain", 3)
+    check(len(snapshots) == 2 and snapshots[0]["devices"]["bt:peer"]["gain"] == 2,
+          "a standalone save sends a fresh snapshot")
+
+
+def t_import_keeps_file_writer():
+    path = tmpfile("import-writer")
+    r = Registry(path)
+    r.set_store({"devices": {"bt:peer": {"name": "Studio"}}})
+    check(Registry(path).device_setting("bt:peer", "name") is None, "import leaves the file untouched")
+    r.select("midi.in", "keys:peer")
+    try:
+        check(Registry(path).device_setting("bt:peer", "name") == "Studio", "later saves use the file")
+    finally:
+        os.remove(path)
+
+
+def t_saved_devices():
+    r = Registry()
+    events = []
+    r.subscribe(None, lambda event, kind: events.append((event, kind)))
+    peer = "bt:AABBCC"
+    r.set_store({"devices": {peer: {"name": "Studio"}, "usb:port": {"keep_on_start": True}}})
+    dev = r.find_device(peer, include_saved=True)
+    check(not r.devices() and r.find_device(peer) is None and dev is not None
+          and (dev.name, dev.transport, dev.state, dev.services) == ("Studio", "bt", endpointkit.UNAVAILABLE, []),
+          "saved rows are opt-in and have a name and transport without services")
+    check(ids(r.devices("bt", include_saved=True)) == [peer] and not r.devices("usb", include_saved=True),
+          "saved rows match the transport and need a name")
+    part = r.register(_DevicePart("audio.out", "Speaker", endpointkit.USE))
+    check(ids(r.devices(include_saved=True)) == [peer] and r.find_device(peer, include_saved=True).services,
+          "a live device takes the place of the saved row")
+    r.unregister(part)
+    events[:] = []
+    r.set_device_setting(peer, "name", "Office")
+    check(r.find_device(peer, include_saved=True).name == "Office", "a rename changes the saved row")
+    r.set_device_setting(peer, "name", None)
+    check(r.find_device(peer, include_saved=True) is None and not r.devices(include_saved=True)
+          and events == [(endpointkit.DEVICES, None)] * 2, "renaming and clearing notify device subscribers")
+
+
 def t_store_forgets():
     path = tmpfile("forget")
     r = Registry(path)
