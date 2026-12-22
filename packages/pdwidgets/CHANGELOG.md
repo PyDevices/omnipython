@@ -1,3 +1,7 @@
+## v0.0.27rc2 (2026-12-22)
+
+- pdwidgets uses the top-level `inputevents` and `keycodes` modules. PyPI installs require OmniPython 0.10.0rc33 or later.
+
 ## v0.0.27rc1 (2026-12-14)
 
 - Needs omnipython 0.9.1rc4 or later: `events` and `keys` now come from the `omnipython` package
