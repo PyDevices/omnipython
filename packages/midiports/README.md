@@ -264,6 +264,13 @@ A synth or anything else in the same program can be a port too:
 own then registers without an error. The backend is anything that lists and
 opens ports, as [`endpoints.HostMidi`](midiports/endpoints.py) describes.
 
+Call `endpointkit.devices("midi")` to list MIDI devices and their services.
+The two directions of a port share a device ID when the backend identifies
+them together. On Windows and Web MIDI, a name that is unique in each
+direction can join the two directions. The board's own MIDI links offer
+services. Its USB MIDI directions appear with its other offers on **USB port**
+(`usb:local`).
+
 ## In a browser
 
 Python running in Pyodide reaches MIDI devices through Web MIDI. The browser

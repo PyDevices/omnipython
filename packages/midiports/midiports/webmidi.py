@@ -812,6 +812,9 @@ def changes():
     return _page_access().changes()
 
 
+_directional_ids = True
+
+
 def available():
     """Every connected port the page may use, both directions, as ``PortInfo``.
 

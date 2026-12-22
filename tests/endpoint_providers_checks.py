@@ -135,6 +135,33 @@ def t_merged_sysex():
     check(got == [note, sysex, None], "merged read() hands a 300-byte SysEx out whole")
 
 
+def t_midi_devices():
+    from midiports import IN, OUT
+    from midiports.endpoints import HostMidi
+
+    r = Registry()
+    backend = FakeMidiBackend()
+    backend.ports += [backend.PortInfo("shared", "Controller", way) for way in (IN, OUT)]
+    r.register(HostMidi(IN, backend, rescan_ms=0))
+    r.register(HostMidi(OUT, backend, rescan_ms=0))
+    device_id = "midi:fakemidi:shared"
+    check({(s.kind, s.role) for s in r.services(device_id)}
+          == {("midi.in", endpointkit.USE), ("midi.out", endpointkit.USE)}, "one MIDI controller, two used directions")
+    check(len(r.devices("midi")) == 6, "different MIDI ports keep separate devices")
+    backend.ports[-1] = backend.PortInfo("replacement", "Controller", OUT)
+    r.poll()
+    check(len(r.services(device_id)) == 1, "changed identity reaches the registry even with the same label")
+
+    backend._directional_ids = True
+    r = Registry()
+    r.register(HostMidi(IN, backend))
+    r.register(HostMidi(OUT, backend))
+    check(len(r.services("midi:fakemidi:name:Controller")) == 2, "a unique name joins direction-specific IDs")
+    backend.ports.append(backend.PortInfo("out:2", "Pad", OUT))
+    r.refresh("midi.out")
+    check(len(r.services("midi:fakemidi:id:out:2")) == 1, "duplicate names in either direction stay separate")
+
+
 def t_midi():
     from midiports import IN, OUT
     from midiports.endpoints import FanOut, HostMidi, Merged
@@ -261,6 +288,11 @@ def t_board_midi():
         check(labels == ["Connected USB host", "Paired device over Bluetooth", "MIDI socket"], "each by the other end's name: %r" % labels)
         roles = [ep.caps.get("role") for ep in r.endpoints("midi.out")]
         check(roles == ["device", "device", None], "USB and Bluetooth are the board's device side: %r" % roles)
+        for device_id, transport in (("usb:local", "usb"), ("midi:ble-device:0", "midi"), ("midi:uart:0", "midi")):
+            device = r.find_device(device_id)
+            check(device is not None and device.transport == transport, "the board has a device for " + device_id)
+            check({(s.kind, s.role) for s in r.services(device_id)}
+                  == {("midi.in", endpointkit.OFFER), ("midi.out", endpointkit.OFFER)}, "the link offers both MIDI directions")
         check(board.opened == {}, "listing opens nothing")
         kept = [p.name for p in r.providers("midi.in") if p.remember]
         check(kept == ["uart-midi-in"], "only the MIDI socket's choice is kept across a restart: %r" % kept)

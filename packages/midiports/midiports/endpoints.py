@@ -142,12 +142,18 @@ class HostMidi(endpointkit.Provider):
         self.backend = backend or _backend()
         if self.backend is None:
             raise OSError("no MIDI ports on %s" % sys.platform)
-        name = getattr(self.backend, "NAMES", {}).get(direction)
+        names = getattr(self.backend, "NAMES", {})
+        backend_name = getattr(self.backend, "__name__", None)
+        where = backend_name.rsplit(".", 1)[-1] if backend_name else names.get(IN) or names.get(OUT)
+        name = names.get(direction)
         if name is None:
-            where = self.backend.__name__.rsplit(".", 1)[-1]
             name = "%s-midi-%s" % (where, direction)
         endpointkit.Provider.__init__(self, "midi.in" if direction == IN else "midi.out", name)
         self.direction = direction
+        self._device_prefix = "midi:" + where + ":"
+        self._fixed_device = getattr(self.backend, "_fixed_device", None)
+        self.transport = self._fixed_device.split(":", 1)[0] if self._fixed_device else "midi"
+        self.role = endpointkit.OFFER if getattr(self.backend, "_offers_midi", False) else endpointkit.USE
         #: Whether a store keeps this provider's choices across a restart.
         self.remember = getattr(self.backend, "REMEMBER", True)
         self.rescan_ms = rescan_ms
@@ -189,7 +195,15 @@ class HostMidi(endpointkit.Provider):
         is_synth = getattr(self.backend, "synth_name", None) if self.direction == OUT else None
         synths = []
         ports = []
-        for info in self.backend.available():
+        available = self.backend.available()
+        counts = {}
+        by_name = getattr(self.backend, "_directional_ids", False)
+        if by_name:
+            for info in available:
+                key = (info.name, info.direction)
+                counts[key] = counts.get(key, 0) + 1
+        port_key = getattr(self.backend, "_device_port", None)
+        for info in available:
             if info.direction != self.direction:
                 continue
             local = str(info.id) if by_id else info.name
@@ -201,13 +215,23 @@ class HostMidi(endpointkit.Provider):
             state = self._state(local, info)
             label = info.name if by_id else local
             port_caps = dict(caps) if caps else {}
+            device = self._fixed_device
+            if device == "usb:local":
+                port_caps["device_name"] = "USB port"
+            if device is None:
+                key = str(info.id) if port_key is None else port_key(info)
+                if by_name:
+                    # Some hosts assign unrelated IDs to the two directions.
+                    same_name = info.name and all(counts.get((info.name, way), 0) <= 1 for way in (IN, OUT))
+                    key = "name:" + info.name if same_name else "id:" + key
+                device = self._device_prefix + key
             if is_synth is not None and is_synth(info.name):
                 # The computer's own synth is this page's "Board synth", listed first.
                 port_caps["synth"] = True
                 label = "Board synth (%s)" % info.name
-                synths.append(self.endpoint(local, label, state, caps=port_caps))
+                synths.append(self.endpoint(local, label, state, caps=port_caps, device=device))
             else:
-                ports.append(self.endpoint(local, label, state, caps=port_caps or None))
+                ports.append(self.endpoint(local, label, state, caps=port_caps or None, device=device))
         found.extend(synths)
         found.extend(ports)
         help_for_none = getattr(self.backend, "no_output", None)
@@ -216,7 +240,7 @@ class HostMidi(endpointkit.Provider):
         if self.direction == OUT and help_for_none is not None and not synths and not sounds and allow is None:
             found.append(self.endpoint(NONE, "No MIDI output", endpointkit.UNAVAILABLE, caps={"why": help_for_none()}))
         self._infos = infos
-        self._seen = [(ep.id, ep.state) for ep in found] + ([allow.caps["why"]] if allow is not None else [])
+        self._seen = [(ep.id, ep.label, ep.state, ep.device) for ep in found] + ([allow.caps["why"]] if allow is not None else [])
         return found
 
     def _state(self, local, info):
