@@ -14,4 +14,4 @@
 #   python3 scripts/release_interpreters/sources.py bump
 # and commit the result. docs/publishing.md has the rest.
 omnipython-builds   https://github.com/PyDevices/omnipython-builds.git   f2ddfb4f36fc1adca073b3882c0a6652fb40e383
-omnipython-lvgl         https://github.com/PyDevices/omnipython-lvgl.git         eb813289d27524903b7bab75baada3096e2c2621
+omnipython-lvgl         https://github.com/PyDevices/omnipython-lvgl.git         ef29286efe50574f507f956ad7ac39fafe3a5bcd
