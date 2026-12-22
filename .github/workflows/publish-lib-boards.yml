@@ -42,6 +42,7 @@ jobs:
 
   request-library-publication:
     needs: version
+    if: vars.PACKAGE_MOVE_HOLD != 'true'
     uses: PyDevices/.github/.github/workflows/reusable-request-mip-publication.yml@publishing-v34
     with:
       release-ref: ${{ github.sha }}

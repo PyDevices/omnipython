@@ -27,7 +27,7 @@ jobs:
     with:
       build-kind: omnipython-multi
       distribution-name: omnipython
-      mip-profile: omnipython
+      mip-profile: ${{ vars.PACKAGE_MOVE_HOLD != 'true' && 'omnipython' || '' }}
       # Every version goes to production PyPI too; the pypi job below uploads.
       pypi-publish: true
       release-ref: ${{ inputs.release-ref }}
@@ -101,6 +101,7 @@ jobs:
     # omnipython-release event, builds this tag with the apps release its
     # lib-lock.json pins into the browser runtime, and publishes the page.
     needs: publish
+    if: vars.PACKAGE_MOVE_HOLD != 'true'
     runs-on: ubuntu-latest
     permissions: {}
     steps:

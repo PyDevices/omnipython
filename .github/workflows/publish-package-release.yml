@@ -54,6 +54,11 @@ jobs:
 
   build:
     needs: resolve
+    # During the move, run pdwidgets from its tag after the core wheel reaches PyPI.
+    if: >-
+      vars.PACKAGE_MOVE_HOLD != 'true'
+      || needs.resolve.outputs.package != 'pdwidgets'
+      || github.event_name == 'workflow_dispatch'
     uses: PyDevices/.github/.github/workflows/reusable-build-pure-python-distribution.yml@publishing-v34
     with:
       distribution-name: ${{ needs.resolve.outputs.distribution }}
@@ -107,6 +112,7 @@ jobs:
     # mip index's palettes and pdwidgets profiles are locked to the archived
     # repositories, so these ask the library index alone.
     needs: [resolve, build]
+    if: vars.PACKAGE_MOVE_HOLD != 'true' || needs.resolve.outputs.package != 'pdwidgets'
     uses: PyDevices/.github/.github/workflows/reusable-request-mip-publication.yml@publishing-v34
     with:
       release-ref: ${{ needs.resolve.outputs.tag }}
