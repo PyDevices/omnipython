@@ -188,8 +188,8 @@ def check_default_port_permission_error():
             return socket.getaddrinfo(host, 0)
 
     tried = []
-    pool = boardweb.sockets.pool
-    boardweb.sockets.pool = Ports
+    pool = netsockets.pool
+    netsockets.pool = Ports
     try:
         try:
             boardweb.start(bind="127.0.0.1")
@@ -202,7 +202,7 @@ def check_default_port_permission_error():
     finally:
         if boardweb.server() is not None:
             boardweb.server().close()
-        boardweb.sockets.pool = pool
+        netsockets.pool = pool
 
 
 class _AbortedAccept:
