@@ -1,3 +1,8 @@
+## v0.10.0rc33 (2026-12-22)
+
+- Stack: list Media Player, Text Editor and Setup (#1521)
+- wifi_manager: offer Android sign-in on ESP32 setup Wi-Fi (#1519)
+
 ## v0.10.0rc32 (2026-12-22)
 
 - lib-lock: pin the pymunk native module at pymunk-v0.1.0 (#1522)
