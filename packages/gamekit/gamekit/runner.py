@@ -335,10 +335,13 @@ class Game:
         display = self.display
         if self._direct is not None:
             # The canvas is the display's back buffer: flip it, then draw into the new one.
+            # A frame that draws nothing still shows the last picture, not the one from two flips ago.
+            canvas.sync()
             display.show_nowait()
             display.wait_shown()
-            self._direct = display.framebuffers()[0]
-            canvas.rebind(self._direct)
+            back, front = display.framebuffers()[:2]
+            self._direct = back
+            canvas.rebind(back, sync_from=front)
             return
         display.blit_rect(canvas.buf, 0, 0, canvas.screen_w, canvas.screen_h)
         show = getattr(display, "show", None)

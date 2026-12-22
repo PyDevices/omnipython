@@ -226,6 +226,7 @@ class Screen:
         top = rgba(color)
         bottom = rgba(gcolor)
         rows = canvas.out_h
+        canvas.covered()
         for r in range(rows):
             c = tuple((top[i] * (rows - 1 - r) + bottom[i] * r) // max(1, rows - 1) for i in range(3))
             canvas.fb.fill_rect(canvas.ox, canvas.oy + r, canvas.out_w, 1, ((c[0] & 0xF8) << 8) | ((c[1] & 0xFC) << 3) | (c[2] >> 3))
