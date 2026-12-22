@@ -59,11 +59,11 @@ package needs still goes in `/lib`. Given a target that isn't a `lib` folder,
 such as `/flash`, the package's folder goes inside it, `/flash/apps/home`, and
 what it needs goes in `/flash/lib`.
 
-`omnipython-stock` is the part of OmniPython that runs on stock MicroPython and
-CircuitPython firmware. Once it's installed, a package that needs `omnipython`,
-as every board config does, takes its libraries from it: omip skips
-`omnipython` rather than install the released libraries over it.
-`omip.install("omnipython")` installs it regardless.
+`omnipython-stock` supplies packages for stock MicroPython and CircuitPython
+firmware. When its installed files satisfy a dependency such as `omnipython`,
+omip uses that copy. To request the indexed `omnipython` package explicitly,
+use `omip.install("omnipython", force=True)`. This forces the named package
+only. A dependency can still use a copy supplied by stock or frozen firmware.
 
 omip keeps a record of what it installed, so a program can say which version a
 board has and `uninstall` knows which files to take away. Each package gets a

@@ -28,9 +28,9 @@ sends one frame and shows a send to an absent peer failing.
 
 ## Install
 
-medialink comes with OmniPython: OmniPython firmware has it built in,
-`omip.install("omnipython")` puts it on a board, and `pip install omnipython`
-on a computer. Finding a peer by name uses the `mdns` module
+OmniPython firmware includes `medialink`. Use `omip.install("medialink")`
+on a board or `pip install omnipython` on a computer. Finding a peer by name
+uses the `mdns` module
 ([mdns](mdns.md)), OmniPython's `boardssdp`, or both. `mdns` is built into
 CircuitPython and into MicroPython firmware that carries it, and comes from
 `omnipython-desktop` with python-zeroconf on CPython. `boardssdp` comes with

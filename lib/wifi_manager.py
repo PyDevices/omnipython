@@ -83,13 +83,11 @@ tries it at every boot even though scans can't see it.
 
 Install
 -------
-It is part of the ``omnipython`` package, so a firmware that freezes
-OmniPython already has it.  Otherwise, on MicroPython::
+OmniPython firmware includes ``wifi_manager``. On other MicroPython or
+CircuitPython firmware, connect to Wi-Fi and install it::
 
     import omip
-    omip.install("omnipython")
-
-CircuitPython: copy this file to ``/lib``.
+    omip.install("wifi_manager")
 
 ``docs/guides/wifi.md`` shows it in three kinds of app: one that needs the
 network, one that works without it, and one that turns Wi-Fi on only for

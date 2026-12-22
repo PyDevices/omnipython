@@ -9,11 +9,10 @@ appdev.lvgl - LVGL displaydev/input wiring and event loop for PyDevices.
 Call ``start()`` to wire LVGL to the app's display; importing does nothing
 else. It lives in PyDevices/omnipython (``lib/appdev/lvgl.py``) because it is
 OmniPython plumbing: it needs ``appdev``, ``displaydev``, ``inputevents``, ``keycodes``,
-``multimer`` and the ``board_config`` idiom, and ships with them in the
-``omnipython`` mip package, the ``omnipython`` wheel and the frozen
-``omnipython`` module. The LVGL bindings (lvgl-bindings and the lvgl-micropython,
-lvgl-circuitpython and lvgl-python consumers) carry only ``lvgl`` itself and
-``fs_driver``, so anyone can use them with plumbing of their own.
+``multimer`` and a ``board_config``. On a board, ``omip.install("appdev")``
+installs the coordinator with its Python dependencies. The ``omnipython``
+wheel and OmniPython firmware also include it. The LVGL bindings carry
+``lvgl`` and ``fs_driver`` for programs that set up their own display.
 
 ``start()`` uses the app you pass, or the active `appdev.App`, or makes
 one from ``board_config`` when no app exists yet. The selected

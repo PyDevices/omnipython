@@ -18,7 +18,7 @@ pip install omnipython
 
 `omnipython` is one distribution covering the whole core `lib/` tree, so this
 also installs `inputevents`, `keycodes`, `appdev`, `multimer`, `audiodev`, and
-`boarddev`. MIP ships the same set as one `omnipython` package.
+`boarddev`.
 
 For desktop SDL, also install [`omnipython-desktop`](https://pypi.org/project/omnipython-desktop/) the same way (bundles `_sdl2` and the desktop `board_config`). For PyGame, install `pygame-ce` from PyPI (`import pygame`).
 
@@ -27,7 +27,7 @@ For desktop SDL, also install [`omnipython-desktop`](https://pypi.org/project/om
 ```python
 import omip
 
-omip.install("omnipython")
+omip.install("displaydev")
 ```
 
 `omip` comes with OmniPython firmware. On other MicroPython firmware, run

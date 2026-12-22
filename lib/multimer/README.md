@@ -16,15 +16,14 @@ For a complete program to start from, see [multimer_simpletest.py](https://githu
 pip install omnipython
 ```
 
-`omnipython` is one distribution covering the whole core `lib/` tree. MIP
-ships the same set as one `omnipython` package.
+`omnipython` is one distribution covering the whole core `lib/` tree.
 
 ### MicroPython (MIP)
 
 ```python
 import omip
 
-omip.install("omnipython")
+omip.install("multimer")
 ```
 
 `omip` comes with OmniPython firmware. On other MicroPython firmware, run
