@@ -500,6 +500,7 @@ class Registry:
         self._applied = {}  # kind -> list of ids the providers have started
         self._subs = []  # (kind or None, callback)
         self._store = None
+        self._device_settings = {}
         self._batch_depth = 0
         self._batch_kinds = []
         self._batch_events = None
@@ -522,6 +523,8 @@ class Registry:
         for p in self._providers:
             if p.name == provider.name:
                 raise ValueError("a provider named %r is already registered" % provider.name)
+        if KINDS[provider.kind] == ONE and provider.kind in self._chosen:
+            self._chosen[provider.kind] = self._chosen[provider.kind][:1]
         self._providers.append(provider)
         self._found[provider.name] = []
         if getattr(provider, "scan_on_register", True):
@@ -887,6 +890,8 @@ class Registry:
         """
         self._store = path
         saved = _load(path)
+        devices = saved.get("devices", {})
+        self._device_settings = devices if isinstance(devices, dict) else {}
         choices = saved.get("selection")
         enabled = saved.get("enabled")
         choices = choices if isinstance(choices, dict) else {}
@@ -898,10 +903,12 @@ class Registry:
             if not isinstance(chosen, list) and not isinstance(allowed, list):
                 continue
             if isinstance(chosen, list):
-                ids = chosen[:1] if KINDS[kind] == ONE else chosen
-                self._chosen[kind] = [str(i) for i in ids]
+                ids = [str(i) for i in chosen]
+                ids = [i for i in ids if self._device_keeps(i)]
+                self._chosen[kind] = ids[:1] if KINDS[kind] == ONE else ids
             before = self.enabled(kind)
             ids = [str(i) for i in allowed] if isinstance(allowed, list) else before
+            ids = [i for i in ids if self._device_keeps(i)]
             self._enabled[kind] = _with_ids(ids, self._chosen.get(kind, ()))
             if isinstance(chosen, list):
                 self._settle(kind)
@@ -1154,15 +1161,37 @@ class Registry:
                 except Exception as exc:  # noqa: BLE001 - one subscriber can't stop the rest
                     _report("subscriber", kind, exc)
 
+    def _usb_kept_on(self):
+        usb = self._device_settings.get("usb:local")
+        return isinstance(usb, dict) and usb.get("keep_on_start") is True
+
+    def _set_usb_keep_on_start(self, enabled):
+        settings = self._device_settings
+        old = settings.get("usb:local")
+        usb = dict(old) if isinstance(old, dict) else {}
+        usb["keep_on_start"] = enabled
+        settings["usb:local"] = usb
+        try:
+            self._save()
+        except Exception:
+            if old is None:
+                del settings["usb:local"]
+            else:
+                settings["usb:local"] = old
+            raise
+
+    def _device_keeps(self, endpoint_id):
+        return not endpoint_id.startswith("usb-device-") or self._usb_kept_on()
+
     def _save(self):
         if self._batch_depth:
             self._batch_save = True
             return
         if self._store:
             by_name = {p.name: p for p in self._providers}
-            data = {}
+            data = {"devices": self._device_settings}
             for key, source in (("selection", self._chosen), ("enabled", self._enabled)):
-                data[key] = {kind: [i for i in ids if _kept(by_name, i)] for kind, ids in source.items()}
+                data[key] = {kind: [i for i in ids if self._device_keeps(i) and _kept(by_name, i)] for kind, ids in source.items()}
             _dump(self._store, data)
 
 

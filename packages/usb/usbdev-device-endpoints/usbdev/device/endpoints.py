@@ -69,8 +69,8 @@ else the board plays. The host's volume and mute set the board's volume
 and its microphone's gain. 48 kHz stereo, 16-bit, both ways.
 
 USB roles start off by default. A program that wants its active roles
-saved for the next start can set `port.keep_on_start` before saving its
-choices.
+saved across starts can set `port.keep_on_start` once the registry store
+is configured.
 
 Another USB function can join the port with `Port.add` and leave with
 `Port.remove`, under a key of its own, so it runs beside these rather than
@@ -98,8 +98,6 @@ import sys
 import endpointkit
 from endpointkit import device as devside
 
-
-_defer_settlement = getattr(endpointkit, "_defer_settlement", None)
 import multimer
 from multimer import asleep_ms, background, hold, sleep_ms, ticks_add, ticks_diff, ticks_ms
 import usb.device
@@ -161,30 +159,62 @@ class Port:
         self.functions = {}   # key -> interface
         self.order = []
         self._itfs = None     # the device's interfaces as this port last started them
+        self._staging = False
         self._before = None   # active functions before the first staged change
         self._release_after = []
         self._failure = None
-        #: Whether active roles are eligible to be saved for the next start.
-        self.keep_on_start = False
+        self._registry = None
+        self._keep_on_start = False
         #: How many times a program has taken the port over (`displaced`).
         self.lost = 0
 
-    def add(self, key, interface):
+    @property
+    def keep_on_start(self):
+        """Whether the registry store restores active USB roles on later starts."""
+        if self._registry is None:
+            return self._keep_on_start
+        return self._registry._usb_kept_on()
+
+    @keep_on_start.setter
+    def keep_on_start(self, enabled):
+        enabled = bool(enabled)
+        if self._registry is None:
+            self._keep_on_start = enabled
+        elif enabled != self.keep_on_start:
+            self._registry._set_usb_keep_on_start(enabled)
+
+    @property
+    def last_failure(self):
+        """The latest staged restart's failure as a one-item tuple, or None."""
+        return self._failure
+
+    def add(self, key, interface, *, defer=False):
         """Run *interface* on the port under *key*, beside the others.
 
+        Registry providers stage changes until `settled`. A restart failure
+        then reaches the affected endpoint as its error.
+
+        Args:
+            key (str): the function's key on the port.
+            interface: the USB interface to add.
+            defer (bool): stage the change for a provider's `settled` call.
+
         Raises:
-            ValueError: the port has too few endpoints left for it (the
-                message says how many); the others keep running.
-            OSError: the USB host has this board's one USB port (`HOST_BUSY`);
-                nothing changes.
+            ValueError: an immediate restart has too few endpoints left.
+                The previous interfaces keep running.
+            OSError: the USB host has this board's one port (`HOST_BUSY`).
         """
         if _host_has_port():
             raise OSError(HOST_BUSY)
-        before = (dict(self.functions), list(self.order))
-        if key not in self.order:
+        staged = self._staging or defer
+        if staged:
+            self._mark_dirty()
+        else:
+            before = (dict(self.functions), list(self.order))
+        if key not in self.functions:
             self.order.append(key)
         self.functions[key] = interface
-        if self._defer(before[0]):
+        if staged:
             return
         try:
             self.restart()
@@ -193,25 +223,32 @@ class Port:
             self.restart()
             raise
 
-    def remove(self, key):
-        """Take *key*'s interface off the port; the others keep running."""
+    def remove(self, key, *, defer=False):
+        """Take *key*'s interface off the port.
+
+        Registry providers stage changes until `settled`, which reports
+        restart failures on the affected endpoints.
+
+        Args:
+            key (str): the function to remove.
+            defer (bool): stage the change for a provider's `settled` call.
+        """
         if key not in self.functions:
             return
-        delayed = self._defer(self.functions)
+        staged = self._staging or defer
+        if staged:
+            self._mark_dirty()
         del self.functions[key]
         self.order.remove(key)
-        if not delayed:
+        if not staged:
             self.restart()
 
-    def _defer(self, before):
-        if _defer_settlement is None or not _defer_settlement(self):
-            return False
+    def _mark_dirty(self):
         if self._before is None:
-            self._before = dict(before)
-        return True
+            self._before = dict(self.functions)
 
     def settled(self):
-        """Restart once with the functions staged in the registry batch."""
+        """Restart once with the staged functions, if any changed."""
         before, self._before = self._before, None
         if before is None:
             return
@@ -290,6 +327,7 @@ def _device_itfs():
 
 #: The port every provider here shares.
 port = Port()
+port._registry = endpointkit.registry
 
 
 class DeviceProvider(endpointkit.Provider):
@@ -319,7 +357,8 @@ class DeviceProvider(endpointkit.Provider):
         return self.port.keep_on_start and self.name + ":" + local_id != self.off_id()
 
     def settled(self):
-        failure = self.port._failure
+        self.port.settled()
+        failure = self.port.last_failure
         if failure is None or failure is self._port_failure:
             return
         self._port_failure = failure
@@ -385,6 +424,13 @@ class DeviceProvider(endpointkit.Provider):
         """Forget the function, which a program's own start of the port took off it."""
 
     def apply(self, endpoint, chosen):
+        staging, self.port._staging = self.port._staging, True
+        try:
+            self._apply_selection(endpoint, chosen)
+        finally:
+            self.port._staging = staging
+
+    def _apply_selection(self, endpoint, chosen):
         if chosen and not self.on:
             self.turn_on()
             self.on = True
@@ -528,7 +574,7 @@ class StorageOut(DeviceProvider):
         self.mode = None
         self._release()
 
-    def apply(self, endpoint, chosen):
+    def _apply_selection(self, endpoint, chosen):
         if endpoint.local_id == self.OFF:
             if chosen and self.mode is not None:
                 self.on = False
@@ -787,14 +833,14 @@ class CameraOut(_TaskOut):
     def off_id(self):
         return self.name + ":" + self.OFF
 
-    def apply(self, endpoint, chosen):
+    def _apply_selection(self, endpoint, chosen):
         if endpoint.local_id == self.OFF:
             if chosen and self.on:
                 self.on = False
                 self.turn_off()
             self._seen = None
             return
-        DeviceProvider.apply(self, endpoint, chosen)
+        DeviceProvider._apply_selection(self, endpoint, chosen)
 
     def turn_on(self):
         from usbdev.device.video import CameraInterface
@@ -1051,7 +1097,7 @@ class SoundCardOut(_TaskOut):
                 self.out.service()
         return DeviceProvider.poll(self)
 
-    def apply(self, endpoint, chosen):
+    def _apply_selection(self, endpoint, chosen):
         way = endpoint.local_id
         if way == self.OFF:
             if chosen and self.on:
@@ -1395,7 +1441,8 @@ def register(registry=None, card=None, camera=None, audio_out=None, pcm_in=None)
     """
     if not _can_be_device():
         raise OSError("this firmware can't be a USB device")
-    reg = registry if registry is not None else endpointkit
+    reg = registry if registry is not None else endpointkit.registry
+    port._registry = reg
     made = []
     try:
         import usb_hid

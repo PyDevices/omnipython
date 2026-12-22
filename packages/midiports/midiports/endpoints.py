@@ -314,9 +314,9 @@ class HostMidi(endpointkit.Provider):
 
     def settled(self):
         error = getattr(self.backend, "settlement_error", None)
-        if error is not None and self.open:
+        if error is not None:
             message = error()
-            if message:
+            if message and self.open:
                 self.stop()
                 raise OSError(message)
 
@@ -448,7 +448,7 @@ def register(registry=None, backend=None):
             from . import onboard
 
             if sys.platform not in onboard.HOSTS:
-                links = onboard.links()
+                links = onboard.links(registry)
                 if not links:
                     if not _backends and sessions is None:
                         raise OSError("no MIDI on this board: no USB device, Bluetooth LE or midi_uart role")

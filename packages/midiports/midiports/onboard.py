@@ -205,22 +205,27 @@ def _usb_possible():
 
 
 class _UsbLink(Link):
-    def __init__(self):
+    def __init__(self, registry=None):
         Link.__init__(self, "usb-device", USB_LABEL, _usb_open, _usb_close, DEVICE)
+        if registry is not None and _usb_midi() is None:
+            from usbdev.device import endpoints
+
+            endpoints.port._registry = registry
 
     def keeps(self):
         if _usb_midi() is not None:
             return False  # boot.py owns the USB descriptors
         from usbdev.device import endpoints
 
-        return getattr(endpoints.port, "keep_on_start", False)
+        return endpoints.port.keep_on_start
 
     def settlement_error(self):
         if _usb_midi() is None:
             from usbdev.device import endpoints
 
             port = endpoints.port
-            failure = getattr(port, "_failure", None)
+            port.settled()
+            failure = port.last_failure
             if failure and USB_KEY not in port.functions:
                 return failure[0]
 
@@ -233,7 +238,7 @@ def _usb_open():
     from usbdev.device import endpoints
 
     itf = usb_device.MIDIPortsInterface()
-    endpoints.port.add(USB_KEY, itf)
+    endpoints.port.add(USB_KEY, itf, defer=True)
     return itf.ports
 
 
@@ -242,7 +247,7 @@ def _usb_close(link):
         return  # boot.py's interface stays
     from usbdev.device import endpoints
 
-    endpoints.port.remove(USB_KEY)
+    endpoints.port.remove(USB_KEY, defer=True)
 
 
 # -- Bluetooth LE ----------------------------------------------------------------
@@ -320,16 +325,20 @@ def _uart_role():
     return getattr(board_peripherals, UART_ROLE)
 
 
-def links():
+def links(registry=None):
     """Every MIDI link this board can open, as backends: USB, then
     Bluetooth, then a MIDI socket, then RTP-MIDI (each a `Link`), then the
     Bluetooth MIDI devices nearby (`midiports.blenearby.Nearby`). Empty on a
-    computer or in a browser."""
+    computer or in a browser.
+
+    Args:
+        registry (endpointkit.Registry or None): whose store saves USB roles.
+    """
     found = []
     if sys.platform in HOSTS:
         return found
     if _usb_possible():
-        found.append(_UsbLink())
+        found.append(_UsbLink(registry))
     if _ble_possible():
         found.append(Link("ble-device", BLE_LABEL, _ble_open, _close_input, DEVICE, pump=True))
     role = _uart_role()

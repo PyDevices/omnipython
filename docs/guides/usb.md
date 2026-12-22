@@ -195,9 +195,11 @@ The sound card uses the microphone's async read when available. A microphone
 with a blocking read can hold up the prompt and other tasks until it returns.
 
 Use `with endpointkit.batch():` to reconnect USB once with all chosen roles,
-keeping serial. USB roles start off by default. Set
-`endpoints.port.keep_on_start = True` before saving choices to restore them at
-the next start. The card as a drive is refused while the board has it mounted.
+keeping serial. USB roles start off by default. Once you configure the
+endpointkit store, set `endpoints.port.keep_on_start = True` to save the
+switch and your active roles, including USB MIDI, across restarts. Set it to
+`False` to clear the saved USB roles. The card as a drive is refused while
+the board has it mounted.
 A program that calls
 `usb.device.get().init()` itself takes the port over: the roles the picker
 chose let go and show as off, and choosing one again takes the port back.

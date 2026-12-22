@@ -5,6 +5,8 @@
 
 from typing import Any, Callable
 
+from endpointkit import Registry
+
 from . import PortIn, PortInfo, PortOut
 
 USB_LABEL: str
@@ -39,5 +41,5 @@ class Link:
     def let_go(self) -> None: ...
     def service(self) -> None: ...
 
-def links() -> list[Any]:
+def links(registry: Registry | None = None) -> list[Any]:
     """Every MIDI link this board can open, as backends: USB, then Bluetooth, then a MIDI socket, then RTP-MIDI, then the Bluetooth MIDI devices nearby."""

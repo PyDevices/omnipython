@@ -496,6 +496,7 @@ def t_batch_port():
 
 
 def t_batch_midi():
+    import json
     import midiports
     from midiports import IN, OUT, onboard
     from midiports.endpoints import HostMidi
@@ -514,9 +515,10 @@ def t_batch_midi():
 
     midiports.usb_device = FakeMidiDevice
     sys.modules["midiports.usb_device"] = FakeMidiDevice
-    reg = endpointkit.Registry()
+    store = _root + "/.usb-midi-endpoints-checks.json"
+    reg = endpointkit.Registry(store)
     made = endpoints["register"](reg)
-    link = onboard._UsbLink()
+    link = onboard._UsbLink(reg)
     midi_in = reg.register(HostMidi(IN, link))
     midi_out = reg.register(HostMidi(OUT, link))
     before = len(FakeUsbd.starts)
@@ -530,6 +532,10 @@ def t_batch_midi():
         check(not midi_in.keeps("0"), "USB MIDI is off at start by default")
         port.keep_on_start = True
         check(midi_in.keeps("0") and midi_out.keeps("0"), "the startup setting also keeps USB MIDI")
+        with open(store) as f:
+            saved = json.load(f)["selection"]
+        check(saved["midi.in"] == [midi_in.name + ":0"] and saved["midi.out"] == [midi_out.name + ":0"],
+              "both USB MIDI directions are saved when the switch is enabled")
 
         def reject_midi(*itfs):
             if "midi" in names(itfs):
@@ -538,6 +544,8 @@ def t_batch_midi():
         with reg.batch():
             reg.select(midi_in.kind, [])
             reg.select(midi_out.kind, [])
+        check(port.order == ["hid"] and names(last()) == ["hid:KEYBOARD+CONSUMER_CONTROL"],
+              "closing both MIDI directions settles the port without MIDI")
         port._start = reject_midi
         with reg.batch():
             reg.select(midi_in.kind, midi_in.name + ":0")
@@ -552,6 +560,7 @@ def t_batch_midi():
         del FakeUsbDevice.endpoints
         del midiports.usb_device
         del sys.modules["midiports.usb_device"]
+        os.remove(store)
 
 
 def t_batch_port_failure():
@@ -652,7 +661,7 @@ def t_drive_kept_across_a_restart():
         with open(store) as f:
             return json.load(f)["selection"]
 
-    port = endpoints["port"]
+    original = port = endpoints["port"]
     keys = "usb-device-keys-out:0"
     drive = "usb-device-storage-out:0"
     files = "usb-device-storage-out:files"
@@ -664,18 +673,24 @@ def t_drive_kept_across_a_restart():
         check(saved().get("storage.out") == [] and saved().get("keys.out") == [],
               "both USB roles are transient until the port opts in: %r" % saved())
         port.keep_on_start = True
-        reg.select("keys.out", keys)
         check(saved().get("keys.out") == [keys] and saved().get("storage.out") == [drive],
               "with the port opted in, both active USB roles are saved: %r" % saved())
         endpoints["unregister"](reg, made)
 
+        endpoints["port"] = port = endpoints["Port"]()
         made_before = len(FakeMsc.made)
+        del endpointkit.KINDS["keys.out"], endpointkit.KINDS["storage.out"]
         reg = endpointkit.Registry(store)
+        reg.select("keys", [])
         made = endpoints["register"](reg)
         reg.poll()
         check(len(FakeMsc.made) == made_before + 1 and "msc" in names(last()),
               "after a restart the card goes back to being a drive")
         check("hid:KEYBOARD+CONSUMER_CONTROL" in names(last()), "the opted-in keyboard also comes back")
+
+        reg.select("keys", [])
+        check(saved().get("keys.out") == [keys] and saved().get("storage.out") == [drive],
+              "a fresh port keeps the USB roles when another kind is saved: %r" % saved())
 
         deinits = Card.deinits
         released_at_start = []
@@ -691,9 +706,20 @@ def t_drive_kept_across_a_restart():
         check(saved().get("storage.out") == [files], "files as a portable device can be kept")
         reg.select("storage.out", "usb-device-storage-out:off")
         check(saved().get("storage.out") == [], "turning sharing off clears it: %r" % saved())
+        reg.select("storage.out", files)
+        reg.select("keys.out", keys)
+        port.keep_on_start = False
+        check(saved().get("keys.out") == [] and saved().get("storage.out") == [],
+              "switching off immediately clears saved USB roles")
+        endpoints["unregister"](reg, made)
+        endpoints["port"] = port = endpoints["Port"]()
+        reg = endpointkit.Registry(store)
+        made = endpoints["register"](reg)
+        check(not port.keep_on_start and not port.interfaces(), "USB roles stay off on the next start")
         endpoints["unregister"](reg, made)
     finally:
-        port.keep_on_start = False
+        endpoints["port"] = original
+        original.keep_on_start = False
         for path in (store, store + ".tmp"):
             try:
                 os.remove(path)
