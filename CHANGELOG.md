@@ -1,3 +1,7 @@
+## v0.10.0rc28 (2026-12-22)
+
+- interpreters: pin omnipython-builds at e89cdfbf for Wasm Asyncify fix (#1502)
+
 ## v0.10.0rc27 (2026-12-22)
 
 - boardweb: import the shared web server at the top level (#1494)
