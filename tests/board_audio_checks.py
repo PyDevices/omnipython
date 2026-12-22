@@ -891,9 +891,10 @@ def t_register():
     check(names == ["bt-out", "bt-in", "bt-remote", "bt-call-in", "bt-call-out", "bt-headset-in", "bt-headset-out"]
           and [p.name for p in bt_audio.register(reg)] == names,
           "register makes a provider for each role, once: %r" % names)
-    check(len(set(id(p.finder if hasattr(p, "finder") else p.sink.finder if hasattr(p, "sink") else p.role.finder)
-                  for p in made)) == 1,
-          "and they share one radio and one scan")
+    source, sink, remote = made[:3]
+    finders = [source.finder, sink.finder, remote.sink.finder]
+    finders.extend(p._unit_role.finder for p in made[3:])
+    check(all(finder is source.finder for finder in finders), "and they share one radio and one scan")
     for p in made:
         reg.unregister(p)
     bt_audio._registered[:] = []
