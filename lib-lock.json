@@ -37,6 +37,12 @@
       "description": "TrueType glyph rendering as a native module for stock MicroPython; import as ttfio",
       "native": "modules/ttfio"
     },
+    "tsmux": {
+      "repository": "PyDevices/omnipython-builds",
+      "ref": "tsmux-v0.1.0",
+      "description": "MPEG-TS and HLS muxing for H.264 as a native module for stock MicroPython; import as tsmux",
+      "native": "modules/tsmux"
+    },
     "audiocomponent": {
       "repository": "PyDevices/audiodsp",
       "ref": "v0.6.21rc11",
