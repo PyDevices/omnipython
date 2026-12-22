@@ -1023,7 +1023,7 @@ class BoardNameTest(unittest.TestCase):
         wm._make_ui = lambda display_drv: ui
         wm._sleep_ms = lambda ms: wm.cancel()
         s = wm._Setup(radio, None, 5, rescan=False)
-        s._open_sockets = lambda *a: 80
+        s._open_sockets = lambda *a: "http://192.168.4.1/setup/"
         s._close_sockets = s._serve_dns = lambda *a: None
         try:
             s.run()
@@ -1038,7 +1038,7 @@ class SetupModeTest(_Patched):
         ui = FakeUI()
         wm._make_ui = lambda display_drv: ui
         s = wm._Setup(radio, None, 5, rescan=rescan)
-        s._open_sockets = lambda *a: 80
+        s._open_sockets = lambda *a: "http://192.168.4.1/setup/"
         s._close_sockets = s._serve_dns = lambda *a: None
         return s, ui
 
@@ -1952,6 +1952,7 @@ class FakeAP:
         self.essid = None
         self.password = None
         self.stations = []
+        self.addresses = ("192.168.4.1", "255.255.255.0", "192.168.4.1", "0.0.0.0")
 
     def active(self, on=None):
         if on is not None:
@@ -1962,8 +1963,10 @@ class FakeAP:
         self.essid = kw.get("essid", self.essid)
         self.password = kw.get("password", self.password)
 
-    def ifconfig(self):
-        return ("192.168.4.1", "255.255.255.0", "192.168.4.1", "0.0.0.0")
+    def ifconfig(self, addresses=None):
+        if addresses is not None:
+            self.addresses = addresses
+        return self.addresses
 
     def status(self, what):
         return list(self.stations)
@@ -1991,6 +1994,34 @@ class HotspotTest(unittest.TestCase):
     def tearDown(self):
         wm.CACHE_FILE, wm._radio = self._saved
         self._dir.cleanup()
+
+    def test_setup_uses_its_own_subnet_until_it_closes(self):
+        radio = wm._radio()
+        original = self.ap.ifconfig()
+        captive = ("192.0.2.1", "255.255.255.0", "192.0.2.1", "192.0.2.1")
+        ui = FakeUI()
+        setup = wm._Setup(radio, None, 5, rescan=False)
+        setup._open_sockets = mock.Mock(return_value="http://192.0.2.1/setup/")
+        setup._close_sockets = mock.Mock()
+        radio.scan = lambda: {}
+
+        def serve_dns(ip):
+            self.assertEqual(self.ap.ifconfig(), captive)
+            self.assertEqual(ip, captive[0])
+            wm.cancel()
+
+        setup._serve_dns = serve_dns
+        with (
+            mock.patch.object(wm.sys, "platform", "esp32"),
+            mock.patch.object(wm, "AP_NAME", "Setup"),
+            mock.patch.object(wm, "_make_ui", return_value=ui),
+            mock.patch.object(wm, "_cancelled", False),
+        ):
+            self.assertIsNone(setup.run())
+        setup._open_sockets.assert_called_once_with(captive[0])
+        self.assertEqual(self.ap.ifconfig(), original)
+        self.assertFalse(self.ap.on)
+        self.assertTrue(ui.closed)
 
     def test_a_password_is_made_once_and_kept(self):
         first = wm.hotspot()
@@ -2096,7 +2127,7 @@ class LogTest(_Patched):
         ui = FakeUI()
         wm._make_ui = lambda display_drv: ui
         s = wm._Setup(radio, None, 5, rescan=False)
-        s._open_sockets = lambda *a: 80
+        s._open_sockets = lambda *a: "http://192.168.4.1/setup/"
         s._close_sockets = s._serve_dns = lambda *a: None
         self.on_sleep = lambda n: wm.cancel()
 

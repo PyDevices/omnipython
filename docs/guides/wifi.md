@@ -219,8 +219,9 @@ it has one and always on the REPL:
 
 1. Join the network named after the board, such as `omnipython-a1b2c3`
    ([the board's name](board-name.md)), with the password shown. A phone camera can join from the QR code.
-2. The phone opens the setup page by itself. If it doesn't, browse to
-   http://192.168.4.1.
+2. If your phone offers to sign in to the network, open the setup page from
+   that prompt. You can also browse to the address shown on the board or in
+   the REPL.
 3. Pick your network, type its password, press Join.
 
 The board joins, remembers the network and carries on. If the password was
