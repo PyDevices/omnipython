@@ -897,22 +897,20 @@ class Registry:
         choices = choices if isinstance(choices, dict) else {}
         enabled = enabled if isinstance(enabled, dict) else {}
         for kind in _with_ids(choices, enabled):
-            if kind not in KINDS:
-                continue
             chosen, allowed = choices.get(kind), enabled.get(kind)
             if not isinstance(chosen, list) and not isinstance(allowed, list):
                 continue
             if isinstance(chosen, list):
                 ids = [str(i) for i in chosen]
                 ids = [i for i in ids if self._device_keeps(i)]
-                self._chosen[kind] = ids[:1] if KINDS[kind] == ONE else ids
-            before = self.enabled(kind)
+                self._chosen[kind] = ids[:1] if KINDS.get(kind) == ONE else ids
+            before = list(self._enabled.get(kind, ()))
             ids = [str(i) for i in allowed] if isinstance(allowed, list) else before
             ids = [i for i in ids if self._device_keeps(i)]
             self._enabled[kind] = _with_ids(ids, self._chosen.get(kind, ()))
-            if isinstance(chosen, list):
+            if isinstance(chosen, list) and kind in KINDS:
                 self._settle(kind)
-            if before != self._enabled[kind]:
+            if kind in KINDS and before != self._enabled[kind]:
                 self._notify(DEVICES, kind)
 
     # -- inside ----------------------------------------------------------------

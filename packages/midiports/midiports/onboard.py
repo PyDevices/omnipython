@@ -185,20 +185,31 @@ def _usb_midi():
     return usb_midi
 
 
+def _shared_usb_port():
+    if _usb_midi() is not None:
+        return None  # boot.py owns the USB descriptors
+    try:
+        import machine
+    except ImportError:
+        return None
+    if not hasattr(machine, "USBDevice"):
+        return None
+    try:
+        from usbdev.device import endpoints
+    except ImportError:
+        return None
+    return endpoints.port
+
+
 def _usb_possible():
     """Whether this firmware can be a USB-MIDI device beside its other USB roles."""
     usb_midi = _usb_midi()
     if usb_midi is not None:
         return bool(usb_midi.ports)
-    try:
-        import machine
-    except ImportError:
-        return False
-    if not hasattr(machine, "USBDevice"):
+    if _shared_usb_port() is None:
         return False
     try:
         import usb.device.midi  # noqa: F401 - usb-device-midi, what usb_device needs
-        import usbdev.device.endpoints  # noqa: F401 - shares the port with the other roles
     except ImportError:
         return False
     return True
@@ -207,23 +218,16 @@ def _usb_possible():
 class _UsbLink(Link):
     def __init__(self, registry=None):
         Link.__init__(self, "usb-device", USB_LABEL, _usb_open, _usb_close, DEVICE)
-        if registry is not None and _usb_midi() is None:
-            from usbdev.device import endpoints
-
-            endpoints.port._registry = registry
+        self._port = _shared_usb_port()
+        if self._port is not None and registry is not None:
+            self._port._registry = registry
 
     def keeps(self):
-        if _usb_midi() is not None:
-            return False  # boot.py owns the USB descriptors
-        from usbdev.device import endpoints
-
-        return endpoints.port.keep_on_start
+        return self._port is not None and self._port.keep_on_start
 
     def settlement_error(self):
-        if _usb_midi() is None:
-            from usbdev.device import endpoints
-
-            port = endpoints.port
+        port = self._port
+        if port is not None:
             port.settled()
             failure = port.last_failure
             if failure and USB_KEY not in port.functions:

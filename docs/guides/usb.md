@@ -199,10 +199,9 @@ keeping serial. USB roles start off by default. Once you configure the
 endpointkit store, set `endpoints.port.keep_on_start = True` to save the
 switch and your active roles, including USB MIDI, across restarts. Set it to
 `False` to clear the saved USB roles. The card as a drive is refused while
-the board has it mounted.
-A program that calls
-`usb.device.get().init()` itself takes the port over: the roles the picker
-chose let go and show as off, and choosing one again takes the port back.
+the board has it mounted. A program that calls `usb.device.get().init()`
+itself takes the port over: the roles the picker chose let go and show as
+off, and choosing one again takes the port back.
 
 On an ESP32-S2 or S3 the USB host is the same port, so the board is either a
 USB device or a USB host, never both. While a program runs the host there,
