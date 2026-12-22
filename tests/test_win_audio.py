@@ -16,6 +16,23 @@ import _env  # noqa: E402, F401
 from audiodev import AudioFormat, PCMOutput  # noqa: E402
 
 
+def _restore_modules(saved):
+    """Put back the modules a test swapped, and the package attribute that
+    importing ``audiodev.win_audio`` set, so later tests get the real one."""
+    import audiodev
+
+    for name, module in saved.items():
+        if module is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = module
+    real = saved.get("audiodev.win_audio")
+    if real is None:
+        audiodev.__dict__.pop("win_audio", None)
+    else:
+        audiodev.win_audio = real
+
+
 @unittest.skipUnless(sys.platform == "win32", "WASAPI backend is Windows CPython only")
 class WinAudioTests(unittest.TestCase):
     @classmethod
@@ -85,11 +102,7 @@ class WriteNowTests(unittest.TestCase):
         self.mod = mod
 
     def tearDown(self):
-        for name, module in self._saved.items():
-            if module is None:
-                sys.modules.pop(name, None)
-            else:
-                sys.modules[name] = module
+        _restore_modules(self._saved)
 
     def output(self, buffer_frames=4800, **kw):
         # The default profile: 100 ms coalescing and 100 ms of prebuffer.
@@ -238,11 +251,7 @@ class NamedDeviceTests(unittest.TestCase):
         self.mod = mod
 
     def tearDown(self):
-        for name, module in self._saved.items():
-            if module is None:
-                sys.modules.pop(name, None)
-            else:
-                sys.modules[name] = module
+        _restore_modules(self._saved)
 
     def test_lists_the_active_endpoints(self):
         self.assertEqual(self.mod.list_audio_devices(), self.RENDER)
@@ -284,8 +293,6 @@ class NamedDeviceTests(unittest.TestCase):
             self.assertEqual(self.win.live, {})
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class CaptureQueuedSizeTests(unittest.TestCase):
@@ -314,11 +321,7 @@ class CaptureQueuedSizeTests(unittest.TestCase):
         self.inp._open = fake_open
 
     def tearDown(self):
-        for name, module in self._saved.items():
-            if module is None:
-                sys.modules.pop(name, None)
-            else:
-                sys.modules[name] = module
+        _restore_modules(self._saved)
 
     def test_reports_device_packets_before_any_read(self):
         self.inp.open()
@@ -333,3 +336,7 @@ class CaptureQueuedSizeTests(unittest.TestCase):
         self.win.packets = [b"\x01\x00" * 160]
         self.assertEqual(self.inp.queued_size(), 0)
         self.assertEqual(len(self.win.packets), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
