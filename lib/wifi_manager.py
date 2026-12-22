@@ -361,6 +361,65 @@ def cancel():
 _cancelled = False
 
 
+def scan():
+    """Find nearby Wi-Fi networks without dropping an established link.
+
+    Returns:
+        dict | None: The strongest RSSI in dBm for each visible SSID. An
+        empty dict means the scan found nothing. If the radio reports a
+        scan failure, log the reason and return ``None``.
+
+    A background join is stopped if it would prevent the radio from scanning.
+    """
+    try:
+        return _radio().scan()
+    except (OSError, RuntimeError) as exc:
+        boarddev.log("wifi_manager", "scan failed.", exc)
+        return None
+
+
+def join(ssid, password="", hidden=False, timeout=JOIN_TIMEOUT_S):
+    """Join one Wi-Fi network and remember it once it has an IPv4 address.
+
+    Args:
+        ssid (str): The network to join.
+        password (str): An empty string uses the known password for this
+            SSID, if there is one. Otherwise it joins an open network.
+        hidden (bool): Remember the network as hidden. A known hidden
+            network keeps that setting when using its saved password.
+        timeout (float): Seconds for one attempt, without the retry waits
+            that `connect` can use. CircuitPython may finish a radio attempt
+            already in progress after this time.
+
+    Returns:
+        str: The station's IPv4 address.
+
+    Raises:
+        OSError: The radio could not join the network.
+        ValueError: The timeout is zero or negative.
+    """
+    if timeout <= 0:
+        raise ValueError("timeout must be positive")
+    if not password:
+        for network in _known():
+            if network["ssid"] == ssid:
+                password = network.get("password", "")
+                hidden = hidden or bool(network.get("hidden"))
+                break
+    known_good = (ssid, password) in _proven()
+    address, reason = _join_one(_radio(), ssid, password, hidden, timeout, known_good=known_good)
+    if not address:
+        if reason == "wrong password" and known_good:
+            reason = "access point refused a password that previously worked (radio reported wrong password)"
+        raise OSError(reason or "no address")
+    return address
+
+
+def ip():
+    """Return the station's IPv4 address, or ``None`` while disconnected."""
+    return _radio().ip()
+
+
 def networks():
     """The SSIDs of the remembered networks."""
     return [n["ssid"] for n in _load()]
@@ -1048,10 +1107,15 @@ def _proven():
     return {(n["ssid"], n.get("password", "")) for n in _load()}
 
 
-def _try_join(radio, ssid, password, timeout, seen=None, private=False):
+def _join_one(radio, ssid, password, hidden, timeout, seen=None, private=False, known_good=False):
     if private:
-        return radio.ip() if radio.join(ssid, password, timeout) is None else None
-    return _attempt(radio, ssid, password, timeout, seen)[0]
+        reason = radio.join(ssid, password, timeout)
+        address = radio.ip() if reason is None else None
+    else:
+        address, reason = _attempt(radio, ssid, password, timeout, seen, known_good)
+    if address:
+        _remember(ssid, password, hidden)
+    return address, reason
 
 
 def _attempt(radio, ssid, password, timeout, seen=None, known_good=False):
@@ -1072,6 +1136,10 @@ def _attempt(radio, ssid, password, timeout, seen=None, known_good=False):
 
 class _MPRadio:
     """MicroPython ``network.WLAN``: one STA and one AP interface."""
+
+    # WLAN(STA_IF) is shared across radio instances, and status can still
+    # report idle just after start() asks the driver to join.
+    _background_join = False
 
     def __init__(self):
         import network
@@ -1119,9 +1187,10 @@ class _MPRadio:
         # running in the background, as connect() with a deadline leaves one,
         # would hide every network, so it stops here: whoever scans is about
         # to choose a network anyway.
-        connecting = getattr(self._net, "STAT_CONNECTING", None)
-        if connecting is not None and not self.ip() and self.sta.status() == connecting:
-            self._leave()
+        if not self.ip():
+            connecting = getattr(self._net, "STAT_CONNECTING", None)
+            if _MPRadio._background_join or (connecting is not None and self.sta.status() == connecting):
+                self._leave()
         return self.sta.scan()
 
     def scan(self):
@@ -1161,23 +1230,28 @@ class _MPRadio:
         """Begin joining and return; ``ip()`` says when it has."""
         self._leave()
         self.sta.connect(ssid, password)
+        _MPRadio._background_join = True
 
-    def _leave(self):
+    def _leave(self, wait_ms=_LEAVE_MS):
         # Until the station has handled the disconnect, isconnected() and the
         # old address still read as a link, and a join that follows would
         # take them for the new network: a wrong password then passes.
         try:
             self.sta.disconnect()
         except OSError:
-            return
-        t0 = _ticks_ms()
-        while _ticks_diff(_ticks_ms(), t0) < _LEAVE_MS:
+            return not self.ip()
+        _MPRadio._background_join = False
+        end = _ticks_add(_ticks_ms(), wait_ms)
+        while True:
             try:
                 if not self.sta.isconnected():
-                    return
+                    return True
             except Exception:
-                return
-            _sleep_ms(50)
+                return True
+            left = _left_ms(end)
+            if left <= 0:
+                return False
+            _sleep_ms(min(left, 50))
 
     def join(self, ssid, password, timeout):
         """None on success, else a short reason."""
@@ -1189,14 +1263,19 @@ class _MPRadio:
         # status has to hold for _WRONG_HOLD_MS, not just show once.
         wrong = (getattr(net, "STAT_WRONG_PASSWORD", 202), 15, 204)
         no_ap = getattr(net, "STAT_NO_AP_FOUND", 201)
-        self._leave()
+        t0 = _ticks_ms()
+        budget = int(timeout * 1000)
+        end = _ticks_add(t0, budget)
+        if not self._leave(min(budget, _LEAVE_MS)):
+            return "previous connection did not disconnect"
+        reason = "timed out after %gs" % timeout
+        if _left_ms(end) <= 0:
+            return reason
         # `reconnects` stays at its default of 0, which in this port is retry
         # forever. -1 means give up after the first drop (network_wlan.c).
         self.sta.connect(ssid, password)
-        t0 = _ticks_ms()
-        reason = "timed out after %ds" % timeout
         wrong_at = None
-        while _ticks_diff(_ticks_ms(), t0) < timeout * 1000:
+        while _left_ms(end) > 0:
             if self.ip():
                 return None
             if _ticks_diff(_ticks_ms(), t0) > 6000:
@@ -1212,7 +1291,7 @@ class _MPRadio:
                 if st == no_ap:
                     reason = "network not found"
                     break
-            _sleep_ms(200)
+            _sleep_ms(max(0, min(_left_ms(end), 200)))
         else:
             if wrong_at is not None:
                 reason = "wrong password"
@@ -1276,8 +1355,9 @@ class _CPRadio:
 
     def scan(self):
         best = {}
+        found = self.r.start_scanning_networks()
         try:
-            for n in self.r.start_scanning_networks():
+            for n in found:
                 if n.ssid and (n.ssid not in best or n.rssi > best[n.ssid]):
                     best[n.ssid] = n.rssi
         finally:
@@ -1307,6 +1387,10 @@ class _CPRadio:
         # radio still searches the others when the network isn't on it.
         self.absent = False
         try:
+            # CircuitPython reuses a live link to this SSID without checking
+            # the password. The credentials must work before we save them.
+            if self.ip():
+                self.r.stop_station()
             self.r.connect(ssid, password, channel=_channels.get(ssid, 0), timeout=timeout)
         except Exception as exc:  # ConnectionError carries the reason
             msg = str(exc) or type(exc).__name__
@@ -1504,12 +1588,11 @@ class _Setup:
                     ssid, password, hidden = self.pending
                     self.pending = None
                     ui.status("Joining network...")
-                    ip = _try_join(radio, ssid, password, self.timeout, self.seen, private=from_qr)
+                    ip, _ = _join_one(radio, ssid, password, hidden, self.timeout, self.seen, private=from_qr)
                     if from_qr and not ip:
                         failed_qr = credentials
                     from_qr = False
                     if ip:
-                        _remember(ssid, password, hidden)
                         ui.status("Connected  %s" % ip, ok=True)
                         _sleep_ms(2000)
                         return ip
