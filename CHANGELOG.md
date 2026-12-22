@@ -1,3 +1,10 @@
+## v0.10.0rc25 (2026-12-22)
+
+- CircuitPython: carry the LVGL 9.6 screen and transition fixes (#1480)
+- Feather ESP32-S3 matrix (MicroPython): battery role for the MAX17048 or LC709203F (#1478)
+- Stack page: Power row covers the BQ27220, MAX17048 and LC709203F fuel gauges (#1476)
+- drivers: MAX17048 and LC709203F fuel gauges (#1477)
+
 ## v0.10.0rc24 (2026-12-22)
 
 - Windows interpreter: support a default argument to next() (#1473)
