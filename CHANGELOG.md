@@ -1,3 +1,11 @@
+## v0.10.0rc23 (2026-12-22)
+
+- pixelops: lock the native module at pixelops-v0.1.0 (#1466)
+- remotedisplay tests: pump multimer on one thread instead of racing (#1464)
+- omip tests: cover Giga representation C against ARM fallbacks (#1465)
+- List audiovorbis ARM targets on the stack page (#1463)
+- Stack page: list jpegio and svgio as stock MicroPython packages (#1458)
+
 ## v0.10.0rc22 (2026-12-22)
 
 - lib-lock: pin the svgio native module at svgio-v0.1.0 (#1460)
