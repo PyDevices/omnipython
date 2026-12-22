@@ -7,6 +7,14 @@
     [
       "board_peripherals.py",
       "github:PyDevices/omnipython/board_configs/fbdisplay/rgb_matrix_featherwing_64x32/board_peripherals.py"
+    ],
+    [
+      "max17048.py",
+      "github:PyDevices/omnipython/drivers/power/max17048.py"
+    ],
+    [
+      "lc709203f.py",
+      "github:PyDevices/omnipython/drivers/power/lc709203f.py"
     ]
   ],
   "deps": [

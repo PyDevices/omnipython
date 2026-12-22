@@ -66,7 +66,7 @@ class FeatherRolesTest(unittest.TestCase):
                     spec = importlib.util.spec_from_file_location("feather_matrix_config", CONFIG / "board_config.py")
                     config = importlib.util.module_from_spec(spec)
                     spec.loader.exec_module(config)
-                    self.assertEqual(config.PERIPHERALS, frozenset({"i2c", "wlan", "ble", "pixels", "boot_button"}))
+                    self.assertEqual(config.PERIPHERALS, frozenset({"i2c", "battery", "wlan", "ble", "pixels", "boot_button"}))
                     self.assertEqual(calls, [])
                     self.assertEqual(config.matrix.pins, CASES["rgb_matrix_featherwing_64x32"])
                     peripherals = sys.modules["board_peripherals"]

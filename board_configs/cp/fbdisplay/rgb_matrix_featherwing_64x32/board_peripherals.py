@@ -70,7 +70,13 @@ def battery():
 
     Raises ``RuntimeError`` naming the addresses that did answer when neither
     chip does. The LC709203F gauge has no ``charging``, as it can't tell.
-    Not yet proved on hardware."""
+    Not yet proved on hardware.
+
+    Adafruit's LC709203 battery monitor guide
+    (https://learn.adafruit.com/adafruit-esp32-s3-feather/lc709203-battery-monitor)
+    says that on the ESP32-S3, I2C issues can make LC709203F reads time out,
+    and that you can still read the battery. Boards made from February 8,
+    2023 have the MAX17048 instead."""
     global _power
     import board
     import digitalio

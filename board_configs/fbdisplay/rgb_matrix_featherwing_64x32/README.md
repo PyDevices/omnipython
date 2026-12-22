@@ -8,7 +8,7 @@ builds of MicroPython and CircuitPython.
 
 Physical panel output, scan timing and brightness are unverified.
 
-On MicroPython, `board_config` provides `i2c`, `wlan`, `ble`, `pixels` and
+On MicroPython, `board_config` provides `i2c`, `battery`, `wlan`, `ble`, `pixels` and
 `boot_button` when you first access each role. The [peripheral regression](../../../tests/test_hub75_feather_roles.py)
 checks lazy initialization, pin assignments and role caching with stand-ins.
 I²C transactions, Wi-Fi and BLE traffic, NeoPixel output and BOOT button reads
@@ -19,16 +19,24 @@ before importing the board config to leave it off. The red LED shares GPIO13
 with the HUB75 clock, so that pin is reserved for the panel.
 
 The Feather has a MAX17048 at I²C address `0x36` or an LC709203F at `0x0B`,
-depending on the board revision. On CircuitPython, `board_config` has a
-`battery` role that probes both addresses with `I2C_POWER` on and uses
-`adafruit_max1704x` or `adafruit_lc709203f` to match. It gives `voltage` and
-`percent` (0 to 100), both `None` when the cell reads below 2.5 V, and
-`charging` on the MAX17048 only: the LC709203F can't tell, so its gauge has no
-`charging`. A charger that holds the pin near 4.2 V with no cell fitted still
-reads as a battery. The role raises `RuntimeError` when neither chip answers.
-The [regression](../../../tests/test_hub75_feather_cp_battery.py) runs it
-against a stand-in bus; no board with this gauge has run it. The MicroPython
-config has no `battery` role. See the
+depending on the board revision. Both configs have a `battery` role that
+probes both addresses with the STEMMA QT power on and uses the matching
+driver: the MicroPython config the `max17048` or `lc709203f` driver from
+this package, the CircuitPython config `adafruit_max1704x` or
+`adafruit_lc709203f`. It gives `voltage` and `percent` (0 to 100), both `None`
+when the cell reads below 2.5 V, and `charging` on the MAX17048 only: the
+LC709203F can't tell, so its gauge has no `charging`. The MicroPython role sets
+the LC709203F up for a 500 mAh pack. A charger that holds the pin near 4.2 V
+with no cell fitted still reads as a battery. The role raises `RuntimeError`
+when neither chip answers. The regressions
+([MicroPython](../../../tests/test_hub75_feather_mp_battery.py),
+[CircuitPython](../../../tests/test_hub75_feather_cp_battery.py)) run it against
+a stand-in bus; no board with this gauge has run it.
+
+Adafruit's [LC709203 battery monitor guide](https://learn.adafruit.com/adafruit-esp32-s3-feather/lc709203-battery-monitor)
+says that on the ESP32-S3, I²C issues can make LC709203F reads time out, and
+that you can still read the battery. Boards made from February 8, 2023 have
+the MAX17048 instead. See the
 [Adafruit Feather pinout](https://learn.adafruit.com/adafruit-esp32-s3-feather/pinouts)
 to identify your revision.
 
