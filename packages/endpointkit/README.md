@@ -148,8 +148,25 @@ comes from the first matching endpoint. Its state is the first present out of
 Call `find_device(id)` for one device or `None`, and `services(device_id)` for
 its services or an empty list. A `Service` has `key`, `role`, `kind`,
 `endpoint`, `enabled` and `state`. Each endpoint with a mapped kind and
-role contributes one service. Until services can be enabled separately,
-`enabled` reflects the registry's choice for that kind.
+role contributes one service. `Service.enabled` reflects the endpoint's saved tick.
+
+Call `enable(device_id, service, role)` to turn on a service, using a name
+from `SERVICES` such as `"Audio"` and a role of `USE` or `OFFER`. It chooses
+the endpoint for a `MANY` kind or when a `ONE` kind has no choice yet. A
+second endpoint for a `ONE` kind can be enabled and chosen later. Pass
+`on=False` to turn the service off and remove its endpoint from the choice.
+Handle `Conflict` and pass `confirm=True` as with `select`.
+
+Read enabled endpoint IDs with `enabled(kind)`. Calling `select` enables
+its choices. Clearing a choice leaves it enabled, and a temporary pin
+leaves the saved lists alone. `forget(device_id)` clears a listed device's
+enabled and chosen endpoints and calls `Provider.forget(local_id)` for
+each endpoint. Providers can override that hook to remove a pairing.
+These functions are also on `Registry`.
+
+The JSON store has an `enabled` map beside `selection`, both keyed by kind.
+Older stores enable their saved choices when loaded. The provider's
+retention rules apply to both maps.
 
 Subscribe to a kind, or pass `None` for all kinds, and watch for `DEVICES`
 when a kind's device endpoints, labels or states change. These names are
