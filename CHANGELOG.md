@@ -1,3 +1,8 @@
+## v0.10.0rc31 (2026-12-22)
+
+- wifi_manager: serve Wi-Fi setup on the board web server (#1514)
+- endpointkit: a Screen service for cast targets (#1516)
+
 ## v0.10.0rc30 (2026-12-22)
 
 - endpointkit: restore saved ticks and list absent devices (#1511)
