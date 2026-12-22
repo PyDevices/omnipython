@@ -168,8 +168,13 @@ class FBDisplay(DisplayDriver):
 
         Returns ``(buf1, buf2_or_None, nbytes, stride_bytes)``.
         Prefers native dual FBs from ``dotclockframebuffer.DotClockFramebuffer.framebuffers``
-        when present; otherwise a single ``memoryview`` of the raw buffer
-        (e.g. mipidsi).
+        or ``mipidsi.Display.framebuffers`` when present; otherwise a single ``memoryview``
+        of the raw buffer.
+
+        A caller that paints directly into the returned buffers owns buffer sync
+        across flips: ``show_nowait()`` and ``present()`` do not copy previous-frame
+        pixels between buffers, so partial redraws blink unless the caller redraws
+        the full frame or copies the front buffer into the back buffer itself.
 
         Each paint order comes back as the same tuple every time, so a GUI
         that asks once a frame makes no garbage on MicroPython when the native
