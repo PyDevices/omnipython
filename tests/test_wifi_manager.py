@@ -1037,7 +1037,7 @@ class BoardNameTest(unittest.TestCase):
 class SetupModeTest(_Patched):
     def test_circuitpython_setup_url_and_log_use_the_fallback_port(self):
         import boardweb
-        from omnipython import sockets
+        import netsockets
 
         web = mock.Mock(port=8080, routes=[])
         pool = mock.Mock()
@@ -1046,7 +1046,7 @@ class SetupModeTest(_Patched):
         with (
             mock.patch.object(wm, "_CP", True),
             mock.patch.object(boardweb, "start", return_value=web),
-            mock.patch.object(sockets, "pool", return_value=pool),
+            mock.patch.object(netsockets, "pool", return_value=pool),
             mock.patch.object(wm.boarddev, "log") as log,
         ):
             try:
