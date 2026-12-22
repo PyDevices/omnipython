@@ -4,7 +4,7 @@
 """Choose where audio goes, which MIDI ports are in, which network carries traffic."""
 
 from collections.abc import Callable, Iterable
-from typing import Any
+from typing import Any, TypeAlias
 
 ONE: int
 MANY: int
@@ -25,6 +25,7 @@ UNAVAILABLE: str
 PASSWORD: str
 PIN: str
 ENDPOINTS: str
+DEVICES: str
 STATE: str
 SELECTION: str
 ERROR: str
@@ -81,6 +82,27 @@ class Endpoint:
         device: str | None = None,
     ) -> None: ...
 
+class Device:
+    """A device found through one or more endpoints in the registry."""
+
+    id: str
+    name: str
+    transport: str
+    state: str
+    services: list[Service]
+    def __init__(self, id: str, name: str, transport: str, state: str, services: list[Service]) -> None: ...
+
+class Service:
+    """One endpoint's service on a device."""
+
+    key: str
+    role: str
+    kind: str
+    endpoint: Endpoint
+    enabled: bool
+    state: str
+    def __init__(self, key: str, role: str, kind: str, endpoint: Endpoint, enabled: bool, state: str) -> None: ...
+
 class Provider:
     """One transport for one kind."""
 
@@ -118,9 +140,15 @@ class Provider:
     def stop(self) -> None:
         """Release whatever the provider holds."""
 
+_Device: TypeAlias = Device
+_Service: TypeAlias = Service
+
 class Registry:
     """Every provider's endpoints, the device's choices, the pins and the subscribers."""
 
+    Device: TypeAlias = _Device
+    Service: TypeAlias = _Service
+    DEVICES: str
     USE: str
     OFFER: str
     SERVICES: dict[str, dict[str, tuple[str, ...]]]
@@ -135,6 +163,9 @@ class Registry:
     def pair(self, endpoint_id: str, secret: str | None = None) -> Endpoint: ...
     def endpoints(self, kind: str) -> list[Endpoint]: ...
     def find(self, endpoint_id: str) -> Endpoint | None: ...
+    def devices(self, transport: str | None = None) -> list[Device]: ...
+    def find_device(self, id: str) -> Device | None: ...
+    def services(self, device_id: str) -> list[Service]: ...
     def chosen(self, kind: str) -> list[str]: ...
     def pinned(self, kind: str) -> tuple[str, list[str]] | None: ...
     def selection(self, kind: str) -> list[str]: ...
@@ -156,6 +187,9 @@ def refresh(kind: str | None = None) -> None: ...
 def pair(endpoint_id: str, secret: str | None = None) -> Endpoint: ...
 def endpoints(kind: str) -> list[Endpoint]: ...
 def find(endpoint_id: str) -> Endpoint | None: ...
+def devices(transport: str | None = None) -> list[Device]: ...
+def find_device(id: str) -> Device | None: ...
+def services(device_id: str) -> list[Service]: ...
 def chosen(kind: str) -> list[str]: ...
 def pinned(kind: str) -> tuple[str, list[str]] | None: ...
 def selection(kind: str) -> list[str]: ...

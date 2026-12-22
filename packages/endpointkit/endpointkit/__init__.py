@@ -197,6 +197,8 @@ PIN = "pin"
 
 #: Subscription events: the list of a kind's endpoints changed.
 ENDPOINTS = "endpoints"
+#: A kind's device endpoints, labels or states changed.
+DEVICES = "devices"
 #: An endpoint's state changed.
 STATE = "state"
 #: The kind's selection, or the pin on it, changed.
@@ -291,7 +293,8 @@ class Endpoint:
         device (str or None): the thing it is part of, when that thing is
             listed under more than one kind (a keyboard with a touchpad is
             under ``keys`` and ``pointer``). Endpoints of one device share
-            its resources without stopping each other.
+            its resources without stopping each other. For the device view,
+            give them a shared "<transport>:<address>" id.
     """
 
     def __init__(self, provider, local_id, label, state=AVAILABLE, caps=None, resources=None, asks=None, device=None):
@@ -309,6 +312,38 @@ class Endpoint:
 
     def __repr__(self):
         return "<Endpoint %s %r %s>" % (self.id, self.label, self.state)
+
+
+class Device:
+    """A device found through one or more endpoints in the registry.
+
+    Its id is the shared endpoint device id. The name and transport come
+    from its first endpoint, and the state reflects its most ready endpoint.
+    """
+
+    def __init__(self, id, name, transport, state, services):
+        self.id = id
+        self.name = name
+        self.transport = transport
+        self.state = state
+        self.services = services
+
+
+class Service:
+    """One endpoint's service on a device.
+
+    The key is the service name from `SERVICES` and the role is `USE` or
+    `OFFER`. The enabled flag and state reflect the registry's choice and
+    the endpoint's state when the service was listed.
+    """
+
+    def __init__(self, key, role, kind, endpoint, enabled, state):
+        self.key = key
+        self.role = role
+        self.kind = kind
+        self.endpoint = endpoint
+        self.enabled = enabled
+        self.state = state
 
 
 class Provider:
@@ -413,6 +448,9 @@ class Registry:
             from. `set_store` sets it later.
     """
 
+    Device = Device
+    Service = Service
+    DEVICES = DEVICES
     USE = USE
     OFFER = OFFER
     SERVICES = SERVICES
@@ -534,6 +572,55 @@ class Registry:
             if ep.id == endpoint_id:
                 return ep
         return None
+
+    def devices(self, transport=None):
+        """List devices in provider and endpoint order.
+
+        Pass a transport name to list only devices on that transport.
+        """
+        groups = {}
+        order = []
+        for ep in self._device_endpoints(transport):
+            if ep.device not in groups:
+                groups[ep.device] = []
+                order.append(ep.device)
+            groups[ep.device].append(ep)
+        return [self._device(groups[device_id]) for device_id in order]
+
+    def find_device(self, id):
+        """Return the device with this id, or None while it isn't found."""
+        endpoints = [ep for ep in self._device_endpoints() if ep.device == id]
+        return self._device(endpoints) if endpoints else None
+
+    def services(self, device_id):
+        """List the services on this device, or an empty list if it isn't found."""
+        device = self.find_device(device_id)
+        return device.services if device else []
+
+    def _device_endpoints(self, transport=None):
+        for provider in self._providers:
+            name = getattr(provider, "transport", None)
+            if name and (transport is None or transport == name):
+                for ep in self._found[provider.name]:
+                    if ep.device:
+                        yield ep
+
+    def _device(self, endpoints):
+        first = endpoints[0]
+        states = {ep.state for ep in endpoints}
+        state = UNAVAILABLE
+        for candidate in (CONNECTED, AVAILABLE, NEEDS_PAIRING):
+            if candidate in states:
+                state = candidate
+                break
+        services = []
+        for ep in endpoints:
+            key = service_of(ep.kind)
+            role = getattr(ep.provider, "role", None)
+            if key is not None and ep.kind in SERVICES[key].get(role, ()):
+                enabled = ep.id in self._chosen.get(ep.kind, ())
+                services.append(Service(key, role, ep.kind, ep, enabled, ep.state))
+        return Device(first.device, first.label, first.provider.transport, state, services)
 
     def pair(self, endpoint_id, secret=None):
         """Pair with or join the endpoint *endpoint_id* through its provider,
@@ -686,8 +773,8 @@ class Registry:
     def subscribe(self, kind, callback):
         """Call ``callback(event, kind)`` when *kind* changes, or every kind when None.
 
-        The event is `ENDPOINTS`, `STATE`, `SELECTION` or `ERROR`. Returns
-        *callback*, for `unsubscribe`.
+        The event is `ENDPOINTS`, `DEVICES`, `STATE`, `SELECTION` or `ERROR`.
+        Returns *callback*, for `unsubscribe`.
         """
         if kind is not None:
             _known(kind)
@@ -797,6 +884,8 @@ class Registry:
             if ep is not None and ep.id == endpoint_id:
                 self._found[name].append(ep)
                 self._notify(ENDPOINTS, provider.kind)
+                if ep.device and getattr(provider, "transport", None):
+                    self._notify(DEVICES, provider.kind)
             return
 
     def _apply(self, ep, chosen):
@@ -812,6 +901,8 @@ class Registry:
     def _update(self, provider, found):
         """Take a provider's new list, keeping Endpoint objects for ids it still has."""
         old = self._found.get(provider.name, [])
+        transport = getattr(provider, "transport", None)
+        old_devices = _device_rows(old) if transport else None
         olds = {ep.id: ep for ep in old}
         new = []
         list_changed = len(found) != len(old)
@@ -843,13 +934,16 @@ class Registry:
                 self._apply(ep, False)
                 self._applied[kind] = [i for i in self._applied[kind] if i != ep.id]
         self._found[provider.name] = new
+        devices_changed = bool(transport) and old_devices != _device_rows(new)
         if list_changed:
             self._notify(ENDPOINTS, kind)
-            if gone or any(e.id in self.selection(kind) for e in new):
-                self._settle(kind)
+        if devices_changed:
+            self._notify(DEVICES, kind)
+        if list_changed and (gone or any(e.id in self.selection(kind) for e in new)):
+            self._settle(kind)
         if state_changed:
             self._notify(STATE, kind)
-        return list_changed or state_changed
+        return list_changed or state_changed or devices_changed
 
     def _notify(self, event, kind):
         for k, callback in list(self._subs):
@@ -866,6 +960,10 @@ class Registry:
             for kind, ids in self._chosen.items():
                 keep[kind] = [i for i in ids if _kept(by_name, i)]
             _dump(self._store, {"selection": keep})
+
+
+def _device_rows(endpoints):
+    return [(ep.device, ep.id, ep.label, ep.state) for ep in endpoints if ep.device]
 
 
 def _kept(by_name, endpoint_id):
@@ -929,6 +1027,9 @@ refresh = registry.refresh
 pair = registry.pair
 endpoints = registry.endpoints
 find = registry.find
+devices = registry.devices
+find_device = registry.find_device
+services = registry.services
 chosen = registry.chosen
 pinned = registry.pinned
 selection = registry.selection
