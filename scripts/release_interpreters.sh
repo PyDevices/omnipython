@@ -136,17 +136,17 @@ build() {
     cd "$mpp"
     case "$target" in
         mp-unix)
-            JOBS="$jobs" python3 build_mp.py --port unix --variant omnipython --modules "$MODULES"
+            JOBS="$jobs" python3 build_mp.py --port unix --variant omnipython --modules "$MODULES" --allow-unpinned-omnipython
             install -m 755 builds/unix/omnipython/micropython "$out/micropython"
             modules_built builds/unix/omnipython
             ;;
         mp-windows)
-            JOBS="$jobs" python3 build_mp.py --port windows --variant omnipython --modules "$MODULES"
+            JOBS="$jobs" python3 build_mp.py --port windows --variant omnipython --modules "$MODULES" --allow-unpinned-omnipython
             install -m 755 builds/windows/omnipython/micropython.exe "$out/micropython.exe"
             modules_built builds/windows/omnipython
             ;;
         mp-wasm)
-            JOBS="$jobs" python3 build_mp.py --port webassembly --variant omnipython --modules "$MODULES"
+            JOBS="$jobs" python3 build_mp.py --port webassembly --variant omnipython --modules "$MODULES" --allow-unpinned-omnipython
             sed -i 's/[[:space:]]\+$//' builds/webassembly/omnipython/micropython.mjs
             install -m 755 builds/webassembly/omnipython/micropython.mjs "$out/micropython.mjs"
             install -m 755 builds/webassembly/omnipython/micropython.wasm "$out/micropython.wasm"
@@ -172,6 +172,7 @@ build() {
             JOBS="$jobs" python3 build_mp.py \
                 --interpreter circuitpython --port "$cp_port" \
                 --modules "$MODULES,$HERE/release_interpreters/circuitpython/unix-extras" \
+                --allow-unpinned-omnipython \
                 "CFLAGS_EXTRA=-fno-profile-arcs -fno-test-coverage" "LDFLAGS_EXTRA=-fno-profile-arcs -fno-test-coverage"
             if [[ "$cp_port" == unix ]]; then
                 install -m 755 builds/circuitpython/unix/coverage/micropython "$out/circuitpython"
