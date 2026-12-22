@@ -49,6 +49,12 @@
       "description": "MPEG-TS and HLS muxing for H.264 as a native module for stock MicroPython; import as tsmux",
       "native": "modules/tsmux"
     },
+    "jpegio": {
+      "repository": "PyDevices/omnipython-builds",
+      "ref": "jpegio-v0.1.0",
+      "description": "JPEG decoding and encoding as a native module for stock MicroPython; import as jpegio",
+      "native": "modules/jpegio"
+    },
     "audiocomponent": {
       "repository": "PyDevices/audiodsp",
       "ref": "v0.6.21rc11",
