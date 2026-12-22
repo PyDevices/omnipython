@@ -16,6 +16,23 @@ import _env  # noqa: E402, F401
 from audiodev import AudioFormat, PCMOutput  # noqa: E402
 
 
+def _restore_modules(saved):
+    """Put back the modules a test swapped, and the package attribute that
+    importing ``audiodev.win_audio`` set, so later tests get the real one."""
+    import audiodev
+
+    for name, module in saved.items():
+        if module is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = module
+    real = saved.get("audiodev.win_audio")
+    if real is None:
+        audiodev.__dict__.pop("win_audio", None)
+    else:
+        audiodev.win_audio = real
+
+
 @unittest.skipUnless(sys.platform == "win32", "WASAPI backend is Windows CPython only")
 class WinAudioTests(unittest.TestCase):
     @classmethod
@@ -85,11 +102,7 @@ class WriteNowTests(unittest.TestCase):
         self.mod = mod
 
     def tearDown(self):
-        for name, module in self._saved.items():
-            if module is None:
-                sys.modules.pop(name, None)
-            else:
-                sys.modules[name] = module
+        _restore_modules(self._saved)
 
     def output(self, buffer_frames=4800, **kw):
         # The default profile: 100 ms coalescing and 100 ms of prebuffer.
@@ -238,11 +251,7 @@ class NamedDeviceTests(unittest.TestCase):
         self.mod = mod
 
     def tearDown(self):
-        for name, module in self._saved.items():
-            if module is None:
-                sys.modules.pop(name, None)
-            else:
-                sys.modules[name] = module
+        _restore_modules(self._saved)
 
     def test_lists_the_active_endpoints(self):
         self.assertEqual(self.mod.list_audio_devices(), self.RENDER)
@@ -282,6 +291,51 @@ class NamedDeviceTests(unittest.TestCase):
             self.assertFalse(stream.is_open)
             self.assertEqual(self.win.activated, [])  # never fell back to the default
             self.assertEqual(self.win.live, {})
+
+
+
+
+class CaptureQueuedSizeTests(unittest.TestCase):
+    """WinPCMInput.queued_size() counts what the device holds, before any read."""
+
+    FMT = AudioFormat(16000, 1, 16)
+
+    def setUp(self):
+        self._saved = {k: sys.modules.get(k) for k in ("uwin32", "audiodev.win_audio")}
+        sys.modules.pop("audiodev.win_audio", None)
+        win = self.win = sys.modules["uwin32"] = types.ModuleType("uwin32")
+        win.packets = []
+        win.IAudioCaptureClient_GetNextPacketSize = lambda cap: len(win.packets[0]) // 2 if win.packets else 0
+        win.IAudioCaptureClient_GetBuffer = lambda cap: (1, len(win.packets[0]) // 2, 0)
+        win.string_at = lambda ptr, nbytes: win.packets[0]
+        win.IAudioCaptureClient_ReleaseBuffer = lambda cap, frames: win.packets.pop(0)
+        win.IAudioClient_Stop = lambda client: None
+        win.IUnknown_Release = lambda punk: None
+        import audiodev.win_audio as mod
+
+        self.inp = mod.pcm_in(self.FMT)
+
+        def fake_open():
+            self.inp._client = self.inp._capture = object()
+
+        self.inp._open = fake_open
+
+    def tearDown(self):
+        _restore_modules(self._saved)
+
+    def test_reports_device_packets_before_any_read(self):
+        self.inp.open()
+        self.win.packets = [b"\x01\x00" * 160, b"\x02\x00" * 80]
+        self.assertEqual(self.inp.queued_size(), 480)
+        self.assertEqual(self.win.packets, [])
+        buf = bytearray(480)
+        self.assertEqual(self.inp.readinto(buf), 480)
+        self.assertEqual(self.inp.queued_size(), 0)
+
+    def test_closed_input_reports_zero_without_touching_the_device(self):
+        self.win.packets = [b"\x01\x00" * 160]
+        self.assertEqual(self.inp.queued_size(), 0)
+        self.assertEqual(len(self.win.packets), 1)
 
 
 if __name__ == "__main__":

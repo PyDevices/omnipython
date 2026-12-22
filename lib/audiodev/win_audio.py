@@ -585,6 +585,8 @@ class WinPCMInput(PCMInput):
         self._pending = ByteQueue(2 * max(fmt.frame_size, fmt.rate * fmt.frame_size * self.queue_ms // 1000))
 
     def queued_size(self):
+        """Bytes captured and ready to read now, the device's packets included."""
+        self._pull()  # does nothing while closed
         return len(self._pending)
 
     def _open(self):
