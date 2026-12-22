@@ -359,6 +359,7 @@ class Pump:
     def events(self, capacity: int = 96) -> Any:
         """The pump's event queue, or `None` on a build without a pump."""
     def clients(self) -> int: ...
+    def format(self) -> tuple[int, int] | None: ...
     def play(
         self,
         owner: object,
