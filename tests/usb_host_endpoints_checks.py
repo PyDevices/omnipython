@@ -283,6 +283,13 @@ def t_hotplug():
     check(reg.poll(), "a poll after plugging in reports a change")
     check(fake.list_calls == calls + 1, "eleven providers share one listing (%d)" % (fake.list_calls - calls))
     check(not reg.poll(), "the next poll has nothing new")
+    receiver = reg.find_device("usb:046d:c52b:")
+    check(receiver is not None and receiver.name == "USB Receiver", "the composite receiver has one device")
+    check({(s.kind, s.role) for s in reg.services("usb:046d:c52b:")}
+          == {("keys", endpointkit.USE), ("pointer", endpointkit.USE)}, "keys and pointer use the same receiver")
+    check(len(reg.services("usb:1c75:0288:00000000001A")) == 2, "both MIDI directions share the serial-based ID")
+    check(reg.find_device("usb:0781:5581:4C530001%3A090305") is not None, "colons are escaped in a serial")
+    check([s.kind for s in reg.services("usb:04e8:6863:")] == ["net"], "the network provider sets the USB device ID")
 
     check(labels("keys", reg) == ["USB Keyboard", "USB Receiver"], "keys: %r" % labels("keys", reg))
     check(labels("pointer", reg) == ["USB Optical Mouse", "USB Receiver"], "pointer: %r" % labels("pointer", reg))
@@ -325,6 +332,14 @@ def t_hotplug():
     reg.poll()
     back = reg.find(drive.id)
     check(back is not None and back.state == endpointkit.CONNECTED, "plugged back in, the chosen drive is connected again")
+
+    extra = fake.plug(RECEIVER)
+    reg.poll()
+    check({s.kind for s in reg.services("usb:046d:c52b::2")} == {"keys", "pointer"},
+          "a second identical receiver has its own device and both services")
+    fake.pull(extra)
+    reg.poll()
+    check(reg.find_device("usb:046d:c52b::2") is None, "unplugging the second receiver removes only its device")
 
     endpoints.unregister(reg, made)
     check(not reg.providers(), "unregister removes every provider")
