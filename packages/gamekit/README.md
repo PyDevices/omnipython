@@ -70,6 +70,26 @@ from there; an Ogg or MP3 can't seek, so it starts over.
 `update()` with no argument is called in fixed 1/60 second steps; `update(dt)`
 gets the seconds since the last frame.
 
+## In a browser
+
+A game runs in a [Pyodide](https://pyodide.org) page without blocking it.
+`gamekit.run()` and `pgzrun.go()` return as soon as the game is set up, and
+the page's own loop draws each frame, so buttons, other scripts and the tab
+stay responsive. Give it the page's canvas:
+
+```python
+import gamekit
+from displaydev.pyscriptdisplay import PSDisplay
+
+display = PSDisplay("screen", 400, 708)  # the id of a <canvas>
+game = gamekit.run("flappybird.py", display=display)
+```
+
+The game keeps running after `run()` returns, so `game.running` is `True`
+until it ends. Set it to `False`, or call `exit()` in the script, to stop it;
+the names it shared with the script are taken back then. Images and sounds
+must be in Pyodide's file system, and PNG files need the `pillow` package.
+
 ## Limits
 
 - Ogg and MP3 music must already be 44100 Hz stereo. WAV files can be any rate.
