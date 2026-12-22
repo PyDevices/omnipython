@@ -103,7 +103,7 @@ the chip or board it talks to.
 - [`gifio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/gifio.py): Use the `gifio` API on a desktop, over Pillow.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
 - [`jpegio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/jpegio): Decode and encode JPEG, with CircuitPython's `JpegDecoder` API.\
-  Get it: firmware build. Runs on: OmniPython MP, CP, Web.
+  Get it: firmware build, `mip jpegio`. Runs on: OmniPython MP, Stock MP on Unix x64, CP, Web.
 - [`jpegio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/jpegio.py): Use the `jpegio` API on a desktop.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
 - [`pngio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/pngio): Turn an RGB565 framebuffer into a PNG and back.\
@@ -115,7 +115,7 @@ the chip or board it talks to.
 - [`ttfio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/ttfio.py): Use the `ttfio` API on a desktop, over FreeType, or in Pyodide, over Pillow's FreeType.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop, Web.
 - [`svgio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/svgio): Draw an SVG at any size into RGB565 with alpha, for pygraphics or LVGL's `lv.image`.\
-  Get it: firmware build. Runs on: OmniPython MP, Web.
+  Get it: firmware build, `mip svgio`. Runs on: OmniPython MP, Stock MP on Unix x64, Web.
 - [`svgio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/svgio.py): Use the `svgio` API on a desktop, over resvg-py and Pillow, or in a Pyodide page, over the browser's canvas.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop, Web.
 - [`pixelops`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/pixelops): Scale, rotate, mirror, crop, convert, fill and blend pictures in memory, in hardware on an ESP32-P4.\
