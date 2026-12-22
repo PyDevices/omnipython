@@ -29,9 +29,9 @@ sends one frame and shows a send to an absent peer failing.
 ## Install
 
 This version of `medialink` uses the top-level `boardssdp` module from
-OmniPython 0.10.0rc32 or later. OmniPython firmware includes `medialink`.
+OmniPython 0.10.0rc33 or later. OmniPython firmware includes `medialink`.
 On a board, use `omip.install("medialink")` from the OmniPython
-package index. On a computer, use `pip install --pre "omnipython>=0.10.0rc32"`.
+package index. On a computer, use `pip install --pre "omnipython>=0.10.0rc33"`.
 
 Finding a peer by name uses the `mdns` module
 ([mdns](mdns.md)), OmniPython's `boardssdp`, or both. `mdns` is built into
