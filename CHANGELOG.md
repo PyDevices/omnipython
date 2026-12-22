@@ -1,3 +1,8 @@
+## v0.10.0rc32 (2026-12-22)
+
+- lib-lock: pin the pymunk native module at pymunk-v0.1.0 (#1522)
+- endpointkit: list and forget absent saved devices (#1520)
+
 ## v0.10.0rc31 (2026-12-22)
 
 - wifi_manager: serve Wi-Fi setup on the board web server (#1514)
