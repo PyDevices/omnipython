@@ -427,6 +427,95 @@ def t_pairing():
     check(("pair", "cafe") in fakes["wlan"].log, "the provider did the pairing")
 
 
+class _DevicePart(endpointkit.Provider):
+    transport = "bt"
+
+    def __init__(self, kind, name, role, state=endpointkit.AVAILABLE, device="bt:AABBCC"):
+        super().__init__(kind, name)
+        self.role = role
+        self.items = [self.endpoint("peer", name, state, device=device)]
+
+    def scan(self):
+        return self.items
+
+    def poll(self):
+        return self.items
+
+
+def t_device_services():
+    r = Registry()
+    use, offer = endpointkit.USE, endpointkit.OFFER
+    audio = r.register(_DevicePart("audio.out", "Speaker", use))
+    r.register(_DevicePart("keys", "Keys", use, endpointkit.NEEDS_PAIRING))
+    r.register(_DevicePart("audio.in", "Sink", offer, endpointkit.CONNECTED))
+    legacy = _DevicePart("audio.out", "Legacy", use, device="bt:legacy")
+    legacy.transport = None
+    r.register(legacy)
+    r.register(_DevicePart("audio.out", "Missing", use, device=None))
+    cast = _DevicePart("cast.target", "TV", use, device="cast:tv")
+    cast.transport = "cast"
+    r.register(cast)
+
+    devices = r.devices("bt")
+    check(len(devices) == 1 and isinstance(devices[0], endpointkit.Device),
+          "a shared device id groups endpoints of several kinds and providers")
+    dev = devices[0]
+    check((dev.id, dev.name, dev.transport, dev.state)
+          == ("bt:AABBCC", "Speaker", "bt", endpointkit.CONNECTED),
+          "the device takes the first label and its strongest reported state")
+    check([d.id for d in r.devices()] == ["bt:AABBCC", "cast:tv"]
+          and r.find_device("bt:legacy") is None and r.services("missing") == []
+          and r.services("cast:tv") == [], "devices require a transport and id, and may have no mapped services")
+    check([(s.key, s.role, s.kind) for s in dev.services] == [
+        ("Audio", use, "audio.out"), ("Keyboard", use, "keys"), ("Audio", offer, "audio.in"),
+    ], "each mapped endpoint has a service with the provider's role")
+    service = r.services(dev.id)[0]
+    check(isinstance(service, endpointkit.Service) and service.endpoint is audio.items[0]
+          and service.state == endpointkit.AVAILABLE and not service.enabled,
+          "a service exposes the registry endpoint and its state")
+    r.pin("audio.out", service.endpoint.id, "test")
+    check(not r.services(dev.id)[0].enabled, "a pin does not enable a service")
+    r.select("audio.out", service.endpoint.id)
+    check(r.find_device(dev.id).services[0].enabled, "the saved choice enables a service")
+
+
+def t_device_events():
+    r = Registry()
+    part = _DevicePart("audio.out", "Speaker", endpointkit.USE)
+    items = part.items
+    part.items = []
+    r.register(part)
+    events = []
+
+    def changed(event, kind):
+        if event == endpointkit.DEVICES:
+            events.append((kind, [d.id for d in r.devices()]))
+
+    r.subscribe("audio.out", changed)
+    part.items = items
+    check(r.poll() and not r.poll(), "a repeated poll does not change the device view")
+    part.items = [part.endpoint("peer", "Speaker", device="bt:DDEEFF")]
+    check(r.poll() and r.find_device("bt:AABBCC") is None,
+          "moving an endpoint to another device changes the device view")
+    part.items = []
+    check(r.poll() and events == [
+        ("audio.out", ["bt:AABBCC"]), ("audio.out", ["bt:DDEEFF"]), ("audio.out", []),
+    ], "device events see each new list after a poll")
+
+
+def t_module_devices():
+    part = endpointkit.register(_DevicePart("keys", "Module", endpointkit.USE, device="bt:module"))
+    try:
+        dev = endpointkit.find_device("bt:module")
+        check(any(d.id == dev.id for d in endpointkit.devices("bt"))
+              and endpointkit.services(dev.id)[0].endpoint is part.items[0],
+              "the module device functions read the module registry")
+        check(Registry.Device is endpointkit.Device and Registry.Service is endpointkit.Service
+              and Registry.DEVICES == endpointkit.DEVICES, "the Registry exposes the device types and event")
+    finally:
+        endpointkit.unregister(part)
+
+
 def t_module_registry():
     endpointkit.add_kind("test.kind")
     p = endpointkit.register(FakeProvider("test.kind", "modfake", [("x", "X")]))

@@ -138,6 +138,23 @@ Providers can declare a `transport` such as `"usb"`, a `role` of `USE` or
 `OFFER`, and `pairs = True` if they can discover peers for pairing. The
 transport and role start as `None`, and `pairs` starts as `False`.
 
+Call `devices(transport=None)` to list devices, or pass a transport such
+as `"bt"` to filter the list. An endpoint contributes when its provider declares
+a transport and it has a shared `Endpoint.device` id such as `"bt:AABBCC"`.
+A `Device` has `id`, `name`, `transport`, `state` and `services`. Its name
+comes from the first matching endpoint. Its state is the first present out of
+`CONNECTED`, `AVAILABLE`, `NEEDS_PAIRING` and `UNAVAILABLE`.
+
+Call `find_device(id)` for one device or `None`, and `services(device_id)` for
+its services or an empty list. A `Service` has `key`, `role`, `kind`,
+`endpoint`, `enabled` and `state`. Each endpoint with a mapped kind and
+role contributes one service. Until services can be enabled separately,
+`enabled` reflects the registry's choice for that kind.
+
+Subscribe to a kind, or pass `None` for all kinds, and watch for `DEVICES`
+when a kind's device endpoints, labels or states change. These names are
+also on `Registry`.
+
 Install on a board with `mip`:
 
 ```python
