@@ -184,6 +184,7 @@ class Game:
         self.limit = None
         self._shared = None
         self.canvas = None
+        self._direct = None
         self.frames = 0
         self._gamepad = GamepadMap()
         self._touchmap = None
@@ -223,7 +224,8 @@ class Game:
             self.display = _open_display(width, height, title)
         if self.events is None:
             self.events = getattr(self.display, "get_events", None)
-        self.canvas = Canvas(width, height, self.display.width, self.display.height)
+        self._direct = _direct_buffer(self.display)
+        self.canvas = Canvas(width, height, self.display.width, self.display.height, self._direct)
         self.canvas.fb.fill(0)
         screen.canvas = self.canvas
         screen.base = self.base
@@ -346,6 +348,16 @@ class Game:
         """Send the canvas to the display."""
         canvas = self.canvas
         display = self.display
+        if self._direct is not None:
+            # The canvas is the display's back buffer: flip it, then draw into the new one.
+            # A frame that draws nothing still shows the last picture, not the one from two flips ago.
+            canvas.sync()
+            display.show_nowait()
+            display.wait_shown()
+            back, front = display.framebuffers()[:2]
+            self._direct = back
+            canvas.rebind(back, sync_from=front)
+            return
         display.blit_rect(canvas.buf, 0, 0, canvas.screen_w, canvas.screen_h)
         show = getattr(display, "show", None)
         if show is not None:
@@ -432,6 +444,19 @@ class Game:
         self.running = False
         _audio.music.stop()
         self.close()
+
+
+def _direct_buffer(display):
+    """Return the back framebuffer of a double-buffered display a game can draw into, or None."""
+    framebuffers = getattr(display, "framebuffers", None)
+    if framebuffers is None or getattr(display, "show_nowait", None) is None or getattr(display, "wait_shown", None) is None:
+        return None
+    fbs = framebuffers()
+    if not fbs or len(fbs) < 4 or fbs[0] is None or fbs[1] is None:
+        return None
+    if fbs[2] != display.width * display.height * 2 or fbs[3] != display.width * 2:
+        return None
+    return fbs[0]
 
 
 def _open_display(width, height, title):

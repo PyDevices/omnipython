@@ -148,9 +148,11 @@ class Canvas:
         height (int): Logical height.
         screen_w (int | None): Device width, ``width`` if omitted.
         screen_h (int | None): Device height, ``height`` if omitted.
+        buf (bytearray | memoryview | None): ``screen_w * screen_h * 2`` bytes of RGB565 to draw
+            into, such as a display's back framebuffer. A new ``bytearray`` if omitted.
     """
 
-    def __init__(self, width, height, screen_w=None, screen_h=None):
+    def __init__(self, width, height, screen_w=None, screen_h=None, buf=None):
         self.width = width
         self.height = height
         self.screen_w = screen_w or width
@@ -162,10 +164,25 @@ class Canvas:
         self.out_h = max(1, round(height * self.scale))
         self.ox = (self.screen_w - self.out_w) // 2
         self.oy = (self.screen_h - self.out_h) // 2
-        self.buf = bytearray(self.screen_w * self.screen_h * 2)
-        self.fb = pygraphics.FrameBuffer(self.buf, self.screen_w, self.screen_h, pygraphics.RGB565, areas=False)
+        self.buf = None
+        self.fb = None
+        self._sync_from = None
+        self.rebind(buf if buf is not None else bytearray(self.screen_w * self.screen_h * 2))
         self.letterboxed = self.out_w != self.screen_w or self.out_h != self.screen_h
         self._blend = None
+
+    def rebind(self, buf, sync_from=None):
+        """Draw into ``buf`` from now on, which must hold ``screen_w * screen_h * 2`` bytes.
+
+        Args:
+            buf (bytearray | memoryview): The new buffer to draw into.
+            sync_from (bytearray | memoryview | None): The picture on show, which ``buf`` is
+                brought up to date with before the first draw that doesn't replace it all. A
+                frame that starts with `clear` never pays for the copy.
+        """
+        self.buf = buf
+        self._sync_from = sync_from
+        self.fb = pygraphics.FrameBuffer(buf, self.screen_w, self.screen_h, pygraphics.RGB565, areas=False)
 
     # -- logical to device ----------------------------------------------------
 
@@ -194,6 +211,17 @@ class Canvas:
 
     # -- drawing --------------------------------------------------------------
 
+    def sync(self):
+        """Copy the picture on show into the buffer, if it hasn't been yet, so a frame can build on it."""
+        source = self._sync_from
+        if source is not None:
+            self._sync_from = None
+            memoryview(self.buf)[:] = memoryview(source)
+
+    def covered(self):
+        """Say the whole logical canvas is about to be repainted, so the old picture isn't needed."""
+        self._sync_from = None
+
     def bars(self):
         """Paint the letterbox bars black."""
         if not self.letterboxed:
@@ -212,10 +240,12 @@ class Canvas:
     def clear(self, color=(0, 0, 0)):
         """Fill the whole logical canvas with a colour."""
         r, g, b, _ = rgba(color)
+        self._sync_from = None
         self.fb.fill_rect(self.ox, self.oy, self.out_w, self.out_h, to565(r, g, b))
 
     def fill_rect(self, x, y, w, h, color):
         """Fill a logical rectangle, blending if the colour has an alpha below 255."""
+        self.sync()
         dx, dy, dw, dh = self.device_rect(x, y, w, h)
         r, g, b, a = rgba(color)
         clipped = _clip(dx, dy, dw, dh, self.ox, self.oy, self.ox + self.out_w, self.oy + self.out_h)
@@ -229,6 +259,7 @@ class Canvas:
 
     def pixel(self, x, y, color):
         """Set one device pixel at a logical point, ignoring any alpha."""
+        self.sync()
         px = self.dx(x)
         py = self.dy(y)
         if self.ox <= px < self.ox + self.out_w and self.oy <= py < self.oy + self.out_h:
@@ -241,6 +272,7 @@ class Canvas:
         Raises:
             IndexError: If the point is outside the canvas, as ``pygame``'s ``get_at`` does.
         """
+        self.sync()
         px = self.dx(x)
         py = self.dy(y)
         if not (self.ox <= px < self.ox + self.out_w and self.oy <= py < self.oy + self.out_h):
@@ -250,6 +282,7 @@ class Canvas:
 
     def line(self, x0, y0, x1, y1, color, width=1):
         """Draw a line between logical points, about ``width`` logical units thick."""
+        self.sync()
         r, g, b, _ = rgba(color)
         c = to565(r, g, b)
         ax, ay, bx, by = self.dx(x0), self.dy(y0), self.dx(x1), self.dy(y1)
@@ -264,6 +297,7 @@ class Canvas:
 
     def rect_outline(self, x, y, w, h, color, width=1):
         """Draw the edge of a logical rectangle."""
+        self.sync()
         r, g, b, _ = rgba(color)
         c = to565(r, g, b)
         dx, dy, dw, dh = self.device_rect(x, y, w, h)
@@ -274,6 +308,7 @@ class Canvas:
 
     def circle(self, x, y, radius, color, width=1, filled=False):
         """Draw a circle at a logical centre."""
+        self.sync()
         r, g, b, _ = rgba(color)
         c = to565(r, g, b)
         cx, cy, rad = self.dx(x), self.dy(y), self.ds(radius)
@@ -295,6 +330,7 @@ class Canvas:
             rgb (tuple): ``(r, g, b)`` or a per-row list of them, ``mh`` long.
             opacity (int): 0 to 255, multiplied into the mask.
         """
+        self.sync()
         clipped = _clip(x, y, mw, mh, 0, 0, self.screen_w, self.screen_h)
         if clipped is None:
             return
@@ -302,6 +338,19 @@ class Canvas:
         rows = isinstance(rgb, list)
         if not rows:
             colour = to565(*rgb[:3])
+            blit_alpha = getattr(self.fb, "blit_alpha", None)
+            if blit_alpha is not None:
+                if sx == 0 and sy == 0 and cw == mw and ch == mh and opacity >= 255:
+                    sub = mask
+                else:
+                    sub = bytearray(cw * ch)
+                    for j in range(ch):
+                        row = mask[(sy + j) * mw + sx:(sy + j) * mw + sx + cw]
+                        if opacity < 255:
+                            row = bytes([(v * opacity) // 255 for v in row])
+                        sub[j * cw:(j + 1) * cw] = row
+                blit_alpha(sub, x + sx, y + sy, cw, ch, colour)
+                return
         buf = self.buf
         fmt = "<%dH" % cw
         for j in range(ch):
@@ -326,6 +375,7 @@ class Canvas:
 
     def blit(self, bitmap, x, y, opacity=255):
         """Draw a bitmap with its top-left at device ``(x, y)``, through its alpha and ``opacity``."""
+        self.sync()
         w, h = bitmap.w, bitmap.h
         clipped = _clip(x, y, w, h, self.ox, self.oy, self.ox + self.out_w, self.oy + self.out_h)
         if clipped is None:
@@ -390,6 +440,7 @@ class Canvas:
             opacity (int): 0 to 255.
             flip (tuple | None): ``(horizontal, vertical)``.
         """
+        self.sync()
         if self._blend is None:
             self._blend = self._probe_blend()
         if not self._blend:
@@ -427,4 +478,5 @@ class Canvas:
 
     def snapshot(self):
         """Return the framebuffer's bytes, for tests and screenshots."""
+        self.sync()
         return bytes(self.buf)

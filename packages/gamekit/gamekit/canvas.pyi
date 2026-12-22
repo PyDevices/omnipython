@@ -57,7 +57,20 @@ class Canvas:
     buf: Incomplete
     fb: Incomplete
     letterboxed: Incomplete
-    def __init__(self, width, height, screen_w=None, screen_h=None) -> None: ...
+    def __init__(self, width, height, screen_w=None, screen_h=None, buf=None) -> None: ...
+    def rebind(self, buf, sync_from=None) -> None:
+        """Draw into ``buf`` from now on, which must hold ``screen_w * screen_h * 2`` bytes.
+
+        Args:
+            buf (bytearray | memoryview): The new buffer to draw into.
+            sync_from (bytearray | memoryview | None): The picture on show, which ``buf`` is
+                brought up to date with before the first draw that doesn't replace it all. A
+                frame that starts with `clear` never pays for the copy.
+        """
+    def sync(self) -> None:
+        """Copy the picture on show into the buffer, if it hasn't been yet, so a frame can build on it."""
+    def covered(self) -> None:
+        """Say the whole logical canvas is about to be repainted, so the old picture isn't needed."""
     def dx(self, x):
         """Device column of a logical x."""
     def dy(self, y):
