@@ -1229,6 +1229,34 @@ class CPythonInstall(Indexes):
         self.install(manifest, url_base=self.ours_url + "/site/")
         self.assertEqual(self.landed(), ["hello.py"])
 
+    def test_giga_representation_c_rejects_arm_representation_a_fallbacks(self):
+        # Arduino Giga: armv7emdp (arch index 8), .mpy 6.3, object representation C.
+        giga_mpy = (8 << 10) | (3 << 8) | 6
+        # RP2040: armv6m (arch index 4), .mpy 6.3, object representation A.
+        rp2040_mpy = (4 << 10) | (3 << 8) | 6
+        self.assertEqual(giga_mpy, 8966)
+        cases = (
+            ("armv7emsp-and-armv6m", {"6.3": {"armv7emsp": {"pngcodec.mpy": "v7"}, "armv6m": {"pngcodec.mpy": "v6"}}}),
+            ("armv6m-only", {"6.3": {"armv6m": {"pngcodec.mpy": "v6"}}}),
+        )
+        with mock.patch.object(self.omip, "_MP", True):
+            for name, builds in cases:
+                with self.subTest(case=name):
+                    write_native(self.ours_dir, "pngcodec", {}, builds, channels=(MPY_CHANNEL,))
+                    with mock.patch.object(self.omip.sys.implementation, "_mpy", giga_mpy, create=True), \
+                            mock.patch.object(self.omip, "_object_repr", return_value="C"):
+                        with self.assertRaisesRegex(
+                            OSError,
+                            r"armv7emdp, \.mpy 6\.3, object representation C.*Verified builds:.*object representation A",
+                        ):
+                            self.install("pngcodec")
+                    self.assertEqual(self.landed(), [])
+            with mock.patch.object(self.omip.sys.implementation, "_mpy", rp2040_mpy, create=True), \
+                    mock.patch.object(self.omip, "_object_repr", return_value="A"):
+                self.assertTrue(self.install("pngcodec"))
+            self.assertEqual(self.landed(), ["pngcodec.mpy"])
+            self.assertEqual((self.target / "pngcodec.mpy").read_text(encoding="utf-8"), "v6")
+
 
 # What a browser hands Pyodide for a request made as x-user-defined: one
 # character per byte, the bytes from 0x80 up moved to U+F780 and on.
