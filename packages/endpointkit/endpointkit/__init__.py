@@ -166,6 +166,7 @@ SERVICES = {
     "MIDI": {USE: ("midi.in", "midi.out"), OFFER: ("midi.in", "midi.out")},
     "Network": {USE: ("net",), OFFER: ("net.out",)},
     "Camera": {USE: ("camera",), OFFER: ("camera.out",)},
+    "Screen": {USE: ("cast.target",), OFFER: ()},
     "Serial": {USE: ("serial",), OFFER: ()},
 }
 

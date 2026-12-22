@@ -541,6 +541,8 @@ def t_service_kinds():
           "a kind can be used and offered under the same service")
     check(endpointkit.SERVICES["MIDI"][use] == endpointkit.SERVICES["MIDI"][offer]
           == ("midi.in", "midi.out"), "MIDI uses the same kinds in both roles")
+    check(endpointkit.SERVICES.get("Screen") == {use: ("cast.target",), offer: ()}
+          and endpointkit.service_of("cast.target") == "Screen", "Screen is a use-only cast service")
     for service, roles in endpointkit.SERVICES.items():
         for kinds in roles.values():
             for kind in kinds:
@@ -627,17 +629,27 @@ def t_device_services():
     cast = _DevicePart("cast.target", "TV", use, device="cast:tv")
     cast.transport = "cast"
     r.register(cast)
+    r.register(_DevicePart("assistant", "Assistant", use, device="bt:assistant"))
 
     devices = r.devices("bt")
-    check(len(devices) == 1 and isinstance(devices[0], endpointkit.Device),
+    check(len(devices) == 2 and isinstance(devices[0], endpointkit.Device),
           "a shared device id groups endpoints of several kinds and providers")
     dev = devices[0]
     check((dev.id, dev.name, dev.transport, dev.state)
           == ("bt:AABBCC", "Speaker", "bt", endpointkit.CONNECTED),
           "the device takes the first label and its strongest reported state")
-    check([d.id for d in r.devices()] == ["bt:AABBCC", "cast:tv"]
+    check([d.id for d in r.devices()] == ["bt:AABBCC", "cast:tv", "bt:assistant"]
           and r.find_device("bt:legacy") is None and r.services("missing") == []
-          and r.services("cast:tv") == [], "devices require a transport and id, and may have no mapped services")
+          and r.services("bt:assistant") == [], "devices require a transport and id, and may have no mapped services")
+    screen = r.devices("cast")[0]
+    check((screen.id, screen.name, screen.transport) == ("cast:tv", "TV", "cast"),
+          "a cast target appears as a device")
+    check([(s.key, s.role, s.kind, s.enabled) for s in screen.services]
+          == [("Screen", use, "cast.target", False)], "the Screen tick starts off")
+    if screen.services:
+        r.enable(screen.id, "Screen", use)
+        check(r.services(screen.id)[0].enabled and r.enabled("cast.target") == ids(cast.items),
+              "the Screen tick enables the cast target")
     check([(s.key, s.role, s.kind) for s in dev.services] == [
         ("Audio", use, "audio.out"), ("Keyboard", use, "keys"), ("Audio", offer, "audio.in"),
     ], "each mapped endpoint has a service with the provider's role")

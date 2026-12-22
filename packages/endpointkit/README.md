@@ -145,6 +145,7 @@ when the block exits.
 for each role. `USE` means using a service on a peer, and `OFFER` means
 providing a service to it. Call `service_of(kind)` to look up the name, or
 get `None` for a kind outside the table. These names are also on `Registry`.
+Use `"Screen"` with `USE` to enable a `cast.target` on a device.
 
 Providers can declare a `transport` such as `"usb"`, a `role` of `USE` or
 `OFFER`, and `pairs = True` if they can discover peers for pairing. The
