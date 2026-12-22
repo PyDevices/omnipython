@@ -70,6 +70,36 @@ class Setup(unittest.TestCase):
             gauge(pack_mah=1500)
 
 
+class WakeRetry(unittest.TestCase):
+    def test_a_nack_on_the_first_try_is_retried(self):
+        class Sleepy(FakeI2C):
+            fails = 1
+
+            def writeto_mem(self, addr, reg, data):
+                if self.fails:
+                    self.fails -= 1
+                    raise OSError(19)
+                super().writeto_mem(addr, reg, data)
+
+        bus = Sleepy({0x09: 3900, 0x0D: 61})
+        LC709203F(bus)
+        self.assertEqual(bus.writes[0], (0x15, 0x0001))
+        self.assertEqual(len(bus.writes), 4)
+
+    def test_a_chip_that_never_answers_raises(self):
+        class Dead(FakeI2C):
+            tries = 0
+
+            def writeto_mem(self, addr, reg, data):
+                self.tries += 1
+                raise OSError(19)
+
+        bus = Dead({})
+        with self.assertRaises(OSError):
+            LC709203F(bus)
+        self.assertEqual(bus.tries, 3)
+
+
 class Decode(unittest.TestCase):
     def test_voltage_and_percent(self):
         g = gauge(3912, 61)

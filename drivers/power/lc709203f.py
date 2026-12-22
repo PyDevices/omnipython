@@ -69,7 +69,8 @@ class LC709203F:
         address: the gauge's I2C address.
 
     Raises ``ValueError`` for a ``pack_mah`` the chip has no step for, and
-    ``OSError`` when a reply's CRC is wrong.
+    ``OSError`` when a reply's CRC is wrong or the chip doesn't answer its
+    wake-up write after three tries.
     """
 
     def __init__(self, i2c, pack_mah=500, address=_ADDR):
@@ -80,7 +81,16 @@ class LC709203F:
         self._busio = hasattr(i2c, "try_lock")
         self._reg = bytearray(1)
         self._buf = bytearray(3)
-        self._write(_POWER_MODE, _OPERATE)
+        # The chip can NACK while it sleeps, so the wake-up write gets three
+        # tries, as in Adafruit's library.
+        for attempt in range(3):
+            try:
+                self._write(_POWER_MODE, _OPERATE)
+                break
+            except OSError:
+                if attempt == 2:
+                    raise
+                time.sleep(0.1)
         self._write(_APA, _APA_FOR_MAH[pack_mah])
         self._write(_BATTERY_PROFILE, _PROFILE_4V2)
         time.sleep(0.1)
