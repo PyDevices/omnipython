@@ -95,6 +95,9 @@ class FamilyPackages(unittest.TestCase):
         self.assertEqual(self.closure("wifi_manager"), {"wifi_manager", "boarddev", "multimer"})
         self.assertEqual(self.paths({"wifi_manager"}), {"wifi.py", "wifi_manager.py"})
 
+    def test_web_family_contains_boardweb_and_ssdp(self):
+        self.assertEqual(self.paths({"omnipython-web"}), {"boardweb.py", "omnipython/ssdp.py"})
+
     def test_stock_only_stands_in_for_families_with_all_their_files(self):
         stock = json.loads(next(iter(libbuild.render_stock_package(ROOT).values())))
         paths = {path for path, _ in stock["urls"]}

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""webserver: one port, a path per service, and the pieces services share.
+"""boardweb: one port, a path per service, and the pieces services share.
 
 The server runs as webserver_server.py under CPython and under unix
 MicroPython, and the same requests go to each.
@@ -17,7 +17,34 @@ import unittest
 
 import _env  # noqa: F401
 import _mprun
-from omnipython import webserver
+import boardweb
+
+
+class Imports(unittest.TestCase):
+    def _check(self, interpreter):
+        result = _mprun.run(
+            [interpreter, "-c", """
+import boardweb
+from omnipython import events, sockets, ssdp
+
+assert boardweb.PORT == 80
+try:
+    import omnipython.webserver
+except ImportError:
+    pass
+else:
+    raise AssertionError("omnipython.webserver still imports")
+"""],
+            timeout=10,
+            env={"MICROPYPATH": str(_mprun.LIB)},
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_imports_on_cpython(self):
+        self._check(sys.executable)
+
+    def test_imports_on_micropython(self):
+        self._check(_mprun.need_micropython(self))
 
 
 def _free_port():
@@ -125,14 +152,14 @@ class _Served:
             buf += s.recv(1024)
         head, _, buf = buf.partition(b"\r\n\r\n")
         self.assertTrue(head.startswith(b"HTTP/1.1 101"))
-        self.assertIn(b"Sec-WebSocket-Accept: " + webserver.ws_accept(key), head)
+        self.assertIn(b"Sec-WebSocket-Accept: " + boardweb.ws_accept(key), head)
         s.sendall(_masked(b"ping me", 9) + _masked(b"hello"))
-        want = webserver.ws_header(7, webserver.PONG) + b"ping me" + webserver.ws_header(5, webserver.TEXT) + b"HELLO"
+        want = boardweb.ws_header(7, boardweb.PONG) + b"ping me" + boardweb.ws_header(5, boardweb.TEXT) + b"HELLO"
         while len(buf) < len(want):
             buf += s.recv(1024)
         self.assertEqual(buf, want)
         s.sendall(_masked(b"", 8))
-        self.assertEqual(s.recv(16), webserver.ws_header(0, webserver.CLOSE))
+        self.assertEqual(s.recv(16), boardweb.ws_header(0, boardweb.CLOSE))
         self.assertEqual(self.proc.stdout.readline().strip(), "ws closed")
         s.close()
 
@@ -174,12 +201,12 @@ class Descriptions(unittest.TestCase):
 
         self.ssdp = ssdp
         self.port = _free_port()
-        self.srv = webserver.start(self.port)
+        self.srv = boardweb.start(self.port)
         self.entry = ssdp.Entry(None, "Peer", None, "medialink", None, "/description.xml", None, None)
         self.board = ssdp.Entry(None, "Board", "/", "board", self.port, "/description.xml", None, None)
         self._entries = ssdp.entries
         ssdp.entries = lambda: [self.entry]
-        self.route = webserver.route("/ssdp", ssdp._describe)
+        self.route = boardweb.route("/ssdp", ssdp._describe)
         self.srv._entry = self.board
 
     def tearDown(self):
@@ -200,7 +227,7 @@ class Descriptions(unittest.TestCase):
         return got[0]
 
     def test_one_service_opens_from_the_board_page(self):
-        route = webserver.route("/only", lambda req: req.reply("only"), title="Only")
+        route = boardweb.route("/only", lambda req: req.reply("only"), title="Only")
         try:
             head, _ = self._fetch("/")
             self.assertEqual(head[0], b"HTTP/1.1 302 Found")
@@ -226,7 +253,7 @@ class Starting(unittest.TestCase):
         from multimer import pump
 
         port = _free_port()
-        srv = webserver.start(port)
+        srv = boardweb.start(port)
         try:
             client = socket.create_connection(("127.0.0.1", port), timeout=2)
             client.sendall(b"GET /late/ HTTP/1.1\r\nHost: x\r\n\r\n")
@@ -234,7 +261,7 @@ class Starting(unittest.TestCase):
                 srv.poll()
                 pump()
                 time.sleep(0.01)
-            route = webserver.route("/late", lambda req: req.reply("here"))
+            route = boardweb.route("/late", lambda req: req.reply("here"))
             got = b""
             client.settimeout(0.05)
             end = time.time() + 3
@@ -256,19 +283,19 @@ class Sleeping(unittest.TestCase):
 
     def test_the_timer_runs_only_while_a_request_is_held(self):
         heard = []
-        real = webserver._on_connect
+        real = boardweb._on_connect
 
         def on_connect(pool, sock, callback):
             heard.append(callback)
             return True
 
-        webserver._on_connect = on_connect
+        boardweb._on_connect = on_connect
         try:
             port = _free_port()
-            srv = webserver.start(port)
+            srv = boardweb.start(port)
         finally:
-            webserver._on_connect = real
-        route = webserver.route("/hi", lambda req: req.reply("hello"))
+            boardweb._on_connect = real
+        route = boardweb.route("/hi", lambda req: req.reply("hello"))
         try:
             self.assertIsNone(srv._timer)
             client = socket.create_connection(("127.0.0.1", port), timeout=2)
@@ -296,18 +323,18 @@ class Sleeping(unittest.TestCase):
 class Pieces(unittest.TestCase):
     def test_ws_parse(self):
         frame = _masked(b"abc")
-        self.assertEqual(webserver.ws_parse(frame), (1, b"abc", len(frame)))
-        self.assertIsNone(webserver.ws_parse(frame[:-1]))
-        self.assertIs(webserver.ws_parse(_masked(b"x" * 100), limit=10), False)
-        big = webserver.ws_header(70000) + b"z" * 70000
-        self.assertEqual(webserver.ws_parse(big, limit=100000)[1], b"z" * 70000)
+        self.assertEqual(boardweb.ws_parse(frame), (1, b"abc", len(frame)))
+        self.assertIsNone(boardweb.ws_parse(frame[:-1]))
+        self.assertIs(boardweb.ws_parse(_masked(b"x" * 100), limit=10), False)
+        big = boardweb.ws_header(70000) + b"z" * 70000
+        self.assertEqual(boardweb.ws_parse(big, limit=100000)[1], b"z" * 70000)
 
     def test_unquote_keeps_a_stray_percent(self):
-        self.assertEqual(webserver.unquote("100%"), "100%")
-        self.assertEqual(webserver.unquote("%e2%82%ac+x"), "€ x")
+        self.assertEqual(boardweb.unquote("100%"), "100%")
+        self.assertEqual(boardweb.unquote("%e2%82%ac+x"), "€ x")
 
     def test_mjpeg_part(self):
-        self.assertEqual(webserver.mjpeg_part(12), b"\r\n--frame\r\nContent-Type: image/jpeg\r\nContent-Length: 12\r\n\r\n")
+        self.assertEqual(boardweb.mjpeg_part(12), b"\r\n--frame\r\nContent-Type: image/jpeg\r\nContent-Length: 12\r\n\r\n")
 
 
 if __name__ == "__main__":

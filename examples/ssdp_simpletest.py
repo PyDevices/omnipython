@@ -49,10 +49,10 @@ for found in devices:
 
 # CircuitPython can search but cannot join the multicast group to advertise.
 if sys.implementation.name != "circuitpython":
-    from omnipython import webserver
+    import boardweb
 
     # Start the shared server before SSDP adds its description page.
-    webserver.start(port=PORT)
+    boardweb.start(port=PORT)
     entry = ssdp.advertise(NAME, url=URL)
     try:
         print("Listed as %r for %d seconds" % (NAME, SECONDS))

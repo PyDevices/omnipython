@@ -105,9 +105,10 @@ sys.path[:] = ["", ".frozen", "/rom", "/rom/lib", {str(target)!r}]
 import omnipython, omip
 from audiodev import auto, bytequeue, emulated_audio, endpoints, pump
 from displaydev import auto as display_auto, endpoints as display_endpoints
-from omnipython import events, webserver
+import boardweb
+from omnipython import events, ssdp
 for mod in (omnipython, omip, auto, bytequeue, emulated_audio, endpoints, pump,
-            display_auto, display_endpoints, events, webserver):
+            display_auto, display_endpoints, events, ssdp, boardweb):
     assert mod.__file__.startswith("/rom/lib/"), mod.__file__
 expected = {versions!r}
 versions = omip.versions()

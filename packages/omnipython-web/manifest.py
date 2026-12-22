@@ -13,9 +13,5 @@ require("multimer")
 require("omnipython-core")
 
 # Board identity can use boarddev if installed. Network discovery can use the port radio.
-
-package(
-    "omnipython",
-    files=("webserver.py", "ssdp.py"),
-    base_path="../../lib",
-)
+module("boardweb.py", base_path="../../lib")
+package("omnipython", files=("ssdp.py",), base_path="../../lib")

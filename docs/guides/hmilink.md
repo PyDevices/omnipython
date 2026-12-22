@@ -22,7 +22,7 @@ while True:
 ```
 
 The device answers at `/hmi` on the board's web server, port 80, beside
-the board's other services ([`omnipython.webserver`](https://github.com/PyDevices/omnipython/blob/main/lib/omnipython/webserver.py)).
+the board's other services ({py:mod}`boardweb`).
 `tcp.serve(9000)` gives it a port of its own instead.
 
 On a panel, connect and draw from the document; send ops as the user moves

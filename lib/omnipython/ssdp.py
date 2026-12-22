@@ -24,7 +24,7 @@ runs on a ``multimer.every`` timer, so the app keeps running while it
 answers.
 
 Each entry needs a description, a short XML file the computer fetches to
-learn its name and page. The board's web server (`omnipython.webserver`,
+learn its name and page. The board's web server (`boardweb`,
 on port 80) serves it for every entry, under ``/ssdp/``. A server of your
 own passes ``port`` and answers ``GET /description.xml`` with
 `Entry.description` instead.
@@ -405,10 +405,10 @@ class Entry:
         return "http://%s%s%s" % (host, "" if port == 80 else ":%d" % port, self.path)
 
     def _web_port(self):
-        from omnipython import webserver
+        import boardweb
 
-        srv = webserver.server()
-        return srv.port if srv is not None else webserver.PORT
+        srv = boardweb.server()
+        return srv.port if srv is not None else boardweb.PORT
 
     def description(self, host=None):
         """The UPnP description XML that `location` serves, as bytes."""
@@ -502,10 +502,10 @@ class _Service:
     def add(self, entry):
         self.entries.append(entry)
         if entry.port is None and self._web is None:
-            from omnipython import webserver
+            import boardweb
 
             # Every description the board serves, on its one web server.
-            self._web = webserver.route("/ssdp", _describe)
+            self._web = boardweb.route("/ssdp", _describe)
         for _ in range(2):
             self.notify(entry, "ssdp:alive")
 
@@ -611,7 +611,7 @@ def advertise(name, url=None, kind="board", *, port=None, path="/description.xml
             that `search` can look for, or a full UPnP device type.
         port (int): The port of your own HTTP server, which answers ``GET``
             *path* with `Entry.description`. Default None: the board's web
-            server (`omnipython.webserver`) serves it.
+            server (`boardweb`) serves it.
         path (str): Where your server serves the description. Default
             ``/description.xml``.
         model (str): The model shown in the entry's properties. Default

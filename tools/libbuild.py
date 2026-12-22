@@ -2689,7 +2689,7 @@ STOCK_FILES = (
     ("lib/boarddev.py", "boarddev.py"),
     ("lib/omnipython/sockets.py", "omnipython/sockets.py"),
     ("lib/omnipython/ssdp.py", "omnipython/ssdp.py"),
-    ("lib/omnipython/webserver.py", "omnipython/webserver.py"),
+    ("lib/boardweb.py", "boardweb.py"),
     ("lib/wifi_manager.py", "wifi_manager.py"),
     ("lib/omnipython/orientation.py", "omnipython/orientation.py"),
     ("packages/pdwidgets/lib/pdwidgets", "pdwidgets"),
