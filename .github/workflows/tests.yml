@@ -109,6 +109,37 @@ jobs:
           SDL_AUDIODRIVER: dummy
         run: python -m unittest discover -s tests -v
 
+  wasm-ble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Fetch the released MicroPython WebAssembly build
+        run: |
+          mkdir -p bin
+          release=https://github.com/PyDevices/omnipython/releases/download/v0.10.0rc28
+          curl -fsSL --retry 3 "$release/micropython.mjs" -o bin/micropython.mjs
+          curl -fsSL --retry 3 "$release/micropython.wasm" -o bin/micropython.wasm
+          sha256sum -c <<'EOF'
+          c89b829cce48b4d110887d0c942a154e4c010dd13f028752448c7337a7ca2604  bin/micropython.mjs
+          fcab749acbe60670b8187913edb30d2a5000eeb3e81e7f5d8621c9032156c4f2  bin/micropython.wasm
+          EOF
+
+      - name: BLE and BLE MIDI on MicroPython WebAssembly under Node
+        env:
+          OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
+          OMNIPYTHON_REQUIRE_NETWORK: '1'
+        run: python -m unittest discover -s tests -p 'test_midiports.py' -k WasmUnderNode.test_ble -v
+
   # WinDisplay and _sdl2 on real Windows Pythons, the oldest we support to the
   # newest. Nothing on Linux can see a Win32 binding that a Python lacks:
   # 3.12's ctypes.wintypes has no HCURSOR, which kept WinDisplay from loading

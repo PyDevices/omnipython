@@ -14,12 +14,14 @@
 // (the page's event loop drives asyncio), or a script that runs itself
 // (midiports_contract.py, bledev_midi_codec.py); the second kind is named
 // with ``--plain``. ``--adafruit`` is added for the scripts that take it.
+// ``--fake-radio`` starts a fresh asyncio loop after each fake-radio check.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const [mjs, adafruit, script, ...flags] = process.argv.slice(2);
 const plain = flags.includes("--plain");
+const fakeRadio = flags.includes("--fake-radio");
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { loadMicroPython } = await import(path.resolve(mjs));
 const mp = await loadMicroPython({
@@ -61,7 +63,7 @@ except SystemExit as exit_:
 `);
 } else {
   await mp.runPythonAsync(`import sys, asyncio
-sys.path.insert(0, "/w/tests")
+${fakeRadio ? "import asyncio.core as core\n" : ""}sys.path.insert(0, "/w/tests")
 ${useAdafruit ? 'sys.path.insert(0, "/w/adafruit")' : ""}
 import ${script.replace(".py", "")} as checks
 if hasattr(checks, "ADAFRUIT"):
@@ -91,6 +93,10 @@ for check in checks.TESTS:
         print("FAIL", check.__name__, "-", type(box[0]).__name__, box[0])
     else:
         print("PASS", check.__name__)
+${fakeRadio ? `    # Match the native fake-radio runner's fresh loop per check.
+    core.js.clearTimeout(core.asyncio_timer)
+    core.asyncio_timer = None
+    asyncio.new_event_loop()` : ""}
 print("%d checks, %d failed (%s, wasm)" % (len(checks.TESTS), failed, sys.implementation.name))
 `);
 }

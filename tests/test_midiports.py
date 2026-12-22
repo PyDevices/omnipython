@@ -255,12 +255,11 @@ class WasmUnderNode(unittest.TestCase):
         self.assertIn(" 0 failed", result.stdout)
 
     def test_ble_over_the_fake_radio(self):
-        result = self._run("midiports_ble_checks.py")
+        result = self._run("midiports_ble_checks.py", "--fake-radio")
         self.assertIn(" 0 failed", result.stdout)
 
     def test_bledev_contract(self):
-        """All 59 checks, about two minutes."""
-        result = self._run("bledev_contract.py")
+        result = self._run("bledev_contract.py", "--fake-radio")
         self.assertIn(" 0 failed", result.stdout)
 
 
