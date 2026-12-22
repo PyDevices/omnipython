@@ -192,8 +192,8 @@ pointer. See [USB, both ways round](../guides/usb.md).
 ## canio
 
 CircuitPython's `canio` over `machine.CAN`, so code that opens a CAN bus and
-sends and receives frames runs on both. It needs firmware that has `machine.CAN`,
-which no released OmniPython firmware does yet.
+sends and receives frames runs on both. It needs firmware that has `machine.CAN`:
+OmniPython's ESP32 firmware has it from 0.10.0rc10, with `canio` built in.
 
 ```python
 import canio
