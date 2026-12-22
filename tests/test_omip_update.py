@@ -178,11 +178,16 @@ class Updates(_Releases, _ResetSet, Indexes):
         self.release("omnipython-web", "1.0", {"omnipython/webserver.py": "OLD = True\n"})
         self.release("omnipython", "1.0", {"omnipython/__init__.py": ""}, deps=["omnipython-web"])
         self.assertTrue(self.install("omnipython"))
+        self.assertEqual(self.text("omnipython/webserver.py"), "OLD = True\n")
+        self.assertFalse((self.target / "boardweb.py").exists())
 
         server = "NEW = True\n"
         self.release("omnipython-web", "2.0", {"boardweb.py": server, "omnipython/ssdp.py": ""})
         self.release("omnipython", "2.0", {"omnipython/__init__.py": "", "boardweb.py": server}, deps=["omnipython-web"])
-        changed = self.quiet(self.omip.update, "omnipython", target=str(self.target), prompt=False)
+        with mock.patch.dict(sys.modules):
+            # Other tests may have imported the checkout's copy of the package.
+            sys.modules.pop("omnipython", None)
+            changed = self.quiet(self.omip.update, "omnipython", target=str(self.target), prompt=False)
         self.assertIn(("omnipython", "1.0", "2.0", False), changed)
         self.assertFalse((self.target / "omnipython/webserver.py").exists())
         self.assertEqual(self.text("boardweb.py"), server)
