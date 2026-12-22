@@ -659,6 +659,109 @@ def t_module_registry():
     endpointkit.unregister(p)
 
 
+def t_batch():
+    r = Registry()
+    log = []
+
+    class Part(FakeProvider):
+        def apply(self, ep, chosen):
+            log.append((ep.id, chosen))
+            FakeProvider.apply(self, ep, chosen)
+
+        def settled(self):
+            log.append((self.name, "settled"))
+
+    r.register(Part("audio.out", "speaker", [("x", "Speaker")], ("radio",)))
+    r.register(Part("keys", "keyboard", [("x", "Keyboard")], ("radio",)))
+    log.clear()
+    r.select("keys", "keyboard:x")
+    check(log.count(("keyboard", "settled")) == 1, "a plain select settles the provider once")
+    log.clear()
+    r.subscribe(None, lambda event, kind: log.append((kind, event)))
+    with r.batch():
+        r.select("audio.out", "speaker:x", confirm=True)
+        with r.batch():
+            r.select("audio.out", None)
+            r.select("audio.out", "speaker:x")
+        check(not log, "a nested batch holds applications and notifications")
+    check(log[:4] == [("keyboard:x", False), ("speaker:x", True),
+                      ("speaker", "settled"), ("keyboard", "settled")],
+          "the batch stops before starting, applies the final choice once and settles once")
+    check(len(log) == 6 and all(event == endpointkit.SELECTION for _, event in log[4:]),
+          "the batch tells subscribers after the providers settle")
+    log.clear()
+    try:
+        with r.batch():
+            r.select("audio.out", None)
+            raise ValueError("leave the batch")
+    except ValueError:
+        pass
+    check(log[0] == ("speaker:x", False), "leaving on error still applies the recorded choices")
+
+
+def t_batch_settled_error():
+    r = Registry()
+    p = r.register(FakeProvider("audio.out", "speaker", [("x", "Speaker")]))
+
+    def fail():
+        raise ValueError("could not settle")
+    p.settled = fail
+    events = []
+    r.subscribe(None, lambda event, kind: events.append(event))
+    with r.batch():
+        r.select("audio.out", "speaker:x")
+    check(r.find("speaker:x").error == "could not settle" and endpointkit.ERROR in events,
+          "a settlement failure reaches the endpoint and its subscribers")
+    p.settled = lambda: None
+    p.started = []
+    with r.batch():
+        r.select("audio.out", "speaker:x")
+    check(p.started == ["x"] and r.find("speaker:x").error is None, "a failed application can be retried")
+
+
+def t_shared_settled_error():
+    r = Registry()
+    events = []
+    finished = []
+
+    class Shared:
+        dirty = False
+
+        def settled(self):
+            if self.dirty:
+                self.dirty = False
+                raise ValueError("shared setup failed")
+
+    shared = Shared()
+
+    class Part(FakeProvider):
+        def apply(self, ep, chosen):
+            FakeProvider.apply(self, ep, chosen)
+            shared.dirty = True
+
+        def settled(self):
+            shared.settled()
+
+    part = r.register(Part("audio.out", "speaker", [("x", "Speaker")]))
+    other = r.register(FakeProvider("keys", "keyboard", [("x", "Keyboard")]))
+    other.settled = lambda: finished.append(True)
+    r.subscribe(None, lambda event, kind: events.append((event, kind)))
+    try:
+        with r.batch():
+            r.select("audio.out", "speaker:x")
+            r.select("keys", "keyboard:x")
+    except ValueError as exc:
+        check(False, "shared settlement escaped the batch: %s" % exc)
+    check(finished == [True], "a shared failure leaves other providers free to settle")
+    check(r.find("speaker:x").error == "shared setup failed", "shared failure reaches the endpoint")
+    check((endpointkit.ERROR, "audio.out") in events and (endpointkit.SELECTION, "keys") in events,
+          "a shared failure still delivers queued events")
+    part.started = []
+    with r.batch():
+        r.select("audio.out", "speaker:x")
+    check(part.started == ["x"], "the endpoint with a shared failure can be applied again")
+
+
 def test_all():
     del FAILS[:]
     for name, fn in sorted(globals().items()):

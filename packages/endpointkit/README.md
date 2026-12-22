@@ -129,6 +129,12 @@ its provider, which keeps it; `select` it after. A program can `pin` a kind
 for itself while it runs. Set a
 file with `set_store` and choices survive a restart.
 
+Use `with endpointkit.batch():` (or `with registry.batch():`) to make several
+choices together. The outermost block applies the final choices, then calls
+each provider's `settled()` once so shared work can finish before subscribers
+hear about the changes. Choices made before an exception still take effect
+when the block exits.
+
 `SERVICES` maps names like "Audio" and "Keyboard" to tuples of endpoint kinds
 for each role. `USE` means using a service on a peer, and `OFFER` means
 providing a service to it. Call `service_of(kind)` to look up the name, or
