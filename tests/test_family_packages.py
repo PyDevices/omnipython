@@ -94,9 +94,9 @@ class FamilyPackages(unittest.TestCase):
 
     def test_wifi_brings_board_settings_timers_and_the_setup_web_server(self):
         closure = self.closure("wifi_manager")
-        self.assertEqual(closure, {"wifi_manager", "boarddev", "multimer", "omnipython-web", "omnipython-core"})
+        self.assertEqual(closure, {"wifi_manager", "boarddev", "multimer", "omnipython"})
         self.assertEqual(self.paths({"wifi_manager"}), {"wifi.py", "wifi_manager.py"})
-        self.assertTrue({"boardweb.py", "omnipython/sockets.py", "omnipython/ssdp.py"} <= self.paths(closure))
+        self.assertTrue({"boardweb.py", "netsockets.py", "boardssdp.py"} <= self.paths(closure))
 
     def test_ssdp_freeze_is_selective_and_the_index_alias_installs_omnipython(self):
         self.assertEqual(self.paths({"omnipython-web"}), {"boardweb.py", "boardssdp.py"})

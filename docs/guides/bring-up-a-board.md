@@ -70,8 +70,7 @@ board and web modules and the timer package that Wi-Fi setup uses.
 
 ```bash
 L=github:PyDevices/omnipython/lib
-mpremote connect <port> mip install $L/omip.py $L/wifi_manager.py $L/boarddev.py $L/boardweb.py
-mpremote connect <port> mip --target /lib/omnipython install $L/omnipython/__init__.py $L/omnipython/sockets.py
+mpremote connect <port> mip install $L/omip.py $L/wifi_manager.py $L/boarddev.py $L/boardweb.py $L/netsockets.py
 mpremote connect <port> mip --index https://lib.omnipython.org install multimer
 ```
 
