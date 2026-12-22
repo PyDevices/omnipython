@@ -1,3 +1,11 @@
+## v0.10.0rc24 (2026-12-22)
+
+- Windows interpreter: support a default argument to next() (#1473)
+- audiodev: Windows and SDL capture queued_size count what the device holds (#1472)
+- Feather ESP32-S3 matrix (CircuitPython): battery role for the MAX17048 or LC709203F (#1471)
+- List pixelops on the stock MicroPython stack page (#1468)
+- gamekit on boards: pymunk steps 100+ bodies on the P4 main task (#1469)
+
 ## v0.10.0rc23 (2026-12-22)
 
 - pixelops: lock the native module at pixelops-v0.1.0 (#1466)
