@@ -55,9 +55,10 @@ def quiet(req):
 
 
 def captive(req):
-    if req.path == "/clear":
-        boardweb.server().captive(None)
     req.reply("captive " + req.path, type="text/plain")
+    if req.path == "/clear":
+        # Reply first: clearing the last handler stops the server.
+        boardweb.server().captive(None)
 
 
 def captive_control(req):

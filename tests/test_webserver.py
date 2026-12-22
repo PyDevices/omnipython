@@ -152,8 +152,9 @@ class _Served:
         self.assertEqual(_get(self.port, "/captive/alone")[1], b"ok")
         self.assertEqual(_get(self.port, "/")[1], b"captive /")
         self.assertEqual(_get(self.port, "/clear")[1], b"captive /clear")
-        self.assertEqual(_get(self.port, "/elsewhere")[0][0], b"HTTP/1.1 404 Not Found")
-        self.assertIn(b"Nothing is served yet.", _get(self.port, "/")[1])
+        # With no routes and no captive handler left, the server stops.
+        with self.assertRaises(OSError):
+            _connect(self.port, timeout=1).close()
 
     def _check_authorize(self, path, credentials, allowed):
         request = b"GET %s HTTP/1.1\r\nHost: x\r\n" % path

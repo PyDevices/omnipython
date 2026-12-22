@@ -547,7 +547,7 @@ class Route:
         return self._server.url(self.path + "/")
 
     def remove(self):
-        """Stop answering on this path. The server stops with the last route."""
+        """Stop answering on this path. The server stops once it has no routes and no captive handler."""
         if self._server is not None:
             self._server._remove(self)
             self._server = None
@@ -635,6 +635,8 @@ class Server:
             raise TypeError("captive handler must be callable or None")
         self._captive = handler
         self._waiting_for_handler = False
+        if handler is None and not self.routes:
+            self.close()
 
     def _remove(self, route):
         if route in self.routes:
