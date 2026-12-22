@@ -413,7 +413,11 @@ class Provider:
         """
 
     def settled(self):
-        """Finish work shared by the provider's endpoints after a batch."""
+        """Finish work shared by the provider's endpoints after choices are applied.
+
+        Called after a single selection or once after all choices in a batch
+        are applied. Raise to report a failure on the provider's endpoints.
+        """
 
     def pair(self, endpoint, secret=None):
         """Pair with or join *endpoint*, with the *secret* its ``asks`` named.
@@ -438,18 +442,6 @@ class Provider:
 
     def stop(self):
         """Release whatever the provider holds; called by `Registry.unregister`."""
-
-
-_batch_settlers = None
-
-
-def _defer_settlement(shared):
-    # Providers can share work even if they come from different packages.
-    if _batch_settlers is None:
-        return False
-    if shared not in _batch_settlers:
-        _batch_settlers.append(shared)
-    return True
 
 
 class _Batch:
@@ -895,9 +887,11 @@ class Registry:
             if kind not in self._batch_kinds:
                 self._batch_kinds.append(kind)
             return
-        want = self._wanted(kind)
-        stopped = self._stop_unwanted(kind, want)
-        self._start_wanted(kind, want, stopped)
+        if self._batch_events is not None:
+            self._settle_kinds([kind])
+        else:
+            with self.batch():
+                self._batch_kinds.append(kind)
 
     def _wanted(self, kind):
         for i in self.selection(kind):
@@ -933,31 +927,26 @@ class Registry:
             self._notify(ERROR, kind)
 
     def _flush_batch(self):
-        global _batch_settlers
-        kinds = self._batch_kinds
-        self._batch_kinds = []
-        previous = _batch_settlers
-        _batch_settlers = []
+        kinds, self._batch_kinds = self._batch_kinds, []
         try:
             if self._batch_save:
                 self._batch_save = False
                 self._save()
-            before = {i for ids in self._applied.values() for i in ids}
-            wants = [self._wanted(kind) for kind in kinds]
-            errors = [self._stop_unwanted(kind, want) for kind, want in zip(kinds, wants)]
-            for kind, want, error in zip(kinds, wants, errors):
-                self._start_wanted(kind, want, error)
-            shared, _batch_settlers = _batch_settlers, previous
-            for target in shared:
-                target.settled()
             if kinds:
-                for provider in list(self._providers):
-                    self._settled(provider, before)
+                self._settle_kinds(kinds)
         finally:
-            _batch_settlers = previous
             events, self._batch_events = self._batch_events, None
-        for event, kind in events:
-            self._notify(event, kind)
+            for event, kind in events:
+                self._notify(event, kind)
+
+    def _settle_kinds(self, kinds):
+        before = {i for ids in self._applied.values() for i in ids}
+        wants = [self._wanted(kind) for kind in kinds]
+        errors = [self._stop_unwanted(kind, want) for kind, want in zip(kinds, wants)]
+        for kind, want, error in zip(kinds, wants, errors):
+            self._start_wanted(kind, want, error)
+        for provider in list(self._providers):
+            self._settled(provider, before)
 
     def _settled(self, provider, before):
         settled = getattr(provider, "settled", None)
