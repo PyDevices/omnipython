@@ -1,3 +1,12 @@
+## v0.10.0rc21 (2026-12-22)
+
+- Package index: pin native tsmux for stock MicroPython (#1453)
+- Pin the picotts native release in the package index (#1452)
+- docs: regenerate stack.md for pymunk row (#1443)
+- gamekit: draw directly into double-buffered back buffer and use blit_alpha for text (#1442)
+- docs: regenerate stack.md for ttfio mip package (#1451)
+- docs: add gamekit and gamekit-compat to stack.md with simpletests (#1450)
+
 ## v0.10.0rc20 (2026-12-22)
 
 - Package index: pin native releases with verified representations (#1445)
