@@ -27,6 +27,8 @@ SPI sends only from RAM; it has its own name so it can't shadow upstream's.
 | [`codec/es8389.py`](codec/es8389.py) | ES8389 DAC and ADC for I2S: speaker out and two mics, clocked from BCLK (ESP32-S31-Touch-LCD-4.3C) |
 | [`power/battery_adc.py`](power/battery_adc.py) | ADC + divider → volts |
 | [`power/bq27220.py`](power/bq27220.py) | TI BQ27220 fuel gauge: voltage, current, charge and battery state |
+| [`power/max17048.py`](power/max17048.py) | Analog Devices MAX17048 fuel gauge: voltage, percent and charging (Adafruit Feather ESP32-S3) |
+| [`power/lc709203f.py`](power/lc709203f.py) | onsemi LC709203F fuel gauge: voltage and percent, with the pack size set at setup (older Adafruit Feather ESP32-S3) |
 | [`rtc/pcf8563.py`](rtc/pcf8563.py) | NXP PCF8563 / BM8563 real-time clock with alarm and countdown, MicroPython and CircuitPython |
 | [`rtc/pcf85063.py`](rtc/pcf85063.py) | NXP PCF85063A real-time clock with alarm and countdown, the PCF8563 driver's API |
 | [`power/axp2101.py`](power/axp2101.py) | X-Powers AXP2101 PMU: rails, battery and charger, power key (T-Watch S3) |
