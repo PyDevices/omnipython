@@ -30,8 +30,9 @@ there is one and always on the REPL:
 1. Join the access point named after the board (``omnipython-a1b2c3``, or
    the name given with ``boarddev.name()``) with the password shown.  A phone
    camera can join from the QR code.
-2. The phone opens the setup page by itself.  If it doesn't, browse to
-   http://192.168.4.1.
+2. If the phone offers to sign in to the network, open the setup page from
+   that prompt.  You can also browse to the address shown on the board or in
+   the REPL.
 3. Pick your network, type its password, press Join.
 
 The board remembers the network and carries on.  While it waits it rescans
@@ -1505,10 +1506,15 @@ class _Setup:
         ap_name = AP_NAME or boarddev.name()
         ap_pass = "".join(_PW_CHARS[b % len(_PW_CHARS)] for b in _random_bytes(8))
         ap_ip = radio.start_ap(ap_name, ap_pass)
-        ui = decoder = None
+        ui = decoder = ap_config = None
         try:
-            port = self._open_sockets(ap_ip)
-            url = "http://%s%s/setup/" % (ap_ip, "" if port == 80 else ":%d" % port)
+            if not _CP and sys.platform == "esp32":
+                # Android can skip its HTTP probe when DNS returns a private IP.
+                # Use a documentation subnet for this isolated setup network.
+                ap_config = radio.ap.ifconfig()
+                ap_ip = "192.0.2.1"
+                radio.ap.ifconfig((ap_ip, "255.255.255.0", ap_ip, ap_ip))
+            url = self._open_sockets(ap_ip)
             ui = _make_ui(self.display_drv)
             if self.camera_qr is not None:
                 try:
@@ -1600,7 +1606,11 @@ class _Setup:
             _close_qr_decoder(decoder)
             self._close_sockets()
             try:
-                radio.stop_ap()
+                try:
+                    radio.stop_ap()
+                finally:
+                    if ap_config is not None:
+                        radio.ap.ifconfig(ap_config)
             except Exception as exc:
                 boarddev.log("wifi_manager", "stopping the setup access point failed.", exc, quiet=True)
             if ui is not None:
@@ -1617,6 +1627,7 @@ class _Setup:
                 owner = route.title or getattr(handler, "__name__", type(handler).__name__)
                 raise ValueError("Wi-Fi setup cannot start: %s is served by %s" % (route.path, owner))
         self.ap_prefix = ap_ip.rsplit(".", 1)[0] + "."
+        self._portal_url = "http://%s%s/setup/" % (ap_ip, "" if web.port == 80 else ":%d" % web.port)
         self.route = web.add("/setup", self._respond, max_body=2048)
 
         pool = netsockets.pool()
@@ -1624,7 +1635,7 @@ class _Setup:
         self.dns.bind(pool.getaddrinfo("0.0.0.0", 53)[0][-1])
         self.dns.setblocking(False)
         self._release_captive = web._temporary_captive(self._respond)
-        return web.port
+        return self._portal_url
 
     def _close_sockets(self):
         if self._release_captive is not None:
@@ -1697,7 +1708,10 @@ class _Setup:
                     self.message = "Scan failed: %s" % exc
             req.redirect("/setup/")
             return
-        # A 200 with page content opens the phone's captive sign-in sheet.
+        # Give Android a sign-in URL on the board's own origin.
+        if req.method == "GET" and req.path in ("/generate_204", "/gen_204"):
+            req.redirect(self._portal_url, 302)
+            return
         req.reply(_page_form(self.seen, networks(), self.message), headers=no_store)
 
 

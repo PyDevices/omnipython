@@ -136,7 +136,7 @@ class _Served:
     def test_wifi_portal_shares_the_listener_and_releases_its_route(self):
         self.assertEqual(_get(self.port, "/captive/on")[1], b"ok")
         self.assertEqual(_get(self.port, "/portal/start")[1], b"ok")
-        for path in ("/", "/generate_204", "/hotspot-detect.html", "/setup/"):
+        for path in ("/", "/hotspot-detect.html", "/setup/"):
             head, body = _get(self.port, path)
             self.assertEqual(head[0], b"HTTP/1.1 200 OK")
             self.assertIn(b"action=/setup/join", body)
@@ -151,6 +151,22 @@ class _Served:
         self.assertEqual(_ask(self.port, post)[0][0], b"HTTP/1.1 503 Service Unavailable")
         self.assertEqual(_get(self.port, "/portal/stop")[1], b"('Guest & Co', 'a+b', True)")
         self.assertEqual(_get(self.port, "/")[1], b"captive /")
+
+    def test_wifi_portal_redirects_android_probes_to_the_board(self):
+        self.assertEqual(_get(self.port, "/portal/start")[1], b"ok")
+        for path, host in (
+            (b"/generate_204", b"connectivitycheck.gstatic.com"),
+            (b"/gen_204", b"www.google.com"),
+        ):
+            with self.subTest(path=path, host=host):
+                head, body = _ask(self.port, b"GET %s HTTP/1.1\r\nHost: %s\r\n\r\n" % (path, host))
+                self.assertEqual(head[0], b"HTTP/1.1 302 Found")
+                self.assertIn(b"Location: http://127.0.0.1:%d/setup/" % self.port, head)
+                self.assertEqual(body, b"")
+        head, body = _get(self.port, "/setup/")
+        self.assertEqual(head[0], b"HTTP/1.1 200 OK")
+        self.assertIn(b"action=/setup/join", body)
+        self.assertEqual(_get(self.port, "/portal/stop")[1], b"None")
 
     def test_wifi_portal_refuses_an_owned_setup_route(self):
         self.assertEqual(_get(self.port, "/captive/on")[1], b"ok")
