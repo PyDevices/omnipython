@@ -164,9 +164,11 @@ its services or an empty list. A `Service` has `key`, `role`, `kind`,
 role contributes one service. `Service.enabled` reflects the endpoint's saved tick.
 
 Pass `include_saved=True` to `devices` or `find_device` to include absent
-devices with a saved `name` setting. Each has state `UNAVAILABLE`, an empty
-service list and a transport taken from its id prefix. Clearing the saved
-name removes the absent row.
+devices that have an enabled endpoint, a device setting or a name you set.
+Each absent row has state `UNAVAILABLE` and an empty service list. It uses your
+saved name, the last observed name or the device ID, in that order. When no
+transport has been observed, the transport comes from the ID prefix. Clearing
+the last tick, setting or name removes the absent row at the next save.
 
 Call `enable(device_id, service, role)` to turn on a service, using a name
 from `SERVICES` such as `"Audio"` and a role of `USE` or `OFFER`. It chooses
@@ -177,9 +179,10 @@ Handle `Conflict` and pass `confirm=True` as with `select`.
 
 Read enabled endpoint IDs with `enabled(kind)`. Calling `select` enables
 its choices. Clearing a choice leaves it enabled, and a temporary pin
-leaves the saved lists alone. `forget(device_id)` clears a listed device's
-enabled and chosen endpoints and calls `Provider.forget(local_id)` for
-each endpoint. Providers can override that hook to remove a pairing.
+leaves the saved lists alone. Call `forget(device_id)` to clear a live or
+absent device's saved name, settings, ticks and choices in one save. For each
+live endpoint, the registry calls `Provider.forget(local_id)`. Providers can
+override that hook to remove a pairing. An unknown device raises `ValueError`.
 These functions are also on `Registry`.
 
 The JSON store has an `enabled` map beside `selection`, both keyed by kind.
@@ -191,12 +194,16 @@ Pass a decoded store with `selection`, `enabled` and `devices` to
 ticks to the current ones, including ticks for absent endpoints. Choices
 that conflict are skipped while their saved ticks are kept. Pass
 `on_save=save` to receive the full store as a dict on each save, once for
-a batch that saves. Importing alone makes no writes, and a dict passed
-without a callback keeps the existing writer.
+a batch that saves. Preserve the full snapshot when saving it so the registry
+can match restored ticks to their devices before discovery. Ticks from older
+stores without this association can be listed by device once the provider
+reports the device. Importing alone makes no writes, and a dict passed without
+a callback keeps the existing writer.
 
 Subscribe to a kind, or pass `None` for all kinds, and watch for `DEVICES`
-when a kind's device endpoints, labels or states change. A saved name
-change sends `DEVICES` with kind `None` to subscribers watching all kinds.
+when a kind's device endpoints, labels, states or ticks change. Changes to
+a saved name or the presence of settings can also send `DEVICES` with kind
+`None` to subscribers watching all kinds.
 
 Install on a board with `mip`:
 
