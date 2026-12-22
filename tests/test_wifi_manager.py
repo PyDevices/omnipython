@@ -319,8 +319,26 @@ class MPRadioJoinTest(_Patched):
 
     def test_a_link_that_never_drops_is_not_waited_on_for_ever(self):
         sta = FakeSta([(0, 1001)], up_at=2000, on_before=True, lingers_ms=10**9)
-        self.assertIsNone(self._radio(sta).join("cafe", "pw", 20))
-        self.assertLess(_clock[0], 10000)
+        self.assertEqual(self._radio(sta).join("cafe", "pw", 20), "previous connection did not disconnect")
+        self.assertEqual(_clock[0], wm._LEAVE_MS)
+        self.assertIsNone(sta.t0)
+
+    def test_leaving_the_old_link_counts_against_the_join_timeout(self):
+        sta = FakeSta([(0, 1001)], on_before=True, lingers_ms=300)
+        self.assertEqual(self._radio(sta).join("cafe", "pw", 1), "timed out after 1s")
+        self.assertEqual(_clock[0], 1000)
+
+    def test_a_refusal_of_saved_credentials_ends_at_the_timeout(self):
+        self.known = self.stored = [_net("home")]
+        sta = FakeSta([(0, 1001), (4000, 202)])
+        radio = self._radio(sta)
+        with mock.patch.object(wm, "_radio", return_value=radio):
+            with self.assertRaisesRegex(OSError, "previously worked.*wrong password"):
+                wm.join("home", timeout=7)
+            self.assertIsNone(wm.ip())
+        self.assertEqual(_clock[0], 7000)
+        self.assertIsNone(sta.t0)
+        self.assertEqual(self.remembered, [])
 
 
 class ScanSta:
@@ -329,13 +347,17 @@ class ScanSta:
 
     RECORDS = [(b"home", b"", 6, -50, 3, False), (b"cafe", b"", 1, -70, 0, False)]
 
-    def __init__(self, joining=False, linked=False):
+    def __init__(self, joining=False, linked=False, status_lags=False):
         self.joining = joining
         self.linked = linked
+        self.status_lags = status_lags
         self.disconnects = 0
 
     def status(self):
-        return 1010 if self.linked else 1001 if self.joining else 1000
+        return 1010 if self.linked else 1001 if self.joining and not self.status_lags else 1000
+
+    def connect(self, ssid, password):
+        self.joining = True
 
     def isconnected(self):
         return self.linked
@@ -364,8 +386,17 @@ class MPRadioScanTest(unittest.TestCase):
 
     def test_a_join_in_the_background_does_not_hide_the_networks(self):
         sta = ScanSta(joining=True)
-        self.assertEqual(self._radio(sta).scan(), {"home": -50, "cafe": -70})
+        with mock.patch.object(wm, "_radio", return_value=self._radio(sta)):
+            self.assertEqual(wm.scan(), {"home": -50, "cafe": -70})
         self.assertEqual(sta.disconnects, 1)
+
+    def test_a_new_background_join_is_stopped_even_before_status_changes(self):
+        sta = ScanSta(status_lags=True)
+        with mock.patch.object(wm._MPRadio, "_background_join", False, create=True):
+            self._radio(sta).start("home", "pw")
+            with mock.patch.object(wm, "_radio", return_value=self._radio(sta)):
+                self.assertEqual(wm.scan(), {"home": -50, "cafe": -70})
+        self.assertEqual(sta.disconnects, 2)
 
     def test_setup_modes_list_sees_past_a_background_join_too(self):
         sta = ScanSta(joining=True)
@@ -380,6 +411,40 @@ class MPRadioScanTest(unittest.TestCase):
         sta = ScanSta()
         self.assertEqual(len(self._radio(sta).scan()), 2)
         self.assertEqual(sta.disconnects, 0)
+
+
+class PublicRadioTest(_Patched):
+    def test_an_empty_scan_is_distinct_from_a_refused_scan(self):
+        with mock.patch.object(wm, "_radio", return_value=FakeRadio(seen={})):
+            self.assertEqual(wm.scan(), {})
+        with mock.patch.object(wm, "_radio", return_value=FakeRadio()):
+            self.assertIsNone(wm.scan())
+
+    def test_join_uses_the_requested_saved_network_without_a_scan(self):
+        strong = _net("strong")
+        hidden = _net("hidden", hidden=True)
+        self.known = [strong, hidden]
+        radio = FakeRadio(seen={"strong": -40}, script={"hidden": [None]})
+        with (
+            mock.patch.object(wm, "_radio", return_value=radio),
+            mock.patch.object(radio, "join", wraps=radio.join) as attempt,
+            mock.patch.object(wm, "_remember") as remember,
+        ):
+            self.assertIsNone(wm.ip())
+            self.assertEqual(wm.join("hidden", timeout=3), "10.0.0.5")
+            self.assertEqual(wm.ip(), "10.0.0.5")
+        attempt.assert_called_once_with("hidden", hidden["password"], 3)
+        remember.assert_called_once_with("hidden", hidden["password"], True)
+        self.assertEqual(radio.scans, 0)
+
+    def test_a_different_password_never_overwrites_a_saved_network_on_failure(self):
+        self.known = self.stored = [_net("home")]
+        radio = FakeRadio(script={"home": ["wrong password"]})
+        with mock.patch.object(wm, "_radio", return_value=radio):
+            with self.assertRaisesRegex(OSError, "^wrong password$"):
+                wm.join("home", "new-password")
+        self.assertEqual(radio.joins, ["home"])
+        self.assertEqual(self.remembered, [])
 
 
 class JoinKnownTest(_Patched):
@@ -592,14 +657,20 @@ class CircuitPythonJoinTest(_Patched):
             def __init__(self):
                 self.calls = []
                 self.ipv4_address = None
-                self.ap_info = types.SimpleNamespace(channel=6)
+                self.ap_info = types.SimpleNamespace(ssid=None, channel=6)
+
+            def stop_station(self):
+                self.ipv4_address = None
 
             def connect(self, ssid, password, channel=0, timeout=None):
                 self.calls.append((ssid, channel))
+                if self.ipv4_address and self.ap_info.ssid == ssid:
+                    return
                 outcome = outcomes.pop(0)
                 if outcome is not None:
                     raise ConnectionError(outcome)
                 self.ipv4_address = "10.0.0.5"
+                self.ap_info.ssid = ssid
 
         radio = wm._CPRadio.__new__(wm._CPRadio)
         radio.r = Radio()
@@ -620,6 +691,15 @@ class CircuitPythonJoinTest(_Patched):
         radio = self._radio(["Authentication failure", None])
         self.assertEqual(wm._join_known(radio, 5), "10.0.0.5")
         self.assertEqual(len(radio.r.calls), 2)
+
+    def test_a_join_checks_new_credentials_even_on_the_current_network(self):
+        radio = self._radio([None, "Authentication failure"])
+        with mock.patch.object(wm, "_radio", return_value=radio):
+            self.assertEqual(wm.join("home", "first-password"), "10.0.0.5")
+            with self.assertRaisesRegex(OSError, "^Authentication failure$"):
+                wm.join("home", "different-password", timeout=3)
+        self.assertIsNone(radio.ip())
+        self.assertEqual(self.remembered, ["home"])
 
     def test_the_next_join_starts_on_the_channel_that_worked(self):
         self.known = [_net("home")]

@@ -103,6 +103,25 @@ when the user leaves while setup mode is still waiting: `run()` returns
 `None` and the access point goes away. Keep the board awake while Wi-Fi is
 on, because a light sleep drops the link.
 
+## Pick a network in your app
+
+`wifi_manager.scan()` maps each visible SSID to its strongest signal in dBm.
+It stops a background join when that would prevent a scan and keeps an active
+connection. An empty dict means the scan found no networks. `None` means the
+radio reported a scan failure. The Wi-Fi log gives the reason.
+
+Call `wifi_manager.join(ssid, password, timeout=20)` to try just that network.
+Use `join(ssid)` to use its credentials from `settings.toml` or a previous
+join, or to join an open network. If the network is hidden, pass `hidden=True`
+to remember it as hidden.
+
+A successful join returns the station's IPv4 address and remembers the
+credentials for the next boot. A failed join raises `OSError` with the reason
+and keeps the saved credentials. Joining leaves the current network, so run
+the join after replying if your app serves a setup page. CircuitPython can
+finish an in-progress radio attempt after the timeout. Call `wifi_manager.ip()`
+to check the current station address or get `None` while disconnected.
+
 ## Reaching the board over Wi-Fi
 
 With the board's remote access on, [mcuctl](https://github.com/PyDevices/mcuctl)
@@ -385,6 +404,9 @@ sets another.
 | `connect_repl(*, prompt=True, timeout=20)` | Tries `settings.toml`, the remembered networks and an old `secrets.py`, then offers a REPL prompt. Returns whether the board is online. Pass `prompt=False` to skip the prompt. |
 | `run(*, hostname=None, display_drv=None, timeout=20)` | Starts setup mode now and returns the address of the network joined, or `None` after `cancel()`. |
 | `cancel()` | Ends a waiting setup mode without a network. Call it from a timer or another app. |
+| `scan()` | The strongest RSSI for each visible SSID, or `None` on a reported scan failure. |
+| `join(ssid, password="", hidden=False, timeout=20)` | Joins and remembers one network. Returns its IPv4 address or raises `OSError`. |
+| `ip()` | The station's IPv4 address, or `None` while disconnected. |
 | `networks()` | The remembered SSIDs. |
 | `forget(ssid=None)` | Forgets one remembered network, or all of them. A network still in `settings.toml` comes back the next time it's joined. |
 | `power_save()` | Whether the radio may sleep between beacons: the remembered choice, or `True` on a board with a battery fitted. |

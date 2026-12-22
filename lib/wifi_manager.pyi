@@ -61,6 +61,18 @@ def cancel() -> None:
     """End setup mode without a network."""
     ...
 
+def scan() -> dict[str, int] | None:
+    """The strongest RSSI in dBm for each visible SSID, or `None` when the radio reports a scan failure."""
+    ...
+
+def join(ssid: str, password: str = "", hidden: bool = False, timeout: float = 20) -> str:
+    """Join and remember one network, returning its IPv4 address. An empty password uses known credentials for the SSID if available. A failed join raises `OSError`."""
+    ...
+
+def ip() -> str | None:
+    """The station's IPv4 address, or `None` while disconnected."""
+    ...
+
 def networks() -> list[str]:
     """The SSIDs of the remembered networks."""
     ...
