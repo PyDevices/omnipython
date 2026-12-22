@@ -109,6 +109,10 @@ jobs:
           SDL_AUDIODRIVER: dummy
         run: python -m unittest discover -s tests -v
 
+      - name: RTP-MIDI on CPython
+        timeout-minutes: 5
+        run: python packages/midiports/tests/test_rtpmidi.py
+
   wasm-ble:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -341,6 +345,14 @@ jobs:
         working-directory: omnipython
         timeout-minutes: 5
         run: ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython tests/hmilink_checks.py
+
+      - name: RTP-MIDI on MicroPython
+        working-directory: omnipython
+        env:
+          MICROPYPATH: ${{ github.workspace }}/omnipython/lib:${{ github.workspace }}/omnipython/packages/midiports:${{ github.workspace }}/omnipython/packages/endpointkit:${{ github.workspace }}/micropython/extmod
+          OMNIPYTHON_MICROPYTHON: ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
+        timeout-minutes: 5
+        run: '"$OMNIPYTHON_MICROPYTHON" packages/midiports/tests/test_rtpmidi.py'
 
       - name: boardweb on MicroPython
         working-directory: omnipython
