@@ -31,9 +31,9 @@ the board: what the connected USB host plays into the board is ``midi.in``.
     networking and UDP sockets.
 
 On the first two the board is the device another one connects to, and their
-endpoints say so with ``caps["role"] == "device"``. Choosing one isn't kept
-across a restart: a board that came back as a MIDI device by itself would
-surprise the computer or phone it's near. A USB MIDI keyboard
+endpoints say so with ``caps["role"] == "device"``. Those choices start off
+by default. On MicroPython the USB port's `keep_on_start` setting also
+covers USB MIDI. A USB MIDI keyboard
 plugged into the board's USB host port isn't here: ``usbdev.host.endpoints``
 lists that.
 
@@ -185,23 +185,53 @@ def _usb_midi():
     return usb_midi
 
 
+def _shared_usb_port():
+    if _usb_midi() is not None:
+        return None  # boot.py owns the USB descriptors
+    try:
+        import machine
+    except ImportError:
+        return None
+    if not hasattr(machine, "USBDevice"):
+        return None
+    try:
+        from usbdev.device import endpoints
+    except ImportError:
+        return None
+    return endpoints.port
+
+
 def _usb_possible():
     """Whether this firmware can be a USB-MIDI device beside its other USB roles."""
     usb_midi = _usb_midi()
     if usb_midi is not None:
         return bool(usb_midi.ports)
-    try:
-        import machine
-    except ImportError:
-        return False
-    if not hasattr(machine, "USBDevice"):
+    if _shared_usb_port() is None:
         return False
     try:
         import usb.device.midi  # noqa: F401 - usb-device-midi, what usb_device needs
-        import usbdev.device.endpoints  # noqa: F401 - shares the port with the other roles
     except ImportError:
         return False
     return True
+
+
+class _UsbLink(Link):
+    def __init__(self, registry=None):
+        Link.__init__(self, "usb-device", USB_LABEL, _usb_open, _usb_close, DEVICE)
+        self._port = _shared_usb_port()
+        if self._port is not None and registry is not None:
+            self._port.bind_registry(registry)
+
+    def keeps(self):
+        return self._port is not None and self._port.keep_on_start
+
+    def settlement_error(self):
+        port = self._port
+        if port is not None:
+            port.settled()
+            failure = port.last_failure
+            if failure and USB_KEY not in port.functions:
+                return failure[0]
 
 
 def _usb_open():
@@ -212,7 +242,7 @@ def _usb_open():
     from usbdev.device import endpoints
 
     itf = usb_device.MIDIPortsInterface()
-    endpoints.port.add(USB_KEY, itf)
+    endpoints.port.add(USB_KEY, itf, defer=True)
     return itf.ports
 
 
@@ -221,7 +251,7 @@ def _usb_close(link):
         return  # boot.py's interface stays
     from usbdev.device import endpoints
 
-    endpoints.port.remove(USB_KEY)
+    endpoints.port.remove(USB_KEY, defer=True)
 
 
 # -- Bluetooth LE ----------------------------------------------------------------
@@ -299,16 +329,20 @@ def _uart_role():
     return getattr(board_peripherals, UART_ROLE)
 
 
-def links():
+def links(registry=None):
     """Every MIDI link this board can open, as backends: USB, then
     Bluetooth, then a MIDI socket, then RTP-MIDI (each a `Link`), then the
     Bluetooth MIDI devices nearby (`midiports.blenearby.Nearby`). Empty on a
-    computer or in a browser."""
+    computer or in a browser.
+
+    Args:
+        registry (endpointkit.Registry or None): whose store saves USB roles.
+    """
     found = []
     if sys.platform in HOSTS:
         return found
     if _usb_possible():
-        found.append(Link("usb-device", USB_LABEL, _usb_open, _usb_close, DEVICE))
+        found.append(_UsbLink(registry))
     if _ble_possible():
         found.append(Link("ble-device", BLE_LABEL, _ble_open, _close_input, DEVICE, pump=True))
     role = _uart_role()

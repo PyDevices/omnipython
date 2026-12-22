@@ -250,6 +250,10 @@ the board config has a `midi_uart` role, "MIDI socket". A USB keyboard on the
 board's host port is listed by `usbdev.host.endpoints` instead. The
 [module docstring](midiports/onboard.py) says when each is listed.
 
+On MicroPython, USB MIDI shares the port with other USB roles. It follows
+the port's `keep_on_start` setting and reconnects with the other selected
+roles when their choices are grouped in `endpointkit.batch()`.
+
 On a board or a computer with a network and an `mdns` module, both kinds also
 list "Find network MIDI sessions". Tapping it looks for RTP-MIDI sessions
 for a moment (a Mac's network session, rtpMIDI on a Windows PC, another

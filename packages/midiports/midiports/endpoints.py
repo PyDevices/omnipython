@@ -308,6 +308,18 @@ class HostMidi(endpointkit.Provider):
             if port is not None:
                 port.close()
 
+    def keeps(self, local_id):
+        keeps = getattr(self.backend, "keeps", None)
+        return self.remember if keeps is None else keeps()
+
+    def settled(self):
+        error = getattr(self.backend, "settlement_error", None)
+        if error is not None:
+            message = error()
+            if message and self.open:
+                self.stop()
+                raise OSError(message)
+
     def stop(self):
         for port in self.open.values():
             port.close()
@@ -436,7 +448,7 @@ def register(registry=None, backend=None):
             from . import onboard
 
             if sys.platform not in onboard.HOSTS:
-                links = onboard.links()
+                links = onboard.links(registry)
                 if not links:
                     if not _backends and sessions is None:
                         raise OSError("no MIDI on this board: no USB device, Bluetooth LE or midi_uart role")

@@ -16,7 +16,8 @@ from omnipython_docs import configure
 globals().update(configure(
     "omnipython", __file__,
     repo="PyDevices/omnipython", edit_path="docs",
-    source_dirs=["../lib", "../utils", "../packages/vtterm", "../packages/endpointkit"],
+    source_dirs=["../lib", "../utils", "../packages/vtterm", "../packages/endpointkit",
+                 "../packages/usb/usbdev-device-endpoints"],
     api_packages=["displaydev", "audiodev", "appdev", "multimer", "bledev", "vtterm",
                   "hmilink", "medialink",
                   # A path, so only the mp4mux package gets pages; modules.md covers the rest.
