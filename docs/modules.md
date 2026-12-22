@@ -9,6 +9,8 @@ instead.
 
 .. automodule:: boarddev
 
+.. automodule:: boardweb
+
 .. automodule:: endpointkit.providers.boardserial
 
 .. automodule:: endpointkit.providers.espnow

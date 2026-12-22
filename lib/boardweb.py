@@ -7,12 +7,12 @@
 A board runs one web server, on port 80. Each service registers the path it
 answers under, and a browser needs only the board's address::
 
-    from omnipython import webserver
+    import boardweb
 
     def hello(req):
         req.reply("<h1>Hello</h1>")
 
-    webserver.route("/hello", hello, title="Hello")
+    boardweb.route("/hello", hello, title="Hello")
 
 Now ``http://<the board's address>/hello/`` says hello, and
 ``http://<the board's address>/`` lists every service that gave a title

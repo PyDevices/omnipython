@@ -44,6 +44,7 @@ bledev.runningspeed
 bledev.security
 bledev.webble
 boarddev
+boardweb
 displaydev
 displaydev.androidsdl
 displaydev.auto
@@ -108,7 +109,6 @@ omnipython.keys
 omnipython.orientation
 omnipython.sockets
 omnipython.ssdp
-omnipython.webserver
 palettes
 palettes.ansi
 palettes.cube

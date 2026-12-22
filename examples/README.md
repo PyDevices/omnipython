@@ -33,6 +33,7 @@ Each one says in its docstring what it needs and where it has been run.
 | [bledev_peripheral_simpletest.py](bledev_peripheral_simpletest.py) | Serving a Bluetooth LE counter for a phone or a board to read |
 | [boarddev_simpletest.py](boarddev_simpletest.py) | What hardware a board offers, and a setting made before it starts |
 | [boardserial_simpletest.py](boardserial_simpletest.py) | The board's UART and Bluetooth serial ports |
+| [boardweb_simpletest.py](boardweb_simpletest.py) | A greeting served on port 8080 |
 | [bt_simpletest.py](bt_simpletest.py) | Paired phones for Bluetooth tethering |
 | [btdevice_simpletest.py](btdevice_simpletest.py) | Bluetooth input devices the board can act as |
 | [bthid_simpletest.py](bthid_simpletest.py) | Nearby Bluetooth keyboards, mice and gamepads |
@@ -81,7 +82,6 @@ Each one says in its docstring what it needs and where it has been run.
 | [usbdev_device_endpoints_simpletest.py](usbdev_device_endpoints_simpletest.py) | USB functions the board can offer a computer |
 | [usbdev_host_endpoints_simpletest.py](usbdev_host_endpoints_simpletest.py) | USB devices on the host port, grouped by function |
 | [vtterm_simpletest.py](vtterm_simpletest.py) | A color terminal and, where available, the board's REPL |
-| [webserver_simpletest.py](webserver_simpletest.py) | A greeting served on port 8080 |
 | [webserial_simpletest.py](webserial_simpletest.py) | A board's REPL reached over Web Serial from a browser page |
 | [wifi_ap_simpletest.py](wifi_ap_simpletest.py) | A Wi-Fi network of the board's own, with a page for visitors |
 | [wifi_simpletest.py](wifi_simpletest.py) | The networks in range, then joining yours |

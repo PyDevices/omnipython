@@ -311,6 +311,15 @@ jobs:
         timeout-minutes: 5
         run: ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython tests/hmilink_checks.py
 
+      - name: boardweb on MicroPython
+        working-directory: omnipython
+        env:
+          OMNIPYTHON_MICROPYTHON: >-
+            ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
+          OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
+        timeout-minutes: 5
+        run: python -m unittest discover -s tests -p 'test_webserver.py' -v
+
       - name: Open SDL audio devices on MicroPython
         working-directory: omnipython
         env:

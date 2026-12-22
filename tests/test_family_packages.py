@@ -8,12 +8,14 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 import _mprun
 from test_libbuild import ROOT, libbuild
+from test_omip import serve
 
 FAMILIES = {
     "alarm", "appdev", "audiodev", "bledev", "boarddev", "canio", "displaydev", "frequencyio",
@@ -79,9 +81,7 @@ class FamilyPackages(unittest.TestCase):
         )
         self.assertEqual(set(libbuild.family_names(ROOT, self.split)), FAMILIES)
         self.assertEqual(set(self.manifests["omnipython"].deps), FAMILIES - {"bledev"} | {"endpointkit"})
-        # Firmware from before the split has this file frozen in, and omip refuses a
-        # package that needs a newer omnipython only when it finds it there.
-        self.assertEqual([file.target_path for file in self.manifests["omnipython"].files], ["omnipython/__init__.py"])
+        self.assertEqual(self.paths({"omnipython"}), {"omnipython/__init__.py", "boardweb.py"})
         self.assertEqual(self.paths(self.closure("omnipython")), before | self.paths({"endpointkit"}))
         for name in FAMILIES | {"omnipython", "endpointkit"}:
             self.assertEqual(self.manifests[name]._metadata[0]["version"], self.version)
@@ -95,12 +95,88 @@ class FamilyPackages(unittest.TestCase):
         self.assertEqual(self.closure("wifi_manager"), {"wifi_manager", "boarddev", "multimer"})
         self.assertEqual(self.paths({"wifi_manager"}), {"wifi.py", "wifi_manager.py"})
 
+    def test_standalone_ssdp_uses_the_umbrella_server_without_requiring_all_families(self):
+        self.assertEqual(self.paths({"omnipython-web"}), {"boardweb.py", "omnipython/ssdp.py"})
+        self.assertEqual(self.closure("omnipython-web"), {"omnipython-web", "multimer", "omnipython-core"})
+        for name in ("omnipython", "omnipython-web"):
+            server = next(file for file in self.manifests[name].files if file.target_path == "boardweb.py")
+            self.assertEqual(server.full_path, self.tree.path / "omnipython" / "boardweb.py")
+
+    def test_clean_omnipython_install_serves_http(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            target = folder / "lib"
+            bootstrap = folder / "bootstrap"
+            bootstrap.mkdir()
+            shutil.copyfile(ROOT / "lib" / "omip.py", bootstrap / "omip.py")
+            index = folder / "index"
+            repo = libbuild.Tree(self.tree.path)
+            repo.packages = {name: self.tree.packages[name] for name in self.closure("omnipython")}
+            libbuild.compile_index(repo, index, [], self.library, None, 8)
+            server, url = serve(index)
+            try:
+                script = f"""
+import sys
+import omip
+
+omip.INDEX = {url!r}
+sys.path.insert(0, {str(target)!r})
+assert omip.install("omnipython")
+import omnipython
+assert omnipython.__version__ == {self.version!r}
+assert "boardweb" not in sys.modules and "multimer" not in sys.modules
+import boardweb
+import socket
+import time
+
+assert boardweb.__file__.startswith({str(target)!r} + "/")
+with socket.socket() as probe:
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+srv = boardweb.start(port, bind="127.0.0.1")
+try:
+    boardweb.route("/hello", lambda req: req.reply("hello from boardweb"))
+    with socket.create_connection(("127.0.0.1", port), timeout=2) as client:
+        client.sendall(b"GET /hello/ HTTP/1.0\\r\\n\\r\\n")
+        client.setblocking(False)
+        data = b""
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            srv.poll()
+            try:
+                chunk = client.recv(1024)
+            except BlockingIOError:
+                time.sleep(0.005)
+                continue
+            if not chunk:
+                break
+            data += chunk
+        assert data.startswith(b"HTTP/1.1 200"), data
+        assert data.endswith(b"hello from boardweb"), data
+    print("HTTP 200, hello from boardweb")
+finally:
+    srv.close()
+"""
+                run = subprocess.run(
+                    [sys.executable, "-S", "-c", script],
+                    cwd=folder, env=dict(os.environ, PYTHONPATH=str(bootstrap)),
+                    capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertIn("HTTP 200, hello from boardweb", run.stdout)
+                package = json.loads((index / "package/py/omnipython/latest.json").read_text())
+                boardweb = dict(package["hashes"])["boardweb.py"]
+                self.assertEqual(server.requests.count(f"/file/{boardweb[:2]}/{boardweb}"), 1)
+            finally:
+                server.shutdown()
+                server.server_close()
+
     def test_stock_only_stands_in_for_families_with_all_their_files(self):
         stock = json.loads(next(iter(libbuild.render_stock_package(ROOT).values())))
         paths = {path for path, _ in stock["urls"]}
         paths.update(Path(url).name for url, _ in stock["micropython"])
-        families = {name for name in FAMILIES if self.paths({name}) <= paths}
-        self.assertEqual(set(libbuild._omip()._STOCK), families | {"omnipython"})
+        complete = {name for name in FAMILIES | {"omnipython"} if self.paths({name}) <= paths}
+        self.assertEqual(set(libbuild._omip()._STOCK), complete)
 
     def test_check_rejects_a_lib_module_missing_from_all_manifests(self):
         with tempfile.TemporaryDirectory() as scratch:

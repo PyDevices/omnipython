@@ -14,7 +14,7 @@ it out. Prints ``ready`` once it listens.
 import sys
 import time
 
-from omnipython import webserver
+import boardweb
 
 try:
     from time import ticks_diff, ticks_ms
@@ -67,12 +67,12 @@ def check_accept(port):
     import socket
 
     # Drive the same poll callback in both interpreters without a timer.
-    on_connect = webserver._on_connect
-    webserver._on_connect = lambda *args: True
+    on_connect = boardweb._on_connect
+    boardweb._on_connect = lambda *args: True
     try:
-        srv = webserver.Server(port, "127.0.0.1")
+        srv = boardweb.Server(port, "127.0.0.1")
     finally:
-        webserver._on_connect = on_connect
+        boardweb._on_connect = on_connect
     listener = srv._listener
     client = socket.socket()
     try:
@@ -93,7 +93,7 @@ def check_accept(port):
             try:
                 chunk = client.recv(1024)
             except OSError as e:
-                if not webserver.again(e):
+                if not boardweb.again(e):
                     raise
                 time.sleep(0.005)
                 continue
@@ -121,10 +121,10 @@ def main():
         check_accept(port)
         return
     secs = int(sys.argv[2])
-    webserver.start(port)
-    webserver.route("/echo", echo, title="Echo <one>")
-    webserver.route("/also", quiet, title="Also")
-    webserver.route("/quiet", quiet)
+    boardweb.start(port)
+    boardweb.route("/echo", echo, title="Echo <one>")
+    boardweb.route("/also", quiet, title="Also")
+    boardweb.route("/quiet", quiet)
     say("ready")
     t0 = ticks_ms()
     while ticks_diff(ticks_ms(), t0) < secs * 1000:
@@ -137,7 +137,7 @@ def main():
                 sockets.remove(ws)
                 say("ws closed")
         time.sleep(0.005)
-    webserver.server().close()
+    boardweb.server().close()
 
 
 main()

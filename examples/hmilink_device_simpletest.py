@@ -33,7 +33,7 @@ import time
 
 import hmilink
 from hmilink import tcp
-from omnipython import webserver
+import boardweb
 
 # The page a browser gets: a slider that speaks hmilink over a WebSocket.
 PAGE = b"""<!doctype html><meta name=viewport content="width=device-width">
@@ -71,7 +71,7 @@ pool = None
 try:
     import wifi
 except ImportError:
-    webserver.start(8080)
+    boardweb.start(8080)
     print("Serving on this computer's address, port 8080")
 else:
     if not wifi.radio.connected:

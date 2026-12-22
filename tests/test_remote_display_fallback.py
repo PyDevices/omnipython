@@ -155,8 +155,8 @@ class FallbackTests(unittest.TestCase):
         self.remote.stop()
         route = mock.Mock(path="/display")
         web = types.SimpleNamespace(add=lambda *args: route)
-        with mock.patch.object(remotedisplay.webserver, "start", return_value=web), \
-             mock.patch.object(remotedisplay.webserver, "server", return_value=types.SimpleNamespace(port=80)), \
+        with mock.patch.object(remotedisplay.boardweb, "start", return_value=web), \
+             mock.patch.object(remotedisplay.boardweb, "server", return_value=types.SimpleNamespace(port=80)), \
              mock.patch.object(remotedisplay, "_own_address", return_value="192.0.2.1"), \
              mock.patch.object(remotedisplay, "_own_name", return_value=None), \
              mock.patch.object(remotedisplay, "_board_name", return_value=None), \

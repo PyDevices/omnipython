@@ -725,10 +725,10 @@ def test_tcp_web():
     """A device on the board's web server, at /hmi: lines, a WebSocket and the page, on one port."""
     import time
 
-    from omnipython import webserver
+    import boardweb
 
     pick_port()
-    srv = webserver.start(PORT, bind="127.0.0.1")
+    srv = boardweb.start(PORT, bind="127.0.0.1")
     try:
         device = hmilink.Device(Knobs())
         device_poll = device.poll

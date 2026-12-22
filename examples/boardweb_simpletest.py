@@ -6,17 +6,17 @@
 Open the printed address in a browser on the same network.
 The page says "Hello from OmniPython!" until the route is removed.
 
-Needs: MicroPython or CPython with omnipython-web and a network connection.
+Needs: MicroPython or CPython with boardweb and a network connection.
 
 Run it:
 
-    python webserver_simpletest.py
+    python boardweb_simpletest.py
 
-Tested on: Unix MicroPython 1.30.0-preview.395 and CPython 3.12.3.
+Tested on: Unix MicroPython 1.29.0 and CPython 3.12.3.
 """
 
 import multimer
-from omnipython import webserver
+import boardweb
 
 # Change these to match your setup.
 PORT = 8080
@@ -27,7 +27,7 @@ def hello(request):
 
 
 # Start on a port an ordinary user can open.
-server = webserver.start(port=PORT)
+server = boardweb.start(port=PORT)
 route = server.add("/hello", hello)
 try:
     print(route.url)
