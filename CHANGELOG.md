@@ -1,3 +1,16 @@
+## v0.10.0rc27 (2026-12-22)
+
+- boardweb: import the shared web server at the top level (#1494)
+- midiports: group input and output services by port (#1489)
+- Docs: list Now Playing and Spectrum in the stack (#1492)
+- CI: run USB host endpoint checks on MicroPython (#1498)
+- usbdev: group USB interfaces by device and port (#1488)
+- endpointkit: apply grouped choices together (#1493)
+- Docs: qrio installs with mip and runs on stock MicroPython Unix x64 (#1496)
+- audiodev: group Bluetooth audio by peer address (#1485)
+- endpointkit: enable device services before choosing them (#1491)
+- wifi_manager: scan, join one network and check its address (#1490)
+
 ## v0.10.0rc26 (2026-12-22)
 
 - endpointkit: list devices and their services (#1483)
