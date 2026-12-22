@@ -1023,8 +1023,8 @@ class BoardNameTest(unittest.TestCase):
         wm._make_ui = lambda display_drv: ui
         wm._sleep_ms = lambda ms: wm.cancel()
         s = wm._Setup(radio, None, 5, rescan=False)
-        for name in ("_open_sockets", "_close_sockets", "_serve_dns", "_serve_http"):
-            setattr(s, name, lambda *a: None)
+        s._open_sockets = lambda *a: 80
+        s._close_sockets = s._serve_dns = lambda *a: None
         try:
             s.run()
         finally:
@@ -1038,8 +1038,8 @@ class SetupModeTest(_Patched):
         ui = FakeUI()
         wm._make_ui = lambda display_drv: ui
         s = wm._Setup(radio, None, 5, rescan=rescan)
-        for name in ("_open_sockets", "_close_sockets", "_serve_dns", "_serve_http"):
-            setattr(s, name, lambda *a: None)
+        s._open_sockets = lambda *a: 80
+        s._close_sockets = s._serve_dns = lambda *a: None
         return s, ui
 
     def test_cancel_ends_setup_without_a_network(self):
@@ -2096,8 +2096,8 @@ class LogTest(_Patched):
         ui = FakeUI()
         wm._make_ui = lambda display_drv: ui
         s = wm._Setup(radio, None, 5, rescan=False)
-        for name in ("_open_sockets", "_close_sockets", "_serve_dns", "_serve_http"):
-            setattr(s, name, lambda *a: None)
+        s._open_sockets = lambda *a: 80
+        s._close_sockets = s._serve_dns = lambda *a: None
         self.on_sleep = lambda n: wm.cancel()
 
         buf = io.StringIO()
@@ -2134,11 +2134,15 @@ class LogTest(_Patched):
                 self.assertEqual(real_record(), [])
 
         # A setup form whose password isn't valid UTF-8.
-        setup = wm._Setup.__new__(wm._Setup)
-        setup.http = mock.Mock(accept=lambda: (mock.Mock(), None))
-        request = ("POST", "/join", "ssid=home&password=%s%%FF" % self.SECRET)
-        with mock.patch.object(wm, "_read_request", return_value=request):
-            setup._serve_http()
+        setup = wm._Setup(None, None, 5, False)
+        from boardweb import Request
+
+        server = mock.Mock()
+        body = ("ssid=home&password=%s%%FF" % self.SECRET).encode()
+        req = Request(server, None, "POST", "/join", {}, body, ("192.168.4.2", 80))
+        setup.ap_prefix = "192.168.4."
+        setup._respond(req)
+        self.assertIn(b"400 Bad Request", server._send_and_close.call_args.args[1])
         self.assertEqual(entries[-1], ("wifi_manager", "page error: the request isn't valid UTF-8", None))
 
         self.assertTrue(entries)

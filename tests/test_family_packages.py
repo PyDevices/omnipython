@@ -91,9 +91,11 @@ class FamilyPackages(unittest.TestCase):
             with self.subTest(package=name):
                 self.closure(name)
 
-    def test_wifi_brings_only_board_settings_and_timers(self):
-        self.assertEqual(self.closure("wifi_manager"), {"wifi_manager", "boarddev", "multimer"})
+    def test_wifi_brings_board_settings_timers_and_the_setup_web_server(self):
+        closure = self.closure("wifi_manager")
+        self.assertEqual(closure, {"wifi_manager", "boarddev", "multimer", "omnipython-web", "omnipython-core"})
         self.assertEqual(self.paths({"wifi_manager"}), {"wifi.py", "wifi_manager.py"})
+        self.assertTrue({"boardweb.py", "omnipython/sockets.py", "omnipython/ssdp.py"} <= self.paths(closure))
 
     def test_standalone_ssdp_uses_the_umbrella_server_without_requiring_all_families(self):
         self.assertEqual(self.paths({"omnipython-web"}), {"boardweb.py", "omnipython/ssdp.py"})

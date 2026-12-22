@@ -131,6 +131,46 @@ class _Served:
         _, body = _get(self.port, "/quiet/")
         self.assertEqual(body, b"shh")
 
+    def test_wifi_portal_shares_the_listener_and_releases_its_route(self):
+        self.assertEqual(_get(self.port, "/captive/on")[1], b"ok")
+        self.assertEqual(_get(self.port, "/portal/start")[1], b"ok")
+        for path in ("/", "/generate_204", "/hotspot-detect.html", "/setup/"):
+            head, body = _get(self.port, path)
+            self.assertEqual(head[0], b"HTTP/1.1 200 OK")
+            self.assertIn(b"action=/setup/join", body)
+            self.assertNotIn(b"hotspot password", body)
+        self.assertEqual(_get(self.port, "/quiet/")[1], b"shh")
+        form = b"other=Guest+%26+Co&password=a%2Bb"
+        post = b"POST /setup/join HTTP/1.1\r\nContent-Length: %d\r\n\r\n" % len(form) + form
+        head, body = _ask(self.port, post)
+        self.assertEqual(head[0], b"HTTP/1.1 200 OK")
+        self.assertIn(b"Joining Guest &amp; Co", body)
+        self.assertNotIn(b"a+b", body)
+        self.assertEqual(_ask(self.port, post)[0][0], b"HTTP/1.1 503 Service Unavailable")
+        self.assertEqual(_get(self.port, "/portal/stop")[1], b"('Guest & Co', 'a+b', True)")
+        self.assertEqual(_get(self.port, "/")[1], b"captive /")
+
+    def test_wifi_portal_refuses_an_owned_setup_route(self):
+        self.assertEqual(_get(self.port, "/captive/on")[1], b"ok")
+        head, body = _get(self.port, "/portal/owned")
+        self.assertEqual(head[0], b"HTTP/1.1 500 Internal Server Error")
+        self.assertEqual(body, b"Wi-Fi setup cannot start: /setup is served by quiet")
+        self.assertEqual(_get(self.port, "/generate_204")[1], b"captive /generate_204")
+        self.assertEqual(_get(self.port, "/setup/")[1], b"shh")
+
+    def test_wifi_portal_leaves_a_replacement_captive_handler_in_place(self):
+        self.assertEqual(_get(self.port, "/portal/start")[1], b"ok")
+        self.assertEqual(_get(self.port, "/captive/on")[1], b"ok")
+        self.assertEqual(_get(self.port, "/portal/stop")[1], b"None")
+        self.assertEqual(_get(self.port, "/")[1], b"captive /")
+
+    def test_wifi_portal_rejects_submissions_from_other_networks(self):
+        self.assertEqual(_get(self.port, "/portal/other-network")[1], b"ok")
+        for name in ("join", "forget", "scan"):
+            post = b"POST /setup/%s HTTP/1.1\r\nContent-Length: 0\r\n\r\n" % name.encode()
+            self.assertEqual(_ask(self.port, post)[0][0], b"HTTP/1.1 403 Forbidden")
+        self.assertEqual(_get(self.port, "/portal/stop")[1], b"None")
+
     def test_what_nobody_serves(self):
         self.assertEqual(_get(self.port, "/nothing")[0][0], b"HTTP/1.1 404 Not Found")
         self.assertEqual(_get(self.port, "/echoes/")[0][0], b"HTTP/1.1 404 Not Found", "a path is matched whole, not as a prefix of a word")

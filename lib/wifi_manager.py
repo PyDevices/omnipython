@@ -105,7 +105,8 @@ onto ``display_drv``, text scaled to the panel, and the QR code comes from
     mip.install("github:adafruit/Adafruit_CircuitPython_miniQR/adafruit_miniqr.py")
     circup install adafruit_miniqr          # CircuitPython
 
-With neither, the REPL is the only screen.
+The REPL prints the hotspot credentials and page address. Install
+``adafruit_miniqr`` to scan them as QR codes from an ANSI terminal.
 
 Where remembered networks live
 ------------------------------
@@ -252,6 +253,9 @@ def connect(
     Returns:
         str | None: The IPv4 address, or ``None`` when no network was joined
         (or, with ``wait=False``, when one was started).
+
+    Raises:
+        ValueError: Another service is already serving a setup portal path.
     """
     if setup and wait and display_drv is None:
         # Display first, then radio: on an S3 the panel needs a contiguous
@@ -1325,23 +1329,15 @@ class _MPRadio:
         except (OSError, ValueError, TypeError):
             return None  # a port whose AP doesn't list its stations
 
-    def sockets(self):
-        import socket
-
-        return socket
-
 
 class _CPRadio:
     """CircuitPython ``wifi.radio``."""
 
     def __init__(self):
-        import socketpool
         import wifi
 
         self.r = wifi.radio
         self.r.enabled = True
-        self._socketpool = socketpool
-        self._pool = None
 
     def ip(self):
         a = self.r.ipv4_address
@@ -1422,11 +1418,6 @@ class _CPRadio:
         stations = getattr(self.r, "stations_ap", None)
         return None if stations is None else len(stations)
 
-    def sockets(self):
-        if self._pool is None:
-            self._pool = self._socketpool.SocketPool(self.r)
-        return self._pool
-
 
 # ---------------------------------------------------------------- setup mode
 
@@ -1499,9 +1490,10 @@ class _Setup:
         self.seen = {}
         self.message = ""
         self.pending = None
+        self.joining_known = False
         self.dns = None
-        self.http = None
-        self.port = 80
+        self.route = None
+        self._release_captive = None
         self.camera_qr = camera_qr
 
     def run(self):
@@ -1515,11 +1507,11 @@ class _Setup:
         ap_name = AP_NAME or boarddev.name()
         ap_pass = "".join(_PW_CHARS[b % len(_PW_CHARS)] for b in _random_bytes(8))
         ap_ip = radio.start_ap(ap_name, ap_pass)
-        self._open_sockets(ap_ip)
-        url = "http://" + ap_ip + ("" if self.port == 80 else ":%d" % self.port)
-        ui = _make_ui(self.display_drv)
-        decoder = None
+        ui = decoder = None
         try:
+            port = self._open_sockets(ap_ip)
+            url = "http://%s%s/setup/" % (ap_ip, "" if port == 80 else ":%d" % port)
+            ui = _make_ui(self.display_drv)
             if self.camera_qr is not None:
                 try:
                     import qrio
@@ -1541,11 +1533,14 @@ class _Setup:
             last_scan = _ticks_ms()
             while not _cancelled:
                 self._serve_dns(ap_ip)
-                self._serve_http()
                 if not self.pending and self.rescan and _ticks_diff(_ticks_ms(), last_scan) > RESCAN_S * 1000:
                     ui.status("Looking for a known network...")
                     # No waits here: the setup page has to keep answering.
-                    ip = _join_known(radio, self.timeout, retry_s=0)
+                    self.joining_known = True
+                    try:
+                        ip = _join_known(radio, self.timeout, retry_s=0)
+                    finally:
+                        self.joining_known = False
                     if ip:
                         ui.status("Connected  %s" % ip, ok=True)
                         _sleep_ms(2000)
@@ -1586,9 +1581,11 @@ class _Setup:
                         decoder = None
                 if self.pending:
                     ssid, password, hidden = self.pending
-                    self.pending = None
                     ui.status("Joining network...")
-                    ip, _ = _join_one(radio, ssid, password, hidden, self.timeout, self.seen, private=from_qr)
+                    try:
+                        ip, _ = _join_one(radio, ssid, password, hidden, self.timeout, self.seen, private=from_qr)
+                    finally:
+                        self.pending = None
                     if from_qr and not ip:
                         failed_qr = credentials
                     from_qr = False
@@ -1608,41 +1605,39 @@ class _Setup:
                 radio.stop_ap()
             except Exception as exc:
                 boarddev.log("wifi_manager", "stopping the setup access point failed.", exc, quiet=True)
-            ui.close()
-
-    # -- sockets
+            if ui is not None:
+                ui.close()
 
     def _open_sockets(self, ap_ip):
-        pool = self.radio.sockets()
+        import boardweb
+        from omnipython import sockets
+
+        web = boardweb.start()
+        for route in web.routes:
+            if route.path == "/setup" or route.path.startswith("/setup/"):
+                handler = route.handler
+                owner = route.title or getattr(handler, "__name__", type(handler).__name__)
+                raise ValueError("Wi-Fi setup cannot start: %s is served by %s" % (route.path, owner))
+        self.ap_prefix = ap_ip.rsplit(".", 1)[0] + "."
+        self.route = web.add("/setup", self._respond, max_body=2048)
+
+        pool = sockets.pool()
         self.dns = pool.socket(pool.AF_INET, pool.SOCK_DGRAM)
-        self.dns.bind(("0.0.0.0", 53))
+        self.dns.bind(pool.getaddrinfo("0.0.0.0", 53)[0][-1])
         self.dns.setblocking(False)
-        for port in (80, 8080):  # CircuitPython's web workflow may hold 80
-            s = pool.socket(pool.AF_INET, pool.SOCK_STREAM)
-            try:
-                s.setsockopt(pool.SOL_SOCKET, pool.SO_REUSEADDR, 1)
-            except Exception:
-                pass
-            try:
-                s.bind(("0.0.0.0", port))
-                s.listen(2)
-            except OSError:
-                s.close()
-                continue
-            s.setblocking(False)
-            self.http, self.port = s, port
-            break
-        if self.http is None:
-            raise OSError("wifi_manager: no free port for the setup page")
+        self._release_captive = web._temporary_captive(self._respond)
+        return web.port
 
     def _close_sockets(self):
-        for s in (self.dns, self.http):
-            if s is not None:
-                try:
-                    s.close()
-                except Exception:
-                    pass
-        self.dns = self.http = None
+        if self._release_captive is not None:
+            self._release_captive()
+            self._release_captive = None
+        if self.route is not None:
+            self.route.remove()
+            self.route = None
+        if self.dns is not None:
+            self.dns.close()
+            self.dns = None
 
     def _serve_dns(self, ap_ip):
         """Answer every name with the board, so phones open the setup page."""
@@ -1657,49 +1652,55 @@ class _Setup:
             except OSError as exc:
                 boarddev.log("wifi_manager", "captive DNS reply failed.", exc, quiet=True)
 
-    def _serve_http(self):
-        try:
-            conn, _ = self.http.accept()
-        except OSError:
-            return
-        try:
-            conn.settimeout(3)
-            req = _read_request(conn)
-            if req is not None:
-                _sendall(conn, self._respond(*req))
-        except UnicodeError:  # it can carry the bytes, and so the password
-            boarddev.log("wifi_manager", "page error: the request isn't valid UTF-8")
-        except Exception as exc:
-            boarddev.log("wifi_manager", "page error.", exc)
-        finally:
-            conn.close()
-
-    # -- the page
-
-    def _respond(self, method, path, body):
-        if method == "POST":
-            form = _form(body)
-            if path.startswith("/join"):
-                ssid = form.get("other", "").strip() or form.get("ssid", "")
+    def _respond(self, req):
+        no_store = {"Cache-Control": "no-store"}
+        if req.method == "POST":
+            action = req.path
+            if action.startswith("/setup/"):
+                action = req.subpath
+            if action not in ("/join", "/forget", "/scan"):
+                req.reply(status=404)
+                return
+            # On Unix MicroPython the peer is a raw IPv4 sockaddr.
+            peer = req.peer
+            if isinstance(peer, (bytes, bytearray)):
+                host = ".".join(str(b) for b in peer[4:8])
+            else:
+                host = peer[0] if peer else ""
+            # Only clients on the setup hotspot's /24 can change its networks.
+            if not host.startswith(self.ap_prefix):
+                req.reply(status=403)
+                return
+            if self.pending or self.joining_known:
+                req.reply("A join is in progress. Try again when it finishes.", status=503)
+                return
+            try:
+                form = req.form() if req.body else {}
+            except UnicodeError:
+                boarddev.log("wifi_manager", "page error: the request isn't valid UTF-8")
+                req.reply(status=400)
+                return
+            ssid = form.get("ssid", "")
+            if action == "/join":
+                ssid = form.get("other", "").strip() or ssid
                 if ssid:
-                    password = form.get("password", "")
-                    self.pending = (ssid, password, ssid not in self.seen)
-                    return _http(_page_trying(ssid))
+                    req.reply(_page_trying(ssid), headers=no_store)
+                    self.pending = (ssid, form.get("password", ""), ssid not in self.seen)
+                    return
                 self.message = "Pick a network first."
-            elif path.startswith("/forget"):
-                ssid = form.get("ssid", "")
+            elif action == "/forget":
                 if ssid:
                     forget(ssid)
                     self.message = "Forgot %s." % ssid
-            elif path.startswith("/scan"):
+            else:
                 try:
                     self.seen = self.radio.scan() or self.seen
                 except Exception as exc:
                     self.message = "Scan failed: %s" % exc
-            return _http("", status="303 See Other", extra="Location: /\r\n")
-        # Everything else, the phones' captive-portal probes included, gets the
-        # page: a 200 that isn't what the probe expects is what opens the sheet.
-        return _http(_page_form(self.seen, networks(), self.message))
+            req.redirect("/setup/")
+            return
+        # A 200 with page content opens the phone's captive sign-in sheet.
+        req.reply(_page_form(self.seen, networks(), self.message), headers=no_store)
 
 
 def _random_bytes(n):
@@ -1719,23 +1720,6 @@ def _recvfrom(sock, n):
     buf = bytearray(n)
     k, addr = sock.recvfrom_into(buf)  # CircuitPython has only the _into forms
     return bytes(buf[:k]), addr
-
-
-def _recv(sock, n):
-    if hasattr(sock, "recv"):
-        return sock.recv(n)
-    buf = bytearray(n)
-    k = sock.recv_into(buf, n)
-    return bytes(buf[:k])
-
-
-def _sendall(sock, data):
-    if hasattr(sock, "sendall"):
-        sock.sendall(data)
-        return
-    view = memoryview(data)
-    while view:
-        view = view[sock.send(view) :]
 
 
 def _dns_reply(query, ip):
@@ -1760,69 +1744,8 @@ def _dns_reply(query, ip):
     return out
 
 
-def _read_request(conn):
-    data = b""
-    while b"\r\n\r\n" not in data and len(data) < 4096:
-        chunk = _recv(conn, 1024)
-        if not chunk:
-            break
-        data += chunk
-    if b"\r\n\r\n" not in data:
-        return None
-    head, body = data.split(b"\r\n\r\n", 1)
-    lines = head.decode().split("\r\n")
-    parts = lines[0].split(" ")
-    if len(parts) < 2:
-        return None
-    length = 0
-    for line in lines[1:]:
-        if line.lower().startswith("content-length:"):
-            try:
-                length = min(int(line.split(":", 1)[1].strip()), 2048)
-            except ValueError:
-                pass
-    while len(body) < length:
-        chunk = _recv(conn, length - len(body))
-        if not chunk:
-            break
-        body += chunk
-    return parts[0], parts[1], body.decode()
-
-
-def _unquote(s):
-    s = s.replace("+", " ")
-    pieces = s.split("%")
-    out = bytearray(pieces[0].encode())
-    for p in pieces[1:]:
-        try:
-            out.append(int(p[:2], 16))
-            out.extend(p[2:].encode())
-        except ValueError:
-            out.extend(("%" + p).encode())
-    return bytes(out).decode()
-
-
-def _form(body):
-    form = {}
-    for pair in body.split("&"):
-        if "=" in pair:
-            k, v = pair.split("=", 1)
-            form[_unquote(k)] = _unquote(v)
-    return form
-
-
 def _esc(s):
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
-
-
-def _http(html, status="200 OK", extra=""):
-    body = html.encode()
-    head = (
-        "HTTP/1.1 %s\r\nContent-Type: text/html; charset=utf-8\r\n"
-        "Content-Length: %d\r\nCache-Control: no-store\r\n%sConnection: close\r\n\r\n"
-        % (status, len(body), extra)
-    )
-    return head.encode() + body
 
 
 _STYLE = (
@@ -1846,19 +1769,19 @@ def _page_form(seen, saved, message):
     if not rows:
         rows.append("<p>No networks found. Press Rescan, or type the name below.</p>")
     forget_rows = "".join(
-        '<li>%s <form method=post action=/forget><input type=hidden name=ssid value="%s">'
+        '<li>%s <form method=post action=/setup/forget><input type=hidden name=ssid value="%s">'
         "<button>Forget</button></form></li>" % (_esc(s), _esc(s))
         for s in saved
     )
     return (
         "<!doctype html><html><head><title>Wi-Fi setup</title>%s</head><body>"
         "<h2>Wi-Fi setup</h2>%s"
-        "<form method=post action=/join>%s"
+        "<form method=post action=/setup/join>%s"
         "<label>Other (hidden network)<input type=text name=other autocapitalize=none></label>"
         "<label>Password<input type=password name=password id=pw autocapitalize=none></label>"
         "<label><input type=checkbox onclick=\"pw.type=this.checked?'text':'password'\"> Show password</label>"
         "<button>Join</button></form>"
-        "<form method=post action=/scan><button>Rescan</button></form>"
+        "<form method=post action=/setup/scan><button>Rescan</button></form>"
         "%s</body></html>"
         % (
             _STYLE,
@@ -1875,7 +1798,7 @@ def _page_trying(ssid):
     return (
         "<!doctype html><html><head><title>Joining</title>%s</head><body>"
         "<h2>Joining %s</h2>"
-        "<p>Watch the board's screen. If it works, the board's own network goes away "
+        "<p>Watch the board's screen or REPL. If it works, the board's own network goes away "
         "and your phone goes back to its usual Wi-Fi.</p>"
         "<p>If it doesn't, the board's network comes back. Reopen this page to see why "
         "and try again.</p></body></html>" % (_STYLE, _esc(ssid))
@@ -1915,13 +1838,48 @@ def _make_ui(display_drv):
 
 
 def _wifi_qr(ap_name, ap_pass):
+    for char in '\\;,:"':
+        ap_name = ap_name.replace(char, "\\" + char)
     return "WIFI:T:WPA;S:%s;P:%s;;" % (ap_name, ap_pass)
+
+
+def _qr_matrix(miniqr, payload):
+    qr = miniqr.QRCode(error_correct=miniqr.L)
+    qr.add_data(payload.encode())
+    qr.make()
+    return qr.matrix
+
+
+def _print_qr(matrix):
+    # Pack two module rows into each terminal row with Unicode half blocks.
+    blank = " " * (matrix.width + 8)
+    print("\x1b[30;107m" + (blank + "\n") * 2, end="")
+    for row in range(0, matrix.width, 2):
+        line = []
+        for col in range(matrix.width):
+            top = bool(matrix[col, row])
+            bottom = row + 1 < matrix.width and matrix[col, row + 1]
+            line.append(" ▀▄█"[top + 2 * bool(bottom)])
+        print("    " + "".join(line) + "    ")
+    print((blank + "\n") * 2 + "\x1b[0m", end="")
 
 
 class _ReplUI:
     qr_hint = False  # True when a QR code would show if adafruit_miniqr were installed
 
     def show(self, ap_name, ap_pass, url):
+        self._show_instructions(ap_name, ap_pass, url)
+        try:
+            import adafruit_miniqr
+        except ImportError:
+            print("  For QR codes at the REPL, install adafruit_miniqr:")
+            print("    " + _MINIQR_INSTALL)
+            return
+        for label, payload in (("Join Wi-Fi", _wifi_qr(ap_name, ap_pass)), ("Open setup", url)):
+            print(label)
+            _print_qr(_qr_matrix(adafruit_miniqr, payload))
+
+    def _show_instructions(self, ap_name, ap_pass, url):
         print()
         print("wifi_manager: setup mode. To pick a network:")
         print("  1. Join Wi-Fi  %s  password  %s" % (ap_name, ap_pass))
@@ -2017,7 +1975,7 @@ class _GfxUI(_ReplUI):
         self._strip_key = None
 
     def show(self, ap_name, ap_pass, url):
-        super().show(ap_name, ap_pass, url)
+        self._show_instructions(ap_name, ap_pass, url)
         W, H = self.W, self.H
         pad = max(4, min(W, H) // 40)
         matrix = self._qr_matrix(_wifi_qr(ap_name, ap_pass))
@@ -2117,10 +2075,7 @@ class _GfxUI(_ReplUI):
         if self.miniqr is None:
             return None
         try:
-            qr = self.miniqr.QRCode(error_correct=self.miniqr.L)
-            qr.add_data(payload.encode())
-            qr.make()
-            return qr.matrix
+            return _qr_matrix(self.miniqr, payload)
         except Exception as exc:
             boarddev.log("wifi_manager", "QR code failed.", exc)
             return None
@@ -2195,7 +2150,7 @@ class _LvUI(_ReplUI):
         return lbl
 
     def show(self, ap_name, ap_pass, url):
-        super().show(ap_name, ap_pass, url)
+        self._show_instructions(ap_name, ap_pass, url)
         lv = self.lv
         W, H = self.W, self.H
         pad = max(4, min(W, H) // 40)
