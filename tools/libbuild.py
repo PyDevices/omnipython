@@ -547,6 +547,8 @@ class Tree:
     targets: dict[str, str] = field(default_factory=dict)
     # A pinned repository's native modules, from its release: name -> NativeRelease.
     native: dict[str, "NativeRelease"] = field(default_factory=dict)
+    # Packages whose Python companions are installable only with their native module.
+    native_only: set[str] = field(default_factory=set)
     # Index-only dependencies added beside what the firmware manifest requires.
     lock_deps: dict[str, tuple[str, ...]] = field(default_factory=dict)
     # The oldest version of a dep an app or library works with.
@@ -1425,13 +1427,44 @@ def assemble_native_only(pinned: Pinned, source_root: Path, tree: Tree, library:
             tree.needs[name] = {"deps": [dep for dep, _ in deps], "upstream": [], "circuitpython": []}
             tree.release_groups[name] = group
         destination = _claim(tree, name, f"{pinned.repository}@{pinned.ref}")
+        tree.native_only.add(name)
+        spec = body.get("native_release")
+        if not isinstance(spec, dict):
+            raise BuildError(f"{where}: native_release must be an object")
+        paths = spec.get("with", [])
+        if not isinstance(paths, list) or any(
+            not isinstance(item, str) or not item.endswith(".py")
+            or any(part in ("", ".", "..") for part in item.split("/"))
+            or "\\" in item for item in paths
+        ) or len(set(paths)) != len(paths):
+            raise BuildError(f"{where}: native_release with must name distinct relative Python paths")
+        payloads = []
+        if paths:
+            manifest = Manifest(library, source_root, None, native_companions=True)
+            manifest.include(path.parent / "manifest.py")
+            found = {}
+            for item in manifest.files:
+                if item.target_path in paths:
+                    if item.target_path in found:
+                        raise BuildError(f"{where}: duplicate companion {item.target_path}")
+                    if not item.full_path.resolve().is_relative_to(source_root.resolve()):
+                        raise BuildError(f"{where}: companion {item.target_path} is outside the repository")
+                    found[item.target_path] = item
+            for target in paths:
+                if target not in found:
+                    raise BuildError(f"{where}: native_release names {target} under with, and the manifest has no such file")
+                item = found[target]
+                copy = destination / target
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(item.full_path, copy)
+                payloads.append(f"module({target!r})")
         (destination / "manifest.py").write_text(
             render_manifest(
                 description=pinned.description if name == pinned.name else body.get("description") or name,
                 version=pinned.version,
                 pypi=pinned.pypi if name == pinned.name else None,
                 requires=(),
-                payloads=(),
+                payloads=tuple(payloads),
                 library=library,
                 local=local,
             ),
@@ -1702,7 +1735,8 @@ class _Options:
 
 
 class Manifest:
-    def __init__(self, library: str, library_path: Path, upstream: Path | None):
+    def __init__(self, library: str, library_path: Path, upstream: Path | None, native_companions: bool = False):
+        self.native_companions = native_companions
         self.library = library
         self.library_path = library_path
         self.upstream = upstream
@@ -1775,6 +1809,7 @@ class Manifest:
                     "include": self.include,
                     "package": self.package,
                     "module": self.module,
+                    **({"c_module": lambda *args, **kwargs: None} if self.native_companions else {}),
                     "options": _Options(),
                     "open": self._open,
                 },
@@ -2090,6 +2125,8 @@ def compile_index(
                 py_hash = _write_hashed(data, file_dir, prefix, where)
                 py_hashes.append([item.target_path, py_hash])
                 if _NATIVE_EMITTER.search(data.decode("utf-8")):
+                    if name in tree.native_only:
+                        raise BuildError(f"{where}: native companions must compile to bytecode")
                     # Native and viper code compile for one architecture only,
                     # and an index serves every board of a bytecode version, so
                     # the file ships as source and compiles on the board.
@@ -2156,7 +2193,14 @@ def compile_index(
             # place of those. Only omip on CircuitPython reads this key.
             adafruit = list(needs["circuitpython"]) if needs and needs["circuitpython"] else list(tree.circuitpython.get(name, ()))
             native = _native_hashes(name, tree.native.get(name), compiled_hashes, mpy_crosses, file_dir, prefix)
-            if native and not py_hashes:
+            if name in tree.native_only:
+                py_hashes = []
+                compiled_hashes = {channel: [] for channel in compiled_hashes}
+                if native:
+                    builds = next(iter(native.values()))
+                    for channel in (*compiled_hashes, "py"):
+                        native.setdefault(channel, builds)
+            elif native and not py_hashes:
                 # Nothing but the native module: .py, which mpy=False asks for, has it too.
                 native["py"] = next(iter(native.values()))
             for kind, hashes in (*compiled_hashes.items(), ("py", py_hashes)):
@@ -2293,6 +2337,8 @@ def _native_hashes(
         beside = []
         for path in release.keep:
             target = path[:-2] + "mpy" if path.endswith(".py") else path
+            if target == release.module:
+                raise BuildError(f"{name}: native companion {path} conflicts with {release.module}")
             if target not in compiled:
                 raise BuildError(f"{name}: native_release names {path} under with, and the package has no such file")
             beside.append([target, compiled[target]])
