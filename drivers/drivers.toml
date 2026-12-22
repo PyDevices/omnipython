@@ -61,6 +61,16 @@ version = "0.1.0"
 description = "TI BQ27220 battery fuel gauge, MicroPython and CircuitPython"
 modules = ["power/bq27220.py"]
 
+[max17048]
+version = "0.1.0"
+description = "Analog Devices MAX17048 battery fuel gauge, MicroPython and CircuitPython"
+modules = ["power/max17048.py"]
+
+[lc709203f]
+version = "0.1.0"
+description = "onsemi LC709203F battery fuel gauge, MicroPython and CircuitPython"
+modules = ["power/lc709203f.py"]
+
 [camera_sensors]
 version = "0.1.0"
 description = "Opens whichever camera is fitted: the firmware's own sensors, then each described one installed (P4 board configs' `camera()` use it)"
