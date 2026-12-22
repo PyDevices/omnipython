@@ -203,7 +203,7 @@ the chip or board it talks to.
 - [`btclassic`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/btclassic): Make a classic ESP32 a Bluetooth speaker and hands-free unit: play from a phone or computer with its track, cover and controls, and take the phone's calls.\
   Get it: firmware build. Runs on: OmniPython MP on classic ESP32 and the ESP32-S31.
 - [`picotts`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/picotts): Speak text with no network, on a board with PSRAM or on a desktop.\
-  Get it: `pip omnipython-audiodsp`, firmware build. Runs on: OmniPython MP, Desktop.
+  Get it: `pip omnipython-audiodsp`, firmware build, `mip picotts`. Runs on: Stock MP (ESP32-S3 with PSRAM and Unix x64), OmniPython MP, Desktop.
 - [`mpvst`](https://github.com/PyDevices/mpvst/blob/main/README.md): Run Python instruments and effects in your DAW as a VST3 plug-in.\
   Get it: download. Runs on: Desktop DAW.
 - [`vstaudio`](https://github.com/PyDevices/mpvst/blob/main/docs/reference/script-api.md): Receive the DAW's notes and automation in a plug-in's Python script, and hand back the audio it makes.\
@@ -327,7 +327,7 @@ the chip or board it talks to.
 - [`castdisplay`](https://github.com/PyDevices/apps/blob/main/docs/guides/cast-to-a-tv.md): Cast what an app draws to a Roku TV, a DLNA TV or speaker, a Windows laptop or VLC, as a display the app uses unchanged.\
   Get it: `mip castdisplay`, `pip omnipython-applibs`. Runs on: OmniPython MP on ESP32-P4, Desktop.
 - [`tsmux`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/tsmux): Wrap H.264 in MPEG-TS and cut it into HLS segments, so anything that plays HLS can watch a board.\
-  Get it: firmware build. Runs on: OmniPython MP, CP, Web.
+  Get it: firmware build, `mip tsmux`. Runs on: OmniPython MP, Stock MP on Unix x64, CP, Web.
 - [`castio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/castio): Stream what your app draws to a screen across the room, or a camera over RTSP.\
   Get it: firmware build. Runs on: OmniPython MP on ESP32-P4.
 - [`vision`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/vision): Run image models and handle pictures with ESP-DL, plus H.264 on the P4.\
