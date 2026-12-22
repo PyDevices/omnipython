@@ -977,18 +977,21 @@ class Registry:
         return settings.get(key, default) if isinstance(settings, dict) else default
 
     def set_device_setting(self, device_id, key, value):
-        """Set one device setting and save it with the registry's choices.
+        """Set or clear one device setting and save it with the registry's choices.
 
         Args:
             device_id (str): the device's stable id.
             key (str): the setting to update.
-            value: a JSON value when using a store. With no store, the
-                setting is held in memory.
+            value: None to clear the setting, or a JSON value when using a
+                store. With no store, the setting is held in memory.
         """
         settings = self._device_settings
         old = settings.get(device_id)
         updated = dict(old) if isinstance(old, dict) else {}
-        updated[key] = value
+        if value is None:
+            updated.pop(key, None)
+        else:
+            updated[key] = value
         if not updated.get("name"):
             updated.pop("name", None)
         if updated:

@@ -132,8 +132,8 @@ file with `set_store` and choices survive a restart.
 Use the same registry to save preferences for a device by its stable id.
 Call `registry.set_device_setting(device_id, key, value)` with a JSON
 value, then read it with `registry.device_setting(device_id, key, default)`.
-You can read a saved setting as soon as the store loads, before the device
-is discovered.
+Pass `None` as the value to clear the setting. You can read a saved setting as
+soon as the store loads, before the device is discovered.
 
 Use `with endpointkit.batch():` (or `with registry.batch():`) to make several
 choices together. The outermost block applies the final choices, then calls

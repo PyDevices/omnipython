@@ -335,6 +335,19 @@ def t_saved_devices():
           and events == [(endpointkit.DEVICES, None)] * 2, "renaming and clearing notify device subscribers")
 
 
+def t_clear_saved_setting():
+    peer = "bt:AABBCC"
+    r = Registry()
+    snapshots = []
+    r.set_store({}, on_save=snapshots.append)
+    r.set_device_setting(peer, "gain", 3)
+    check(ids(r.devices(include_saved=True)) == [peer] and snapshots[-1]["devices"] == {peer: {"gain": 3}},
+          "a setting alone keeps an absent row and saves its value")
+    r.set_device_setting(peer, "gain", None)
+    check(not r.devices(include_saved=True), "clearing the last setting drops the absent row")
+    check(snapshots[-1]["devices"] == {}, "clearing the last setting drops the device from the save")
+
+
 def t_saved_ticks():
     peer = "bt:AABBCC"
     r = Registry()
@@ -867,7 +880,7 @@ def t_module_devices():
         endpointkit.forget(dev.id)
         check(part.items[0].id not in endpointkit.enabled("keys"), "the module forgets a live device")
         endpointkit.unregister(part)
-        endpointkit.registry.set_device_setting(dev.id, "mode", None)
+        endpointkit.registry.set_device_setting(dev.id, "mode", "manual")
         saved = endpointkit.find_device(dev.id, include_saved=True)
         error = raises(ValueError, endpointkit.forget, dev.id)
         check(saved is not None and error is None and endpointkit.find_device(dev.id, include_saved=True) is None
