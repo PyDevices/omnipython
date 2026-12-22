@@ -9,6 +9,8 @@ metadata(
 )
 
 require("omnipython")
+require("max17048")
+require("lc709203f")
 
 module("board_config.py")
 module("board_peripherals.py")
