@@ -379,8 +379,8 @@ the chip or board it talks to.
   Get it: from source. Runs on: MP.
 - [`LEDs`](https://github.com/PyDevices/omnipython/tree/main/drivers/led): Light DotStar LEDs.\
   Get it: from source. Runs on: MP.
-- [`Power`](https://github.com/PyDevices/omnipython/tree/main/drivers/power): Manage an AXP2101 PMU, or read a battery through a resistor divider.\
-  Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
+- [`Power`](https://github.com/PyDevices/omnipython/tree/main/drivers/power): Manage an AXP2101 PMU, read a battery through a resistor divider, or read charge, voltage and current from a BQ27220, MAX17048 or LC709203F fuel gauge.\
+  Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP (MAX17048 and LC709203F on MP only).
 - [`Radios`](https://github.com/PyDevices/omnipython/tree/main/drivers/radio): Use an SX1262 radio.\
   Get it: `mip` for some chips, otherwise from source. Runs on: MP, CP.
 - [`Real-time clocks`](https://github.com/PyDevices/omnipython/tree/main/drivers/rtc): Keep time with a PCF8563.\
