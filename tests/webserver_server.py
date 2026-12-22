@@ -15,6 +15,7 @@ import sys
 import time
 
 import boardweb
+import netsockets
 
 try:
     from time import ticks_diff, ticks_ms
@@ -149,8 +150,8 @@ def check_fallback(port):
             return socket.getaddrinfo(host, {80: port, 8080: 0}[requested])
 
     tried = []
-    pool = boardweb.sockets.pool
-    boardweb.sockets.pool = Ports
+    pool = netsockets.pool
+    netsockets.pool = Ports
     try:
         try:
             boardweb.start(80, bind="127.0.0.1")
@@ -168,7 +169,7 @@ def check_fallback(port):
     finally:
         if boardweb.server() is not None:
             boardweb.server().close()
-        boardweb.sockets.pool = pool
+        netsockets.pool = pool
     say("port fallback checks passed")
 
 
