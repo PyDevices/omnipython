@@ -1035,6 +1035,26 @@ class BoardNameTest(unittest.TestCase):
 
 
 class SetupModeTest(_Patched):
+    def test_circuitpython_setup_url_and_log_use_the_fallback_port(self):
+        import boardweb
+        from omnipython import sockets
+
+        web = mock.Mock(port=8080, routes=[])
+        pool = mock.Mock()
+        pool.getaddrinfo.return_value = [(None, None, None, None, ("0.0.0.0", 53))]
+        setup = wm._Setup(None, None, 5, rescan=False)
+        with (
+            mock.patch.object(wm, "_CP", True),
+            mock.patch.object(boardweb, "start", return_value=web),
+            mock.patch.object(sockets, "pool", return_value=pool),
+            mock.patch.object(wm.boarddev, "log") as log,
+        ):
+            try:
+                self.assertEqual(setup._open_sockets("192.0.2.1"), "http://192.0.2.1:8080/setup/")
+                log.assert_called_once_with("wifi_manager", "Setup portal listening on port 8080.")
+            finally:
+                setup._close_sockets()
+
     def _setup(self, radio, rescan):
         ui = FakeUI()
         wm._make_ui = lambda display_drv: ui

@@ -173,6 +173,38 @@ def check_fallback(port):
     say("port fallback checks passed")
 
 
+def check_default_port_permission_error():
+    import errno
+    import socket
+
+    class Ports:
+        def __getattr__(self, name):
+            return getattr(socket, name)
+
+        def getaddrinfo(self, host, requested):
+            tried.append(requested)
+            if requested == 80:
+                raise OSError(errno.EACCES)
+            return socket.getaddrinfo(host, 0)
+
+    tried = []
+    pool = boardweb.sockets.pool
+    boardweb.sockets.pool = Ports
+    try:
+        try:
+            boardweb.start(bind="127.0.0.1")
+        except OSError as e:
+            assert e.args[0] == errno.EACCES, e
+        else:
+            raise AssertionError("a permission error must propagate")
+        assert tried == [80], tried
+        assert boardweb.server() is None
+    finally:
+        if boardweb.server() is not None:
+            boardweb.server().close()
+        boardweb.sockets.pool = pool
+
+
 class _AbortedAccept:
     def __init__(self, code):
         self.code = code
@@ -240,6 +272,7 @@ def main():
         check_accept(port)
         return
     if sys.argv[2] == "--check-fallback":
+        check_default_port_permission_error()
         check_fallback(port)
         return
     secs = int(sys.argv[2])

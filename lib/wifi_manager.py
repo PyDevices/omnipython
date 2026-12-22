@@ -1510,7 +1510,7 @@ class _Setup:
         try:
             # Android can skip its HTTP probe when DNS returns a private IP.
             # Use a documentation subnet for this isolated setup network.
-            if _CP and sys.platform == "Espressif" and hasattr(radio.r, "set_ipv4_address_ap"):
+            if _CP and sys.platform == "Espressif":
                 from ipaddress import IPv4Address
 
                 ap_config = (radio.r.ipv4_address_ap, radio.r.ipv4_subnet_ap, radio.r.ipv4_gateway_ap)
