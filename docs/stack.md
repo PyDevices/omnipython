@@ -111,7 +111,7 @@ the chip or board it talks to.
 - [`pngio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/pngio.py): Use the `pngio` API on a desktop, over Pillow.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
 - [`ttfio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/ttfio): Draw TrueType glyphs, such as icons, from a font frozen in flash.\
-  Get it: firmware build. Runs on: OmniPython MP.
+  Get it: firmware build, `mip ttfio`. Runs on: Stock MP.
 - [`ttfio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/ttfio.py): Use the `ttfio` API on a desktop, over FreeType, or in Pyodide, over Pillow's FreeType.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop, Web.
 - [`svgio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/svgio): Draw an SVG at any size into RGB565 with alpha, for pygraphics or LVGL's `lv.image`.\
