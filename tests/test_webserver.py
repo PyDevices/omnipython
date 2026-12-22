@@ -138,15 +138,15 @@ class _Served:
             head, body = _get(self.port, path)
             self.assertEqual(head[0], b"HTTP/1.1 200 OK")
             self.assertIn(b"action=/setup/join", body)
+            self.assertNotIn(b"hotspot password", body)
         self.assertEqual(_get(self.port, "/quiet/")[1], b"shh")
         form = b"other=Guest+%26+Co&password=a%2Bb"
-        post = b"POST /setup/join HTTP/1.1\r\nContent-Length: %d\r\n" % len(form)
-        self.assertEqual(_ask(self.port, post + b"\r\n" + form)[0][0], b"HTTP/1.1 401 Unauthorized")
-        authorized = post + b"Authorization: Basic " + base64.b64encode(b"u:hotspot1") + b"\r\n\r\n"
-        head, body = _ask(self.port, authorized + form)
+        post = b"POST /setup/join HTTP/1.1\r\nContent-Length: %d\r\n\r\n" % len(form) + form
+        head, body = _ask(self.port, post)
         self.assertEqual(head[0], b"HTTP/1.1 200 OK")
         self.assertIn(b"Joining Guest &amp; Co", body)
-        self.assertEqual(_ask(self.port, authorized + form)[0][0], b"HTTP/1.1 503 Service Unavailable")
+        self.assertNotIn(b"a+b", body)
+        self.assertEqual(_ask(self.port, post)[0][0], b"HTTP/1.1 503 Service Unavailable")
         self.assertEqual(_get(self.port, "/portal/stop")[1], b"('Guest & Co', 'a+b', True)")
         self.assertEqual(_get(self.port, "/")[1], b"captive /")
         self.assertEqual(_get(self.port, "/portal/owned")[1], b"ok")
@@ -154,6 +154,13 @@ class _Served:
         self.assertEqual(_get(self.port, "/setup/")[1], b"shh")
         _get(self.port, "/portal/stop")
         self.assertEqual(_get(self.port, "/setup/")[1], b"shh")
+
+    def test_wifi_portal_rejects_submissions_from_other_networks(self):
+        self.assertEqual(_get(self.port, "/portal/other-network")[1], b"ok")
+        for name in ("join", "forget", "scan"):
+            post = b"POST /setup/%s HTTP/1.1\r\nContent-Length: 0\r\n\r\n" % name.encode()
+            self.assertEqual(_ask(self.port, post)[0][0], b"HTTP/1.1 403 Forbidden")
+        self.assertEqual(_get(self.port, "/portal/stop")[1], b"None")
 
     def test_what_nobody_serves(self):
         self.assertEqual(_get(self.port, "/nothing")[0][0], b"HTTP/1.1 404 Not Found")

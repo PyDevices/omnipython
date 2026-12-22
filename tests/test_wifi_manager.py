@@ -2139,8 +2139,8 @@ class LogTest(_Patched):
 
         server = mock.Mock()
         body = ("ssid=home&password=%s%%FF" % self.SECRET).encode()
-        req = Request(server, None, "POST", "/join", {"authorization": "Basic dXNlcjpwZw=="}, body, None)
-        setup.password = "pg"
+        req = Request(server, None, "POST", "/join", {}, body, ("192.168.4.2", 80))
+        setup.ap_prefix = "192.168.4."
         setup._respond(req)
         self.assertIn(b"400 Bad Request", server._send_and_close.call_args.args[1])
         self.assertEqual(entries[-1], ("wifi_manager", "page error: the request isn't valid UTF-8", None))

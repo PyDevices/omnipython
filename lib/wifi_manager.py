@@ -1506,7 +1506,7 @@ class _Setup:
         ap_ip = radio.start_ap(ap_name, ap_pass)
         ui = decoder = None
         try:
-            port = self._open_sockets(ap_pass)
+            port = self._open_sockets(ap_ip)
             url = "http://%s%s/setup/" % (ap_ip, "" if port == 80 else ":%d" % port)
             ui = _make_ui(self.display_drv)
             if self.camera_qr is not None:
@@ -1605,7 +1605,7 @@ class _Setup:
             if ui is not None:
                 ui.close()
 
-    def _open_sockets(self, ap_pass):
+    def _open_sockets(self, ap_ip):
         import boardweb
         from omnipython import sockets
 
@@ -1613,7 +1613,7 @@ class _Setup:
         self.dns = pool.socket(pool.AF_INET, pool.SOCK_DGRAM)
         self.dns.bind(pool.getaddrinfo("0.0.0.0", 53)[0][-1])
         self.dns.setblocking(False)
-        self.password = ap_pass
+        self.ap_prefix = ap_ip.rsplit(".", 1)[0] + "."
         self.captive = self._captive_page
         self.web = boardweb.start()
         # Put another service's captive handler back when setup ends.
@@ -1662,8 +1662,15 @@ class _Setup:
             if action not in ("/join", "/forget", "/scan"):
                 req.reply(status=404)
                 return
-            # The listener also serves other interfaces while the hotspot is up.
-            if not req.authorize(self.password, allow_open=False):
+            # On Unix MicroPython the peer is a raw IPv4 sockaddr.
+            peer = req.peer
+            if isinstance(peer, (bytes, bytearray)):
+                host = ".".join(str(b) for b in peer[4:8])
+            else:
+                host = peer[0] if peer else ""
+            # Only clients on the setup hotspot's /24 can change its networks.
+            if not host.startswith(self.ap_prefix):
+                req.reply(status=403)
                 return
             if self.pending or self.joining_known:
                 req.reply("A join is in progress. Try again when it finishes.", status=503)
@@ -1775,7 +1782,6 @@ def _page_form(seen, saved, message):
         "<label>Password<input type=password name=password id=pw autocapitalize=none></label>"
         "<label><input type=checkbox onclick=\"pw.type=this.checked?'text':'password'\"> Show password</label>"
         "<button>Join</button></form>"
-        "<p>If asked to sign in, use any username and the hotspot password.</p>"
         "<form method=post action=/setup/scan><button>Rescan</button></form>"
         "%s</body></html>"
         % (

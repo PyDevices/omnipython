@@ -76,7 +76,8 @@ def portal_control(req):
     boardweb.sockets.pool = lambda: _DNS
     try:
         wm.networks = lambda: {}
-        assert portal._open_sockets("hotspot1") == srv.port
+        address = "192.168.4.1" if req.subpath == "/other-network" else "127.0.0.1"
+        assert portal._open_sockets(address) == srv.port
     finally:
         boardweb.sockets.pool = pool
     req.reply("ok")
