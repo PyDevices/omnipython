@@ -78,7 +78,58 @@ def _make_deque(native):
     return deque
 
 
-def _fill_gaps(registry, random, math, collections, system):
+def _islice(iterable, *args):
+    """The items of ``iterable`` from ``start`` to ``stop`` by ``step``, as `itertools.islice` gives."""
+    if not 1 <= len(args) <= 3:
+        raise TypeError("islice expected 2 to 4 arguments")
+    start, stop, step = (0, args[0], 1) if len(args) == 1 else (args[0] or 0, args[1], 1)
+    if len(args) == 3 and args[2] is not None:
+        step = args[2]
+    if start < 0 or (stop is not None and stop < 0) or step < 1:
+        raise ValueError("islice bounds must be non-negative and step at least 1")
+    items = iter(iterable)
+    skipped = 0
+    try:
+        while stop is None or start < stop:
+            while skipped < start:
+                next(items)
+                skipped += 1
+            yield next(items)
+            skipped += 1
+            start += step
+    except StopIteration:
+        return
+
+
+def _product(*iterables, repeat=1):
+    """Every tuple that takes one item from each of ``iterables``, as `itertools.product` gives."""
+    pools = [tuple(pool) for pool in iterables] * repeat
+    picks = [()]
+    for pool in pools:
+        picks = [pick + (item,) for pick in picks for item in pool]
+    return iter(picks)
+
+
+def _cycle(iterable):
+    """The items of ``iterable`` again and again, as `itertools.cycle` gives."""
+    saved = []
+    for item in iterable:
+        saved.append(item)
+        yield item
+    while saved:
+        for item in saved:
+            yield item
+
+
+class _Itertools:
+    """A stand-in for a board with no `itertools` at all."""
+
+    islice = staticmethod(_islice)
+    product = staticmethod(_product)
+    cycle = staticmethod(_cycle)
+
+
+def _fill_gaps(registry, random, math, collections, system, itertools=None):
     """Add the standard-library names MicroPython lacks that games call, and raise its Python version to 3.5.
 
     A game that says ``from random import shuffle`` or ``deque(maxlen=200)`` fails
@@ -96,9 +147,20 @@ def _fill_gaps(registry, random, math, collections, system):
         collections.deque((), maxlen=1)
     except TypeError:
         registry["collections"] = _Extended(collections, deque=_make_deque(collections.deque))
+    if itertools is None:
+        registry["itertools"] = _Itertools
+    else:
+        missing = {name: getattr(_Itertools, name) for name in ("islice", "product", "cycle") if not hasattr(itertools, name)}
+        if missing:
+            registry["itertools"] = _Extended(itertools, **missing)
 
 
-_fill_gaps(sys.modules, random, math, collections, sys)
+try:
+    import itertools
+except ImportError:
+    itertools = None
+
+_fill_gaps(sys.modules, random, math, collections, sys, itertools)
 
 
 def go():
