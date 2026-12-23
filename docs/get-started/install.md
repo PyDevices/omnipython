@@ -179,6 +179,9 @@ Python from python.org. The window is drawn through Win32 (`WinDisplay`),
 and `omnipython-desktop` brings `SDL2.dll` for `SDLDisplay`
 (on Arm64, where there's no wheel for it, put `SDL2.dll` beside `python.exe`).
 
+On WSL, `SDLDisplay` defaults to the software renderer to reduce frame time in
+WSLg, and you can choose a different renderer with `SDL_RENDER_DRIVER`.
+
 Headless CI should set `SDL_VIDEODRIVER=dummy` and `SDL_AUDIODRIVER=dummy`. For
 Linux without X11 or Wayland, install the [`board_configs/sdldisplay/linux_kms`](https://github.com/PyDevices/omnipython/tree/main/board_configs/sdldisplay/linux_kms)
 board config, which sets `SDL_VIDEODRIVER=kmsdrm` before SDL initializes; the
