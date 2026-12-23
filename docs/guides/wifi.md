@@ -122,6 +122,22 @@ the join after replying if your app serves a setup page. CircuitPython can
 finish an in-progress radio attempt after the timeout. Call `wifi_manager.ip()`
 to check the current station address or get `None` while disconnected.
 
+## Share a hotspot
+
+Call `wifi_manager.start_hotspot()` to let a phone or computer reach the board
+on its own Wi-Fi network. It returns the board's address, usually
+`192.168.4.1`. Use `wifi_manager.hotspot()` to get the name and password.
+
+To offer your own setup page to phones as they join, register `/setup` on
+`boardweb` before calling `wifi_manager.start_hotspot(captive=True)`.
+Captive DNS and HTTP redirects direct phones to the page. On ESP32 the
+setup hotspot uses `192.0.2.1`, and stopping it restores the previous
+subnet. Captive mode raises if the route is missing or an access point is
+already active.
+
+Call `wifi_manager.stop_hotspot()` when you're done. Remove your setup route
+when your app no longer serves it.
+
 ## Reaching the board over Wi-Fi
 
 With the board's remote access on, [mcuctl](https://github.com/PyDevices/mcuctl)

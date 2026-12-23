@@ -118,11 +118,19 @@ def set_hotspot(name: str | None = None, password: str | None = None) -> None:
     """
     ...
 
-def start_hotspot() -> str:
+def start_hotspot(*, captive: bool = False) -> str:
     """Start the hotspot with the name and password `hotspot` gives, leaving the station as it is.
 
+    Args:
+        captive: Offer the registered ``/setup`` page through captive DNS and
+            HTTP redirects. Uses ``192.0.2.1`` on ESP32.
+
     Returns:
-        The board's address on the hotspot, `192.168.4.1` unless the firmware chose another.
+        The board's address on the hotspot. Plain hotspots usually use ``192.168.4.1``.
+
+    Raises:
+        ValueError: Captive mode needs a registered ``/setup`` route.
+        RuntimeError: Captive mode cannot start while an access point is active.
     """
     ...
 

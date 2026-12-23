@@ -70,15 +70,27 @@ def portal_control(req):
         portal._close_sockets()
         req.reply(str(portal.pending))
         return
-    if req.subpath == "/owned":
-        srv.add("/setup", quiet)
+    if req.subpath == "/hotspot-stop":
+        from multimer import timers
+
+        wm.stop_hotspot()
+        timer_stopped = not any(timer.name == "captive DNS" for timer in timers())
+        req.reply(str(not radio.on and _DNS.closed and _DNS.answered and timer_stopped))
+        return
+    if req.subpath in ("/owned", "/hotspot", "/child"):
+        srv.add("/setup/spotify" if req.subpath == "/child" else "/setup", quiet)
     # The real TCP listener is already open. Only captive DNS is faked.
     pool = netsockets.pool
     netsockets.pool = lambda: _DNS
     try:
         wm.networks = lambda: {}
-        address = "192.168.4.1" if req.subpath == "/other-network" else "127.0.0.1"
-        assert portal._open_sockets(address) == "http://%s:%d/setup/" % (address, srv.port)
+        radio.address = "192.168.4.1" if req.subpath == "/other-network" else "127.0.0.1"
+        if req.subpath == "/hotspot":
+            wm._radio = lambda: radio
+            wm.hotspot = lambda: {"name": "Setup", "password": "letmein123"}
+            assert wm.start_hotspot(captive=True) == radio.address
+        else:
+            assert portal._open_sockets(radio.address) == "http://%s:%d/setup/" % (radio.address, srv.port)
     except ValueError as exc:
         portal._close_sockets()
         req.reply(str(exc), status=500)
@@ -90,6 +102,7 @@ def portal_control(req):
 
 class _DNS:
     AF_INET = SOCK_DGRAM = 0
+    closed = answered = False
 
     @staticmethod
     def socket(*args):
@@ -105,8 +118,34 @@ class _DNS:
     def setblocking(self, on):
         assert not on
 
+    def recvfrom(self, size):
+        if _DNS.answered:
+            raise OSError
+        query = b"\x12\x34\x01\x00\x00\x01" + bytes(6) + b"\x04test\x00\x00\x01\x00\x01"
+        return query, ("127.0.0.1", 5000)
+
+    def sendto(self, reply, address):
+        _DNS.answered = reply[-4:] == b"\x7f\x00\x00\x01"
+
     def close(self):
-        pass
+        _DNS.closed = True
+
+
+class _Radio:
+    on = False
+
+    def ap_on(self):
+        return self.on
+
+    def start_ap(self, name, password):
+        self.on = True
+        return self.address
+
+    def stop_ap(self):
+        self.on = False
+
+
+radio = _Radio()
 
 
 def captive_control(req):
