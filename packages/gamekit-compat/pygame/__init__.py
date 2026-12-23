@@ -354,11 +354,21 @@ class _Transform:
         return _as_surface(_bitmap_from(surface).rotated(angle))
 
     def scale(self, surface, size, dest_surface=None):
-        """Scale a surface to ``size``, into a new one or into ``dest_surface``."""
-        scaled = _bitmap_from(surface).scaled(int(size[0]), int(size[1]))
+        """Scale a surface to ``size``, into a new one or into ``dest_surface``.
+
+        On the screen, ``size`` is in the game's own units: it is drawn at the screen's scale,
+        so a game that fills its 800 by 800 canvas still fills it on a smaller panel.
+        """
         if dest_surface is None:
-            return _as_surface(scaled)
-        _target(dest_surface).blit(scaled, 0, 0)
+            return _as_surface(_bitmap_from(surface).scaled(int(size[0]), int(size[1])))
+        canvas = _target(dest_surface)
+        left, top, width, height = canvas.device_rect(0, 0, int(size[0]), int(size[1]))
+        source = _bitmap_from(surface)
+        if source.alpha is None and (left, top, width, height) == (canvas.ox, canvas.oy, canvas.out_w, canvas.out_h):
+            canvas.covered()  # nothing of the last picture survives, so it needn't be copied first
+        if width * source.h == height * source.w and canvas.blit_turned(source, left + width // 2, top + height // 2, width / source.w, 0):
+            return dest_surface  # pygraphics scaled it, by nearest pixel, much faster than a Python loop
+        canvas.blit(source.scaled(width, height), left, top)
         return dest_surface
 
 
