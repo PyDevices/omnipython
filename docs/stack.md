@@ -464,7 +464,7 @@ the chip or board it talks to.
 - [`MultiFX`](https://github.com/PyDevices/apps/tree/main/apps/multifx): Play a guitar or WAV clip through an Airwindows effect, with its knobs on screen.\
   Get it: `omip`, from the app's folder, `mip app-multifx`, from source. Runs on: OmniPython MP on ESP32-P4 touch board, with `audioairwindows`.
 - [`Media Player`](https://github.com/PyDevices/apps/tree/main/apps/mediaplayer): Browse local music and pictures, then see what is playing, its spectrum and the queue.\
-  Get it: `omip`, from the app's folder, from source. Runs on: OmniPython Desktop.
+  Get it: `omip`, from the app's folder, `mip app-mediaplayer`, from source. Runs on: OmniPython Desktop.
 - [`Sound card`](https://github.com/PyDevices/apps/tree/main/apps/card): Make the board a USB speaker for a computer, with a spectrum of what plays.\
   Get it: `omip`, from the app's folder, `mip app-card`, from source. Runs on: OmniPython MP on ESP32-P4 touch board.
 - [`Spotify`](https://github.com/PyDevices/apps/tree/main/apps/spotify): Make the board a Spotify Connect receiver, with the screen as its remote.\
@@ -510,7 +510,7 @@ the chip or board it talks to.
 - [`Files`](https://github.com/PyDevices/apps/tree/main/apps/files): Browse the board's flash, SD card and USB drive, and open, rename or delete a file.\
   Get it: `omip`, from the app's folder, `mip app-files`, from source. Runs on: OmniPython MP, Desktop.
 - [`Text Editor`](https://github.com/PyDevices/apps/tree/main/apps/texteditor): Open and edit plain-text files with find, undo and an on-screen keyboard.\
-  Get it: `omip`, from the app's folder, from source. Runs on: OmniPython Desktop.
+  Get it: `omip`, from the app's folder, `mip app-texteditor`, from source. Runs on: OmniPython Desktop.
 - [`Photos`](https://github.com/PyDevices/apps/tree/main/apps/photos): Look through the pictures on a phone or camera plugged into the board, or the ones its camera apps saved.\
   Get it: `omip`, from the app's folder, `mip app-photos`, from source. Runs on: OmniPython MP on a touch board with a USB host port, Desktop.
 - [`Touch`](https://github.com/PyDevices/apps/tree/main/apps/touchcal): Check a touchscreen with five targets, and get the rotation and calibration that would fix it.\
