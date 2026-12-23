@@ -464,7 +464,7 @@ the chip or board it talks to.
 - [`MultiFX`](https://github.com/PyDevices/apps/tree/main/apps/multifx): Play a guitar or WAV clip through an Airwindows effect, with its knobs on screen.\
   Get it: `omip`, from the app's folder, `mip app-multifx`, from source. Runs on: OmniPython MP on ESP32-P4 touch board, with `audioairwindows`.
 - [`Media Player`](https://github.com/PyDevices/apps/tree/main/apps/mediaplayer): Browse local music and pictures, then see what is playing, its spectrum and the queue.\
-  Get it: `omip`, from the app's folder, from source. Runs on: OmniPython Desktop.
+  Get it: `omip`, from the app's folder, `mip app-mediaplayer`, from source. Runs on: OmniPython Desktop.
 - [`Sound card`](https://github.com/PyDevices/apps/tree/main/apps/card): Make the board a USB speaker for a computer, with a spectrum of what plays.\
   Get it: `omip`, from the app's folder, `mip app-card`, from source. Runs on: OmniPython MP on ESP32-P4 touch board.
 - [`Spotify`](https://github.com/PyDevices/apps/tree/main/apps/spotify): Make the board a Spotify Connect receiver, with the screen as its remote.\
@@ -501,6 +501,8 @@ the chip or board it talks to.
   Get it: `omip`, from the app's folder, `mip app-info`, from source. Runs on: OmniPython MP, CP, Desktop.
 - [`About`](https://github.com/PyDevices/apps/tree/main/apps/about): See what the board is: its name and chip, the firmware and its build date, OmniPython and package versions, memory and storage free, the network and the open-source licences and credits.\
   Get it: `omip`, from the app's folder, `mip app-about`, from source. Runs on: OmniPython MP, CP, Desktop.
+- [`Setup`](https://github.com/PyDevices/apps/tree/main/apps/setup): Join Wi-Fi, name your board and walk through its sign-ins and services, on its screen or from a phone.\
+  Get it: `omip`, from the app's folder, `mip app-setup`, from source. Runs on: OmniPython MP on a touch board.
 - [`Settings`](https://github.com/PyDevices/apps/tree/main/apps/settings): Change the board's name, what its network, Bluetooth and USB sound card show, and Wi-Fi power saving.\
   Get it: `omip`, from the app's folder, `mip app-settings`, from source. Runs on: OmniPython MP, CP.
 - [`Show apps`](https://github.com/PyDevices/apps/tree/main/apps/showapps): Choose which apps Home shows: every app under its tab, with a switch to show or hide it, and why one that can't run here was hidden.\
@@ -510,7 +512,7 @@ the chip or board it talks to.
 - [`Files`](https://github.com/PyDevices/apps/tree/main/apps/files): Browse the board's flash, SD card and USB drive, and open, rename or delete a file.\
   Get it: `omip`, from the app's folder, `mip app-files`, from source. Runs on: OmniPython MP, Desktop.
 - [`Text Editor`](https://github.com/PyDevices/apps/tree/main/apps/texteditor): Open and edit plain-text files with find, undo and an on-screen keyboard.\
-  Get it: `omip`, from the app's folder, from source. Runs on: OmniPython Desktop.
+  Get it: `omip`, from the app's folder, `mip app-texteditor`, from source. Runs on: OmniPython Desktop.
 - [`Photos`](https://github.com/PyDevices/apps/tree/main/apps/photos): Look through the pictures on a phone or camera plugged into the board, or the ones its camera apps saved.\
   Get it: `omip`, from the app's folder, `mip app-photos`, from source. Runs on: OmniPython MP on a touch board with a USB host port, Desktop.
 - [`Touch`](https://github.com/PyDevices/apps/tree/main/apps/touchcal): Check a touchscreen with five targets, and get the rotation and calibration that would fix it.\
@@ -527,7 +529,7 @@ the chip or board it talks to.
 ## Libraries the apps use
 
 - [`applibs.setup`](https://github.com/PyDevices/apps/tree/main/lib/applibs/setup): Share setup steps and their current state across a screen and a web page.\
-  Get it: from source. Runs on: OmniPython MP, CPython.
+  Get it: `mip applibs.setup`, `pip omnipython-applibs`, from source. Runs on: OmniPython MP, CPython.
 - [`applibs.time`](https://github.com/PyDevices/apps/blob/main/docs/guides/put-a-clock-on-your-desk.md): Tell the time: clock faces, alarms, chimes, the local time and the forecast, and a clock and the weather on a screen on your desk.\
   Get it: `mip applibs.time`, `pip omnipython-applibs`, from source. Runs on: OmniPython MP, CP, Desktop.
 - [`applibs.bt`](https://github.com/PyDevices/apps/tree/main/lib/applibs/bt): Use Bluetooth from an app: a speaker, sending and receiving files, a REPL over BLE, and Wi-Fi setup over Bluetooth (Improv).\
@@ -571,7 +573,7 @@ the chip or board it talks to.
 - **P:** [`palettes`](#draw-on-a-screen), [`pdwidgets`](#draw-on-a-screen), [`Photos`](#run-a-finished-app), [`picotts`](#make-and-shape-sound), [`pixelops`](#draw-on-a-screen), [`pngio`](#draw-on-a-screen), [`pngio for CPython`](#draw-on-a-screen), [`Power`](#drive-a-chip), [`PyDevices Workbench`](#set-up-a-board), [`pydevices.com`](#find-the-projects-own-sites), [`PyDevices.github.io`](#find-the-projects-own-sites), [`pygraphics`](#draw-on-a-screen), [`pymunk`](#draw-on-a-screen), [`pyscript-template`](#run-somewhere-other-than-a-board), [`pyscript.py`](#run-somewhere-other-than-a-board)
 - **Q:** [`qrio`](#use-cameras-video-and-ai-on-a-board)
 - **R:** [`Radios`](#drive-a-chip), [`Real-time clocks`](#drive-a-chip), [`RemoteDisplay`](#draw-on-a-screen), [`Roku camera`](#run-a-finished-app), [`Roku remote`](#run-a-finished-app)
-- **S:** [`sayso`](#libraries-the-apps-use), [`Settings`](#run-a-finished-app), [`Show apps`](#run-a-finished-app), [`Snake`](#run-a-finished-app), [`songmodel`](#play-and-sequence-music), [`Sound card`](#run-a-finished-app), [`soundmodule`](#play-and-sequence-music), [`spectrum`](#draw-on-a-screen), [`Spectrum`](#run-a-finished-app), [`Spotify`](#run-a-finished-app), [`Steps`](#run-a-finished-app), [`Stompbox`](#run-a-finished-app), [`Storage`](#drive-a-chip), [`svgio`](#draw-on-a-screen), [`svgio for CPython`](#draw-on-a-screen), [`Synth Station`](#run-a-finished-app), [`synthio`](#make-and-shape-sound)
+- **S:** [`sayso`](#libraries-the-apps-use), [`Settings`](#run-a-finished-app), [`Setup`](#run-a-finished-app), [`Show apps`](#run-a-finished-app), [`Snake`](#run-a-finished-app), [`songmodel`](#play-and-sequence-music), [`Sound card`](#run-a-finished-app), [`soundmodule`](#play-and-sequence-music), [`spectrum`](#draw-on-a-screen), [`Spectrum`](#run-a-finished-app), [`Spotify`](#run-a-finished-app), [`Steps`](#run-a-finished-app), [`Stompbox`](#run-a-finished-app), [`Storage`](#drive-a-chip), [`svgio`](#draw-on-a-screen), [`svgio for CPython`](#draw-on-a-screen), [`Synth Station`](#run-a-finished-app), [`synthio`](#make-and-shape-sound)
 - **T:** [`Terminal`](#run-a-finished-app), [`Text Editor`](#run-a-finished-app), [`tflite`](#use-cameras-video-and-ai-on-a-board), [`tflite for CPython`](#use-cameras-video-and-ai-on-a-board), [`Touch`](#run-a-finished-app), [`Touch drivers`](#drive-a-chip), [`tsmux`](#use-cameras-video-and-ai-on-a-board), [`ttfio`](#draw-on-a-screen), [`ttfio for CPython`](#draw-on-a-screen)
 - **U:** [`ulab`](#use-cameras-video-and-ai-on-a-board), [`Update`](#run-a-finished-app), [`usb-core`](#use-usb), [`usb_hid`](#use-usb), [`usbdev-device-audio`](#use-usb), [`usbdev-device-endpoints`](#use-usb), [`usbdev-device-msc`](#use-usb), [`usbdev-device-mtp`](#use-usb), [`usbdev-device-net`](#use-usb), [`usbdev-device-video`](#use-usb), [`usbdev-host-audio`](#use-usb), [`usbdev-host-cdc`](#use-usb), [`usbdev-host-dfu`](#use-usb), [`usbdev-host-endpoints`](#use-usb), [`usbdev-host-hid`](#use-usb), [`usbdev-host-msc`](#use-usb), [`usbdev-host-mtp`](#use-usb), [`usbdev-host-net`](#use-usb), [`usbdev-host-video`](#use-usb), [`usbhost`](#use-usb), [`uwin32`](#run-somewhere-other-than-a-board)
 - **V:** [`vision`](#use-cameras-video-and-ai-on-a-board), [`vstaudio`](#make-and-shape-sound), [`vstui`](#make-and-shape-sound), [`vtterm`](#draw-on-a-screen)
