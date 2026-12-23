@@ -60,6 +60,25 @@ sharp whatever the screen is; if there is no SVG, a `ball.png`, `ball.jpg`
 interlaced, and BMP files can have 8, 24 or 32 bits a pixel. JPEG needs the
 `jpegio` module in your firmware.
 
+## Show the controls before play
+
+Set `CONTROLS` at the top level of your game script to show its `TITLE` and
+a two-column list of controls and actions before play. Keep labels short
+so they fit on small screens.
+
+```python
+TITLE = "Meteor Patrol"
+CONTROLS = [("Arrows", "Move"), ("Space", "Fire")]
+```
+
+A key press, click or tap dismisses the card. The game receives input
+from the next event poll. With `touch=True`, the card also says that
+touches act as the arrows and space. Omit `CONTROLS` to start straight
+away. Pygame Zero ignores this extra global.
+
+With `start_loop=False`, the card appears on the first call to `game.step()`.
+If you set `frames=`, each frame spent on the card counts toward that limit.
+
 ## What you get
 
 - `Actor`, `Rect`, `ZRect`, `screen` and `screen.draw` (line, rect,
