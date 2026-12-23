@@ -584,6 +584,11 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         if icon:
             self.set_icon(*icon)
         self._lock_window_size()
+        # WSLg's OpenGL renderer can spend most of a frame in llvmpipe.
+        # Unix MicroPython exposes getenv even though it has no environ.
+        getenv = getattr(os, "getenv", None) if sys.platform == "linux" else None
+        if getenv is not None and getenv("WSL_DISTRO_NAME") and getenv("SDL_RENDER_DRIVER") is None:
+            _sdl2.SDL_SetHint("SDL_RENDER_DRIVER", "software")
         self._renderer = _sdl2.SDL_CreateRenderer(self._window, -1, render_flags)
         if not self._renderer and (render_flags & _sdl2.SDL_RENDERER_ACCELERATED):
             render_flags = (
