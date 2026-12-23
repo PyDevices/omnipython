@@ -184,6 +184,7 @@ class Link:
 
     prefix = None
     resources = ()
+    _can_discover = False
 
     def __init__(self, store=None):
         self.store = store
@@ -369,14 +370,18 @@ class HIDProvider(endpointkit.Provider):
     """One kind of what a `Link` knows.
 
     Only the first of a link's providers (the *leader*) asks the link for
-    news; the registry polls providers in the order they registered, so the
-    other two see it in the same poll.
+    news and controls discovery; the registry polls providers in the order
+    they registered, so the other two see the same results.
     """
+
+    role = endpointkit.USE
 
     def __init__(self, link, kind, leader=False):
         endpointkit.Provider.__init__(self, kind, "%s-%s" % (link.prefix, kind), link.resources)
         self.link = link
         self.leader = leader
+        self.transport = link.prefix
+        self.pairs = leader and link._can_discover
         self._scans = 0
         self._quiet = False
         self._generation = -1
@@ -398,6 +403,14 @@ class HIDProvider(endpointkit.Provider):
             return None
         return self._endpoints()
 
+    def discover(self, on):
+        """Start or stop the scan shared by this transport's HID providers."""
+        if self.pairs:
+            if on:
+                self.link.look()
+            else:
+                self.link._stop_scan()
+
     def _endpoints(self):
         self._generation = self.link.generation
         return self.link.endpoints(self)
@@ -405,6 +418,8 @@ class HIDProvider(endpointkit.Provider):
     def pair(self, endpoint, secret=None):
         key = endpoint.local_id
         try:
+            if self.link._can_discover:
+                self.link._stop_scan()
             self.link.connect(key)
         except (OSError, ValueError) as exc:
             raise ValueError("%s can't pair: %s" % (endpoint.label, exc))
@@ -438,6 +453,7 @@ class ClassicLink(Link):
 
     prefix = "bt"
     resources = ("bt.hid",)
+    _can_discover = True
 
     def __init__(self, module=None, store=None, inquiry_ms=INQUIRY_MS):
         if module is None:
@@ -466,8 +482,14 @@ class ClassicLink(Link):
         return self.host
 
     def look(self):
-        self._radio().inquiry(self.inquiry_ms)
-        self._looking = True
+        if not self._looking:
+            self._radio().inquiry(self.inquiry_ms)
+            self._looking = True
+
+    def _stop_scan(self):
+        if self._looking:
+            self.bt.inquiry(0)
+            self._looking = False
 
     def update(self):
         changed = False
@@ -513,9 +535,7 @@ class ClassicLink(Link):
         host = self._host()
         if self.peer is not None and self.peer != key:
             host.disconnect()
-        if self._looking:
-            self.bt.inquiry(0)    # a scan slows the call down
-            self._looking = False
+        self._stop_scan()    # a scan slows the call down
         host.connect(bytes.fromhex(key))
         self.want = key
         self._called = ticks_ms()
@@ -546,6 +566,7 @@ class ClassicLink(Link):
                 self._deliver(peer, event)
 
     def stop(self):
+        self._stop_scan()
         if self.host is not None:
             self.host.deinit()
             self.host = None
@@ -588,6 +609,9 @@ class BleLink(Link):
 
         self.asyncio = asyncio
         self._ble = ble
+        self._can_discover = not _BROWSER and (
+            ble is None or (ble.backend != "webble" and ble.capabilities()["central"])
+        )
         self.scan_ms = scan_ms
         self.hosts = {}           # local id -> bledev.hid.Host
         self.tasks = {}           # local id -> the task connecting to it
@@ -613,15 +637,20 @@ class BleLink(Link):
 
     def step(self):
         """Run the loop's ready tasks once, where nothing else runs them."""
-        if sys.implementation.name != "micropython" or _BROWSER:
+        if sys.implementation.name not in ("micropython", "circuitpython") or _BROWSER:
             return
         # A display timer that polls the registry can fire inside a step or
         # inside another link's task: bledev's step does nothing there.
         _step()
 
     def look(self):
-        if self._scan is None:
+        if self._scan is None or self._scan.done():
             self._scan = self._start(self._look())
+
+    def _stop_scan(self):
+        task, self._scan = self._scan, None
+        if task is not None and not task.done():
+            task.cancel()
 
     async def _look(self):
         from bledev import UUID
@@ -639,8 +668,6 @@ class BleLink(Link):
                         self._found.append((result.device, result.name(), kinds))
         except Exception as exc:  # noqa: BLE001 - a scan that fails is said, and the next one tries again
             boarddev.log("endpointkit.providers.bthid", "The Bluetooth LE scan failed.", exc)
-        finally:
-            self._scan = None
 
     def _key(self, device):
         addr = device.addr
@@ -730,6 +757,7 @@ class BleLink(Link):
                 self._deliver(key, event)
 
     def stop(self):
+        self._stop_scan()
         for key in list(self.tasks):
             self.tasks.pop(key).cancel()
         for key in list(self.hosts):

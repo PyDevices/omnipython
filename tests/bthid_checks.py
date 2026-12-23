@@ -30,6 +30,7 @@ import keycodes
 from bledev import hid
 from bledev.fake import Air, FakeBLE
 from endpointkit import hid as kinds
+from endpointkit.fake import FakeProvider
 
 from endpointkit.providers import bthid
 
@@ -332,6 +333,75 @@ async def _until(fn, what, ms=3000):
     raise Failed("timed out waiting for " + what)
 
 
+class _ScanningBLE(FakeBLE):
+    def __init__(self, air):
+        super().__init__(air=air, mtu=247)
+        self.scanners = []
+
+    def scan(self, duration_ms, **kwargs):
+        scanner = super().scan(duration_ms, **kwargs)
+        self.scanners.append(scanner)
+        return scanner
+
+
+async def c_discover_pairs_classic_and_ble():
+    bc = FakeClassic()
+    bc.nearby = [(PAD, "Classic pad", GAMEPAD_COD, -60)]
+    air = Air()
+    peripheral_only = bthid.BleLink(FakeBLE(air=air, central=False))
+    equal(any(p.pairs for p in peripheral_only.providers()), False, "a peripheral-only adapter can't discover peers")
+    board = FakeBLE(air=air, mtu=247)
+    per = hid.Peripheral(board, name="BLE keys", mouse=False, encrypted=True)
+    serving = asyncio.create_task(per.serve())
+    radio = _ScanningBLE(air)
+    link = bthid.BleLink(radio, scan_ms=5000)
+    reg = _registry(classic=bthid.ClassicLink(bc), ble=link)
+    unrelated = reg.register(FakeProvider("keys", "usb", [("kb", "USB keys")]))
+    unrelated.discover = lambda on: unrelated.log.append(("discover", on))
+
+    reg.discover(True)
+    reg.discover(True)
+    equal(bc.radio is not None and bc.radio.inquiries, 1, "discovery starts one Classic inquiry")
+    await _until(lambda: (reg.poll() or True) and len(reg.devices()) == 2, "both transports to list peers")
+    equal(len(radio.scanners), 1, "discovery starts one BLE scan")
+    classic, ble = reg.devices()
+    equal([(d.id.split(":")[0], d.transport, d.state) for d in (classic, ble)],
+          [("bt", "bt", endpointkit.NEEDS_PAIRING), ("ble", "ble", endpointkit.NEEDS_PAIRING)],
+          "the device list tags both pairing candidates by transport")
+    equal([s.kind for s in classic.services], ["gamepad"], "the Classic non-leader exposes its service")
+    equal([s.kind for s in ble.services], ["keys"], "the BLE keyboard exposes its service")
+
+    reg.discover(False)
+    equal(bc.radio.inquiring(), False, "closing discovery stops Classic inquiry")
+    try:
+        await asyncio.wait_for(radio.scanners[0].__anext__(), 0.5)
+    except StopAsyncIteration:
+        pass
+    else:
+        raise Failed("closing discovery didn't stop the BLE scanner")
+    equal(unrelated.log, [], "discovery leaves an unrelated provider alone")
+
+    reg.discover(True)
+    await _until(lambda: len(radio.scanners) == 2, "BLE discovery to restart")
+    reg.pair_device(classic.id)
+    equal(bc.host.calls, [PAD], "device pairing calls the existing Classic HID host")
+    bc.host.answer(PAD, hid.GAMEPAD_MAP)
+    reg.pair_device(ble.id)
+    await _until(lambda: (reg.poll() or True) and reg.find_device(ble.id).state == endpointkit.CONNECTED,
+                 "the BLE device to pair")
+    await serving
+    equal(reg.find_device(classic.id).state, endpointkit.CONNECTED, "the Classic pad paired")
+    equal(bool(radio.bonds), True, "the BLE keyboard bonded through the existing HID pairing path")
+    equal([s.kind for s in reg.find_device(ble.id).services], ["keys"],
+          "the paired BLE device reports its actual services")
+    equal([s.enabled for d in reg.devices() for s in d.services], [False, False],
+          "pairing leaves the services of both peers off")
+    equal(len(radio.scanners), 2, "pairing doesn't restart the scan")
+    equal(bc.radio.inquiries, 2, "pairing doesn't restart inquiry")
+    bthid.unregister(reg)
+    await _settle()
+
+
 async def c_ble_finds_pairs_and_types():
     air = Air()
     board = FakeBLE(air=air, mtu=247, notify_buffers=512)
@@ -377,6 +447,7 @@ TESTS = [
     c_classic_keyboard_with_a_touchpad,
     c_classic_unanswered_call_needs_pairing_again,
     c_classic_gamepad_state,
+    c_discover_pairs_classic_and_ble,
     c_ble_finds_pairs_and_types,
 ]
 
