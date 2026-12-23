@@ -1819,6 +1819,7 @@ def t_bt_tether():
 class FakeHid:
     KEYBOARD = b"kb"
     MOUSE = b"mouse"
+    COMBO = b"kb+mouse+consumer"
     GAMEPAD = b"pad"
     made = []
 
@@ -1838,28 +1839,57 @@ class FakeHid:
 
 def t_bt_device():
     from endpointkit.providers import btdevice
+    from endpointkit.providers.bthid import ClassicLink
 
     btdevice._providers.clear()
+    FakeHid.made[:] = []
     r = Registry()
     made = btdevice.register(r, bt=FakeBt([]), hid=FakeHid)
     check([p.name for p in made] == ["bt-device-keys-out", "bt-device-pointer-out", "bt-device-gamepad-out"],
           "device-side names: %r" % [p.name for p in made])
     ep = r.endpoints("keys.out")[0]
     check(ep.label == "Paired device over Bluetooth" and ep.caps["role"] == "device", "the endpoint is the other end")
+    check(not FakeHid.made and btdevice.device("keys.out") is None, "listing leaves Classic HID off")
     r.select("keys.out", ep.id)
     kb = FakeHid.made[-1]
-    check(kb.descriptor == b"kb" and kb.calls == ["connect"], "choosing it starts a keyboard and calls the last host")
     check(btdevice.device("keys.out") is kb, "device() hands it back to type with")
     kb.connected = True
     check(r.poll() and r.find(ep.id).state == endpointkit.CONNECTED, "connected once a host is")
+    mouse_id = "bt-device-pointer-out:0"
     try:
-        r.select("pointer.out", "bt-device-pointer-out:0")
-        conflict = None
+        r.select("pointer.out", mouse_id)
     except endpointkit.Conflict as exc:
-        conflict = exc
-    check(conflict is not None and conflict.resources == ["bt.hid"], "one Bluetooth HID role at a time: asked first")
-    r.select("pointer.out", "bt-device-pointer-out:0", confirm=True)
-    check(kb.calls[-1] == "deinit" and FakeHid.made[-1].descriptor == b"mouse", "confirmed, the keyboard stops for the mouse")
+        check(False, "Classic keyboard and mouse should coexist; got Conflict on %r" % exc.resources)
+        return
+    check(kb.descriptor == FakeHid.COMBO, "the first tick starts the keyboard, mouse and consumer descriptor")
+    check(FakeHid.made == [kb] and kb.calls == ["connect"] and btdevice.device("pointer.out") is kb,
+          "the second tick shares the device and its host connection")
+    r.poll()
+    check(r.find(mouse_id).state == endpointkit.CONNECTED, "the mouse sees the same host")
+
+    link = ClassicLink(module=FakeBt)
+    link.learn("010203040506", "Classic keyboard", ["keys"], paired=True)
+    r.register(link.providers()[0])
+    stops, resources = r.conflicts("keys", "bt-keys:010203040506")
+    check(set(ids(stops)) == {ep.id, mouse_id} and resources == ["bt.hid"], "both ticks conflict with HID host mode")
+
+    r.select("keys.out", [])
+    check(btdevice.device("keys.out") is None and btdevice.device("pointer.out") is kb and kb.calls == ["connect"],
+          "letting the keyboard go keeps the mouse connected")
+    pad_id = "bt-device-gamepad-out:0"
+    stops, resources = r.conflicts("gamepad.out", pad_id)
+    check(ids(stops) == [mouse_id] and resources == ["bt.hid"], "the gamepad still needs its own HID role")
+    r.select("gamepad.out", pad_id, confirm=True)
+    pad = FakeHid.made[-1]
+    check(kb.calls == ["connect", "deinit"] and btdevice.device("pointer.out") is None,
+          "letting the last composite tick go closes the device")
+    check(pad.descriptor == FakeHid.GAMEPAD and btdevice.device("gamepad.out") is pad, "the gamepad still works")
+    r.select("gamepad.out", [])
+    r.select("pointer.out", mouse_id)
+    check(FakeHid.made[-1].descriptor == FakeHid.COMBO and FakeHid.made[-1] is not kb,
+          "choosing the mouse first reopens the same composite descriptor")
+    r.unregister(made[1])
+    check(FakeHid.made[-1].calls == ["connect", "deinit"], "unregistering the last provider closes its device")
     btdevice._providers.clear()
 
 
