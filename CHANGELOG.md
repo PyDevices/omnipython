@@ -1,3 +1,8 @@
+## v0.10.0rc40 (2026-12-23)
+
+- omnipython-desktop: install pygraphics on macOS (#1561)
+- Library packages: pin pygraphics rc5 (#1562)
+
 ## v0.10.0rc39 (2026-12-23)
 
 - gamekit: install input modules with mip (#1559)
