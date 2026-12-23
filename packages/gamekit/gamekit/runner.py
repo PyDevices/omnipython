@@ -29,6 +29,8 @@ PGZERO_VERSION = "1.2.1"
 DEFAULT_WIDTH = 800
 DEFAULT_HEIGHT = 600
 FIXED_STEP = 1 / 60
+# The most a desktop game spends decoding its pictures with the speaker held.
+_PREPARE_LIMIT_MS = 4000
 
 _current = None
 
@@ -127,6 +129,10 @@ def _sleep_ms(ms):
 def _browser():
     """Return True in a browser page (Pyodide, or MicroPython's WebAssembly build)."""
     return sys.platform in ("emscripten", "webassembly")
+
+
+def _desktop():
+    return sys.implementation.name == "cpython" and not _browser()
 
 
 def _schedule(period_ms, callback):
@@ -267,6 +273,7 @@ class Game:
         self._detached = False
         self._controls = None
         self._card_presented = False
+        self._prepare_ms = 0
         self._start_requested = False
         for name, obj in builtins_for_game().items():
             namespace.setdefault(name, obj)
@@ -319,7 +326,9 @@ class Game:
         self.canvas.fb.fill(0)
         screen.canvas = self.canvas
         screen.base = self.base
-        images.set_base(self.base)
+        # Keep the pictures already loaded by top-level Actors on desktop.
+        if not _desktop() or images._base != self.base:
+            images.set_base(self.base)
         _audio.sounds.set_base(self.base)
         _audio.music.set_base(self.base)
         if storage.path is None:
@@ -448,11 +457,30 @@ class Game:
             self.canvas.bars()
             self.present()
             self._card_presented = True
+            self._prepare_step()
             return
         self._hook("draw")
         self.canvas.bars()
         self.present()
         self.frames += 1
+        self._prepare_step()
+
+    def _prepare_step(self):
+        """On a desktop, decode one more picture while the speaker waits, then let it play.
+
+        A picture's first decode takes 20 to 400 ms. Done in a frame while music plays, it leaves
+        a hole in the sound, so each costs one frame before the music starts. The speaker plays
+        once every picture is ready and the first game frame has been drawn, or after
+        ``_PREPARE_LIMIT_MS`` of this work, whichever comes first.
+        """
+        engine = _audio.engine
+        if engine._output_hold is not self:
+            return
+        started = _ticks_ms()
+        more = images._prepare_next(self.canvas.scale)
+        self._prepare_ms += _ticks_diff(_ticks_ms(), started)
+        if (not more and self.frames) or self._prepare_ms >= _PREPARE_LIMIT_MS:
+            engine._release_output(self)
 
     def present(self):
         """Send the canvas to the display."""
@@ -480,12 +508,21 @@ class Game:
         The dismissal step draws the first game frame, and game logic starts on the next step.
         The host decides when to stop stepping, regardless of the automatic loop's frame limit.
         """
-        self.start()
-        self.update(dt)
-        self.draw()
+        hold = self.frames == 0 and _desktop()
+        if hold:
+            _audio.engine._hold_output(self)
+        try:
+            self.start()
+            self.update(dt)
+            self.draw()
+        finally:
+            if hold and _audio.engine.out is None:
+                _audio.engine._release_output(self)
 
     def close(self):
         """Take the game names back out of ``builtins`` and stop any browser timer."""
+        if _desktop():
+            _audio.engine._cancel_output_hold(self)
         timer = self._timer
         self._timer = None
         if timer is not None:
@@ -509,7 +546,13 @@ class Game:
         In a browser page this returns at once: the page keeps the thread, and the game draws one
         frame at a time from its timer until it ends. Check ``running`` to see whether it has.
         """
-        self.start()
+        if self.frames == 0 and _desktop():
+            _audio.engine._hold_output(self)
+        try:
+            self.start()
+        except BaseException:
+            _audio.engine._cancel_output_hold(self)
+            raise
         if _browser():
             return self._detach(frames)
         period = 1000 // self.fps
@@ -738,7 +781,8 @@ def _run(target, display=None, events=None, touch=False, base=None, fps=60, fram
     _current = game
     game.loop = start_loop
     game.limit = frames
-    use_standin = pygame is None and sys.implementation.name == "cpython" and not _browser()
+    desktop = _desktop()
+    use_standin = pygame is None and desktop
     saved_pygame = _pygame_modules() if use_standin or pygame is not None else None
     if use_standin:
         game._host_pygame = saved_pygame
@@ -752,6 +796,8 @@ def _run(target, display=None, events=None, touch=False, base=None, fps=60, fram
         elif pygame is not None:
             sys.modules["pygame"] = pygame
         if isinstance(target, str):
+            if desktop:
+                _audio.engine._hold_output(game)
             exec(compile(source, path, "exec"), namespace)  # noqa: S102 - running the game script is the point
         if start_loop and not game.started:
             game.mainloop(frames)
@@ -762,6 +808,8 @@ def _run(target, display=None, events=None, touch=False, base=None, fps=60, fram
     finally:
         if (start_loop and not game._detached) or not game.started:
             game.close()
+        elif desktop and _audio.engine.out is None:
+            _audio.engine._release_output(game)
         for name, prev in saved_pgz:
             if prev is None:
                 sys.modules.pop(name, None)

@@ -8,6 +8,8 @@
 """Look pictures up by name and bake them at the screen's size."""
 
 import math
+import os
+import sys
 
 try:
     import zlib
@@ -32,6 +34,13 @@ try:
     import jpegio
 except ImportError:
     jpegio = None
+# On a desktop, Pillow reads a PNG's alpha in C: a full-screen sprite takes 10 ms, not 330.
+_Image = None
+if sys.implementation.name == "cpython":
+    try:
+        from PIL import Image as _Image
+    except ImportError:
+        pass
 
 from .canvas import Bitmap, _cost, _drop_opaque_alpha, _variants
 from .resources import Folder, read_bytes
@@ -117,6 +126,10 @@ def png_alpha(data, width, height):
         return None
     if colour_type in (0, 2, 3) and not trns:
         return None
+    if _Image is not None and (colour_type == 3 or (colour_type in (4, 6) and depth == 8)):
+        found = _alpha_with_pillow(data)
+        if found is not None:
+            return found
     raw = _inflate(b"".join(idat))
     bits = channels * depth
     stride = (width * bits + 7) // 8
@@ -148,6 +161,17 @@ def png_alpha(data, width, height):
         for x in range(width):
             out[base + x] = line[x]
     return out
+
+
+def _alpha_with_pillow(data):
+    """Return a palette, grey-alpha or RGBA PNG's opacity bytes read by Pillow, or None if it can't."""
+    import io
+
+    try:
+        return bytearray(_Image.open(io.BytesIO(data)).convert("RGBA").getchannel("A").tobytes())
+    except Exception:
+        # Let the portable reader below try, and report a PNG it can't read.
+        return None
 
 
 def _unfilter_rows(raw, at, height, stride, channels):
@@ -470,7 +494,7 @@ def load_art(name, path):
 
 
 class Images(Folder):
-    """``images.<name>``: look a picture up in the ``images`` folder the first time it is used.
+    """``images.<name>``: look a picture up in the game's ``images`` folder.
 
     An ``.svg`` of a name is preferred over a ``.png`` or ``.jpg`` of the same name.
     """
@@ -481,6 +505,50 @@ class Images(Folder):
 
     def _load(self, name, path):
         return load_art(name, path)
+
+    _pending = None
+
+    def set_base(self, base):
+        """Look in ``base/images`` from now on, and forget what was loaded."""
+        Folder.set_base(self, base)
+        self._pending = None
+
+    def _prepare_next(self, scale):
+        """Load and size the next picture nobody has asked for yet; say whether more are left.
+
+        The first call lists the folder. A picture that can't be read is skipped here, and its
+        normal lookup or draw still reports the error if the game uses it.
+        """
+        pending = self._pending
+        if pending is None:
+            pending = self._pending = self._unprepared()
+        while pending:
+            name = pending.pop()
+            try:
+                self.get(name).bitmap(scale)
+            except Exception:
+                # An unused image may be unreadable or require an optional decoder.
+                import logging
+
+                logging.getLogger(__name__).debug("Could not prepare image %s", name, exc_info=True)
+            else:
+                break
+        return bool(pending)
+
+    def _unprepared(self):
+        """List the pictures in the folder that aren't loaded yet, the biggest last."""
+        root = os.path.join(self._base, self.folder)
+        found = {}
+        for directory, _, files in os.walk(root):
+            relative = os.path.relpath(directory, root).replace(os.sep, "/")
+            prefix = "" if relative == "." else relative + "/"
+            for filename in files:
+                stem, ext = os.path.splitext(filename)
+                name = prefix + stem
+                if ext.lower() in self.extensions and name not in self._items:
+                    found[name] = max(found.get(name, 0), os.path.getsize(os.path.join(directory, filename)))
+        # `pop()` takes from the end, so the small sprites a game draws every frame come first.
+        return sorted(found, key=lambda name: -found[name])
 
     def load(self, name):
         """Return the `Art` called ``name``, loading it if this is the first ask."""
