@@ -129,12 +129,13 @@ class _Itertools:
     cycle = staticmethod(_cycle)
 
 
-def _fill_gaps(registry, random, math, collections, system, itertools=None):
+def _fill_gaps(registry, random, math, collections, system, itertools):
     """Add the standard-library names MicroPython lacks that games call, and raise its Python version to 3.5.
 
     A game that says ``from random import shuffle`` or ``deque(maxlen=200)`` fails
     on a board without them. Where the interpreter has the name already, nothing changes.
-    ``registry`` is ``sys.modules``: it is where the stand-ins go.
+    ``registry`` is ``sys.modules``: it is where the stand-ins go. ``itertools`` is that module, or
+    None on a board that has none.
     """
     if not hasattr(random, "shuffle"):
         registry["random"] = _Extended(random, shuffle=_shuffle)
