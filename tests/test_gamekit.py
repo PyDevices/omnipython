@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import wave
 import zlib
 from pathlib import Path
@@ -29,12 +30,12 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import gamekit
+import inputevents as ev
 import pygraphics
 from gamekit import hooks
 from gamekit.canvas import Canvas, _blend565
 from gamekit.colors import rgba
 from gamekit.text import KEYWORDS
-import inputevents as ev
 
 
 class FakeDisplay:
@@ -1140,6 +1141,79 @@ class Sound(unittest.TestCase):
         self.assertAlmostEqual(audio.note_hz("A4"), 440.0, places=2)
         self.assertAlmostEqual(audio.note_hz("A5"), 880.0, places=2)
         self.assertEqual(audio.note_hz(60), 60.0)  # a number is already hertz
+
+
+class ControlsCard(unittest.TestCase):
+    def test_script_controls_are_drawn_before_the_first_game_frame(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "card.py"
+            script.write_text(
+                'WIDTH = 320\nHEIGHT = 240\nTITLE = "Asteroids"\n'
+                'CONTROLS = [("Arrows", "move"), ("Space", "fire")]\n'
+                'def draw():\n    raise AssertionError("the game started early")\n'
+            )
+            display = FakeDisplay()
+            with unittest.mock.patch.object(gamekit.screen.draw, "text", wraps=gamekit.screen.draw.text) as draw:
+                game = gamekit.run(str(script), display=display, touch=True, frames=1)
+            self.assertEqual(game.frames, 1)
+            self.assertEqual(display.shows, 1)
+            labels = [call.args[0] for call in draw.call_args_list]
+            self.assertEqual(labels, [
+                "Asteroids", "Arrows", "move", "Space", "fire",
+                "Touches act as the arrows and space", "Press any key or tap to start",
+            ])
+
+    def test_waiting_counts_toward_the_frame_limit(self):
+        display = FakeDisplay()
+        seen = []
+        game = gamekit.run({
+            "WIDTH": 160, "HEIGHT": 120, "CONTROLS": [],
+            "draw": lambda: seen.append("game"),
+        }, display=display, frames=3, fps=1000)
+        self.assertEqual(game.frames, 3)
+        self.assertEqual(display.shows, 1)
+        self.assertEqual(seen, [])
+
+    def test_game_without_controls_draws_immediately(self):
+        seen = []
+        gamekit.run({"draw": lambda: seen.append("game")}, display=FakeDisplay(), frames=1)
+        self.assertEqual(seen, ["game"])
+
+    def test_dismissal_batch_is_consumed_and_later_input_reaches_the_game(self):
+        seen = []
+        key = ev.Key(ev.KEYDOWN, "space", gamekit.keys.SPACE, 0, 0, None)
+        click = ev.Button(ev.MOUSEBUTTONDOWN, (20, 20), 1, False, None)
+        tap = ev.Finger(ev.FINGERDOWN, (0.9, 0.9), 1, None)
+        for event in (key, click, tap):
+            with self.subTest(event=event):
+                seen.clear()
+                batches = iter(([event, click], [key]))
+                display = FakeDisplay()
+                game = gamekit.run({
+                    "WIDTH": 320, "HEIGHT": 240, "CONTROLS": [],
+                    "on_key_down": lambda key: seen.append(key),
+                    "on_mouse_down": lambda button: seen.append(button),
+                    "update": lambda dt: seen.append("update"),
+                    "draw": lambda: seen.append("draw"),
+                }, display=display, events=lambda batches=batches: next(batches), touch=True, start_loop=False)
+                self.addCleanup(game.close)
+                self.assertEqual(display.shows, 0)
+                game.step()
+                self.assertEqual(seen, [])
+                game.step()
+                self.assertEqual(seen, ["draw"])
+                self.assertFalse(gamekit.keyboard.space)
+                game.step()
+                self.assertEqual(seen, ["draw", gamekit.keys.SPACE, "update", "draw"])
+
+    def test_malformed_controls_raise_before_opening_the_display(self):
+        for controls in (None, "Arrows", [("Arrows",)], [("Arrows", 1)], ["ab"]):
+            with self.subTest(controls=controls), unittest.mock.patch.object(
+                gamekit.runner, "_open_display", return_value=FakeDisplay()
+            ) as open_display:
+                with self.assertRaisesRegex(TypeError, "CONTROLS.*\\(control, action\\)"):
+                    gamekit.run({"CONTROLS": controls}, start_loop=False)
+                open_display.assert_not_called()
 
 
 class Input(unittest.TestCase):

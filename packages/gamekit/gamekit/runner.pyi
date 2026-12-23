@@ -64,7 +64,7 @@ class Game:
     limit: Incomplete
     def __init__(self, namespace, base: str = '.', display=None, events=None, touch: bool = False, source=None, fps: int = 60, reset: bool = True) -> None: ...
     def start(self) -> None:
-        """Read ``WIDTH``, ``HEIGHT`` and ``TITLE``, open the display and size the canvas."""
+        """Read ``WIDTH``, ``HEIGHT``, ``TITLE`` and optional ``CONTROLS``, then open the display."""
     def handle_event(self, e) -> None:
         """Update input state and call the hook for one ``inputevents`` event."""
     def poll_events(self) -> None:
@@ -72,7 +72,7 @@ class Game:
     def update(self, dt) -> None:
         """Run one frame of game logic: input, timers, animation, then the script's ``update``."""
     def draw(self) -> None:
-        """Call the script's ``draw`` and put the result on the display."""
+        """Present a frame of the controls card or call the script's ``draw``."""
     def present(self) -> None:
         """Send the canvas to the display."""
     def step(self, dt=...) -> None:
@@ -82,7 +82,7 @@ class Game:
     def go(self):
         """What ``pgzrun.go()`` does: run the loop, or just open the display if ``run`` was told not to loop."""
     def mainloop(self, frames=None):
-        """Run until the window closes, ``exit()`` is called or ``frames`` frames have been drawn.
+        """Run until the window closes, ``exit()`` is called or the frame limit is reached.
 
         In a browser page this returns at once: the page keeps the thread, and the game draws one
         frame at a time from its timer until it ends. Check ``running`` to see whether it has.
@@ -93,6 +93,9 @@ def go():
 def run(target, display=None, events=None, touch: bool = False, base=None, fps: int = 60, frames=None, pygame=None, start_loop: bool = True):
     """Run a Pygame Zero script.
 
+    A script's optional ``CONTROLS`` list of ``(control, action)`` string pairs
+    is shown on its first frame and dismissed by a key press, click or tap.
+
     Args:
         target (str | module | dict): A path to the script, a module, or a namespace dict.
         display (displaydev.DisplayDriver | None): Where to show it. If omitted, the board's
@@ -101,7 +104,7 @@ def run(target, display=None, events=None, touch: bool = False, base=None, fps: 
         touch (bool): Treat touches as the arrows and space.
         base (str | None): Folder holding ``images/`` and friends, the script's folder if omitted.
         fps (int): Frames a second to aim for.
-        frames (int | None): Stop after this many frames. For tests.
+        frames (int | None): Stop after this many frames, including time spent on the controls card.
         pygame (module | None): A module to offer scripts as ``import pygame``, for a desktop
             where the real pygame would get in the way.
         start_loop (bool): False returns the `Game` before its first frame, so a host can step it.

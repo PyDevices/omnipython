@@ -23,6 +23,7 @@ from .inputs import GamepadMap, TouchMap, keyboard, keymods, keys, mouse
 from .rect import Rect, ZRect
 from .screen import screen
 from .storage import storage
+from .text import get_font, wrap
 
 PGZERO_VERSION = "1.2.1"
 DEFAULT_WIDTH = 800
@@ -155,6 +156,70 @@ def _make_module(name):
         return mod
 
 
+def _read_controls(namespace):
+    if "CONTROLS" not in namespace:
+        return None
+    rows = namespace["CONTROLS"]
+    expected = "CONTROLS must be a list of (control, action) string pairs"
+    if not isinstance(rows, list):
+        raise TypeError(expected)
+    for index, row in enumerate(rows):
+        if not isinstance(row, (tuple, list)) or len(row) != 2 or not all(isinstance(value, str) for value in row):
+            raise TypeError("%s; invalid row %d" % (expected, index + 1))
+    return rows
+
+
+def _draw_controls(title, rows, touch):
+    width, height = screen.width, screen.height
+    scale = screen.canvas.scale
+    margin = max(2, min(width, height) // 16)
+    gap = max(3, margin // 2)
+    left, right = 2 * margin, width - 2 * margin
+    middle = width // 2
+    action_x = left + (right - left) * 2 // 5
+    draw = screen.draw
+
+    footer = [("Press any key or tap to start", (133, 223, 241))]
+    if touch:
+        footer.insert(0, ("Touches act as the arrows and space", (181, 199, 219)))
+    footer_width = width - 2 * margin - 4
+    font = get_font(screen.base, None, 10 * scale)
+    footer_heights = [font.line_height * len(wrap(font, text, int(footer_width * scale))) / scale
+                      for text, _ in footer]
+    footer_height = sum(footer_heights) + len(footer) * gap
+    row_height = min(32, max(8 / scale, (height - 2 * margin - footer_height) / (len(rows) + 2)))
+    top = max(margin, (height - (len(rows) + 2) * row_height - footer_height) / 2)
+
+    def font_size(space, chars, size):
+        # Bitmap glyphs come in multiples of eight physical pixels.
+        units = min(int(size * scale / 10), int(row_height * scale / 8),
+                    int(space * scale / (8 * max(1, chars))))
+        return 10 * max(1, units) / scale
+
+    title = " ".join(title.split())
+    control_chars = max([len(control) for control, _ in rows] or [1])
+    action_chars = max([len(action) for _, action in rows] or [1])
+    row_size = min(font_size(action_x - left - gap, control_chars, 20),
+                   font_size(right - action_x, action_chars, 20))
+
+    screen.fill((12, 20, 34))
+    draw.filled_rect((margin, margin, width - 2 * margin, height - 2 * margin), (24, 38, 58))
+    draw.text(title, center=(middle, top + row_height / 2),
+              fontsize=font_size(right - left, len(title), 32), color="white")
+    y = top + row_height
+    draw.line((left, y), (right, y), (75, 100, 126))
+    y += row_height / 2
+    for control, action in rows:
+        draw.text(" ".join(control.split()), midleft=(left, y), fontsize=row_size, color=(133, 223, 241))
+        draw.text(" ".join(action.split()), midleft=(action_x, y), fontsize=row_size, color="white")
+        y += row_height
+    y += row_height / 2
+    for (text, color), text_height in zip(footer, footer_heights):
+        y += gap
+        draw.text(text, midtop=(middle, y), fontsize=10, width=footer_width, align="center", color=color)
+        y += text_height
+
+
 class Game:
     """One running Pygame Zero script.
 
@@ -195,6 +260,8 @@ class Game:
         self._timer = None
         self._last = 0
         self._detached = False
+        self._controls = None
+        self._start_requested = False
         for name, obj in builtins_for_game().items():
             namespace.setdefault(name, obj)
         # Scripts make their Actors at the top level, before the display opens.
@@ -215,12 +282,13 @@ class Game:
     # -- setup -----------------------------------------------------------------
 
     def start(self):
-        """Read ``WIDTH``, ``HEIGHT`` and ``TITLE``, open the display and size the canvas."""
+        """Read ``WIDTH``, ``HEIGHT``, ``TITLE`` and optional ``CONTROLS``, then open the display."""
         if self.started:
             return
         width = int(self.ns.get("WIDTH", DEFAULT_WIDTH))
         height = int(self.ns.get("HEIGHT", DEFAULT_HEIGHT))
         title = self.ns.get("TITLE", "gamekit")
+        self._controls = _read_controls(self.ns)
         if self.display is None:
             if self._host_pygame is None:
                 self.display = _open_display(width, height, title)
@@ -279,6 +347,10 @@ class Game:
         kind = e.type
         if kind == ev.QUIT:
             self.running = False
+        elif self._controls is not None:
+            if kind in (ev.KEYDOWN, ev.MOUSEBUTTONDOWN, ev.FINGERDOWN):
+                self._start_requested = True
+            return
         elif kind == ev.KEYDOWN:
             self._key(e.key, True, e.mod, e.name)
         elif kind == ev.KEYUP:
@@ -325,6 +397,14 @@ class Game:
 
     def update(self, dt):
         """Run one frame of game logic: input, timers, animation, then the script's ``update``."""
+        if self._controls is not None:
+            if self.frames:
+                self.poll_events()
+                if self._start_requested and self.running:
+                    # Finish the entire batch before starting, including any emulated mouse click.
+                    self._controls = None
+                    screen.clear()
+            return
         self.poll_events()
         clock.tick(dt)
         animate.tick(dt)
@@ -348,8 +428,15 @@ class Game:
                 self._accum = 0.0
 
     def draw(self):
-        """Call the script's ``draw`` and put the result on the display."""
-        self._hook("draw")
+        """Present a frame of the controls card or call the script's ``draw``."""
+        if self._controls is not None:
+            if self.frames:
+                # The card is static. Keep the last image while waiting for input.
+                self.frames += 1
+                return
+            _draw_controls(str(self.ns.get("TITLE", "gamekit")), self._controls, self.touch)
+        else:
+            self._hook("draw")
         self.canvas.bars()
         self.present()
         self.frames += 1
@@ -396,7 +483,7 @@ class Game:
         return self.start()
 
     def mainloop(self, frames=None):
-        """Run until the window closes, ``exit()`` is called or ``frames`` frames have been drawn.
+        """Run until the window closes, ``exit()`` is called or the frame limit is reached.
 
         In a browser page this returns at once: the page keeps the thread, and the game draws one
         frame at a time from its timer until it ends. Check ``running`` to see whether it has.
@@ -574,6 +661,9 @@ def go():
 def run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None, pygame=None, start_loop=True):
     """Run a Pygame Zero script.
 
+    A script's optional ``CONTROLS`` list of ``(control, action)`` string pairs
+    is shown on its first frame and dismissed by a key press, click or tap.
+
     Args:
         target (str | module | dict): A path to the script, a module, or a namespace dict.
         display (displaydev.DisplayDriver | None): Where to show it. If omitted, the board's
@@ -582,7 +672,7 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
         touch (bool): Treat touches as the arrows and space.
         base (str | None): Folder holding ``images/`` and friends, the script's folder if omitted.
         fps (int): Frames a second to aim for.
-        frames (int | None): Stop after this many frames. For tests.
+        frames (int | None): Stop after this many frames, including time spent on the controls card.
         pygame (module | None): A module to offer scripts as ``import pygame``. On desktop CPython,
             the default supplies gamekit's pygame stand-in.
         start_loop (bool): False returns the `Game` before its first frame, so a host can step it.
@@ -646,7 +736,7 @@ def _run(target, display=None, events=None, touch=False, base=None, fps=60, fram
     except (Quit, SystemExit):
         pass
     finally:
-        if start_loop and not game._detached:
+        if (start_loop and not game._detached) or not game.started:
             game.close()
         for name, prev in saved_pgz:
             if prev is None:
