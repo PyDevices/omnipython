@@ -363,7 +363,12 @@ class _Transform:
             return _as_surface(_bitmap_from(surface).scaled(int(size[0]), int(size[1])))
         canvas = _target(dest_surface)
         left, top, width, height = canvas.device_rect(0, 0, int(size[0]), int(size[1]))
-        canvas.blit(_bitmap_from(surface).scaled(width, height), left, top)
+        source = _bitmap_from(surface)
+        if source.alpha is None and (left, top, width, height) == (canvas.ox, canvas.oy, canvas.out_w, canvas.out_h):
+            canvas.covered()  # nothing of the last picture survives, so it needn't be copied first
+        if width * source.h == height * source.w and canvas.blit_turned(source, left + width // 2, top + height // 2, width / source.w, 0):
+            return dest_surface  # pygraphics scaled it, by nearest pixel, much faster than a Python loop
+        canvas.blit(source.scaled(width, height), left, top)
         return dest_surface
 
 

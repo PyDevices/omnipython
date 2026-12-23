@@ -2393,11 +2393,15 @@ class RunnerFixes(unittest.TestCase):
                 "    transform.scale(grid, (WIDTH, HEIGHT), screen.surface)\n"
                 "pgzrun.go()\n"
             )
-            display = FakeDisplay(20, 10)
-            gamekit.run(str(script), display=display, frames=2)
-        # The panel shows the 20 by 20 canvas at half size, 10 by 10, with bars either side.
-        self.assertEqual([pixel(display.frame, 20, x, y) for x, y in ((6, 2), (8, 3), (6, 7), (12, 2), (12, 7))],
-                         [0xFFFF, 0xFFFF, 0, 0, 0])
+            probe = Canvas._probe_blend
+            for native in (True, False):
+                with self.subTest(pygraphics_scales=native):
+                    display = FakeDisplay(20, 10)
+                    with patch.object(Canvas, "_probe_blend", lambda self, native=native: native and probe(self)):
+                        gamekit.run(str(script), display=display, frames=2)
+                    # The panel shows the 20 by 20 canvas at half size, 10 by 10, with bars either side.
+                    self.assertEqual([pixel(display.frame, 20, x, y) for x, y in ((6, 2), (8, 3), (6, 7), (12, 2), (12, 7))],
+                                     [0xFFFF, 0xFFFF, 0, 0, 0])
 
     def test_storage_path_resets_for_each_game(self):
         for name in ("one.py", "two.py"):
