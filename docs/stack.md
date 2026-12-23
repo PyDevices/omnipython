@@ -134,9 +134,9 @@ the chip or board it talks to.
 - [`multimer`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/timers.md): Use one `machine.Timer`-shaped timer and one clock on every interpreter.\
   Get it: `mip multimer`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web, Android.
 - [`gamekit`](https://github.com/PyDevices/omnipython/blob/main/packages/gamekit/README.md): Write `draw()` and `update()` and get a game, in the shape of Pygame Zero: actors, sprites, sound and keyboard, mouse or gamepad input, scaled to the screen it finds.\
-  Get it: `mip gamekit`, `pip omnipython-desktop`. Runs on: OmniPython MP on a board with a framebuffer screen, Desktop, Web.
-- [`gamekit-compat`](https://github.com/PyDevices/omnipython/blob/main/packages/gamekit-compat/README.md): Run a Pygame Zero script that imports `pgzrun`, `pgzero` or a small slice of `pygame`, with little or no change.\
-  Get it: `mip gamekit-compat`. Runs on: OmniPython MP on a board with a framebuffer screen, Desktop.
+  Get it: `mip gamekit`, `pip omnipython-desktop`. Runs on: OmniPython MP on a board with a framebuffer screen, Linux and Windows (CPython 3.11+), Web.
+- [`gamekit-compat`](https://github.com/PyDevices/omnipython/blob/main/packages/gamekit-compat/README.md): Run a Pygame Zero script on a board that imports `pgzrun`, `pgzero` or a small slice of `pygame`, with little or no change.\
+  Get it: `mip gamekit-compat`. Runs on: OmniPython MP on a board with a framebuffer screen.
 - [`inputevents`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Handle input as SDL2 and PyGame-style event types.\
   Get it: from source. Runs on: Stock MP, CP, Desktop, Web, Android.
 - [`keycodes`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Name keys with SDL-style key codes and modifier masks.\

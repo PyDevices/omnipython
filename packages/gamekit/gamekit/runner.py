@@ -183,6 +183,7 @@ class Game:
         self.loop = True
         self.limit = None
         self._shared = None
+        self._host_pygame = None
         self.canvas = None
         self._direct = None
         self.frames = 0
@@ -221,7 +222,16 @@ class Game:
         height = int(self.ns.get("HEIGHT", DEFAULT_HEIGHT))
         title = self.ns.get("TITLE", "gamekit")
         if self.display is None:
-            self.display = _open_display(width, height, title)
+            if self._host_pygame is None:
+                self.display = _open_display(width, height, title)
+            else:
+                # The display backend may use pygame-ce even if the game uses our stand-in.
+                game_pygame = _pygame_modules()
+                _restore_pygame_modules(self._host_pygame)
+                try:
+                    self.display = _open_display(width, height, title)
+                finally:
+                    _restore_pygame_modules(game_pygame)
         if self.events is None:
             self.events = getattr(self.display, "get_events", None)
         self._direct = _direct_buffer(self.display)
@@ -476,6 +486,34 @@ def _open_display(width, height, title):
     return AutoDisplay(width, height, title=title)
 
 
+def _pygame_modules():
+    return {name: module for name, module in sys.modules.items()
+            if name == "pygame" or name.startswith("pygame.")}
+
+
+def _restore_pygame_modules(saved):
+    for name in _pygame_modules():
+        del sys.modules[name]
+    sys.modules.update(saved)
+
+
+def _load_pygame_standin():
+    """Load pygame under its import name so the stand-in can register its submodules."""
+    import importlib.util
+    from pathlib import Path
+
+    folder = Path(__file__).resolve().parent
+    path = folder / "_pygame_standin.py"
+    if not path.is_file():
+        path = folder.parents[1] / "gamekit-compat" / "pygame" / "__init__.py"
+    spec = importlib.util.spec_from_file_location("pygame", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["pygame"] = module
+    spec.loader.exec_module(module)
+    # The wheel builder stamps the copied file with the OmniPython release version.
+    module.__version__ = "2.0.0-gamekit"
+
+
 def _ours(name):
     """Return True if ``name`` resolves to ``gamekit-compat``'s own module, without executing foreign code."""
     mod = sys.modules.get(name)
@@ -545,8 +583,8 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
         base (str | None): Folder holding ``images/`` and friends, the script's folder if omitted.
         fps (int): Frames a second to aim for.
         frames (int | None): Stop after this many frames. For tests.
-        pygame (module | None): A module to offer scripts as ``import pygame``, for a desktop
-            where the real pygame would get in the way.
+        pygame (module | None): A module to offer scripts as ``import pygame``. On desktop CPython,
+            the default supplies gamekit's pygame stand-in.
         start_loop (bool): False returns the `Game` before its first frame, so a host can step it.
 
     Returns:
@@ -586,13 +624,19 @@ def _run(target, display=None, events=None, touch=False, base=None, fps=60, fram
     _current = game
     game.loop = start_loop
     game.limit = frames
-    saved_pygame = sys.modules.get("pygame")
+    use_standin = pygame is None and sys.implementation.name == "cpython" and not _browser()
+    saved_pygame = _pygame_modules() if use_standin or pygame is not None else None
+    if use_standin:
+        game._host_pygame = saved_pygame
     # The names go in first, so an installed pgzrun that offers them too finds them there.
     game._shared = _share_builtins()
     saved_pgz = _install_pgz_modules(game.go)
-    if pygame is not None:
-        sys.modules["pygame"] = pygame
     try:
+        if use_standin:
+            _restore_pygame_modules({})
+            _load_pygame_standin()
+        elif pygame is not None:
+            sys.modules["pygame"] = pygame
         if isinstance(target, str):
             exec(compile(source, path, "exec"), namespace)  # noqa: S102 - running the game script is the point
         if start_loop and not game.started:
@@ -609,10 +653,8 @@ def _run(target, display=None, events=None, touch=False, base=None, fps=60, fram
                 sys.modules.pop(name, None)
             else:
                 sys.modules[name] = prev
-        if pygame is not None:
-            if saved_pygame is None:
-                sys.modules.pop("pygame", None)
-            else:
-                sys.modules["pygame"] = saved_pygame
+        if saved_pygame is not None:
+            _restore_pygame_modules(saved_pygame)
+        game._host_pygame = None
         _current = previous
     return game

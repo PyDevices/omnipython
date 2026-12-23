@@ -1,4 +1,4 @@
-# What omnipython-desktop needs from PyPI for the modules in utils/. The
+# What omnipython-desktop needs from PyPI for its bundled modules. The
 # release adds each line to its dependencies.
 #
 # A package with no wheel for Pyodide carries the marker
@@ -12,3 +12,6 @@ freetype-py>=2.3; sys_platform != 'emscripten'  # ttfio.py draws with FreeType, 
 pysdl2-dll>=2.30; sys_platform == 'win32' and platform_machine != 'ARM64'  # _sdl2.py loads its SDL2.dll, so Windows needs no SDL of its own; no Arm64 wheel
 pyusb>=1.2; sys_platform != 'emscripten'  # the usb.host packages on a computer (DFU, HID, MTP, CDC, MSC), through _usb_pyusb.py
 libusb-package>=1.0; sys_platform == 'win32'  # libusb-1.0.dll for PyUSB on Windows, which has no libusb of its own
+# Both packages publish Pyodide wheels starting with CPython 3.13.
+omnipython-pygraphics>=0.3.1rc4; python_version >= '3.11' and sys_platform != 'darwin' and (sys_platform != 'emscripten' or python_version >= '3.13')  # gamekit's framebuffer; no macOS distribution yet
+omnipython-audiodsp>=0.6.20; python_version >= '3.11' and (sys_platform != 'emscripten' or python_version >= '3.13')  # gamekit's audiomixer, audiocore and music decoders

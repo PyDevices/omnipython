@@ -1,6 +1,10 @@
 {
   "urls": [
     [
+      "gamekit/_pygame_standin.py",
+      "github:PyDevices/omnipython/packages/gamekit-compat/pygame/__init__.py"
+    ],
+    [
       "gamekit/__init__.py",
       "github:PyDevices/omnipython/packages/gamekit/gamekit/__init__.py"
     ],

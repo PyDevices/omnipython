@@ -1876,6 +1876,45 @@ class RunnerFixes(unittest.TestCase):
         self.assertEqual(runner._folder_of("game.py"), ".")
         self.assertEqual(runner._folder_of("/game.py"), "/")
 
+    def test_desktop_pygame_imports_are_scoped_to_the_game(self):
+        def pygame_modules():
+            return {name: module for name, module in sys.modules.items()
+                    if name == "pygame" or name.startswith("pygame.")}
+
+        original = pygame_modules()
+        fake = {
+            "pygame": type(sys)("pygame"),
+            "pygame.transform": type(sys)("pygame.transform"),
+            "pygame.unavailable": None,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "game.py"
+            script.write_text(
+                "import pgzrun\n"
+                "import pygame\n"
+                "from pygame.transform import flip\n"
+                "WIDTH = HEIGHT = 8\n"
+                "sprite = pygame.Surface((2, 2))\n"
+                "def draw():\n"
+                "    screen.surface.blit(flip(sprite, True, False), (0, 0))\n"
+                "pgzrun.go()\n"
+            )
+            try:
+                for before in ({}, fake):
+                    with self.subTest(pygame_present=bool(before)):
+                        for name in pygame_modules():
+                            del sys.modules[name]
+                        sys.modules.update(before)
+                        display = FakeDisplay(8, 8)
+                        game = gamekit.run(str(script), display=display, frames=3)
+                        self.assertEqual(display.shows, 3)
+                        self.assertEqual(game.ns["pygame"].__version__, "2.0.0-gamekit")
+                        self.assertEqual(pygame_modules(), before)
+            finally:
+                for name in pygame_modules():
+                    del sys.modules[name]
+                sys.modules.update(original)
+
     def test_storage_path_resets_for_each_game(self):
         for name in ("one.py", "two.py"):
             game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "__file__": name}, display=FakeDisplay(8, 8), start_loop=False)

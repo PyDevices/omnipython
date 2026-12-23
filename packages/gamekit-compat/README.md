@@ -1,6 +1,6 @@
 # gamekit-compat
 
-Run a Pygame Zero game on a board or a desktop with little or no change
+Run a Pygame Zero game on a board with little or no change
 (enum classes need one decorator on a board). Installing this beside
 [gamekit](../gamekit/README.md) lets a script say `import pgzrun`,
 `import pgzero` and a small slice of `import pygame`, and `from enum import Enum`,
@@ -46,9 +46,10 @@ gamekit.run("game.py")
 - `enum`: a light `Enum`, `IntEnum` and `finish` for firmware that has none.
   See "Enum on a board" below.
 
-On a desktop you don't need this package: `gamekit.run` supplies `pgzrun` and
-`pgzero` itself, and leaves a real pygame alone. Don't put this folder on a
-desktop's `sys.path`, because its `enum.py` would hide Python's own.
+On desktop CPython, [install gamekit with pip](../gamekit/README.md).
+`gamekit.run` supplies `pgzrun`, `pgzero` and the small `pygame` itself.
+Keep this folder off the desktop's `sys.path` so Python can find its own
+`enum`.
 
 ## Enum on a board
 
