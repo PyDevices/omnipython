@@ -1074,6 +1074,60 @@ class SetupModeTest(_Patched):
         self.assertTrue(ui.closed)
         self.assertIsNone(radio.ap)
 
+    def test_portal_takes_over_an_active_ap(self):
+        radio = FakeRadio(seen={})
+        radio.start_ap("Workshop", "letmein123")
+        setup, ui = self._setup(radio, rescan=False)
+
+        def cancel_setup(n):
+            self.assertEqual(radio.ap, ui.shown[0])
+            self.assertNotEqual(radio.ap, "Workshop")
+            wm.cancel()
+
+        self.on_sleep = cancel_setup
+        with mock.patch.object(wm, "AP_NAME", "Setup"):
+            self.assertIsNone(setup.run())
+        self.assertFalse(radio.ap_on())
+
+    def test_portal_runs_again_after_an_ap_stop_fails(self):
+        radio = FakeRadio(seen={})
+        setup, ui = self._setup(radio, rescan=False)
+        self.on_sleep = lambda n: wm.cancel()
+        with mock.patch.object(radio, "stop_ap", side_effect=OSError("ap stuck")):
+            self.assertIsNone(setup.run())
+        self.assertTrue(radio.ap_on())
+        self.assertIsNone(setup.run())
+        self.assertFalse(radio.ap_on())
+        self.assertTrue(ui.closed)
+
+    def test_portal_releases_a_running_captive_hotspot_before_taking_over(self):
+        import boardweb
+        import multimer
+        import netsockets
+
+        radio = FakeRadio(seen={})
+        setup, ui = self._setup(radio, rescan=False)
+        web = mock.Mock(port=80, routes=[types.SimpleNamespace(path="/setup")])
+        pool = mock.Mock()
+        pool.getaddrinfo.return_value = [(None, None, None, None, ("0.0.0.0", 53))]
+        with (
+            mock.patch.object(wm, "_radio", return_value=radio),
+            mock.patch.object(wm, "hotspot", return_value={"name": "Workshop", "password": "letmein123"}),
+            mock.patch.object(boardweb, "server", return_value=web),
+            mock.patch.object(netsockets, "pool", return_value=pool),
+            mock.patch.object(multimer, "every") as every,
+        ):
+            wm.start_hotspot(captive=True)
+            try:
+                self.on_sleep = lambda n: wm.cancel()
+                self.assertIsNone(setup.run())
+                every.return_value.deinit.assert_called_once_with()
+                pool.socket.return_value.close.assert_called_once_with()
+                web._temporary_captive.return_value.assert_called_once_with()
+                self.assertTrue(ui.closed)
+            finally:
+                wm.stop_hotspot()
+
     def test_a_cancel_from_before_does_not_end_the_next_setup(self):
         wm.cancel()
         radio = FakeRadio(seen={})
@@ -2123,8 +2177,9 @@ class HotspotTest(unittest.TestCase):
     def test_captive_refuses_an_active_ap(self):
         wm.start_hotspot()
         try:
-            with self.assertRaisesRegex(RuntimeError, "already active"):
-                wm.start_hotspot(captive=True)
+            with mock.patch.object(self.ap, "config", side_effect=AssertionError("active AP reconfigured")):
+                with self.assertRaisesRegex(RuntimeError, "already active"):
+                    wm.start_hotspot(captive=True)
             self.assertTrue(self.ap.on)
         finally:
             wm.stop_hotspot()
@@ -2242,7 +2297,6 @@ class LogTest(_Patched):
         with contextlib.redirect_stdout(buf):
             self.assertIsNone(s.run())
         self.assertNotIn("stopping the setup access point failed", buf.getvalue())
-        radio.ap = None
 
         entries = []
         wm.boarddev.set_log(lambda source, message, exc: entries.append((source, message, exc)))

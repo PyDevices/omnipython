@@ -571,9 +571,10 @@ def start_hotspot(*, captive=False):
         info = hotspot()
         return _radio().start_ap(info["name"], info["password"])
 
-    if _captive_hotspot is not None:
+    radio = _radio()
+    if _captive_hotspot is not None or radio.ap_on():
         raise RuntimeError("an access point is already active")
-    portal = _Setup(_radio(), None, 0, rescan=False)
+    portal = _Setup(radio, None, 0, rescan=False)
     try:
         info = hotspot()
         ap_ip = portal._start_ap(info["name"], info["password"])
@@ -1531,6 +1532,8 @@ class _Setup:
         global _cancelled
         _cancelled = False
         radio = self.radio
+        if _captive_hotspot is not None:
+            stop_hotspot()  # Release the previous captive listener and subnet.
         try:
             self.seen = radio.scan()  # before the AP is up: a cleaner scan
         except Exception as exc:
@@ -1636,8 +1639,6 @@ class _Setup:
 
     def _start_ap(self, name, password):
         radio = self.radio
-        if radio.ap_on():
-            raise RuntimeError("an access point is already active")
         self._ap_started = True  # start_ap can fail after enabling the interface.
         ap_ip = radio.start_ap(name, password)
         # Android can skip its HTTP probe when DNS returns a private IP.
