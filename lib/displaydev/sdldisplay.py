@@ -492,6 +492,7 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
 
     needs_refresh = True
     quit_chord = (keycodes.K_q, keycodes.KMOD_CTRL)
+    _sdl_init_started = False
 
     def __init__(
         self,
@@ -523,7 +524,6 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         self._window_flags = window_flags
         self._scale = scale
         self.touch_scale = 1.0
-        self._buffer = None
         self._rotating = False
         self._render_dirty = False
         self._show_pending = False
@@ -542,7 +542,12 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         else:
             raise ValueError("Unsupported color_depth")
 
+        self._window = None
+        self._renderer = None
+        self._buffer = None
         _save_tty()
+        # SDL startup can fail after the video subsystem has already opened.
+        self._sdl_init_started = True
         _sdl_init_display()
         usable = _desktop_usable()
         _ux, _uy, desktop_w, desktop_h = usable
@@ -969,6 +974,9 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
 
     def _deinit(self) -> None:
         """Release this window; call ``SDL_Quit`` only when no SDLDisplay remains."""
+        if not self._sdl_init_started:
+            return
+        self._sdl_init_started = False
         self.close_frame_recorder()
         try:
             _displays.remove(self)

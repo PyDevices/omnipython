@@ -131,8 +131,10 @@ class SDLMaximized(unittest.TestCase):
         self.assertEqual((d.width, d.height), (500, 300))
 
     def test_a_scale_of_zero_is_refused(self):
-        with self.assertRaises(ValueError):
-            sdldisplay.SDLDisplay(800, 480, quiet=True, maximized=True, scale=0)
+        with mock.patch.object(sys, "unraisablehook") as unraisable:
+            with self.assertRaises(ValueError):
+                sdldisplay.SDLDisplay(800, 480, quiet=True, maximized=True, scale=0)
+        unraisable.assert_not_called()
 
     def test_no_scale_picks_from_the_maximised_window(self):
         d = self._open(scale=None)
@@ -149,8 +151,23 @@ class SDLMaximized(unittest.TestCase):
         self.assertEqual((d.width, d.height), (800, 414))
 
     def test_no_scale_needs_maximized(self):
-        with self.assertRaises(ValueError):
-            sdldisplay.SDLDisplay(800, 480, quiet=True, scale=None)
+        with mock.patch.object(sys, "unraisablehook") as unraisable:
+            with self.assertRaises(ValueError):
+                sdldisplay.SDLDisplay(800, 480, quiet=True, scale=None)
+        unraisable.assert_not_called()
+
+    def test_renderer_exception_releases_the_window(self):
+        sdl = sdldisplay._sdl2
+        display = sdldisplay.SDLDisplay.__new__(sdldisplay.SDLDisplay)
+        with mock.patch.object(sdl, "SDL_CreateRenderer", side_effect=RuntimeError("renderer failed")):
+            with self.assertRaisesRegex(RuntimeError, "renderer failed"):
+                display.__init__(quiet=True, icon=False)
+
+        window = display._window
+        with mock.patch.object(sdl, "SDL_DestroyWindow", wraps=sdl.SDL_DestroyWindow) as destroy:
+            display.deinit()
+            display.deinit()
+        destroy.assert_called_once_with(window)
 
 
 @unittest.skipIf(pygamedisplay is None, _PG_SKIP)
