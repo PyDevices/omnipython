@@ -102,7 +102,12 @@ class TestTopLevelPackages(unittest.TestCase):
                 f"{name}.py" for name in re.findall(r'^\s*require\(\s*"([^"]+)"', manifest, re.MULTILINE)
                 if (ROOT / "lib" / f"{name}.py").is_file()
             )
-            listed = {path for path, url in json.loads(listing.read_text(encoding="utf-8"))["urls"] if url.startswith(own)}
+            # The desktop wheel borrows this file. The index already ships it as pygame in gamekit-compat.
+            borrowed = ("gamekit/_pygame_standin.py", own + "packages/gamekit-compat/pygame/__init__.py")
+            listed = {
+                path for path, url in json.loads(listing.read_text(encoding="utf-8"))["urls"]
+                if url.startswith(own) and not (package == "gamekit" and (path, url) == borrowed)
+            }
             with self.subTest(package=package):
                 self.assertEqual(sorted(listed - shipped), [], "in package.json but in neither manifest.py nor host-only")
 

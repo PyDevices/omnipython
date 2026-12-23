@@ -7,6 +7,20 @@ screen and on a desktop. Your game's `WIDTH` and `HEIGHT`
 are scaled to the screen it finds and centred with black bars, so one script
 fits a 320x240 panel and a 1280x800 one.
 
+On Linux and Windows, install with CPython 3.11 or later:
+
+```sh
+pip install omnipython-desktop
+```
+
+This includes gamekit, its desktop display and audio support. The `gamekit`
+project on PyPI is unrelated. macOS support is planned.
+
+`gamekit.run("game.py")` supplies `pgzrun`, `pgzero` and gamekit's small
+`pygame` on desktop CPython. The stand-in covers calls such as
+`pygame.transform.flip` and `pygame.draw.rect`. It omits `pygame.font`,
+`pygame.image`, `pygame.event` and `pygame.mixer.Sound`.
+
 ```python
 # game.py
 WIDTH = 320
@@ -97,8 +111,8 @@ must be in Pyodide's file system, and PNG files need the `pillow` package.
 - Drawing a large, rotated picture in pure Python takes a while on a small
   board; draw it at the size you need.
 
-Games written for Pygame Zero that import `pgzrun` or a bit of `pygame` run
-too: see [gamekit-compat](../gamekit-compat/README.md). Measured frame times
+On a board, install [gamekit-compat](../gamekit-compat/README.md) to run
+Pygame Zero scripts that import `pgzrun` or `pygame`. Measured frame times
 and free memory on ESP32-P4, ESP32-S31, and ESP32-S3 boards are in
 [gamekit on ESP32 boards](../../docs/how-it-works/gamekit-on-boards.md).
 
