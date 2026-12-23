@@ -61,7 +61,7 @@ the chip or board it talks to.
   Get it: `mip`, from the board's folder. Runs on: MP (some on stock firmware), CP, Desktop.
 - [`omip`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/bring-up-a-board.md): Install a package on a board in one line, with what it needs from micropython-lib, or Adafruit's libraries on CircuitPython, after getting the board online if it isn't; list what has a newer release and update it, downloading everything before anything changes.\
   Get it: `mip omip`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web.
-- [`omnipython`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Install the core libraries together: displays, apps, timers, audio, networking, board setup and links between devices. Each is also a package of its own, for a board with less room.\
+- [`omnipython`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): On a board, install the eight top-level modules for input, orientation, networking and MP4 recording, with `boarddev` and `multimer`. Install the other library families your app or board uses. On a computer, the PyPI distribution includes the whole core library.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web, Android.
 - [`omnipython-stock`](https://github.com/PyDevices/omnipython/tree/main/packages/omnipython-stock): Install the libraries that run on stock MicroPython or CircuitPython firmware in one line.\
   Get it: `mip omnipython-stock`, `omip` from GitHub. Runs on: Stock MP, CP.
@@ -87,7 +87,7 @@ the chip or board it talks to.
 - [`icons`](https://github.com/PyDevices/omnipython/tree/main/packages/icons): Draw Material Symbols icons at any size, in LVGL or with pygraphics, from a font that stays in flash. On a board it needs OmniPython firmware, whose `ttfio` draws them: stock MicroPython and CircuitPython have none.\
   Get it: `mip icons`, `pip omnipython-desktop`, firmware build. Runs on: OmniPython MP, CP, Desktop, Web.
 - [`pdwidgets`](https://github.com/PyDevices/omnipython/tree/main/packages/pdwidgets): See a whole UI toolkit written in Python, with no C, on the OmniPython core: labels, buttons and other small widgets, as a demonstration. For an interface you ship, use LVGL.\
-  Get it: `mip pdwidgets`, `pip omnipython-pdwidgets`. Runs on: Stock MP (install omnipython-core, pygraphics and palettes too), CP, Desktop, Web.
+  Get it: `mip pdwidgets`, `pip omnipython-pdwidgets`. Runs on: Stock MP, CP, Desktop, Web.
 - [`lvgl`](https://github.com/PyDevices/omnipython-lvgl/blob/main/README.md): Use LVGL from Python with the same `import lvgl as lv` everywhere.\
   Get it: `pip omnipython-lvgl`, firmware build. Runs on: OmniPython MP, CP, Desktop, Web, Android.
 - [`fs_driver`](https://github.com/PyDevices/omnipython-lvgl/blob/main/python/fs_driver.py): Let LVGL read files through Python.\
@@ -138,13 +138,13 @@ the chip or board it talks to.
 - [`gamekit-compat`](https://github.com/PyDevices/omnipython/blob/main/packages/gamekit-compat/README.md): Run a Pygame Zero script that imports `pgzrun`, `pgzero` or a small slice of `pygame`, with little or no change.\
   Get it: `mip gamekit-compat`. Runs on: OmniPython MP on a board with a framebuffer screen, Desktop.
 - [`inputevents`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Handle input as SDL2 and PyGame-style event types.\
-  Get it: from source. Runs on: Stock MP, CP, Desktop, Web, Android.
+  Get it: `mip omnipython`, `pip omnipython`, firmware build, from source. Runs on: Stock MP, CP, Desktop, Web, Android.
 - [`keycodes`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Name keys with SDL-style key codes and modifier masks.\
-  Get it: from source. Runs on: Stock MP, CP, Desktop, Web, Android.
+  Get it: `mip omnipython`, `pip omnipython`, firmware build, from source. Runs on: Stock MP, CP, Desktop, Web, Android.
 - [`orientation`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Turn a screen to 0, 90, 180 or 270 degrees from an accelerometer's tilt, steady against a shaky hand.\
-  Get it: from source. Runs on: Stock MP, CP, Desktop, Web.
+  Get it: `mip omnipython`, `pip omnipython`, firmware build, from source. Runs on: Stock MP, CP, Desktop, Web.
 - [`backends`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Add a display or audio backend of your own, so the automatic choosers can pick it.\
-  Get it: from source. Runs on: Stock MP, CP, Desktop, Web, Android.
+  Get it: `mip omnipython`, `pip omnipython`, firmware build, from source. Runs on: Stock MP, CP, Desktop, Web, Android.
 - [`applibs`](https://github.com/PyDevices/apps/tree/main/lib): Install every shared app library at once.\
   Get it: `mip applibs`, `pip omnipython-applibs`. Runs on: MP (some on stock firmware), CP, Desktop, Web.
 - [`applibs.ui`](https://github.com/PyDevices/apps/tree/main/lib/applibs/ui): Build an app's screen from the widgets the apps share: title bar pieces, the theme, settings rows, pickers, notices, busy indicators and meters.\
@@ -257,11 +257,11 @@ the chip or board it talks to.
 - [`endpointkit.providers.btdevice`](https://github.com/PyDevices/omnipython/blob/main/packages/endpointkit/endpointkit/providers/btdevice.py): Make the board a Bluetooth keyboard, mouse or gamepad to a computer or phone, from a picker, as `endpointkit` endpoints.\
   Get it: `mip endpointkit`, `pip omnipython`, firmware build. Runs on: OmniPython MP with btclassic.
 - [`boardssdp`](https://github.com/PyDevices/omnipython/blob/main/lib/boardssdp.py): List a board in computers' Network folder, where a double click opens its page, and find boards, TVs and routers on the network.\
-  Get it: from source. Runs on: Stock MP, CP (finding only), Desktop.
-- [`boardweb`](https://github.com/PyDevices/omnipython/blob/main/lib/boardweb.py): Serve board services such as `RemoteDisplay` and `hmilink` on one HTTP server, each at its own path. Use `boardssdp` from the source checkout to announce the board once in computers' Network folder.\
+  Get it: `mip omnipython`, `pip omnipython`, firmware build, from source. Runs on: Stock MP, CP (finding only), Desktop.
+- [`boardweb`](https://github.com/PyDevices/omnipython/blob/main/lib/boardweb.py): Serve board services such as `RemoteDisplay` and `hmilink` on one HTTP server, each at its own path. Use `boardssdp` to announce the board once in computers' Network folder.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build. Runs on: Stock MP, Desktop.
 - [`netsockets`](https://github.com/PyDevices/omnipython/blob/main/lib/netsockets.py): Open and read sockets the same way on MicroPython, CircuitPython's `socketpool` and a desktop.\
-  Get it: from source. Runs on: Stock MP, CP, Desktop.
+  Get it: `mip omnipython`, `pip omnipython`, firmware build, from source. Runs on: Stock MP, CP, Desktop.
 - [`mdns`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/mdns.md): Announce what a device offers on the network, and find what others offer, with CircuitPython's API.\
   Get it: firmware build. Runs on: OmniPython MP.
 - [`openthread`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/openthread): Make a board a Thread network node on its own 802.15.4 radio: form or join a network and send UDP between nodes.\
@@ -323,7 +323,7 @@ the chip or board it talks to.
 - [`h264enc`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/h264enc): Encode RGB565 frames as H.264 in hardware.\
   Get it: firmware build. Runs on: OmniPython MP on ESP32-P4.
 - [`avmp4mux`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/mp4mux.md): Record H.264 video and PCM sound into an MP4 file that plays everywhere.\
-  Get it: from source. Runs on: Stock MP, CP, Desktop.
+  Get it: `mip omnipython`, `pip omnipython`, firmware build, from source. Runs on: Stock MP, CP, Desktop.
 - [`castdisplay`](https://github.com/PyDevices/apps/blob/main/docs/guides/cast-to-a-tv.md): Cast what an app draws to a Roku TV, a DLNA TV or speaker, a Windows laptop or VLC, as a display the app uses unchanged.\
   Get it: `mip castdisplay`, `pip omnipython-applibs`. Runs on: OmniPython MP on ESP32-P4, Desktop.
 - [`tsmux`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/tsmux): Wrap H.264 in MPEG-TS and cut it into HLS segments, so anything that plays HLS can watch a board.\
@@ -539,7 +539,7 @@ the chip or board it talks to.
 - [`applibs.program`](https://github.com/PyDevices/apps/tree/main/lib/applibs/program): Give a program the board it runs on: its roles, a press from any key, touch or Boot button, and rows of text on any display.\
   Get it: `mip applibs.program`, `pip omnipython-applibs`, from source. Runs on: Stock MP, CP, Desktop.
 - [`chatclient`](https://github.com/PyDevices/apps/tree/main/lib/chatclient): Ask any OpenAI-compatible server for a chat reply, whole, streamed, or as JSON held to a schema.\
-  Get it: `mip chatclient`, `pip omnipython-applibs`. Runs on: Stock MP (install omnipython-core too), CP, Desktop.
+  Get it: `mip chatclient`, `pip omnipython-applibs`. Runs on: Stock MP, CP, Desktop.
 - [`sayso`](https://github.com/PyDevices/apps/tree/main/lib/sayso): Call the Spotify Web API from a small object layer, with sign-in helpers.\
   Get it: `mip sayso`, `pip omnipython-applibs`. Runs on: Stock MP, CP, Desktop, Web.
 
