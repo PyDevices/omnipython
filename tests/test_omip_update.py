@@ -64,8 +64,10 @@ class _Releases:
 
 
 # What a set of two packages holds before and after the update the reset tests
-# interrupt: gizmo 1.4 replaces __init__.py, drops parts.py and adds new.py.
-OLD_SET = {"gizmo/__init__.py": "V = '1.0'\n", "gizmo/parts.py": "P = '1.0'\n", "widget.py": "W = '1.0'\n"}
+# interrupt: gizmo 1.4 replaces __init__.py, drops parts.py and the old
+# subpackage, and adds new.py.
+OLD_GIZMO = {"gizmo/__init__.py": "V = '1.0'\n", "gizmo/parts.py": "P = '1.0'\n", "gizmo/old/__init__.py": ""}
+OLD_SET = {**OLD_GIZMO, "widget.py": "W = '1.0'\n"}
 NEW_SET = {"gizmo/__init__.py": "V = '1.4'\n", "gizmo/new.py": "N = '1.4'\n", "widget.py": "W = '1.1'\n"}
 
 
@@ -96,7 +98,7 @@ class _ResetSet:
         versions = dict((name, record[0]) for name, record in records_in(self.target).items() if not name.endswith(".part"))
         if here == OLD_SET and versions == {"gizmo": "1.0", "widget": "1.0"}:
             return "old"
-        if here == NEW_SET and versions == {"gizmo": "1.4", "widget": "1.1"}:
+        if here == NEW_SET and versions == {"gizmo": "1.4", "widget": "1.1"} and not (self.target / "gizmo/old").exists():
             return "new"
         return (here, versions)
 
@@ -234,12 +236,51 @@ class Updates(_Releases, _ResetSet, Indexes):
             "netsockets.py": "",
         })
         self.assertTrue(self.install("omnipython"))
+        with mock.patch.dict(sys.modules):
+            sys.modules.pop("omnipython", None)
+            sys.modules.pop("omnipython.mp4mux", None)
+            with self.assertRaises(ModuleNotFoundError):
+                __import__("omnipython.mp4mux")
         for name, paths in aliases.items():
             for path in paths:
                 if path != "boardweb.py":
                     self.assertFalse((self.target / path).exists(), path)
             self.quiet(self.omip.uninstall, name, target=str(self.target))
         self.assertEqual(self.text("boardweb.py"), "NEW = True\n")
+
+    def test_update_only_prunes_empty_folders_of_stale_initializers_in_the_target(self):
+        self.release("split", "1.0", {
+            "gone/__init__.py": "",
+            "gone/nested/__init__.mpy": "",
+            "manual/__init__.py": "",
+            "shared/__init__.mpy": "",
+            "shared/payload.py": "shared\n",
+            "data/obsolete.txt": "",
+            "__init__.py": "",
+        })
+        self.release("other", "1.0", {"shared/payload.py": "shared\n"})
+        self.assertTrue(self.install("split"))
+        self.assertTrue(self.install("other"))
+        (self.target / "manual/.settings").write_text("mine\n")
+        outside = self.scratch / "library"
+        outside.mkdir()
+        (self.target / "escape").symlink_to(outside, target_is_directory=True)
+        (outside / "nested").mkdir()
+        (outside / "unrelated").mkdir()
+        # Old records can name files that have already disappeared.
+        with (self.target / ".omip-installed/split").open("a") as record:
+            record.write(str(outside / "unrelated/__init__.py") + "\n")
+            record.write(str(self.target / "escape/nested/__init__.py") + "\n")
+
+        self.release("split", "2.0", {"split.py": ""})
+        self.quiet(self.omip.update, "split", target=str(self.target), prompt=False)
+
+        self.assertFalse((self.target / "gone").exists())
+        self.assertEqual(self.text("manual/.settings"), "mine\n")
+        self.assertEqual(self.text("shared/payload.py"), "shared\n")
+        self.assertEqual(list((self.target / "data").iterdir()), [])
+        self.assertTrue((outside / "nested").is_dir())
+        self.assertTrue((outside / "unrelated").is_dir())
 
     def test_an_exact_pin_skips_a_matching_frozen_package_and_refuses_a_mismatch(self):
         self.firmware({"applibs.ui": "1.0"})
@@ -511,6 +552,8 @@ class Updates(_Releases, _ResetSet, Indexes):
         self.assertEqual(sorted(p.name for p in (self.target / "gizmo").iterdir()), ["__init__.py", "parts.py"])
 
     def test_a_reset_at_any_step_of_the_swap_leaves_the_old_set_or_the_new(self):
+        self.release("gizmo", "1.0", OLD_GIZMO)
+        self.install("gizmo")
         self.release_the_set(self.install)
         self.keep_as_found()
 
@@ -541,6 +584,10 @@ class Updates(_Releases, _ResetSet, Indexes):
                 def remove(self, path):
                     self.step()
                     real_os.remove(path)
+
+                def rmdir(self, path):
+                    self.step()
+                    real_os.rmdir(path)
 
             self.omip.os = Board()
             try:
@@ -746,6 +793,10 @@ class Board:
         self.step()
         real_os.remove(path)
 
+    def rmdir(self, path):
+        self.step()
+        real_os.rmdir(path)
+
 
 omip.os = Board()
 try:
@@ -801,7 +852,7 @@ class UpdatesMicroPythonRun(_Releases, _ResetSet, Indexes):
             )
             self.assertIn("RESULT True", out, out)
 
-        self.release("gizmo", "1.0", {"gizmo/__init__.py": OLD_SET["gizmo/__init__.py"], "gizmo/parts.py": OLD_SET["gizmo/parts.py"]})
+        self.release("gizmo", "1.0", OLD_GIZMO)
         install("gizmo")
         self.release_the_set(install)
         self.keep_as_found()
