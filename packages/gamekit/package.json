@@ -69,6 +69,15 @@
       "github:PyDevices/omnipython/packages/gamekit/gamekit/text.py"
     ]
   ],
-  "deps": [],
+  "deps": [
+    [
+      "github:PyDevices/omnipython/lib/inputevents.py",
+      "main"
+    ],
+    [
+      "github:PyDevices/omnipython/lib/keycodes.py",
+      "main"
+    ]
+  ],
   "version": "0.0.1"
 }
