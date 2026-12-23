@@ -34,7 +34,7 @@ def get_font(base, name, px):
 def wrap(font, text, limit):
     """Split text on newlines, then break lines at spaces so none is wider than ``limit`` pixels."""
 def layout(font, text, limit, align, lineheight):
-    """Set text into one coverage mask. Returns ``(mask, w, h)``."""
+    """Set text into one coverage mask. Returns ``(mask, w, h)``, which the caller must not change."""
 
 KEYWORDS: Incomplete
 

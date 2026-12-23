@@ -33,7 +33,7 @@ try:
 except ImportError:
     jpegio = None
 
-from .canvas import Bitmap, _drop_opaque_alpha
+from .canvas import Bitmap, _cost, _drop_opaque_alpha, _variants
 from .resources import Folder, read_bytes
 
 # A rotated picture is made once per this many degrees and reused.
@@ -357,7 +357,6 @@ class Art:
         self.w, self.h = logical
         self.svg = svg
         self.source = bitmap
-        self._cache = {}
 
     @property
     def is_vector(self):
@@ -382,11 +381,11 @@ class Art:
             flip (tuple | None): ``(horizontal, vertical)``.
         """
         step = round((degrees % 360) / ROTATION_STEP) * ROTATION_STEP % 360
-        key = (round(scale * 1000), step, flip)
-        found = self._cache.get(key)
+        key = (self, round(scale * 1000), step, flip)
+        found = _variants.get(key)
         if found is None:
             found = self._make(scale, step, flip)
-            self._cache[key] = found
+            _variants.put(key, found, 0 if found is self.source else _cost(found))
         return found
 
     def _make(self, scale, degrees, flip):

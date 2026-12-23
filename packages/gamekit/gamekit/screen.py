@@ -5,7 +5,7 @@
 """`screen`: where a game draws, in the game's own coordinates."""
 
 from . import text as _text
-from .canvas import Bitmap, Canvas
+from .canvas import Bitmap, Canvas, _cost, _variants
 from .colors import rgba
 from .rect import Rect, _as_rect
 
@@ -111,12 +111,34 @@ class Surface:
             self._mark_bitmap(bm, x, y)
 
 
+def _surface_bitmap(canvas, source):
+    """Return a surface's pixels at the canvas's scale, reusing the last copy while they are unchanged.
+
+    A surface can be drawn into at any time, so the cached copy keeps the pixels it was made from
+    and is used only while they still match.
+    """
+    inner = source.canvas
+    buf = inner.buf
+    alpha = source.alpha
+    key = (id(source), inner.screen_w, inner.screen_h, round(canvas.scale * 1000))
+    found = _variants.get(key)
+    if found is not None and found[0] == buf and found[1] == alpha:
+        return found[2]
+    pix = bytearray(buf)
+    plane = None if alpha is None else bytearray(alpha)
+    raw = Bitmap(inner.screen_w, inner.screen_h, pix, plane)
+    bm = raw.scaled(inner.screen_w * canvas.scale, inner.screen_h * canvas.scale)
+    cost = _cost(raw) + (0 if bm is raw else _cost(bm))
+    if cost <= _variants.max_bytes // 4:
+        _variants.put(key, (pix, plane, bm), cost)
+    return bm
+
+
 def _bitmap_of(canvas, source):
     """Return ``(bitmap, logical_w, logical_h)`` for a name, `Art` or `Surface`."""
     if isinstance(source, Surface):
         inner = source.canvas
-        raw = Bitmap(inner.screen_w, inner.screen_h, bytearray(inner.buf), source.alpha)
-        return raw.scaled(inner.screen_w * canvas.scale, inner.screen_h * canvas.scale), inner.width, inner.height
+        return _surface_bitmap(canvas, source), inner.width, inner.height
     art = _images().get(source) if isinstance(source, str) else source
     return art.bitmap(canvas.scale), art.w, art.h
 

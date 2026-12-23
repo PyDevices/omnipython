@@ -33,9 +33,10 @@ import gamekit
 import inputevents as ev
 import pygraphics
 from gamekit import hooks
-from gamekit.canvas import Canvas, _blend565
+from gamekit.art import Art as Picture
+from gamekit.canvas import Bitmap, Canvas, _blend565, _Cache, _variants
 from gamekit.colors import rgba
-from gamekit.text import KEYWORDS
+from gamekit.text import KEYWORDS, layout, _measure
 
 
 class FakeDisplay:
@@ -737,6 +738,165 @@ class Drawing(unittest.TestCase):
         self.assertEqual(rgba("#10203040"), (16, 32, 48, 64))
         self.assertEqual(rgba((1, 2, 3)), (1, 2, 3, 255))
         self.assertEqual(rgba("gray50")[:3], (128, 128, 128))
+
+
+class DrawCaches(unittest.TestCase):
+    """Pictures and text a game draws again are built once, within a fixed memory budget."""
+
+    def setUp(self):
+        _variants.clear()
+        gamekit.text._layouts.clear()
+        gamekit.text._fits.clear()
+        self.canvas = Canvas(40, 30, 80, 60)
+        gamekit.screen.canvas = self.canvas
+        gamekit.screen.base = "."
+
+    def tearDown(self):
+        _variants.clear()
+
+    def test_a_surface_is_resized_once_while_it_is_unchanged(self):
+        surf = gamekit.Surface((4, 4))
+        surf.fill((255, 0, 0))
+        with patch.object(Bitmap, "scaled", autospec=True, side_effect=Bitmap.scaled) as scaled:
+            for _ in range(3):
+                gamekit.screen.blit(surf, (10, 10))
+        self.assertEqual(scaled.call_count, 1)
+        self.assertGreater(self.canvas.get_pixel(11, 11)[0], 240)
+
+    def test_every_way_of_writing_to_a_surface_shows_in_the_next_blit(self):
+        surf = gamekit.Surface((4, 4), alpha=True)
+        surf.fill((255, 0, 0))
+        gamekit.screen.blit(surf, (0, 0))
+        edits = (
+            lambda: surf.set_at((1, 1), (0, 255, 0)),
+            lambda: surf.canvas.pixel(2, 2, (0, 0, 255)),
+            lambda: surf.canvas.buf.__setitem__(slice(0, 2), b"\xe0\x07"),
+            lambda: surf.mark(3, 3, 1, 1, 0),
+            lambda: surf.alpha.__setitem__(slice(0, 4), bytes(4)),
+        )
+        for edit in edits:
+            edit()
+            self.canvas.clear((0, 0, 0))
+            gamekit.screen.blit(surf, (0, 0))
+            cached = self.canvas.snapshot()
+            _variants.clear()
+            self.canvas.clear((0, 0, 0))
+            gamekit.screen.blit(surf, (0, 0))
+            self.assertEqual(cached, self.canvas.snapshot())
+
+    def test_a_surface_drawn_into_between_blits_is_not_stale(self):
+        surf = gamekit.Surface((4, 4))
+        surf.fill((255, 0, 0))
+        gamekit.screen.blit(surf, (10, 10))
+        self.assertGreater(self.canvas.get_pixel(11, 11)[0], 240)
+        surf.canvas.buf[:] = bytes([0xE0, 0x07]) * 16
+        gamekit.screen.blit(surf, (10, 10))
+        self.assertGreater(self.canvas.get_pixel(11, 11)[1], 240)
+        self.assertLess(self.canvas.get_pixel(11, 11)[0], 16)
+        surf2 = gamekit.Surface((4, 4), alpha=True)
+        surf2.fill((255, 0, 0))
+        gamekit.screen.blit(surf2, (20, 10))
+        surf2.alpha[:] = bytes(16)
+        self.canvas.clear((0, 0, 0))
+        gamekit.screen.blit(surf2, (20, 10))
+        self.assertEqual(self.canvas.get_pixel(21, 11), (0, 0, 0))
+
+    def test_an_art_variant_is_made_once_and_shared_by_every_use(self):
+        bm = Bitmap(4, 4, bytearray(32), None)
+        art = Picture("x", (4, 4), bitmap=bm)
+        with patch.object(Bitmap, "rotated", autospec=True, side_effect=Bitmap.rotated) as rotated:
+            first = art.bitmap(2, 90)
+            self.assertIs(art.bitmap(2, 90), first)
+            self.assertEqual(rotated.call_count, 1)
+            self.assertIsNot(art.bitmap(2, 90, (True, False)), first)
+            self.assertIsNot(art.bitmap(2, 180), first)
+        self.assertEqual(rotated.call_count, 3)
+
+    def test_the_cache_drops_what_was_used_longest_ago(self):
+        cache = _Cache(100, 3)
+        cache.put("a", 1, 40)
+        cache.put("b", 2, 40)
+        cache.get("a")
+        cache.put("c", 3, 40)
+        self.assertEqual((cache.get("a"), cache.get("b"), cache.get("c")), (1, None, 3))
+        cache.put("d", 4, 10)
+        cache.put("e", 5, 10)
+        self.assertEqual(len(cache.items), 3)
+        self.assertLessEqual(cache.size, 100)
+        cache.put("huge", 6, 101)
+        self.assertIsNone(cache.get("huge"))
+        cache.put("c", 7, 20)
+        self.assertEqual((cache.get("c"), cache.size), (7, sum(e[1] for e in cache.items.values())))
+
+    def test_art_variants_stay_within_the_budget(self):
+        art = Picture("x", (40, 40), bitmap=Bitmap(40, 40, bytearray(3200), None))
+        for step in range(0, 360, 3):
+            art.bitmap(5, step)
+        self.assertLessEqual(_variants.size, _variants.max_bytes)
+        self.assertLessEqual(len(_variants.items), _variants.max_items)
+
+    def test_the_same_text_is_set_once(self):
+        font = gamekit.text.get_font(".", None, 16)
+        with patch.object(gamekit.text, "_set_text", side_effect=gamekit.text._set_text) as made:
+            first = layout(font, "Score 10", None, "left", 1.0)
+            self.assertIs(layout(font, "Score 10", None, "left", 1.0), first)
+            layout(font, "Score 11", None, "left", 1.0)
+            layout(font, "Score 10", 40, "left", 1.0)
+            layout(font, "Score 10", None, "center", 1.0)
+        self.assertEqual(made.call_count, 4)
+
+    def test_text_in_a_new_colour_reuses_the_mask(self):
+        with patch.object(gamekit.text, "_set_text", side_effect=gamekit.text._set_text) as made:
+            gamekit.screen.draw.text("Hi", (2, 2), color="red")
+            gamekit.screen.draw.text("Hi", (2, 2), color="blue")
+        self.assertEqual(made.call_count, 1)
+        self.assertGreater(self.canvas.get_pixel(3, 3)[2] + self.canvas.get_pixel(4, 4)[2], 0)
+
+    def test_measuring_agrees_with_setting_text(self):
+        for size in (8, 16, 27, 40):
+            font = gamekit.text.get_font(".", None, size)
+            for text in ("", "Hi", "Score 10\nBest 20", "a long line that must wrap at the limit", "\n\ntail"):
+                for limit in (None, 30, 120):
+                    for height in (0.6, 1.0, 1.5):
+                        _, w, h = gamekit.text._set_text(font, text, limit, "left", height)
+                        self.assertEqual(_measure(font, text, limit, height), (w, h), (size, text, limit, height))
+
+    def test_a_textbox_makes_no_masks_to_find_its_size_and_remembers_it(self):
+        box = gamekit.Rect(0, 0, 40, 30)
+        with patch.object(gamekit.text, "_set_text", side_effect=gamekit.text._set_text) as made:
+            gamekit.screen.draw.textbox("Hello there", box, color="white")
+            self.assertEqual(made.call_count, 1)
+            with patch.object(gamekit.text, "_measure", side_effect=gamekit.text._measure) as measured:
+                gamekit.screen.draw.textbox("Hello there", box, color="white")
+            self.assertEqual(measured.call_count, 0)
+            self.assertEqual(made.call_count, 1)
+
+    def test_a_textbox_finds_the_size_the_masks_would(self):
+        canvas = self.canvas
+        for text in ("Hello", "two\nlines of it", "a sentence that wraps inside the box"):
+            for w, h in ((40, 30), (20, 12), (38, 8)):
+                got = gamekit.text.fit_fontsize(canvas, ".", text, w, h, {})
+                low, high = 1, 400
+                while low < high:
+                    mid = (low + high + 1) // 2
+                    font = gamekit.text.get_font(".", None, mid * canvas.scale)
+                    _, lw, lh = gamekit.text._set_text(font, text, int(w * canvas.scale), "center", 1.0)
+                    if lw <= w * canvas.scale and lh <= h * canvas.scale:
+                        low = mid
+                    else:
+                        high = mid - 1
+                self.assertEqual(got, low, (text, w, h))
+
+    def test_text_in_the_cache_stays_within_its_budget(self):
+        font = gamekit.text.get_font(".", None, 16)
+        for n in range(200):
+            layout(font, "Score %d" % n, None, "left", 1.0)
+        cache = gamekit.text._layouts
+        self.assertLessEqual(len(cache.items), cache.max_items)
+        self.assertLessEqual(cache.size, cache.max_bytes)
+        big = "x" * 4000
+        layout(font, big, None, "left", 1.0)
+        self.assertIsNone(cache.get((font, big, None, "left", 1.0)))
 
 
 class Letterbox(unittest.TestCase):
