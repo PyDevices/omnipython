@@ -2899,6 +2899,22 @@ class MicroPythonGame(unittest.TestCase):
         self.assertIn("GAPS True 5.0 [2, 3, 4] True True", lines)
         self.assertIn("VERSION True True True 1.2.1! True 1 5", lines)
 
+    def test_islice_is_there_for_snake(self):
+        lines = self.run_script({"islice.py": MP_ISLICE}, "islice.py")
+        self.assertIn("ISLICE [2, 3, 4] [0, 1, 2] [1, 3, 5] [8, 9] [] True", lines)
+
+    def test_product_is_there_for_maze(self):
+        lines = self.run_script({"product.py": MP_PRODUCT}, "product.py")
+        self.assertIn("PRODUCT [(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1)] [(0, 0), (0, 1), (1, 0), (1, 1)] [()] []", lines)
+
+    def test_cycle_is_there_for_the_tones_example(self):
+        lines = self.run_script({"cycle.py": MP_CYCLE}, "cycle.py")
+        self.assertIn("CYCLE [1, 2, 3, 1, 2, 3, 1] [] True", lines)
+
+    def test_an_itertools_with_some_names_keeps_them(self):
+        lines = self.run_script({"partial.py": MP_PARTIAL_ITERTOOLS}, "partial.py")
+        self.assertIn("PARTIAL native [1, 2] [(0,), (1,)]", lines)
+
     def test_names_are_there_after_importing_pgzrun(self):
         lines = self.run_script({"early.py": MP_EARLY}, "early.py")
         self.assertIn("EARLY 3 Screen Keyboard Clock Keymods", lines)
@@ -2927,6 +2943,52 @@ for n in range(5):
 parts = [int(s) if s.isnumeric() else s for s in pgzero.__version__.split(".")]
 print("VERSION", pgzero.__version__ == "1.2.1", "1.2.1" == pgzero.__version__, pgzero.__version__.startswith("1."), pgzero.__version__ + "!", "2.1" in pgzero.__version__, {pgzero.__version__: 1}["1.2.1"], len(pgzero.__version__))
 print("GAPS", sorted(cards) == list(range(12)), hypot(3, 4), list(trail), sys.version_info >= (3, 5), parts >= [1, 2])
+"""
+
+
+MP_ISLICE = """
+import pgzrun
+from itertools import islice
+
+tail = iter(range(10))
+rest = list(islice(range(5), 2, None))
+print("ISLICE", rest, list(islice(range(5), 3)), list(islice(range(6), 1, None, 2)),
+      list(islice(tail, 8, None)), list(islice([], 1, None)), next(tail, "end") == "end")
+"""
+
+MP_PRODUCT = """
+import pgzrun
+from itertools import product
+
+print("PRODUCT", list(product(range(3), range(2))), list(product(range(2), repeat=2)), list(product()), list(product([], range(2))))
+"""
+
+MP_CYCLE = """
+import pgzrun
+import itertools
+
+loop = itertools.cycle([1, 2, 3])
+print("CYCLE", [next(loop) for _ in range(7)], list(itertools.cycle([])), hasattr(itertools, "cycle"))
+"""
+
+
+MP_PARTIAL_ITERTOOLS = """
+import sys
+
+
+class Native:
+    def cycle(items):
+        return "native"
+
+    def islice(items, *args):
+        return [1, 2]
+
+
+sys.modules["itertools"] = Native
+import pgzrun
+import itertools
+
+print("PARTIAL", itertools.cycle(()), itertools.islice(range(9), 2), list(itertools.product(range(2))))
 """
 
 

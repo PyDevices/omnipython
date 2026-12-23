@@ -176,9 +176,9 @@ class BoardGaps(unittest.TestCase):
 
         return Deque
 
-    def fill(self):
+    def fill(self, itertools=None):
         registry, fakes = self.stand_ins()
-        pgzrun._fill_gaps(registry, fakes["random"], fakes["math"], fakes["collections"], fakes["system"])
+        pgzrun._fill_gaps(registry, fakes["random"], fakes["math"], fakes["collections"], fakes["system"], itertools)
         return registry
 
     def test_shuffle_is_added_and_moves_every_item_once(self):
@@ -218,9 +218,41 @@ class BoardGaps(unittest.TestCase):
         import math
         import random
 
+        import itertools
+
         registry = {}
-        pgzrun._fill_gaps(registry, random, math, collections, sys)
+        pgzrun._fill_gaps(registry, random, math, collections, sys, itertools)
         self.assertEqual(registry, {})
+
+    def test_a_board_without_itertools_gets_the_three_names_games_import(self):
+        import itertools
+
+        shim = self.fill()["itertools"]
+        for stop in (0, 1, 4, 20):
+            self.assertEqual(list(shim.islice(range(10), stop)), list(itertools.islice(range(10), stop)))
+        for args in ((1, None), (2, 7), (0, 10, 3), (1, None, 2), (8, 4), (3, 3)):
+            self.assertEqual(list(shim.islice(range(10), *args)), list(itertools.islice(range(10), *args)), args)
+        self.assertEqual(list(shim.product(range(3), "ab")), list(itertools.product(range(3), "ab")))
+        self.assertEqual(list(shim.product("ab", repeat=2)), list(itertools.product("ab", repeat=2)))
+        self.assertEqual(list(shim.product()), [()])
+        loop = shim.cycle(iter([1, 2, 3]))
+        self.assertEqual([next(loop) for _ in range(8)], [1, 2, 3, 1, 2, 3, 1, 2])
+        self.assertEqual(list(shim.cycle([])), [])
+
+    def test_islice_takes_only_the_items_it_returns(self):
+        taken = iter(range(10))
+        list(self.fill()["itertools"].islice(taken, 3))
+        self.assertEqual(next(taken), 3)
+        with self.assertRaises(ValueError):
+            list(self.fill()["itertools"].islice(range(3), -1))
+
+    def test_an_itertools_that_lacks_only_some_names_keeps_the_rest(self):
+        import types
+
+        mine = types.SimpleNamespace(cycle=lambda items: "mine")
+        module = self.fill(mine)["itertools"]
+        self.assertEqual(module.cycle(()), "mine")
+        self.assertEqual(list(module.islice(range(5), 2)), [0, 1])
 
     def test_the_version_string_splits_into_parts_with_isnumeric(self):
         version = pgzero._version("1.2.1", False)
