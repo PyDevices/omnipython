@@ -1,3 +1,7 @@
+## v0.10.0rc47 (2026-12-23)
+
+- gamekit: Enum classes iterate on boards without @finish (#1585)
+
 ## v0.10.0rc46 (2026-12-23)
 
 - gamekit-compat: itertools islice, product and cycle on boards (#1580)
