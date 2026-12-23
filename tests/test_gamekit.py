@@ -1327,6 +1327,77 @@ class Sound(unittest.TestCase):
 
 
 class ControlsCard(unittest.TestCase):
+    def test_desktop_prepares_images_one_a_frame_before_audio_plays(self):
+        from gamekit import art, audio
+
+        for card in (False, True):
+            with self.subTest(card=card), tempfile.TemporaryDirectory() as tmp:
+                base = make_game_dir(tmp)
+                folder = base / "images"
+                (folder / "nested").mkdir()
+                (folder / "ghost.png").rename(folder / "nested" / "ghost.png")
+                (folder / "broken.bmp").write_bytes(b"not a bitmap")
+                for extra in ("extra1", "extra2"):
+                    (folder / (extra + ".png")).write_bytes((folder / "block.png").read_bytes())
+                script = base / "ready.py"
+                script.write_text(
+                    "from gamekit.audio import engine\n"
+                    "WIDTH, HEIGHT = 40, 30\n"
+                    + ("CONTROLS = []\n" if card else "")
+                    + 'actor = Actor("block")\n'
+                    "engine.ensure()\n"
+                    "def draw():\n"
+                    "    actor.draw()\n"
+                    '    screen.blit("nested/ghost", (8, 8))\n'
+                )
+                display = FakeDisplay(80, 60)
+                events = unittest.mock.Mock(return_value=[])
+                output = unittest.mock.Mock()
+                engine = audio._Engine()
+                ready = []
+
+                def check_output_start():
+                    # Every readable picture is ready, and the first game frame is on show.
+                    ready.append(sorted(gamekit.images._items))
+                    self.assertGreaterEqual(game.frames, 1)
+
+                output.resume.side_effect = check_output_start
+                with (
+                    patch.object(audio, "engine", engine),
+                    patch("audiodev.auto.audio_out", return_value=output),
+                    patch.dict(sys.modules, {"audiomixer": unittest.mock.Mock()}),
+                    patch.object(art, "load_art", wraps=art.load_art) as load_art,
+                ):
+                    game = gamekit.run(str(script), display=display, events=events, start_loop=False)
+                    try:
+                        # A picture a frame: the speaker stays held until all are ready.
+                        counts = []
+                        for _ in range(8):
+                            if output.resume.called:
+                                break
+                            game.step()
+                            counts.append(len(gamekit.images._items))
+                            if card and game._controls is not None and game._card_presented:
+                                game.handle_event(ev.Key(ev.KEYDOWN, "space", gamekit.keys.SPACE, 0, 0, None))
+                        self.assertEqual(ready, [["block", "both", "extra1", "extra2", "nested/ghost"]])
+                        self.assertGreater(game.frames, 1)
+                        self.assertEqual(counts, sorted(set(counts)))
+                        self.assertGreater(len(counts), 1)
+                        output.pause.assert_called_once_with()
+                        output.play.assert_called_once_with(engine.mixer)
+                        with self.assertRaisesRegex(ValueError, "not a BMP file"):
+                            gamekit.images.get("broken")
+                        self.assertIs(game.ns["actor"]._art, gamekit.images.block)
+                        self.assertIsNotNone(art._variants.get((gamekit.images["nested/ghost"], 2000, 0, None)))
+                        # Once the speaker plays, a frame decodes and sizes nothing.
+                        load_art.reset_mock()
+                        with patch.object(art.Art, "_make", autospec=True, side_effect=art.Art._make) as make:
+                            game.step()
+                        load_art.assert_not_called()
+                        make.assert_not_called()
+                    finally:
+                        game.close()
+
     def test_script_controls_are_drawn_before_the_first_game_frame(self):
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "card.py"
@@ -2081,6 +2152,43 @@ class AlphaPng(unittest.TestCase):
         rows = [[(10, 20, 30), (200, 0, 0)], [(200, 0, 0), (10, 20, 30)]]
         bm = gamekit.art.load_png(rgb_key_png(2, 2, rows, (10, 20, 30)))
         self.assertEqual(list(bm.alpha), [0, 255, 255, 0])
+
+    def test_the_desktop_reader_and_the_portable_one_agree(self):
+        art = gamekit.art
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow reads the alpha on a desktop")
+        import io
+        import random
+
+        rng = random.Random(7)
+        width, height = 37, 23
+        noise = bytes(rng.randrange(256) for _ in range(width * height * 4))
+        pictures = []
+        for mode in ("RGBA", "LA"):
+            im = Image.frombytes(mode, (width, height), noise[:width * height * len(mode)])
+            pictures.append((mode, im, {}))
+        # A smooth gradient makes the encoder choose Sub, Up, Average and Paeth rows.
+        ramp = Image.new("RGBA", (width, height))
+        ramp.putdata([(x * 6, y * 10, (x * y) & 255, (x * 5 + y * 3) & 255) for y in range(height) for x in range(width)])
+        pictures.append(("RGBA ramp", ramp, {"optimize": True}))
+        indexed = Image.frombytes("P", (width, height), bytes(rng.randrange(16) for _ in range(width * height)))
+        indexed.putpalette([c for i in range(16) for c in (i * 15, 255 - i * 15, 40)])
+        pictures.append(("P", indexed, {"transparency": bytes(rng.randrange(256) for _ in range(16))}))
+        for name, im, options in pictures:
+            out = io.BytesIO()
+            im.save(out, "PNG", **options)
+            data = out.getvalue()
+            with self.subTest(name):
+                fast = art.png_alpha(data, width, height)
+                saved, art._Image = art._Image, None
+                try:
+                    portable = art.png_alpha(data, width, height)
+                finally:
+                    art._Image = saved
+                self.assertEqual(bytes(fast), bytes(portable))
+                self.assertGreater(len(set(portable)), 1)
 
     def test_a_32_bit_bmp_with_all_zero_alpha_is_opaque(self):
         bm = gamekit.art.load_bmp(bmp_bytes(3, 3, 32, lambda x, y: (200, 10, 10, 0)))

@@ -27,6 +27,8 @@ class _Engine:
     playing, the volume) and makes no sound. ``error`` says why a speaker wasn't opened.
     """
 
+    _output_hold = None
+
     def __init__(self):
         self.enabled = True
         self.error = None
@@ -55,7 +57,10 @@ class _Engine:
                 voice_count=VOICES, sample_rate=RATE, channel_count=CHANNELS,
                 bits_per_sample=16, samples_signed=True,
             )
+            # Register the empty mixer before a file-backed voice joins the graph.
             self.out.play(self.mixer)
+            if self._output_hold is not None:
+                self.out.pause()
         except (ImportError, OSError) as exc:
             # No audio library, no backend for this machine, or no device to open: play silently.
             self.error = exc
@@ -63,6 +68,24 @@ class _Engine:
             self.mixer = None
             return False
         return True
+
+    def _hold_output(self, game):
+        # A script can queue voices before the window opens. Hold the output clock through setup.
+        if self._output_hold is None and self.out is not None:
+            self.out.pause()
+        self._output_hold = game
+
+    def _release_output(self, game):
+        if self._output_hold is not game:
+            return
+        self._output_hold = None
+        if self.out is not None:
+            self.out.resume()
+
+    def _cancel_output_hold(self, game):
+        if self._output_hold is game:
+            self._output_hold = None
+            self.reset()
 
     def reset(self):
         """Close the speaker and forget it, so the next sound opens it again."""
@@ -82,7 +105,7 @@ class _Engine:
 
     def service(self):
         """Keep the speaker fed, and start the next round of a compressed sound with loops left."""
-        if self.out is not None:
+        if self.out is not None and self._output_hold is None:
             self.out.service()
         if self._again and self.mixer is not None:
             voices = self.mixer.voice
