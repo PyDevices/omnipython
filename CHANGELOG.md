@@ -1,5 +1,6 @@
 ## v0.10.0rc33 (2026-12-22)
 
+- Release PRs: changelog counts from the last v tag, not a package tag (#1530)
 - Stack: find seven modules at their top-level source paths (#1529)
 - wifi_manager: offer Android sign-in on CircuitPython setup Wi-Fi (#1523)
 - Stack: list Media Player, Text Editor and Setup (#1521)
