@@ -2531,5 +2531,29 @@ class MicroPythonGame(unittest.TestCase):
         self.assertGreaterEqual(int(line[3]), 1)
 
 
+class SourceSizedDisplay(FakeDisplay):
+    """A desktop-style display that can draw at a size other than its window's."""
+
+    def __init__(self, width=320, height=240):
+        super().__init__(width, height)
+        self.source_sizes = []
+
+    def set_source_size(self, width, height):
+        self.source_sizes.append((width, height))
+        self.width, self.height = width, height
+
+
+class SourceSizeTests(unittest.TestCase):
+    def test_a_display_that_scales_gets_the_games_own_size(self):
+        display = SourceSizedDisplay(1380, 828)
+        game = gamekit.run({"WIDTH": 40, "HEIGHT": 30}, display=display, start_loop=False)
+        self.assertEqual(display.source_sizes, [(40, 30)])
+        self.assertEqual((game.canvas.screen_w, game.canvas.screen_h), (40, 30))
+
+    def test_a_display_without_it_keeps_its_own_size(self):
+        game = gamekit.run({"WIDTH": 40, "HEIGHT": 30}, display=FakeDisplay(80, 60), start_loop=False)
+        self.assertEqual((game.canvas.screen_w, game.canvas.screen_h), (80, 60))
+
+
 if __name__ == "__main__":
     unittest.main()

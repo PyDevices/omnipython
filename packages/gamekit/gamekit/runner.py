@@ -310,6 +310,10 @@ class Game:
             self.events = getattr(self.display, "get_events", None)
         if self.events is None:
             self._controls = None
+        if sys.implementation.name == "cpython" and sys.platform in ("linux", "darwin", "win32"):
+            set_source_size = getattr(self.display, "set_source_size", None)
+            if callable(set_source_size):
+                set_source_size(width, height)
         self._direct = _direct_buffer(self.display)
         self.canvas = Canvas(width, height, self.display.width, self.display.height, self._direct)
         self.canvas.fb.fill(0)
