@@ -1,3 +1,8 @@
+## v0.10.0rc43 (2026-12-23)
+
+- gamekit: reuse resized surfaces and set text between draws (#1571)
+- displaydev: desktop windows scale a smaller source frame (#1570)
+
 ## v0.10.0rc42 (2026-12-23)
 
 - gamekit: draw clipped sprites and opaque backgrounds faster (#1567)
