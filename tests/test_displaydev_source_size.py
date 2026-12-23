@@ -124,13 +124,19 @@ class SDLSourceSize(Fitting, unittest.TestCase):
         lib.SDL_PushEvent.argtypes = [ctypes.c_void_p]
         lib.SDL_PushEvent(ctypes.cast(ctypes.create_string_buffer(raw, 56), ctypes.c_void_p))
 
+    def _pushed(self, raw, kind):
+        """Push one event and return the one display event of its kind, ignoring window and motion chatter."""
+        self.display.get_events()
+        self._push(raw)
+        (event,) = [e for e in self.display.get_events() if e.type == kind]
+        return event
+
     def test_clicks_arrive_in_source_coordinates(self):
         win = self.display._window_id
         for window_pos, source_pos in (((160, 120), (49, 49)), ((40, 0), (0, 0)), ((279, 239), (99, 99))):
             with self.subTest(window_pos=window_pos):
-                self._push(struct.pack("<IIIIBBBBii", _sdl2.SDL_MOUSEBUTTONDOWN, 0, win, 0, 1, 1, 1, 0, *window_pos))
-                (event,) = self.display.get_events()
-                self.assertEqual(event.pos, source_pos)
+                raw = struct.pack("<IIIIBBBBii", _sdl2.SDL_MOUSEBUTTONDOWN, 0, win, 0, 1, 1, 1, 0, *window_pos)
+                self.assertEqual(self._pushed(raw, _sdl2.SDL_MOUSEBUTTONDOWN).pos, source_pos)
 
     def test_touches_arrive_in_source_coordinates(self):
         win = self.display._window_id
@@ -138,8 +144,7 @@ class SDLSourceSize(Fitting, unittest.TestCase):
         for window_pos, source_pos in (((0.5, 0.5), (50, 50)), ((0.125, 0.5), (0, 50)), ((0.875, 1.0), (100, 100))):
             with self.subTest(window_pos=window_pos):
                 raw = struct.pack("<IIqqffffI", _sdl2.SDL_FINGERDOWN, 0, 1, 2, *window_pos, 0, 0, 0)[:44]
-                self._push(raw + struct.pack("<I", win))
-                (event,) = self.display.get_events()
+                event = self._pushed(raw + struct.pack("<I", win), _sdl2.SDL_FINGERDOWN)
                 self.assertEqual(event.pos, source_pos)
 
 
