@@ -1,3 +1,9 @@
+## v0.10.0rc37 (2026-12-23)
+
+- gamekit: run Pygame Zero games with its own pygame on desktop (#1543)
+- Stack: show install methods for the moved modules (#1526)
+- Stack: show the Media Player and Text Editor MIP commands (#1539)
+
 ## v0.10.0rc36 (2026-12-23)
 
 - lib-lock: applibs 0.2.1rc30 (#1540)
