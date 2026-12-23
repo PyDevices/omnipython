@@ -501,8 +501,8 @@ the chip or board it talks to.
   Get it: `omip`, from the app's folder, `mip app-info`, from source. Runs on: OmniPython MP, CP, Desktop.
 - [`About`](https://github.com/PyDevices/apps/tree/main/apps/about): See what the board is: its name and chip, the firmware and its build date, OmniPython and package versions, memory and storage free, the network and the open-source licences and credits.\
   Get it: `omip`, from the app's folder, `mip app-about`, from source. Runs on: OmniPython MP, CP, Desktop.
-- [`Setup`](https://github.com/PyDevices/apps/tree/main/apps/setup): Join Wi-Fi, name your board and walk through its sign-ins and services, on its screen or from a phone.\
-  Get it: `omip`, from the app's folder, `mip app-setup`, from source. Runs on: OmniPython MP on a touch board.
+- [`Setup`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/wifi.md): Join Wi-Fi, name your board and walk through its sign-ins and services, on its screen or from a phone. A board with no screen starts a hotspot at boot for the phone.\
+  Get it: `omip`, from the app's folder, `mip app-setup`, from source. Runs on: OmniPython MP on a touch board, or on a board with no screen from a phone.
 - [`Settings`](https://github.com/PyDevices/apps/tree/main/apps/settings): Change the board's name, what its network, Bluetooth and USB sound card show, and Wi-Fi power saving.\
   Get it: `omip`, from the app's folder, `mip app-settings`, from source. Runs on: OmniPython MP, CP.
 - [`Show apps`](https://github.com/PyDevices/apps/tree/main/apps/showapps): Choose which apps Home shows: every app under its tab, with a switch to show or hide it, and why one that can't run here was hidden.\
