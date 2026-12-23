@@ -31,6 +31,9 @@ with each kind of peripheral described honestly by its role.
 - `icons` ships its font as a `.ttf` that ttfio reads in place, from ROMFS where
   there is one, instead of a 91 KB bytes literal; `lv.SYMBOL` is the documented
   fallback on firmware without ttfio.
+- Faster Pygame Zero games on boards: more of the games gamekit runs reach a
+  playable frame rate on the ESP32-P4, S3 and S31, as their slowest drawing and
+  per-pixel work moves onto native paths.
 
 ## Audio
 
