@@ -36,7 +36,7 @@ from gamekit import hooks
 from gamekit.art import Art as Picture
 from gamekit.canvas import Bitmap, Canvas, _blend565, _Cache, _variants
 from gamekit.colors import rgba
-from gamekit.text import KEYWORDS, layout, measure
+from gamekit.text import KEYWORDS, layout, _measure
 
 
 class FakeDisplay:
@@ -859,14 +859,14 @@ class DrawCaches(unittest.TestCase):
                 for limit in (None, 30, 120):
                     for height in (0.6, 1.0, 1.5):
                         _, w, h = gamekit.text._set_text(font, text, limit, "left", height)
-                        self.assertEqual(measure(font, text, limit, height), (w, h), (size, text, limit, height))
+                        self.assertEqual(_measure(font, text, limit, height), (w, h), (size, text, limit, height))
 
     def test_a_textbox_makes_no_masks_to_find_its_size_and_remembers_it(self):
         box = gamekit.Rect(0, 0, 40, 30)
         with patch.object(gamekit.text, "_set_text", side_effect=gamekit.text._set_text) as made:
             gamekit.screen.draw.textbox("Hello there", box, color="white")
             self.assertEqual(made.call_count, 1)
-            with patch.object(gamekit.text, "measure", side_effect=gamekit.text.measure) as measured:
+            with patch.object(gamekit.text, "_measure", side_effect=gamekit.text._measure) as measured:
                 gamekit.screen.draw.textbox("Hello there", box, color="white")
             self.assertEqual(measured.call_count, 0)
             self.assertEqual(made.call_count, 1)

@@ -162,7 +162,7 @@ def layout(font, text, limit, align, lineheight):
     return found
 
 
-def measure(font, text, limit, lineheight):
+def _measure(font, text, limit, lineheight):
     """Return the ``(w, h)`` that `layout` would give, without drawing a pixel."""
     lines = wrap(font, text, limit)
     step = max(1, round(font.line_height * lineheight))
@@ -292,7 +292,7 @@ def fit_fontsize(canvas, base, text, box_w, box_h, kwargs):
     while low < high:
         mid = (low + high + 1) // 2
         font = get_font(base, kwargs.get("fontname"), mid * canvas.scale)
-        w, h = measure(font, text, int(box_w * canvas.scale), lineheight)
+        w, h = _measure(font, text, int(box_w * canvas.scale), lineheight)
         if w <= box_w * canvas.scale and h <= box_h * canvas.scale:
             low = mid
         else:
