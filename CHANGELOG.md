@@ -1,3 +1,9 @@
+## v0.10.0rc44 (2026-12-23)
+
+- gamekit-compat: Cavern, Memory, Stars and Tron run on MicroPython boards (#1574)
+- Library packages: pin pygraphics rc6 (#1573)
+- gamekit: load desktop sprites while the speaker waits (#1566)
+
 ## v0.10.0rc43 (2026-12-23)
 
 - gamekit: reuse resized surfaces and set text between draws (#1571)
