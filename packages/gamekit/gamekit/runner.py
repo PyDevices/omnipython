@@ -721,7 +721,9 @@ def _enum_source(source, namespace):
 
     Where ``enum`` is gamekit-compat's, a class isn't iterable until finished, so the game would stop at
     ``for d in Direction``. A decorator line goes above each ``class X(Enum):``, and ``namespace`` gets its
-    function. A class already under a decorator is left to it. Other ports and scripts with no Enum class get ``source`` back unchanged.
+    function. The decorator takes the blank line above a class when there is one, so
+    traceback line numbers hold. A class already under a decorator is left to it. Other ports
+    and scripts with no Enum class get ``source`` back unchanged.
     """
     lines = source.split("\n")
     marks = [n for n, line in enumerate(lines) if line.startswith("class ") and line.rstrip().endswith(_ENUM_HEADS) and not lines[n - 1].startswith("@")]
@@ -736,7 +738,11 @@ def _enum_source(source, namespace):
         return source
     namespace["_gamekit_enum"] = finish
     for n in reversed(marks):
-        lines.insert(n, "@_gamekit_enum(%r)" % (_member_names(lines, n),))
+        mark = "@_gamekit_enum(%r)" % (_member_names(lines, n),)
+        if n and not lines[n - 1].strip():
+            lines[n - 1] = mark
+        else:
+            lines.insert(n, mark)
     return "\n".join(lines)
 
 

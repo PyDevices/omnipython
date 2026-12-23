@@ -2879,6 +2879,15 @@ class EnumSource(unittest.TestCase):
         self.assertIn("@_gamekit_enum(('Q',))\nclass B(IntEnum):", out)
         self.assertIn("_gamekit_enum", ns)
 
+    def test_a_blank_line_above_the_class_takes_the_decorator_so_line_numbers_hold(self):
+        src = "X = 1\n\n\nclass A(Enum):\n    Z = 1\n\n\nclass B(Enum):\n    Y = 2\n"
+        out, _ = self.run_it(src)
+        self.assertEqual(len(out.split("\n")), len(src.split("\n")))
+        self.assertEqual(out.split("\n")[2], "@_gamekit_enum(('Z',))")
+        self.assertEqual(out.split("\n")[3], "class A(Enum):")
+        self.assertEqual(out.split("\n")[6], "@_gamekit_enum(('Y',))")
+        self.assertEqual(len(self.run_it("X = 1\nclass A(Enum):\n    Z = 1\n")[0].split("\n")), 5)
+
     def test_leaves_decorated_and_plain_classes_alone(self):
         src = "@finish\nclass A(Enum):\n    Z = 1\nclass B:\n    Y = 2\n"
         self.assertEqual(self.run_it(src)[0], src)

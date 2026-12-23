@@ -86,8 +86,9 @@ What doesn't, because it needs a metaclass: iterating (`list(State)`),
 `len(State)`, `member in State` and `State["MENU"]`. Loop over
 `State.__members__` instead, unless the game runs through `gamekit.run`: it
 finishes each top-level `Enum` class it loads and makes those work as well, so
-a script needs no `@finish` (`isinstance(x, State)` is the one thing that then
-fails, since `State` is a wrapper and not a class). A class that isn't finished raises a `TypeError`
+a script needs no `@finish`. `State` is then a wrapper and not a class, so
+`isinstance(x, State)` raises a `TypeError` on MicroPython, and `type(x) is State`
+or `type(x) == State` is now quietly `False`. A class that isn't finished raises a `TypeError`
 the first time you call it, naming `@finish`.
 
 ## In a browser
