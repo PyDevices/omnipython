@@ -2889,8 +2889,17 @@ class EnumSource(unittest.TestCase):
         self.assertEqual(len(self.run_it("X = 1\nclass A(Enum):\n    Z = 1\n")[0].split("\n")), 5)
 
     def test_leaves_decorated_and_plain_classes_alone(self):
-        src = "@finish\nclass A(Enum):\n    Z = 1\nclass B:\n    Y = 2\n"
+        src = "@other\nclass A(Enum):\n    Z = 1\nclass B:\n    Y = 2\n"
         self.assertEqual(self.run_it(src)[0], src)
+
+    def test_a_bare_finish_above_the_class_is_replaced_in_place(self):
+        src = "X = 1\n  \n@finish\nclass A(Enum):\n    Z = 1\n@enum.finish\nclass B(Enum):\n    Y = 2\n"
+        out, _ = self.run_it(src)
+        self.assertEqual(
+            out.split("\n")[2:8],
+            ["@_gamekit_enum(('Z',))", "class A(Enum):", "    Z = 1", "@_gamekit_enum(('Y',))", "class B(Enum):", "    Y = 2"],
+        )
+        self.assertEqual(len(out.split("\n")), len(src.split("\n")))
 
     def test_a_real_enum_module_leaves_the_source_alone(self):
         from gamekit import runner
@@ -2934,6 +2943,11 @@ class MicroPythonGame(unittest.TestCase):
 
     def test_unfinished_enum_iterates_like_snake_needs(self):
         lines = self.run_script({"enums.py": MP_ENUMS.replace("GAME", repr(MP_ENUM_GAME), 1), "dummy": ""}, "enums.py")
+        self.assertIn("ENUMS [(1, 0), (0, -1)] 3 UP True (-1, 0) True 0 3", lines)
+
+    def test_a_finished_enum_iterates_too(self):
+        game = MP_ENUM_GAME.replace("class Direction", "@finish\nclass Direction").replace("from enum import Enum", "from enum import Enum, finish")
+        lines = self.run_script({"enums.py": MP_ENUMS.replace("GAME", repr(game), 1)}, "enums.py")
         self.assertIn("ENUMS [(1, 0), (0, -1)] 3 UP True (-1, 0) True 0 3", lines)
 
     def test_pgzrun_fills_what_games_import_and_check(self):
