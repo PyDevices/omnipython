@@ -202,7 +202,8 @@ class Actor:
     def distance_to(self, target):
         """Return the distance from this actor's position to an actor or point."""
         tx, ty = _target_pos(target)
-        return math.hypot(tx - self._pos[0], ty - self._pos[1])
+        dx, dy = tx - self._pos[0], ty - self._pos[1]
+        return math.sqrt(dx * dx + dy * dy)  # MicroPython has no math.hypot
 
     def angle_to(self, target):
         """Return the direction to an actor or point in degrees: 0 is right, 90 is up."""

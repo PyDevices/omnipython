@@ -2735,6 +2735,10 @@ class MicroPythonGame(unittest.TestCase):
         # The PNG's second pixel column is transparent, the WAV is 100 ms, and the Enum works unmetaclassed.
         self.assertEqual(extra[1:], ["255", "0", "100", "PLAY", "2", "True"])
 
+    def test_pgzrun_fills_what_games_import_and_check(self):
+        lines = self.run_script({"gaps.py": MP_GAPS}, "gaps.py")
+        self.assertIn("GAPS True 5.0 [2, 3, 4] True True", lines)
+
     def test_names_are_there_after_importing_pgzrun(self):
         lines = self.run_script({"early.py": MP_EARLY}, "early.py")
         self.assertIn("EARLY 3 Screen Keyboard Clock Keymods", lines)
@@ -2745,6 +2749,24 @@ class MicroPythonGame(unittest.TestCase):
         self.assertEqual(int(line[1]), 3)
         self.assertEqual(line[2], "7")
         self.assertGreaterEqual(int(line[3]), 1)
+
+
+MP_GAPS = """
+import pgzrun
+import pgzero
+from random import shuffle
+from math import hypot
+from collections import deque
+import sys
+
+cards = list(range(12))
+shuffle(cards)
+trail = deque(maxlen=3)
+for n in range(5):
+    trail.append(n)
+parts = [int(s) if s.isnumeric() else s for s in pgzero.__version__.split(".")]
+print("GAPS", sorted(cards) == list(range(12)), hypot(3, 4), list(trail), sys.version_info >= (3, 5), parts >= [1, 2])
+"""
 
 
 class SourceSizedDisplay(FakeDisplay):
