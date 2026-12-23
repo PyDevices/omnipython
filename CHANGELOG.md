@@ -1,3 +1,9 @@
+## v0.10.0rc46 (2026-12-23)
+
+- gamekit-compat: itertools islice, product and cycle on boards (#1580)
+- pygame stand-in: transform.scale onto the screen at the screen's scale, natively (#1582)
+- gamekit: paint letterbox bars once per buffer (#1581)
+
 ## v0.10.0rc45 (2026-12-23)
 
 - wifi_manager: a CircuitPython hotspot drops the station so phones can join (#1576)
