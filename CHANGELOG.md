@@ -1,3 +1,7 @@
+## v0.10.0rc41 (2026-12-23)
+
+- endpointkit: a page's grants and serial ports are devices to pair (#1560)
+
 ## v0.10.0rc40 (2026-12-23)
 
 - omnipython-desktop: install pygraphics on macOS (#1561)
