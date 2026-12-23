@@ -1967,6 +1967,45 @@ def t_ble_device():
     btdevice._providers.clear()
 
 
+def t_bt_device_keep_on_start():
+    from endpointkit.providers import btdevice
+
+    base = getattr(os, "getenv", lambda key: None)("TMPDIR") or "/tmp"
+    path = base + "/endpointkit-bt-device-start.json"
+    for transport, options in (("bt", {"bt": FakeBt([]), "hid": FakeHid}),
+                               ("ble", {"ble": "radio", "peripheral": FakePeripheral})):
+        kind = "keys.out"
+        endpoint_id = transport + "-device-keys-out:0"
+        btdevice._providers.clear()
+        try:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            live = Registry(path)
+            providers = btdevice.register(live, **options)
+            live.select(kind, endpoint_id)
+            for keep in (None, True, False):
+                if keep is not None:
+                    live.set_device_setting("bt:local", "keep_on_start", keep)
+                btdevice._providers.clear()
+                fresh = Registry(path)
+                restarted = btdevice.register(fresh, **options)
+                expected = [endpoint_id] if keep else []
+                check(fresh.chosen(kind) == expected and fresh.enabled(kind) == expected,
+                      "%s keeps the saved choice and tick only when opted in (%r)" % (transport, keep))
+                check((btdevice.device(kind) is not None) == bool(keep),
+                      "%s starts the restored role only when opted in (%r)" % (transport, keep))
+                for provider in restarted:
+                    fresh.unregister(provider)
+            check(providers[0].hid is not None, "%s turning startup off leaves the live role on" % transport)
+            for provider in providers:
+                live.unregister(provider)
+        finally:
+            btdevice._providers.clear()
+            os.remove(path)
+
+
 def t_ble_device_refused_while_repl_serves():
     from endpointkit.providers import btdevice
 

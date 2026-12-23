@@ -26,7 +26,7 @@ It keeps the same report descriptor whichever you choose first, and
 sending a media key with ``consumer(usage)``. The device stops when both kinds
 are let go. The gamepad and Bluetooth HID host each need their own HID role,
 so switching to either asks before stopping the current one. The radio
-stays on when the device stops. None of these choices is kept across a restart.
+stays on when the device stops.
 
 Needs firmware with ``btclassic`` (an ESP32, or a Pico W or Pico 2 W).
 
@@ -51,6 +51,10 @@ first time it connects, and the board keeps the keys. `device` hands back the
 screen, polling the registry runs the loop's ready tasks, and so does
 `step`. These endpoints take the resource ``"ble.server"``: the board serves
 one set of Bluetooth LE services at a time.
+
+Bluetooth device choices start off after a restart by default. To restore
+them, call `Registry.set_device_setting` with ``"bt:local"``,
+``"keep_on_start"`` and ``True`` on the registry used to register them.
 """
 
 import asyncio
@@ -100,7 +104,16 @@ class _ClassicHid:
             hid.deinit()
 
 
-class BtDeviceProvider(endpointkit.Provider):
+class _HidDeviceProvider(endpointkit.Provider):
+    remember = False
+    _registry = None
+
+    def keeps(self, local_id):
+        return (local_id == "0" and self._registry is not None
+                and self._registry.device_setting("bt:local", "keep_on_start") is True)
+
+
+class BtDeviceProvider(_HidDeviceProvider):
     """The board as one kind of Bluetooth HID device.
 
     Args:
@@ -112,7 +125,6 @@ class BtDeviceProvider(endpointkit.Provider):
     """
 
     resources = ("bt.hid",)
-    remember = False
 
     def __init__(self, kind, bt, hid=None):
         devside.add(kind)
@@ -284,7 +296,7 @@ class BleHid:
         self._run()
 
 
-class BleDeviceProvider(endpointkit.Provider):
+class BleDeviceProvider(_HidDeviceProvider):
     """The board as one kind of Bluetooth LE HID device, sharing a `BleHid`.
 
     Args:
@@ -293,7 +305,6 @@ class BleDeviceProvider(endpointkit.Provider):
     """
 
     resources = ("ble.server",)
-    remember = False
 
     def __init__(self, kind, hid):
         devside.add(kind)
@@ -398,19 +409,22 @@ def register(registry=None, bt=None, hid=None, ble=None, peripheral=None):
     global _shared
     if not _providers:
         registry = registry or endpointkit.registry
-        if peripheral is not None or (hid is None and not _classic_possible()):
+        use_ble = peripheral is not None or (hid is None and not _classic_possible())
+        if use_ble:
             if peripheral is None and not ble_possible():
                 raise ImportError("no btclassic HIDDevice, and no Bluetooth LE with bledev")
             _shared = BleHid(ble, peripheral)
-            for kind in ("keys.out", "pointer.out", "gamepad.out"):
-                _providers[kind] = registry.register(BleDeviceProvider(kind, _shared))
         else:
             combo = _ClassicHid("COMBO", "bt-hid")
-            for kind in ("keys.out", "pointer.out", "gamepad.out"):
+        for kind in ("keys.out", "pointer.out", "gamepad.out"):
+            if use_ble:
+                provider = BleDeviceProvider(kind, _shared)
+            else:
                 provider = BtDeviceProvider(kind, bt, hid)
                 if kind != "gamepad.out":
                     provider._shared = combo
-                _providers[kind] = registry.register(provider)
+            provider._registry = registry
+            _providers[kind] = registry.register(provider)
     return [_providers[k] for k in ("keys.out", "pointer.out", "gamepad.out")]
 
 
