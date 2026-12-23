@@ -71,9 +71,10 @@ back the next time it is joined.
 The board can share a hotspot of its own too: ``start_hotspot()`` starts an
 access point that a phone or a computer joins to reach the board (its WebREPL,
 or a page it serves) at ``192.168.4.1``.  It doesn't pass on the internet.
-The station stays on its network meanwhile, where the chip can run both (every
-ESP32 can, the hotspot taking the network's channel), and
-``hotspot_status()`` says whether it did.  The hotspot's name is the board's
+Under MicroPython the station stays on its network meanwhile (every ESP32 runs
+both, the hotspot taking the network's channel).  On CircuitPython the station
+drops first, because a phone can't finish joining a password-protected hotspot
+while the station is joined.  ``hotspot_status()`` says whether it stayed.  The hotspot's name is the board's
 until ``set_hotspot(name=...)`` gives it another, and its password is made the
 first time ``hotspot()`` is asked and kept with the networks, so a phone that
 joined once joins again after a restart.  ``stop_hotspot()`` ends it, and
@@ -550,9 +551,12 @@ _captive_hotspot = None
 def start_hotspot(*, captive=False):
     """Start the hotspot with the name and password `hotspot` gives.
 
-    The station is left as it is.  On a chip that runs both at once (every
-    ESP32) it stays on its network, and the hotspot takes that network's
-    channel; `hotspot_status` says whether it stayed.
+    Under MicroPython the station stays on its network (every ESP32 runs both
+    at once), and the hotspot takes that network's channel; `hotspot_status`
+    says whether it stayed.  On CircuitPython
+    the station drops first, because a phone can't finish joining a
+    password-protected hotspot while the station is joined; join again after
+    `stop_hotspot`.
 
     Args:
         captive (bool): Offer the registered ``/setup`` page through captive
@@ -1431,6 +1435,11 @@ class _CPRadio:
         return None
 
     def start_ap(self, ssid, password):
+        # A password-protected access point can't finish a phone's 4-way
+        # handshake while the station is joined (the phone times out with
+        # reason 15; an open one joins fine), so the station drops first.
+        if self.ip():
+            self.r.stop_station()
         self.r.start_ap(ssid, password)
         a = self.r.ipv4_address_ap
         return str(a) if a else "192.168.4.1"
