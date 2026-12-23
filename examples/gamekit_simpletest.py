@@ -7,15 +7,15 @@ gamekit follows Pygame Zero's shape: write draw() and update(), and the
 names a game uses (screen, Rect, keyboard) are there without an import.
 Dismiss the controls card to see an orange ball bounce under a white "gamekit"
 label, with the frame rate in the top right corner. The example runs for
-about five seconds, including the time spent on the card.
+about five seconds after you dismiss the card.
 
 Needs: a board with a framebuffer screen, or a desktop.
 
 Run it:
     micropython gamekit_simpletest.py
 
-Tested on: CPython 3.12.3, Unix MicroPython v1.30.0-preview.395 and
-Unix CircuitPython 11.0.0 on Linux with dummy SDL.
+Tested on: Unix MicroPython v1.30.0-preview.395 and Unix CircuitPython
+11.0.0 on Linux with dummy SDL.
 """
 
 import gamekit
@@ -56,5 +56,5 @@ def on_key_down(key):
         gamekit.exit()
 
 
-# Run the loop for 300 frames (about five seconds at 60 FPS) and then exit.
+# Play for 300 frames (about five seconds at 60 FPS) and then exit.
 gamekit.run(globals(), frames=300)
