@@ -1,3 +1,13 @@
+## v0.10.0rc33 (2026-12-22)
+
+- Release PRs: changelog counts from the last v tag, not a package tag (#1530)
+- Stack: find seven modules at their top-level source paths (#1529)
+- wifi_manager: offer Android sign-in on CircuitPython setup Wi-Fi (#1523)
+- Stack: list Media Player, Text Editor and Setup (#1521)
+- wifi_manager: offer Android sign-in on ESP32 setup Wi-Fi (#1519)
+- pdwidgets: prepare 0.0.27rc2 for the top-level imports (#1527)
+- omnipython: finish moving the public modules to top level (#1510)
+
 ## v0.10.0rc32 (2026-12-22)
 
 - lib-lock: pin the pymunk native module at pymunk-v0.1.0 (#1522)
