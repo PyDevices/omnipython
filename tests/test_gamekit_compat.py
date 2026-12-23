@@ -116,6 +116,30 @@ class PgzrunNames(unittest.TestCase):
         self.assertIs(pgzero.keymods, gamekit.keymods)
 
 
+class OursIsFound(unittest.TestCase):
+    """The runner leaves compat's own `pgzero` and `pgzrun` alone only if it finds their flag."""
+
+    def test_the_runner_recognises_both_modules_as_ours(self):
+        import shutil
+        import tempfile
+
+        names = ("pgzero", "pgzrun")
+        saved = {name: sys.modules.pop(name, None) for name in names}
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copytree(COMPAT / "pgzero", Path(tmp) / "pgzero")
+            shutil.copy(COMPAT / "pgzrun.py", tmp)
+            sys.path.insert(0, tmp)
+            try:
+                for name in names:
+                    self.assertTrue(gamekit.runner._ours(name), name)
+            finally:
+                sys.path.remove(tmp)
+                for name in names:
+                    sys.modules.pop(name, None)
+                    if saved[name] is not None:
+                        sys.modules[name] = saved[name]
+
+
 class BoardGaps(unittest.TestCase):
     """What MicroPython lacks and Pygame Zero games call, shimmed by importing pgzrun."""
 

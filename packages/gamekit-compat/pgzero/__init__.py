@@ -22,6 +22,10 @@ from gamekit import (
     tone,
 )
 
+# gamekit's runner finds this flag only in the first 1024 bytes of the file: keep it up here.
+_GAMEKIT_COMPAT = True
+
+
 class _Version(str):
     """The version string for a board whose `str` has no `isnumeric`, which games call on its parts.
 
@@ -45,7 +49,6 @@ def _version(text, has_isnumeric):
 
 
 __version__ = _version(PGZERO_VERSION, hasattr("", "isnumeric"))
-_GAMEKIT_COMPAT = True
 
 __all__ = [
     "Actor", "Rect", "ZRect", "animate", "clock", "images", "keyboard", "keymods", "keys", "mouse", "music", "screen",
