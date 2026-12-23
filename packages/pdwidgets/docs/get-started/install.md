@@ -19,16 +19,10 @@ pip install --pre "omnipython-pdwidgets>=0.0.27rc2" "omnipython-desktop>=0.10.0r
 `omnipython-desktop` supplies `board_config`, the module that opens a window and
 gives the program its display. Leave it out if you bring your own board config.
 
-The window comes from SDL2, which the desktop board config loads when it
-starts. On Debian and Ubuntu, install it first:
-
-```bash
-sudo apt install libsdl2-2.0-0
-```
-
-On macOS use `brew install sdl2`. On a machine with no screen, such as CI, set
-`SDL_VIDEODRIVER=dummy` and the program draws to memory. The [OmniPython docs](https://github.com/PyDevices/omnipython/blob/main/docs/index.md)
-cover the other desktop setups under Install.
+On Linux, `omnipython-desktop` installs SDL2 on systems that support its wheel.
+See the [OmniPython desktop prerequisites](https://github.com/PyDevices/omnipython/blob/main/docs/get-started/install.md#system-prerequisites-desktop)
+for the system package fallback and the macOS setup. On a machine with no screen,
+such as CI, set `SDL_VIDEODRIVER=dummy` and the program draws to memory.
 
 ## On a MicroPython-compatible board
 

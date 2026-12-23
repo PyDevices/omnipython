@@ -106,7 +106,8 @@ must be in Pyodide's file system, and PNG files need the `pillow` package.
 
 ## Limits
 
-- Ogg and MP3 music must already be 44100 Hz stereo. WAV files can be any rate.
+- Use 44100 Hz mono or stereo Ogg and MP3 files for sounds and music. Mono
+  plays through both channels. WAV files can be any rate.
 - Without a named font in `fonts/`, text uses the built-in 8x8 font scaled up.
 - Drawing a large, rotated picture in pure Python takes a while on a small
   board; draw it at the size you need.

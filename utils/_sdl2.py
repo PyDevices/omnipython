@@ -794,6 +794,17 @@ else:
         names = ("libSDL2-2.0.so.0", "libSDL2.so")
         if sys.platform == "android":
             names = ("libSDL2.so", "libSDL2-2.0.so.0")
+        hint = ""
+        if sys.platform == "linux":
+            hint = ". Run pip install pysdl2-dll or install your system SDL2 package."
+            try:
+                import os
+                import sdl2dll
+            except ImportError:
+                pass
+            else:
+                bundled = os.path.join(sdl2dll.get_dllpath(), "libSDL2-2.0.so")
+                names = (bundled,) + names
         errors = []
         for name in names:
             try:
@@ -801,7 +812,7 @@ else:
             except OSError as exc:
                 errors.append("{}: {}".format(name, exc))
         raise OSError(
-            "Could not load SDL2 library; tried: {}".format("; ".join(errors))
+            "Could not load SDL2 library; tried: {}{}".format("; ".join(errors), hint)
         )
 
     _libSDL2 = _load_sdl2()

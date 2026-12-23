@@ -8,6 +8,7 @@ Run ``SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python -m unittest tests.test_
 
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -16,6 +17,7 @@ import unittest
 import wave
 import zlib
 from pathlib import Path
+from unittest.mock import patch
 
 import _env
 import _mprun
@@ -1089,6 +1091,37 @@ class Sound(unittest.TestCase):
         data = audio.pcm_for_mixer(rate, channels, bits, body)
         # 100 ms at 44100 Hz stereo is 4410 frames of two samples.
         self.assertEqual(len(data), 4410 * 2)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg generates the test clips")
+    def test_mono_compressed_sounds_mix_to_stereo(self):
+        try:
+            import audiocore
+            import audiomixer
+        except ImportError as exc:
+            self.skipTest(str(exc))
+        from gamekit import audio
+
+        for ext in ("ogg", "mp3"):
+            with self.subTest(format=ext), patch.object(audio, "engine", audio._Engine()):
+                path = self.dir / "sounds" / f"mono_{ext}.{ext}"
+                subprocess.run(
+                    ["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                     "sine=frequency=440:sample_rate=44100:duration=0.1", str(path)],
+                    check=True, timeout=15,
+                )
+                mixer = audiomixer.Mixer(voice_count=audio.VOICES, sample_rate=44100, channel_count=2)
+                audio.engine.mixer = mixer
+                getattr(gamekit.sounds, path.stem).play()
+                self.assertEqual(mixer.channel_count, 2)
+                # MP3 can start with encoder delay. Read past it.
+                heard = False
+                for _ in range(12):
+                    _, pcm = audiocore.get_buffer(mixer)
+                    pcm = memoryview(pcm).cast("B").cast("h")
+                    self.assertEqual(len(pcm) % 2, 0)
+                    self.assertEqual(list(pcm[::2]), list(pcm[1::2]))
+                    heard |= any(pcm[::2])
+                self.assertTrue(heard)
 
     def test_tone_and_music_calls_do_not_raise(self):
         gamekit.tone.play("A4", 0.1)
