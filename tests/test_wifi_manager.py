@@ -2105,7 +2105,7 @@ class HotspotTest(unittest.TestCase):
         original = tuple(map(IPv4Address, ("192.168.4.1", "255.255.255.0", "192.168.4.1")))
         captive = IPv4Address("192.0.2.1")
         hw = types.SimpleNamespace(ipv4_address_ap=original[0], ipv4_subnet_ap=original[1],
-                                   ipv4_gateway_ap=original[2], start_ap=mock.Mock(), stop_ap=mock.Mock(), ap_active=False)
+                                   ipv4_gateway_ap=original[2], start_ap=mock.Mock(), stop_ap=mock.Mock(), ap_active=False, ipv4_address=None)
 
         def set_address(*, ipv4, netmask, gateway):
             hw.ipv4_address_ap, hw.ipv4_subnet_ap, hw.ipv4_gateway_ap = ipv4, netmask, gateway
@@ -2160,6 +2160,23 @@ class HotspotTest(unittest.TestCase):
             wm.set_hotspot(password="short")
         with self.assertRaises(ValueError):
             wm.set_hotspot(name="x" * 33)
+
+    def test_a_circuitpython_hotspot_drops_the_station_first(self):
+        calls = []
+        hw = types.SimpleNamespace(
+            ipv4_address="10.0.0.5",
+            ipv4_address_ap="192.168.4.1",
+            stop_station=lambda: calls.append("stop_station"),
+            start_ap=lambda ssid, password: calls.append(("start_ap", ssid, password)),
+        )
+        radio = wm._CPRadio.__new__(wm._CPRadio)
+        radio.r = hw
+        self.assertEqual(radio.start_ap("garage", "secret123"), "192.168.4.1")
+        self.assertEqual(calls, ["stop_station", ("start_ap", "garage", "secret123")])
+        calls.clear()
+        hw.ipv4_address = None
+        radio.start_ap("garage", "secret123")
+        self.assertEqual(calls, [("start_ap", "garage", "secret123")])
 
     def test_forgetting_the_networks_keeps_the_hotspot(self):
         wm.set_hotspot(password="letmein123")
