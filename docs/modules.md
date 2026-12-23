@@ -18,7 +18,10 @@ request.
 .. automodule:: boardweb
 
 .. autoclass:: endpointkit.Registry
-   :members: device_setting, set_device_setting
+   :members: device_setting, set_device_setting, discover, pair_device
+
+.. autoclass:: endpointkit.Provider
+   :members: discover
 
 .. automodule:: endpointkit.providers.boardserial
 

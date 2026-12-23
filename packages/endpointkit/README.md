@@ -185,6 +185,16 @@ live endpoint, the registry calls `Provider.forget(local_id)`. Providers can
 override that hook to remove a pairing. An unknown device raises `ValueError`.
 These functions are also on `Registry`.
 
+Call `registry.discover(True)` to start discovery on providers with
+`pairs = True` and `registry.discover(False)` to stop it. Providers implement
+`Provider.discover(on)` and report peers through the usual endpoint updates.
+Call `poll()` and look for devices in state `NEEDS_PAIRING`, each tagged
+with its provider's transport. Call `registry.pair_device(id, secret=None)`
+with the device ID and the PIN or password its pairing endpoint asks for.
+Pairing sends `DEVICES` and leaves services off so you can enable them
+individually. An unknown device or a device that doesn't need pairing raises
+`ValueError`.
+
 The JSON store has an `enabled` map beside `selection`, both keyed by kind.
 Older stores enable their saved choices when loaded. The provider's
 retention rules apply to both maps in a file store.
