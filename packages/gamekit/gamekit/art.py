@@ -33,7 +33,7 @@ try:
 except ImportError:
     jpegio = None
 
-from .canvas import Bitmap
+from .canvas import Bitmap, _drop_opaque_alpha
 from .resources import Folder, read_bytes
 
 # A rotated picture is made once per this many degrees and reused.
@@ -257,7 +257,7 @@ def load_interlaced_png(data):
                 alpha[at_px] = a
             y += dy
         at += ph * (1 + stride)
-    return Bitmap(width, height, pix, alpha if has_alpha else None)
+    return Bitmap(width, height, pix, _drop_opaque_alpha(alpha) if has_alpha else None)
 
 
 def load_bmp(data):
@@ -418,7 +418,7 @@ class Art:
             decoder.decode(pix, alpha)
         finally:
             decoder.close()
-        return Bitmap(w, h, pix, alpha)
+        return Bitmap(w, h, pix, _drop_opaque_alpha(alpha))
 
 
 def load_png(data):
@@ -429,7 +429,7 @@ def load_png(data):
     w, h = dec.open(data)
     pix = bytearray(w * h * 2)
     dec.decode(pix)
-    return Bitmap(w, h, pix, png_alpha(data, w, h))
+    return Bitmap(w, h, pix, _drop_opaque_alpha(png_alpha(data, w, h)))
 
 
 def load_jpeg(data):

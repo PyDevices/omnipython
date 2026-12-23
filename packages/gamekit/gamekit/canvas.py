@@ -18,6 +18,13 @@ _unpack_from = struct.unpack_from
 _pack_into = struct.pack_into
 
 
+def _drop_opaque_alpha(alpha):
+    """Keep the alpha plane only when it contains some transparency."""
+    if not alpha or (alpha[0] == 255 and alpha[-1] == 255 and alpha.count(b"\xff") == len(alpha)):
+        return None
+    return alpha
+
+
 class Bitmap:
     """A picture in device pixels: RGB565 bytes and, if it has soft edges, one alpha byte a pixel.
 
@@ -43,6 +50,7 @@ class Bitmap:
         cols = [(x * self.w) // nw for x in range(nw)]
         pix = bytearray(nw * nh * 2)
         alpha = bytearray(nw * nh) if self.alpha is not None else None
+        alpha_view = memoryview(alpha) if alpha is not None else None
         fmt = "<%dH" % nw
         last = -1
         row = None
@@ -57,9 +65,9 @@ class Bitmap:
                     a = self.alpha[sy * self.w:(sy + 1) * self.w]
                     arow = bytes([a[c] for c in cols])
             _pack_into(fmt, pix, y * nw * 2, *row)
-            if alpha is not None:
-                alpha[y * nw:(y + 1) * nw] = arow
-        return Bitmap(nw, nh, pix, alpha)
+            if alpha_view is not None:
+                alpha_view[y * nw:(y + 1) * nw][:] = arow
+        return Bitmap(nw, nh, pix, _drop_opaque_alpha(alpha))
 
     def flipped(self, horizontal, vertical):
         """Return a mirrored copy."""
@@ -178,11 +186,12 @@ class Canvas:
             buf (bytearray | memoryview): The new buffer to draw into.
             sync_from (bytearray | memoryview | None): The picture on show, which ``buf`` is
                 brought up to date with before the first draw that doesn't replace it all. A
-                frame that starts with `clear` never pays for the copy.
+                frame that starts with `clear` or an opaque canvas-sized blit skips the copy.
         """
         self.buf = buf
         self._sync_from = sync_from
         self.fb = pygraphics.FrameBuffer(buf, self.screen_w, self.screen_h, pygraphics.RGB565, areas=False)
+        self._viewport = None
 
     # -- logical to device ----------------------------------------------------
 
@@ -375,33 +384,51 @@ class Canvas:
 
     def blit(self, bitmap, x, y, opacity=255):
         """Draw a bitmap with its top-left at device ``(x, y)``, through its alpha and ``opacity``."""
-        self.sync()
         w, h = bitmap.w, bitmap.h
         clipped = _clip(x, y, w, h, self.ox, self.oy, self.ox + self.out_w, self.oy + self.out_h)
         if clipped is None:
             return
         sx, sy, cw, ch = clipped
-        if self._blend is None:
-            self._blend = self._probe_blend()
-        full = sx == 0 and sy == 0 and cw == w and ch == h
-        if self._blend and (not self.letterboxed or full):
-            self.fb.blit_blend(bitmap.pix, bitmap.alpha, x, y, w, h, 1.0, None, 0.0, opacity)
-            return
         pix = bitmap.pix
         alpha = bitmap.alpha
         opaque = alpha is None and opacity >= 255
-        if opaque and full:
-            self.fb.blit_rect(pix, x, y, w, h)
+        covers = cw == self.out_w and ch == self.out_h
+        if covers and self._sync_from is not None and alpha is not None and opacity == 255:
+            # A scrolling background may have transparency outside the viewport.
+            opaque = all(
+                alpha.count(b"\xff", start + sx, start + sx + cw) == cw
+                for start in range(sy * w, (sy + ch) * w, w)
+            )
+        covers = covers and opaque
+        if not covers:
+            self.sync()
+        if opaque and cw == w:
+            rows = pix if ch == h else memoryview(pix)[sy * w * 2:(sy + ch) * w * 2]
+            self.fb.blit_rect(rows, x, y + sy, cw, ch)
+            if covers:
+                self.covered()
             return
+        if not opaque:
+            if self._blend is None:
+                self._blend = self._probe_blend()
+            if self._blend:
+                if self.letterboxed and (cw < w or ch < h):
+                    self._viewport_fb().blit_blend(
+                        pix, alpha, x - self.ox, y - self.oy, w, h, 1.0, None, 0.0, opacity
+                    )
+                else:
+                    self.fb.blit_blend(pix, alpha, x, y, w, h, 1.0, None, 0.0, opacity)
+                return
         buf = self.buf
         mv_buf = memoryview(buf)
         mv_pix = memoryview(pix)
         fmt = "<%dH" % cw
+        row_bytes = cw * 2
         for j in range(ch):
             at = ((y + sy + j) * self.screen_w + x + sx) * 2
             so = ((sy + j) * w + sx) * 2
             if opaque:
-                mv_buf[at:at + cw * 2] = mv_pix[so:so + cw * 2]
+                mv_buf[at:at + row_bytes][:] = mv_pix[so:so + row_bytes]
                 continue
             if alpha is None:
                 arow = bytes([opacity]) * cw
@@ -412,7 +439,8 @@ class Canvas:
             if not any(arow):
                 continue
             if arow.count(b"\xff") == cw:
-                mv_buf[at:at + cw * 2] = mv_pix[so:so + cw * 2]
+                # Bound the view so MicroPython's slice assignment has no suffix to move.
+                mv_buf[at:at + row_bytes][:] = mv_pix[so:so + row_bytes]
                 continue
             src = _unpack_from(fmt, pix, so)
             dst = list(_unpack_from(fmt, buf, at))
@@ -422,14 +450,15 @@ class Canvas:
                     continue
                 dst[i] = src[i] if a == 255 else _blend565(dst[i], src[i], a)
             _pack_into(fmt, buf, at, *dst)
+        if covers:
+            self.covered()
 
     def blit_turned(self, bitmap, cx, cy, scale, degrees, opacity=255, flip=None):
         """Draw a bitmap scaled and turned about device ``(cx, cy)`` with pygraphics, if it can.
 
         Uses ``FrameBuffer.blit_blend(buf, alpha, x, y, w, h, scale, scale_y, angle, opacity)``,
         which turns counter-clockwise like ``Actor.angle``. Returns False without drawing when
-        pygraphics has no such method, or the result would cross the letterbox bars; the
-        caller then draws a bitmap baked at that size and angle.
+        pygraphics has no such method. The caller then draws a bitmap baked at that size and angle.
 
         Args:
             bitmap (Bitmap): The picture at its own size.
@@ -440,11 +469,11 @@ class Canvas:
             opacity (int): 0 to 255.
             flip (tuple | None): ``(horizontal, vertical)``.
         """
-        self.sync()
         if self._blend is None:
             self._blend = self._probe_blend()
         if not self._blend:
             return False
+        self.sync()
         rad = math.radians(degrees)
         bw = bitmap.w * scale
         bh = bitmap.h * scale
@@ -452,14 +481,22 @@ class Canvas:
         nh = math.ceil(abs(bw * math.sin(rad)) + abs(bh * math.cos(rad)) - 1e-6)
         x = cx - nw // 2
         y = cy - nh // 2
-        if self.letterboxed and (
-            x < self.ox or y < self.oy or x + nw > self.ox + self.out_w or y + nh > self.oy + self.out_h
-        ):
-            return False
         sx = -scale if flip and flip[0] else scale
         sy = -scale if flip and flip[1] else scale
-        self.fb.blit_blend(bitmap.pix, bitmap.alpha, x, y, bitmap.w, bitmap.h, sx, sy, degrees, opacity)
+        fb = self._viewport_fb() if self.letterboxed else self.fb
+        fb.blit_blend(bitmap.pix, bitmap.alpha, x - self.ox, y - self.oy, bitmap.w, bitmap.h, sx, sy, degrees, opacity)
         return True
+
+    def _viewport_fb(self):
+        """Let the native kernel clip at the viewport using the original sprite stride."""
+        if self._viewport is None:
+            start = (self.oy * self.screen_w + self.ox) * 2
+            size = ((self.out_h - 1) * self.screen_w + self.out_w) * 2
+            self._viewport = pygraphics.FrameBuffer(
+                memoryview(self.buf)[start:start + size],
+                self.out_w, self.out_h, pygraphics.RGB565, self.screen_w, areas=False,
+            )
+        return self._viewport
 
     def _probe_blend(self):
         """Use ``FrameBuffer.blit_blend`` only if pygraphics has one that agrees with ours."""
