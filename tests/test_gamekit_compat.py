@@ -204,6 +204,7 @@ class BoardGaps(unittest.TestCase):
         self.assertEqual([part.isnumeric() for part in parts], [True, True, True])
         self.assertEqual([int(part) for part in parts], [1, 2, 1])
         self.assertEqual("{0}".format(version), "1.2.1")
+        self.assertEqual(version, "1.2.1")
         self.assertEqual(pgzero._version("1.2.1", True), "1.2.1")
 
 

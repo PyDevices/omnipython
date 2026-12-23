@@ -2738,6 +2738,7 @@ class MicroPythonGame(unittest.TestCase):
     def test_pgzrun_fills_what_games_import_and_check(self):
         lines = self.run_script({"gaps.py": MP_GAPS}, "gaps.py")
         self.assertIn("GAPS True 5.0 [2, 3, 4] True True", lines)
+        self.assertIn("VERSION True True True 1.2.1! True 1 5", lines)
 
     def test_names_are_there_after_importing_pgzrun(self):
         lines = self.run_script({"early.py": MP_EARLY}, "early.py")
@@ -2765,6 +2766,7 @@ trail = deque(maxlen=3)
 for n in range(5):
     trail.append(n)
 parts = [int(s) if s.isnumeric() else s for s in pgzero.__version__.split(".")]
+print("VERSION", pgzero.__version__ == "1.2.1", "1.2.1" == pgzero.__version__, pgzero.__version__.startswith("1."), pgzero.__version__ + "!", "2.1" in pgzero.__version__, {pgzero.__version__: 1}["1.2.1"], len(pgzero.__version__))
 print("GAPS", sorted(cards) == list(range(12)), hypot(3, 4), list(trail), sys.version_info >= (3, 5), parts >= [1, 2])
 """
 

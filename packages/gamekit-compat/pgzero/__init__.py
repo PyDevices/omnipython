@@ -22,25 +22,22 @@ from gamekit import (
     tone,
 )
 
+class _Version(str):
+    """The version string for a board whose `str` has no `isnumeric`, which games call on its parts.
 
-
-class _Version:
-    """The version string for a board whose `str` has no `isnumeric`, which games call on its parts."""
+    It is a `str`, so it compares, concatenates and searches like one. MicroPython's `str` methods
+    refuse a subclass, so `split` joins it into a plain `str` first.
+    """
 
     class _Part(str):
         def isnumeric(self):
             return self.isdigit()
 
-    def __init__(self, text):
-        self._text = text
-
     def split(self, *args):
-        return [self._Part(part) for part in self._text.split(*args)]
+        return [self._Part(part) for part in "".join(self).split(*args)]
 
-    def __str__(self):
-        return self._text
-
-    __repr__ = __str__
+    def __hash__(self):
+        return hash("".join(self))
 
 
 def _version(text, has_isnumeric):
