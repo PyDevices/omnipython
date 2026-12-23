@@ -168,13 +168,34 @@ class _Served:
         self.assertIn(b"action=/setup/join", body)
         self.assertEqual(_get(self.port, "/portal/stop")[1], b"None")
 
-    def test_wifi_portal_refuses_an_owned_setup_route(self):
+    def test_wifi_portal_reuses_an_exact_setup_route(self):
+        self.assertEqual(_get(self.port, "/portal/owned")[1], b"ok")
+        self.assert_setup_redirect()
+        self.assertEqual(_get(self.port, "/setup/")[1], b"shh")
+        self.assertEqual(_get(self.port, "/portal/stop")[1], b"None")
+        self.assertEqual(_get(self.port, "/setup/")[1], b"shh")
+
+    def test_wifi_portal_refuses_a_child_setup_route(self):
         self.assertEqual(_get(self.port, "/captive/on")[1], b"ok")
-        head, body = _get(self.port, "/portal/owned")
+        head, body = _get(self.port, "/portal/child")
         self.assertEqual(head[0], b"HTTP/1.1 500 Internal Server Error")
-        self.assertEqual(body, b"Wi-Fi setup cannot start: /setup is served by quiet")
+        self.assertEqual(body, b"Wi-Fi setup cannot start: /setup/spotify is served by quiet")
+        self.assertEqual(_get(self.port, "/generate_204")[1], b"captive /generate_204")
+        self.assertEqual(_get(self.port, "/setup/spotify/")[1], b"shh")
+
+    def test_captive_hotspot_polls_dns_and_releases_its_resources(self):
+        self.assertEqual(_get(self.port, "/captive/on")[1], b"ok")
+        self.assertEqual(_get(self.port, "/portal/hotspot")[1], b"ok")
+        self.assert_setup_redirect()
+        self.assertEqual(_get(self.port, "/setup/")[1], b"shh")
+        self.assertEqual(_get(self.port, "/portal/hotspot-stop")[1], b"True")
         self.assertEqual(_get(self.port, "/generate_204")[1], b"captive /generate_204")
         self.assertEqual(_get(self.port, "/setup/")[1], b"shh")
+
+    def assert_setup_redirect(self):
+        head, _ = _get(self.port, "/generate_204")
+        self.assertEqual(head[0], b"HTTP/1.1 302 Found")
+        self.assertIn(b"Location: http://127.0.0.1:%d/setup/" % self.port, head)
 
     def test_wifi_portal_leaves_a_replacement_captive_handler_in_place(self):
         self.assertEqual(_get(self.port, "/portal/start")[1], b"ok")

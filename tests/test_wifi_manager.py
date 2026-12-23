@@ -190,6 +190,9 @@ class FakeRadio:
         self.ap = ssid
         return "192.168.4.1"
 
+    def ap_on(self):
+        return self.ap is not None
+
     def stop_ap(self):
         self.ap = None
 
@@ -1045,7 +1048,7 @@ class SetupModeTest(_Patched):
         setup = wm._Setup(None, None, 5, rescan=False)
         with (
             mock.patch.object(wm, "_CP", True),
-            mock.patch.object(boardweb, "start", return_value=web),
+            mock.patch.object(boardweb, "server", return_value=web),
             mock.patch.object(netsockets, "pool", return_value=pool),
             mock.patch.object(wm.boarddev, "log") as log,
         ):
@@ -1070,6 +1073,60 @@ class SetupModeTest(_Patched):
         self.assertIsNone(s.run())
         self.assertTrue(ui.closed)
         self.assertIsNone(radio.ap)
+
+    def test_portal_takes_over_an_active_ap(self):
+        radio = FakeRadio(seen={})
+        radio.start_ap("Workshop", "letmein123")
+        setup, ui = self._setup(radio, rescan=False)
+
+        def cancel_setup(n):
+            self.assertEqual(radio.ap, ui.shown[0])
+            self.assertNotEqual(radio.ap, "Workshop")
+            wm.cancel()
+
+        self.on_sleep = cancel_setup
+        with mock.patch.object(wm, "AP_NAME", "Setup"):
+            self.assertIsNone(setup.run())
+        self.assertFalse(radio.ap_on())
+
+    def test_portal_runs_again_after_an_ap_stop_fails(self):
+        radio = FakeRadio(seen={})
+        setup, ui = self._setup(radio, rescan=False)
+        self.on_sleep = lambda n: wm.cancel()
+        with mock.patch.object(radio, "stop_ap", side_effect=OSError("ap stuck")):
+            self.assertIsNone(setup.run())
+        self.assertTrue(radio.ap_on())
+        self.assertIsNone(setup.run())
+        self.assertFalse(radio.ap_on())
+        self.assertTrue(ui.closed)
+
+    def test_portal_releases_a_running_captive_hotspot_before_taking_over(self):
+        import boardweb
+        import multimer
+        import netsockets
+
+        radio = FakeRadio(seen={})
+        setup, ui = self._setup(radio, rescan=False)
+        web = mock.Mock(port=80, routes=[types.SimpleNamespace(path="/setup")])
+        pool = mock.Mock()
+        pool.getaddrinfo.return_value = [(None, None, None, None, ("0.0.0.0", 53))]
+        with (
+            mock.patch.object(wm, "_radio", return_value=radio),
+            mock.patch.object(wm, "hotspot", return_value={"name": "Workshop", "password": "letmein123"}),
+            mock.patch.object(boardweb, "server", return_value=web),
+            mock.patch.object(netsockets, "pool", return_value=pool),
+            mock.patch.object(multimer, "every") as every,
+        ):
+            wm.start_hotspot(captive=True)
+            try:
+                self.on_sleep = lambda n: wm.cancel()
+                self.assertIsNone(setup.run())
+                every.return_value.deinit.assert_called_once_with()
+                pool.socket.return_value.close.assert_called_once_with()
+                web._temporary_captive.return_value.assert_called_once_with()
+                self.assertTrue(ui.closed)
+            finally:
+                wm.stop_hotspot()
 
     def test_a_cancel_from_before_does_not_end_the_next_setup(self):
         wm.cancel()
@@ -2048,7 +2105,7 @@ class HotspotTest(unittest.TestCase):
         original = tuple(map(IPv4Address, ("192.168.4.1", "255.255.255.0", "192.168.4.1")))
         captive = IPv4Address("192.0.2.1")
         hw = types.SimpleNamespace(ipv4_address_ap=original[0], ipv4_subnet_ap=original[1],
-                                   ipv4_gateway_ap=original[2], start_ap=mock.Mock(), stop_ap=mock.Mock())
+                                   ipv4_gateway_ap=original[2], start_ap=mock.Mock(), stop_ap=mock.Mock(), ap_active=False)
 
         def set_address(*, ipv4, netmask, gateway):
             hw.ipv4_address_ap, hw.ipv4_subnet_ap, hw.ipv4_gateway_ap = ipv4, netmask, gateway
@@ -2109,9 +2166,53 @@ class HotspotTest(unittest.TestCase):
         wm.forget()
         self.assertEqual(wm.hotspot()["password"], "letmein123")
 
+    def test_captive_requires_an_exact_setup_route(self):
+        import boardweb
+
+        with mock.patch.object(boardweb, "server", return_value=None):
+            with self.assertRaisesRegex(ValueError, "registered /setup"):
+                wm.start_hotspot(captive=True)
+        self.assertFalse(self.ap.on)
+
+    def test_captive_refuses_an_active_ap(self):
+        wm.start_hotspot()
+        try:
+            with mock.patch.object(self.ap, "config", side_effect=AssertionError("active AP reconfigured")):
+                with self.assertRaisesRegex(RuntimeError, "already active"):
+                    wm.start_hotspot(captive=True)
+            self.assertTrue(self.ap.on)
+        finally:
+            wm.stop_hotspot()
+
+    def test_captive_start_failure_rolls_back_the_subnet_and_socket(self):
+        import boardweb
+        import multimer
+        import netsockets
+
+        wm.set_hotspot(name="Setup", password="letmein123")
+        original = self.ap.ifconfig()
+        web = mock.Mock(port=80, routes=[types.SimpleNamespace(path="/setup")])
+        release = web._temporary_captive.return_value
+        pool = mock.Mock()
+        pool.getaddrinfo.return_value = [(None, None, None, None, ("0.0.0.0", 53))]
+        with (
+            mock.patch.object(wm.sys, "platform", "esp32"),
+            mock.patch.object(boardweb, "server", return_value=web),
+            mock.patch.object(netsockets, "pool", return_value=pool),
+            mock.patch.object(multimer, "every", side_effect=OSError("timer failed")),
+        ):
+            with self.assertRaisesRegex(OSError, "timer failed"):
+                wm.start_hotspot(captive=True)
+        release.assert_called_once_with()
+        pool.socket.return_value.close.assert_called_once_with()
+        web.add.assert_not_called()
+        self.assertFalse(self.ap.on)
+        self.assertEqual(self.ap.ifconfig(), original)
+
     def test_on_and_off_leave_the_station_on_its_network(self):
         wm.set_hotspot(name="Workshop", password="letmein123")
-        self.assertEqual(wm.start_hotspot(), "192.168.4.1")
+        with mock.patch.object(wm.sys, "platform", "esp32"):
+            self.assertEqual(wm.start_hotspot(), "192.168.4.1")
         self.assertEqual((self.ap.essid, self.ap.password), ("Workshop", "letmein123"))
         self.ap.stations = [(b"\x01\x02\x03\x04\x05\x06",)]
         self.assertEqual(wm.hotspot_status(), {"on": True, "address": "192.168.4.1", "joined": 1, "station": "bench"})

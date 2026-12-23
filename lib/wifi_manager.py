@@ -544,24 +544,56 @@ def _keep_hotspot(name, password):
         raise OSError("wifi_manager: couldn't keep the hotspot's settings")
 
 
-def start_hotspot():
+_captive_hotspot = None
+
+
+def start_hotspot(*, captive=False):
     """Start the hotspot with the name and password `hotspot` gives.
 
     The station is left as it is.  On a chip that runs both at once (every
     ESP32) it stays on its network, and the hotspot takes that network's
     channel; `hotspot_status` says whether it stayed.
 
+    Args:
+        captive (bool): Offer the registered ``/setup`` page through captive
+            DNS and HTTP redirects. Uses ``192.0.2.1`` on ESP32.
+
     Returns:
-        str: The board's address on the hotspot, ``192.168.4.1`` unless the
-        firmware chose another.
+        str: The board's address on the hotspot. Plain hotspots usually use
+        ``192.168.4.1``.
+
+    Raises:
+        ValueError: Captive mode needs a registered ``/setup`` route.
+        RuntimeError: Captive mode cannot start while an access point is active.
     """
-    info = hotspot()
-    return _radio().start_ap(info["name"], info["password"])
+    global _captive_hotspot
+    if not captive:
+        info = hotspot()
+        return _radio().start_ap(info["name"], info["password"])
+
+    radio = _radio()
+    if _captive_hotspot is not None or radio.ap_on():
+        raise RuntimeError("an access point is already active")
+    portal = _Setup(radio, None, 0, rescan=False)
+    try:
+        info = hotspot()
+        ap_ip = portal._start_ap(info["name"], info["password"])
+        portal._open_sockets(ap_ip, external=True)
+    except BaseException:
+        portal._close_hotspot()
+        raise
+    _captive_hotspot = portal
+    return ap_ip
 
 
 def stop_hotspot():
     """End the hotspot.  Every phone or computer on it drops."""
-    _radio().stop_ap()
+    global _captive_hotspot
+    if _captive_hotspot is None:
+        _radio().stop_ap()
+    else:
+        _captive_hotspot._close_hotspot()
+        _captive_hotspot = None
 
 
 def hotspot_status():
@@ -1491,36 +1523,26 @@ class _Setup:
         self.pending = None
         self.joining_known = False
         self.dns = None
-        self.route = None
-        self._release_captive = None
+        self._socket_cleanup = []
+        self._ap_started = False
+        self._ap_config = None
         self.camera_qr = camera_qr
 
     def run(self):
         global _cancelled
         _cancelled = False
         radio = self.radio
+        if _captive_hotspot is not None:
+            stop_hotspot()  # Release the previous captive listener and subnet.
         try:
             self.seen = radio.scan()  # before the AP is up: a cleaner scan
         except Exception as exc:
             boarddev.log("wifi_manager", "scan failed.", exc)
         ap_name = AP_NAME or boarddev.name()
         ap_pass = "".join(_PW_CHARS[b % len(_PW_CHARS)] for b in _random_bytes(8))
-        ap_ip = radio.start_ap(ap_name, ap_pass)
-        ui = decoder = ap_config = None
+        ui = decoder = None
         try:
-            # Android can skip its HTTP probe when DNS returns a private IP.
-            # Use a documentation subnet for this isolated setup network.
-            if _CP and sys.platform == "Espressif":
-                from ipaddress import IPv4Address
-
-                ap_config = (radio.r.ipv4_address_ap, radio.r.ipv4_subnet_ap, radio.r.ipv4_gateway_ap)
-                addr = IPv4Address("192.0.2.1")
-                radio.r.set_ipv4_address_ap(ipv4=addr, netmask=IPv4Address("255.255.255.0"), gateway=addr)
-                ap_ip = radio.ap_address()
-            elif not _CP and sys.platform == "esp32":
-                ap_config = radio.ap.ifconfig()
-                ap_ip = "192.0.2.1"
-                radio.ap.ifconfig((ap_ip, "255.255.255.0", ap_ip, ap_ip))
+            ap_ip = self._start_ap(ap_name, ap_pass)
             url = self._open_sockets(ap_ip)
             ui = _make_ui(self.display_drv)
             if self.camera_qr is not None:
@@ -1611,55 +1633,106 @@ class _Setup:
             return None
         finally:
             _close_qr_decoder(decoder)
-            self._close_sockets()
-            try:
-                try:
-                    radio.stop_ap()
-                finally:
-                    if ap_config is not None:
-                        if _CP:
-                            addr, mask, gateway = ap_config
-                            radio.r.set_ipv4_address_ap(ipv4=addr, netmask=mask, gateway=gateway)
-                        else:
-                            radio.ap.ifconfig(ap_config)
-            except Exception as exc:
-                boarddev.log("wifi_manager", "stopping the setup access point failed.", exc, quiet=True)
+            self._close_hotspot()
             if ui is not None:
                 ui.close()
 
-    def _open_sockets(self, ap_ip):
+    def _start_ap(self, name, password):
+        radio = self.radio
+        self._ap_started = True  # start_ap can fail after enabling the interface.
+        ap_ip = radio.start_ap(name, password)
+        # Android can skip its HTTP probe when DNS returns a private IP.
+        # Use a documentation subnet for this isolated setup network.
+        if _CP and sys.platform == "Espressif":
+            from ipaddress import IPv4Address
+
+            self._ap_config = (radio.r.ipv4_address_ap, radio.r.ipv4_subnet_ap, radio.r.ipv4_gateway_ap)
+            addr = IPv4Address("192.0.2.1")
+            radio.r.set_ipv4_address_ap(ipv4=addr, netmask=IPv4Address("255.255.255.0"), gateway=addr)
+            ap_ip = radio.ap_address()
+        elif not _CP and sys.platform == "esp32":
+            self._ap_config = radio.ap.ifconfig()
+            ap_ip = "192.0.2.1"
+            radio.ap.ifconfig((ap_ip, "255.255.255.0", ap_ip, ap_ip))
+        return ap_ip
+
+    def _close_hotspot(self):
+        try:
+            self._close_sockets()
+        finally:
+            if self._ap_started:
+                self._ap_started = False
+                try:
+                    self._stop_ap()
+                except Exception as exc:
+                    boarddev.log("wifi_manager", "stopping the setup access point failed.", exc, quiet=True)
+
+    def _stop_ap(self):
+        radio = self.radio
+        try:
+            radio.stop_ap()
+        finally:
+            if self._ap_config is not None:
+                if _CP:
+                    addr, mask, gateway = self._ap_config
+                    radio.r.set_ipv4_address_ap(ipv4=addr, netmask=mask, gateway=gateway)
+                else:
+                    radio.ap.ifconfig(self._ap_config)
+                self._ap_config = None
+
+    def _open_sockets(self, ap_ip, external=False):
         import boardweb
         import netsockets
 
-        web = boardweb.start()
-        for route in web.routes:
-            if route.path == "/setup" or route.path.startswith("/setup/"):
+        web = boardweb.server()
+        borrowed = False
+        for route in web.routes if web is not None else ():
+            if not external and route.path.startswith("/setup/"):
                 handler = route.handler
                 owner = route.title or getattr(handler, "__name__", type(handler).__name__)
                 raise ValueError("Wi-Fi setup cannot start: %s is served by %s" % (route.path, owner))
-        self.ap_prefix = ap_ip.rsplit(".", 1)[0] + "."
-        self._portal_url = "http://%s%s/setup/" % (ap_ip, "" if web.port == 80 else ":%d" % web.port)
-        self.route = web.add("/setup", self._respond, max_body=2048)
+            if route.path == "/setup":
+                borrowed = True
+        if external and not borrowed:
+            raise ValueError("captive hotspot needs a registered /setup route")
 
         pool = netsockets.pool()
         self.dns = pool.socket(pool.AF_INET, pool.SOCK_DGRAM)
+        self._socket_cleanup.append(self.dns.close)
         self.dns.bind(pool.getaddrinfo("0.0.0.0", 53)[0][-1])
         self.dns.setblocking(False)
-        self._release_captive = web._temporary_captive(self._respond)
+
+        self.ap_prefix = ap_ip.rsplit(".", 1)[0] + "."
+        created = web is None
+        web = boardweb.start() if created else web
+        if not borrowed:
+            try:
+                self._socket_cleanup.append(web.add("/setup", self._respond, max_body=2048).remove)
+            except BaseException:
+                if created:
+                    web.close()
+                raise
+        self._portal_url = "http://%s%s/setup/" % (ap_ip, "" if web.port == 80 else ":%d" % web.port)
+        self._socket_cleanup.append(web._temporary_captive(self._redirect if borrowed else self._respond))
+        if external:
+            from multimer import every
+
+            timer = every(20, lambda timer: self._serve_dns(ap_ip), name="captive DNS")
+            self._socket_cleanup.append(timer.deinit)
         if _CP:
             boarddev.log("wifi_manager", "Setup portal listening on port %d." % web.port)
         return self._portal_url
 
+    def _redirect(self, req):
+        req.redirect(self._portal_url, 302)
+
     def _close_sockets(self):
-        if self._release_captive is not None:
-            self._release_captive()
-            self._release_captive = None
-        if self.route is not None:
-            self.route.remove()
-            self.route = None
-        if self.dns is not None:
-            self.dns.close()
-            self.dns = None
+        while self._socket_cleanup:
+            try:
+                self._socket_cleanup.pop()()
+            except Exception as exc:
+                boarddev.log("wifi_manager", "captive setup cleanup failed.", exc, quiet=True)
+        self.dns = None
 
     def _serve_dns(self, ap_ip):
         """Answer every name with the board, so phones open the setup page."""
@@ -1723,7 +1796,7 @@ class _Setup:
             return
         # Give Android a sign-in URL on the board's own origin.
         if req.method == "GET" and req.path in ("/generate_204", "/gen_204"):
-            req.redirect(self._portal_url, 302)
+            self._redirect(req)
             return
         req.reply(_page_form(self.seen, networks(), self.message), headers=no_store)
 
