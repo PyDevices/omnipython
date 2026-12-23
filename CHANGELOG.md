@@ -1,3 +1,14 @@
+## v0.10.0rc39 (2026-12-23)
+
+- gamekit: install input modules with mip (#1559)
+- gamekit: count play frames and scale the controls card (#1556)
+- Stack page: Setup runs on a board with no screen too (#1557)
+- SDLDisplay: reduce frame time in WSLg windows (#1554)
+- Library packages: pin audiodsp rc13, instruments rc8 and Apps rc31 (#1551)
+- gamekit: show a controls card before play (#1552)
+- Wi-Fi guide: set a board up with the Setup app (#1553)
+- gamekit: play mono sounds, and pip brings SDL2 on Linux (#1548)
+
 ## v0.10.0rc38 (2026-12-23)
 
 - SDLDisplay: clean up after partial initialization (#1547)
