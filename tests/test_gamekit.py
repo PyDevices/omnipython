@@ -1154,8 +1154,12 @@ class ControlsCard(unittest.TestCase):
             )
             display = FakeDisplay()
             with unittest.mock.patch.object(gamekit.screen.draw, "text", wraps=gamekit.screen.draw.text) as draw:
-                game = gamekit.run(str(script), display=display, touch=True, frames=1)
-            self.assertEqual(game.frames, 1)
+                game = gamekit.run(
+                    str(script), display=display, events=lambda: [ev.Quit(ev.QUIT)],
+                    touch=True, frames=1,
+                )
+            self.assertFalse(game.running)
+            self.assertEqual(game.frames, 0)
             self.assertEqual(display.shows, 1)
             labels = [call.args[0] for call in draw.call_args_list]
             self.assertEqual(labels, [
@@ -1163,16 +1167,42 @@ class ControlsCard(unittest.TestCase):
                 "Touches act as the arrows and space", "Press any key or tap to start",
             ])
 
-    def test_waiting_counts_toward_the_frame_limit(self):
+    def test_waiting_leaves_the_full_frame_limit_for_play(self):
         display = FakeDisplay()
         seen = []
+        key = ev.Key(ev.KEYDOWN, "space", gamekit.keys.SPACE, 0, 0, None)
+        batches = iter(([], [], [], [key]))
         game = gamekit.run({
             "WIDTH": 160, "HEIGHT": 120, "CONTROLS": [],
             "draw": lambda: seen.append("game"),
-        }, display=display, frames=3, fps=1000)
+        }, display=display, events=lambda: next(batches, None), frames=3, fps=1000)
         self.assertEqual(game.frames, 3)
+        self.assertEqual(display.shows, 4)
+        self.assertEqual(seen, ["game"] * 3)
+
+    def test_display_without_an_event_source_skips_the_card(self):
+        display = FakeDisplay()
+        seen = []
+        game = gamekit.run({
+            "CONTROLS": [("Space", "Fire")],
+            "draw": lambda: seen.append("game"),
+        }, display=display, frames=2, fps=1000)
+        self.assertEqual(seen, ["game", "game"])
+        self.assertEqual(game.frames, 2)
+        self.assertEqual(display.shows, 2)
+
+    def test_host_can_pass_a_dismissal_event_directly(self):
+        display = FakeDisplay()
+        game = gamekit.run({"CONTROLS": []}, display=display, events=lambda: [], start_loop=False)
+        self.addCleanup(game.close)
+        game.step()
+        game.step()
+        self.assertEqual(game.frames, 0)
         self.assertEqual(display.shows, 1)
-        self.assertEqual(seen, [])
+        game.handle_event(ev.Key(ev.KEYDOWN, "space", gamekit.keys.SPACE, 0, 0, None))
+        game.step()
+        self.assertEqual(game.frames, 1)
+        self.assertEqual(display.shows, 2)
 
     def test_game_without_controls_draws_immediately(self):
         seen = []
@@ -1195,16 +1225,20 @@ class ControlsCard(unittest.TestCase):
                     "on_mouse_down": lambda button: seen.append(button),
                     "update": lambda dt: seen.append("update"),
                     "draw": lambda: seen.append("draw"),
-                }, display=display, events=lambda batches=batches: next(batches), touch=True, start_loop=False)
+                }, display=display, events=lambda batches=batches: next(batches),
+                    touch=True, frames=1, start_loop=False)
                 self.addCleanup(game.close)
                 self.assertEqual(display.shows, 0)
                 game.step()
                 self.assertEqual(seen, [])
+                self.assertEqual(game.frames, 0)
                 game.step()
                 self.assertEqual(seen, ["draw"])
+                self.assertEqual(game.frames, 1)
                 self.assertFalse(gamekit.keyboard.space)
                 game.step()
                 self.assertEqual(seen, ["draw", gamekit.keys.SPACE, "update", "draw"])
+                self.assertEqual(game.frames, 2)
 
     def test_malformed_controls_raise_before_opening_the_display(self):
         for controls in (None, "Arrows", [("Arrows",)], [("Arrows", 1)], ["ab"]):
@@ -2267,6 +2301,25 @@ class BrowserLoop(unittest.TestCase):
         self.assertFalse(hasattr(builtins, "Actor"))
         self.timers[0].fire()
         self.assertEqual(game.frames, 2)
+
+    def test_waiting_on_the_card_leaves_the_browser_frame_limit_for_play(self):
+        key = ev.Key(ev.KEYDOWN, "space", gamekit.keys.SPACE, 0, 0, None)
+        batches = iter(([], [], [key]))
+        display = FakeDisplay()
+        game = gamekit.run({"CONTROLS": []}, display=display,
+                           events=lambda: next(batches, None), frames=2)
+        timer = self.timers[0]
+        self.addCleanup(game.close)
+        for _ in range(3):
+            timer.fire()
+        self.assertEqual(game.frames, 0)
+        self.assertEqual(display.shows, 1)
+        self.assertTrue(timer.alive)
+        timer.fire()
+        timer.fire()
+        self.assertEqual(game.frames, 2)
+        self.assertEqual(display.shows, 3)
+        self.assertFalse(timer.alive)
 
     def test_input_events_reach_the_hooks_on_the_next_frame(self):
         seen = []

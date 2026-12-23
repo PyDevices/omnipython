@@ -172,6 +172,8 @@ def _read_controls(namespace):
 def _draw_controls(title, rows, touch):
     width, height = screen.width, screen.height
     scale = screen.canvas.scale
+    # Keep the original layout through 320x240 and grow with the usable game area.
+    size_scale = max(1, min(width / 320, height / 240))
     margin = max(2, min(width, height) // 16)
     gap = max(3, margin // 2)
     left, right = 2 * margin, width - 2 * margin
@@ -183,16 +185,17 @@ def _draw_controls(title, rows, touch):
     if touch:
         footer.insert(0, ("Touches act as the arrows and space", (181, 199, 219)))
     footer_width = width - 2 * margin - 4
-    font = get_font(screen.base, None, 10 * scale)
+    footer_size = 10 * size_scale
+    font = get_font(screen.base, None, footer_size * scale)
     footer_heights = [font.line_height * len(wrap(font, text, int(footer_width * scale))) / scale
                       for text, _ in footer]
     footer_height = sum(footer_heights) + len(footer) * gap
-    row_height = min(32, max(8 / scale, (height - 2 * margin - footer_height) / (len(rows) + 2)))
+    row_height = min(32 * size_scale, max(8 / scale, (height - 2 * margin - footer_height) / (len(rows) + 2)))
     top = max(margin, (height - (len(rows) + 2) * row_height - footer_height) / 2)
 
     def font_size(space, chars, size):
         # Bitmap glyphs come in multiples of eight physical pixels.
-        units = min(int(size * scale / 10), int(row_height * scale / 8),
+        units = min(int(size * size_scale * scale / 10), int(row_height * scale / 8),
                     int(space * scale / (8 * max(1, chars))))
         return 10 * max(1, units) / scale
 
@@ -216,12 +219,14 @@ def _draw_controls(title, rows, touch):
     y += row_height / 2
     for (text, color), text_height in zip(footer, footer_heights):
         y += gap
-        draw.text(text, midtop=(middle, y), fontsize=10, width=footer_width, align="center", color=color)
+        draw.text(text, midtop=(middle, y), fontsize=footer_size, width=footer_width, align="center", color=color)
         y += text_height
 
 
 class Game:
     """One running Pygame Zero script.
+
+    ``frames`` counts presented game frames. It stays at zero while the controls card is open.
 
     Args:
         namespace (dict): The script's globals. Missing built-in names are added to it.
@@ -261,6 +266,7 @@ class Game:
         self._last = 0
         self._detached = False
         self._controls = None
+        self._card_presented = False
         self._start_requested = False
         for name, obj in builtins_for_game().items():
             namespace.setdefault(name, obj)
@@ -302,6 +308,8 @@ class Game:
                     _restore_pygame_modules(game_pygame)
         if self.events is None:
             self.events = getattr(self.display, "get_events", None)
+        if self.events is None:
+            self._controls = None
         self._direct = _direct_buffer(self.display)
         self.canvas = Canvas(width, height, self.display.width, self.display.height, self._direct)
         self.canvas.fb.fill(0)
@@ -398,7 +406,7 @@ class Game:
     def update(self, dt):
         """Run one frame of game logic: input, timers, animation, then the script's ``update``."""
         if self._controls is not None:
-            if self.frames:
+            if self._card_presented:
                 self.poll_events()
                 if self._start_requested and self.running:
                     # Finish the entire batch before starting, including any emulated mouse click.
@@ -428,15 +436,16 @@ class Game:
                 self._accum = 0.0
 
     def draw(self):
-        """Present a frame of the controls card or call the script's ``draw``."""
+        """Present the controls card once, or draw and count one game frame."""
         if self._controls is not None:
-            if self.frames:
-                # The card is static. Keep the last image while waiting for input.
-                self.frames += 1
+            if self._card_presented:
                 return
             _draw_controls(str(self.ns.get("TITLE", "gamekit")), self._controls, self.touch)
-        else:
-            self._hook("draw")
+            self.canvas.bars()
+            self.present()
+            self._card_presented = True
+            return
+        self._hook("draw")
         self.canvas.bars()
         self.present()
         self.frames += 1
@@ -461,7 +470,12 @@ class Game:
             show()
 
     def step(self, dt=FIXED_STEP):
-        """Do one update and one draw. For tests, and for a host that owns the loop."""
+        """Advance the game once when the host owns the loop.
+
+        The first step shows the controls card if present. Later steps poll for dismissal.
+        The dismissal step draws the first game frame, and game logic starts on the next step.
+        The host decides when to stop stepping, regardless of the automatic loop's frame limit.
+        """
         self.start()
         self.update(dt)
         self.draw()
@@ -483,7 +497,10 @@ class Game:
         return self.start()
 
     def mainloop(self, frames=None):
-        """Run until the window closes, ``exit()`` is called or the frame limit is reached.
+        """Run until the window closes, ``exit()`` is called or the game frame limit is reached.
+
+        An open controls card waits for an input or quit event. The game starts
+        immediately if it has no event source.
 
         In a browser page this returns at once: the page keeps the thread, and the game draws one
         frame at a time from its timer until it ends. Check ``running`` to see whether it has.
@@ -663,6 +680,9 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
 
     A script's optional ``CONTROLS`` list of ``(control, action)`` string pairs
     is shown on its first frame and dismissed by a key press, click or tap.
+    The game skips the card if neither ``events`` nor the display supplies an
+    event callback. In headless tests with an event source, supply a dismissal
+    or quit event to end the wait.
 
     Args:
         target (str | module | dict): A path to the script, a module, or a namespace dict.
@@ -672,7 +692,7 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
         touch (bool): Treat touches as the arrows and space.
         base (str | None): Folder holding ``images/`` and friends, the script's folder if omitted.
         fps (int): Frames a second to aim for.
-        frames (int | None): Stop after this many frames, including time spent on the controls card.
+        frames (int | None): Stop the automatic loop after this many game frames.
         pygame (module | None): A module to offer scripts as ``import pygame``. On desktop CPython,
             the default supplies gamekit's pygame stand-in.
         start_loop (bool): False returns the `Game` before its first frame, so a host can step it.

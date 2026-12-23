@@ -38,6 +38,8 @@ def builtins_for_game():
 class Game:
     """One running Pygame Zero script.
 
+    ``frames`` counts presented game frames. It stays at zero while the controls card is open.
+
     Args:
         namespace (dict): The script's globals. Missing built-in names are added to it.
         base (str): The folder holding ``images/``, ``sounds/``, ``music/`` and ``fonts/``.
@@ -72,17 +74,25 @@ class Game:
     def update(self, dt) -> None:
         """Run one frame of game logic: input, timers, animation, then the script's ``update``."""
     def draw(self) -> None:
-        """Present a frame of the controls card or call the script's ``draw``."""
+        """Present the controls card once, or draw and count one game frame."""
     def present(self) -> None:
         """Send the canvas to the display."""
     def step(self, dt=...) -> None:
-        """Do one update and one draw. For tests, and for a host that owns the loop."""
+        """Advance the game once when the host owns the loop.
+
+        The first step shows the controls card if present. Later steps poll for dismissal.
+        The dismissal step draws the first game frame, and game logic starts on the next step.
+        The host decides when to stop stepping, regardless of the automatic loop's frame limit.
+        """
     def close(self) -> None:
         """Take the game names back out of ``builtins`` and stop any browser timer."""
     def go(self):
         """What ``pgzrun.go()`` does: run the loop, or just open the display if ``run`` was told not to loop."""
     def mainloop(self, frames=None):
-        """Run until the window closes, ``exit()`` is called or the frame limit is reached.
+        """Run until the window closes, ``exit()`` is called or the game frame limit is reached.
+
+        An open controls card waits for an input or quit event. The game starts
+        immediately if it has no event source.
 
         In a browser page this returns at once: the page keeps the thread, and the game draws one
         frame at a time from its timer until it ends. Check ``running`` to see whether it has.
@@ -95,6 +105,9 @@ def run(target, display=None, events=None, touch: bool = False, base=None, fps: 
 
     A script's optional ``CONTROLS`` list of ``(control, action)`` string pairs
     is shown on its first frame and dismissed by a key press, click or tap.
+    The game skips the card if neither ``events`` nor the display supplies an
+    event callback. In headless tests with an event source, supply a dismissal
+    or quit event to end the wait.
 
     Args:
         target (str | module | dict): A path to the script, a module, or a namespace dict.
@@ -104,7 +117,7 @@ def run(target, display=None, events=None, touch: bool = False, base=None, fps: 
         touch (bool): Treat touches as the arrows and space.
         base (str | None): Folder holding ``images/`` and friends, the script's folder if omitted.
         fps (int): Frames a second to aim for.
-        frames (int | None): Stop after this many frames, including time spent on the controls card.
+        frames (int | None): Stop the automatic loop after this many game frames.
         pygame (module | None): A module to offer scripts as ``import pygame``, for a desktop
             where the real pygame would get in the way.
         start_loop (bool): False returns the `Game` before its first frame, so a host can step it.
