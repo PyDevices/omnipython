@@ -253,8 +253,8 @@ the scan, or **Other network...** for a hidden one, and type its password.
 a password of its own. The screen shows two QR codes: one joins the hotspot,
 the other opens the Setup page. On an ESP32 that's `http://192.0.2.1/setup/`;
 other chips use the address `wifi_manager.start_hotspot()` reports. The REPL
-prints the same name, password and address. The page has the same three steps. Press **Back to
-Setup** on the board to close the hotspot.
+prints the same name, password and address. The page has the same three
+steps. Press **Back to Setup** on the board to close the hotspot.
 
 **A board with no screen.** With Setup installed and no network it can join,
 the board starts that hotspot and Bluetooth Improv at boot and prints the
@@ -264,9 +264,9 @@ starts Home without a reset.
 
 **The Setup page's password.** `/setup/` asks for the board's remote password,
 `OMNIPYTHON_REMOTE_PASSWORD` or the one in `webrepl_cfg.py`, with any username. A
-board with neither set leaves `/setup/` open for the first 15 minutes after boot,
-then asks, so reset the board to open it again. Set a password before you
-leave the board on a network you share.
+board with neither set leaves `/setup/` open for the first 15 minutes after
+boot, then refuses every request until you set a password or reset the board.
+Set a password before you leave the board on a network you share.
 
 **Limits.** Android's sign-in sheet, the one a phone opens by itself after
 joining the hotspot, can't answer the password prompt and shows an error. Open
