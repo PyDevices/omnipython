@@ -1,3 +1,8 @@
+## v0.10.0rc45 (2026-12-23)
+
+- wifi_manager: a CircuitPython hotspot drops the station so phones can join (#1576)
+- Library packages: pin Apps rc33 (#1577)
+
 ## v0.10.0rc44 (2026-12-23)
 
 - gamekit-compat: Cavern, Memory, Stars and Tron run on MicroPython boards (#1574)
