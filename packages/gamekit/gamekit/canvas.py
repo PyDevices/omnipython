@@ -469,11 +469,11 @@ class Canvas:
             opacity (int): 0 to 255.
             flip (tuple | None): ``(horizontal, vertical)``.
         """
-        self.sync()
         if self._blend is None:
             self._blend = self._probe_blend()
         if not self._blend:
             return False
+        self.sync()
         rad = math.radians(degrees)
         bw = bitmap.w * scale
         bh = bitmap.h * scale

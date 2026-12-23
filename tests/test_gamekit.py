@@ -1733,7 +1733,10 @@ class BlitBlend(unittest.TestCase):
 
     def test_it_declines_without_the_method(self):
         self.canvas._blend = False
+        front = bytearray(self.canvas.buf)
+        self.canvas._sync_from = front
         self.assertFalse(self.canvas.blit_turned(self.square(), 20, 20, 2.0, 30, 255))
+        self.assertIs(self.canvas._sync_from, front)
         self.assertEqual(self.calls, [])
 
     def test_an_actor_turned_uses_the_native_path_and_matches_the_baked_one(self):
