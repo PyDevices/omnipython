@@ -87,7 +87,11 @@ def _islice(iterable, *args):
         step = args[2]
     if start < 0 or (stop is not None and stop < 0) or step < 1:
         raise ValueError("islice bounds must be non-negative and step at least 1")
-    items = iter(iterable)
+    return _islice_items(iter(iterable), start, stop, step)
+
+
+def _islice_items(items, start, stop, step):
+    """Yield for ``_islice``, which has checked its arguments already so a bad one fails at the call."""
     skipped = 0
     try:
         while stop is None or start < stop:

@@ -691,6 +691,62 @@ def _ours(name):
         return False
 
 
+_FINISH_LINES = ("@finish", "@enum.finish")
+_ENUM_HEADS = ("(Enum):", "(IntEnum):", "(enum.Enum):", "(enum.IntEnum):")
+
+
+_NAME_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+
+
+def _member_names(lines, at):
+    """Return the names assigned in the body of the class on ``lines[at]``, in the order written."""
+    names = []
+    indent = None
+    for line in lines[at + 1:]:
+        body = line.lstrip()
+        if not body or body.startswith("#"):
+            continue
+        depth = len(line) - len(body)
+        if indent is None:
+            indent = depth
+        if depth < indent:
+            break
+        name = body.split("=", 1)[0].strip() if depth == indent and "=" in body and "==" not in body else ""
+        if name and not name[0].isdigit() and all(c in _NAME_CHARS for c in name):
+            names.append(name)
+    return tuple(names)
+
+
+def _enum_source(source, namespace):
+    """Return ``source`` with each top-level Enum class finished, on a port with no metaclasses.
+
+    Where ``enum`` is gamekit-compat's, a class isn't iterable until finished, so the game would stop at
+    ``for d in Direction``. A decorator line goes above each ``class X(Enum):``, and ``namespace`` gets its
+    function. The decorator takes the blank line above a class, or the bare ``@finish`` there,
+    so traceback line numbers hold. A class under any other decorator is left to it. Other ports
+    and scripts with no Enum class get ``source`` back unchanged.
+    """
+    lines = source.split("\n")
+    marks = [n for n, line in enumerate(lines) if line.startswith("class ") and line.rstrip().endswith(_ENUM_HEADS) and (not lines[n - 1].startswith("@") or lines[n - 1].strip() in _FINISH_LINES)]
+    if not marks:
+        return source
+    try:
+        import enum
+    except ImportError:
+        return source
+    finish = getattr(enum, "_iterable", None)
+    if finish is None:
+        return source
+    namespace["_gamekit_enum"] = finish
+    for n in reversed(marks):
+        mark = "@_gamekit_enum(%r)" % (_member_names(lines, n),)
+        if n and (not lines[n - 1].strip() or lines[n - 1].strip() in _FINISH_LINES):
+            lines[n - 1] = mark
+        else:
+            lines.insert(n, mark)
+    return "\n".join(lines)
+
+
 def _install_pgz_modules(game_go):
     """Put gamekit's ``pgzrun`` and ``pgzero`` stand-ins on ``sys.modules`` for this run.
 
@@ -798,7 +854,7 @@ def _run(target, display=None, events=None, touch=False, base=None, fps=60, fram
         if isinstance(target, str):
             if desktop:
                 _audio.engine._hold_output(game)
-            exec(compile(source, path, "exec"), namespace)  # noqa: S102 - running the game script is the point
+            exec(compile(_enum_source(source, namespace), path, "exec"), namespace)  # noqa: S102 - running the game script is the point
         if start_loop and not game.started:
             game.mainloop(frames)
         elif start_loop is False:

@@ -2861,6 +2861,53 @@ print("DIRECT", disp.shown, storage.get("best"), ticks[0])
 """
 
 
+class EnumSource(unittest.TestCase):
+    """``_enum_source`` decorates top-level Enum classes with the member order the script wrote."""
+
+    def run_it(self, source):
+        from gamekit import runner
+
+        stub = type("Enum", (), {"_iterable": staticmethod(lambda names: names)})
+        ns = {}
+        with patch.dict(sys.modules, {"enum": stub}):
+            return runner._enum_source(source, ns), ns
+
+    def test_marks_each_enum_class_with_its_names_in_order(self):
+        src = "class A(Enum):\n    Z = 1\n    # c\n    B = 2\n\n    def f(self, x=3):\n        return x == 1\n\nclass B(IntEnum):\n    Q = 1\n"
+        out, ns = self.run_it(src)
+        self.assertEqual(out.split("\n")[0], "@_gamekit_enum(('Z', 'B'))")
+        self.assertIn("@_gamekit_enum(('Q',))\nclass B(IntEnum):", out)
+        self.assertIn("_gamekit_enum", ns)
+
+    def test_a_blank_line_above_the_class_takes_the_decorator_so_line_numbers_hold(self):
+        src = "X = 1\n\n\nclass A(Enum):\n    Z = 1\n\n\nclass B(Enum):\n    Y = 2\n"
+        out, _ = self.run_it(src)
+        self.assertEqual(len(out.split("\n")), len(src.split("\n")))
+        self.assertEqual(out.split("\n")[2], "@_gamekit_enum(('Z',))")
+        self.assertEqual(out.split("\n")[3], "class A(Enum):")
+        self.assertEqual(out.split("\n")[6], "@_gamekit_enum(('Y',))")
+        self.assertEqual(len(self.run_it("X = 1\nclass A(Enum):\n    Z = 1\n")[0].split("\n")), 5)
+
+    def test_leaves_decorated_and_plain_classes_alone(self):
+        src = "@other\nclass A(Enum):\n    Z = 1\nclass B:\n    Y = 2\n"
+        self.assertEqual(self.run_it(src)[0], src)
+
+    def test_a_bare_finish_above_the_class_is_replaced_in_place(self):
+        src = "X = 1\n  \n@finish\nclass A(Enum):\n    Z = 1\n@enum.finish\nclass B(Enum):\n    Y = 2\n"
+        out, _ = self.run_it(src)
+        self.assertEqual(
+            out.split("\n")[2:8],
+            ["@_gamekit_enum(('Z',))", "class A(Enum):", "    Z = 1", "@_gamekit_enum(('Y',))", "class B(Enum):", "    Y = 2"],
+        )
+        self.assertEqual(len(out.split("\n")), len(src.split("\n")))
+
+    def test_a_real_enum_module_leaves_the_source_alone(self):
+        from gamekit import runner
+
+        src = "class A(Enum):\n    Z = 1\n"
+        self.assertEqual(runner._enum_source(src, {}), src)
+
+
 class MicroPythonGame(unittest.TestCase):
     """A whole Pygame Zero game run headless on the Unix MicroPython port."""
 
@@ -2893,6 +2940,15 @@ class MicroPythonGame(unittest.TestCase):
         extra = next(ln for ln in lines if ln.startswith("EXTRA")).split()
         # The PNG's second pixel column is transparent, the WAV is 100 ms, and the Enum works unmetaclassed.
         self.assertEqual(extra[1:], ["255", "0", "100", "PLAY", "2", "True"])
+
+    def test_unfinished_enum_iterates_like_snake_needs(self):
+        lines = self.run_script({"enums.py": MP_ENUMS.replace("GAME", repr(MP_ENUM_GAME), 1), "dummy": ""}, "enums.py")
+        self.assertIn("ENUMS [(1, 0), (0, -1)] 3 UP True (-1, 0) True 0 3", lines)
+
+    def test_a_finished_enum_iterates_too(self):
+        game = MP_ENUM_GAME.replace("class Direction", "@finish\nclass Direction").replace("from enum import Enum", "from enum import Enum, finish")
+        lines = self.run_script({"enums.py": MP_ENUMS.replace("GAME", repr(game), 1)}, "enums.py")
+        self.assertIn("ENUMS [(1, 0), (0, -1)] 3 UP True (-1, 0) True 0 3", lines)
 
     def test_pgzrun_fills_what_games_import_and_check(self):
         lines = self.run_script({"gaps.py": MP_GAPS}, "gaps.py")
@@ -2945,6 +3001,43 @@ print("VERSION", pgzero.__version__ == "1.2.1", "1.2.1" == pgzero.__version__, p
 print("GAPS", sorted(cards) == list(range(12)), hypot(3, 4), list(trail), sys.version_info >= (3, 5), parts >= [1, 2])
 """
 
+
+MP_ENUMS = """
+import gamekit
+
+
+class Disp:
+    width = 160
+    height = 120
+
+    def blit_rect(self, buf, x, y, w, h):
+        pass
+
+
+open("enum_game.py", "w").write(GAME)
+g = gamekit.run("enum_game.py", display=Disp(), start_loop=False, base=".")
+d = g.ns["Direction"]
+print("ENUMS", [m.value for m in list(d)[:2]], len(d), d["UP"].name, d.UP in d, g.ns["FROM_KEY"][1].value,
+      d.RIGHT.opposite() is d.LEFT, g.ns["SUM"], len(d.__members__))
+"""
+
+MP_ENUM_GAME = """
+from enum import Enum
+
+
+class Direction(Enum):
+    RIGHT = (1, 0)
+    UP = (0, -1)
+    LEFT = (-1, 0)
+
+    def opposite(self):
+        x, y = self.value
+        return Direction((-x, -y))
+
+
+FROM_KEY = {1: Direction.LEFT}
+SUM = sum(d.value[0] for d in Direction)
+"""
 
 MP_ISLICE = """
 import pgzrun

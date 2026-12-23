@@ -107,6 +107,44 @@ class Enum:
         return hash(self._name_)
 
 
+class _EnumClass:
+    """Stands in for a finished enum class where there are no metaclasses, so ``for d in State`` works.
+
+    A class can't be iterable there, so the name is bound to this wrapper instead: it iterates, has
+    a length, answers ``State(1)`` and ``State["MENU"]``, and hands any other name to the class.
+    """
+
+    def __init__(self, cls):
+        self._cls = cls
+
+    def __getattr__(self, name):
+        return getattr(self._cls, name)
+
+    def __iter__(self):
+        return iter(self._cls._members_)
+
+    def __len__(self):
+        return len(self._cls._members_)
+
+    def __contains__(self, item):
+        for member in self._cls._members_:
+            if member is item:
+                return True
+        return False
+
+    def __call__(self, value):
+        return self._cls(value)
+
+    def __getitem__(self, name):
+        for member in self._cls._members_:
+            if member._name_ == name:
+                return member
+        raise KeyError(name)
+
+    def __repr__(self):
+        return repr(self._cls)
+
+
 def _has_metaclasses():
     """Say whether this port can subclass a class made by a metaclass."""
     try:
@@ -136,10 +174,25 @@ else:
 
         Put it above each ``Enum`` or ``IntEnum`` subclass: ``State.MENU.name``, ``State.MENU.value``,
         ``State(1)`` and ``State.__members__`` then work. ``list(State)``, ``len(State)``,
-        ``member in State`` and ``State["MENU"]`` need a metaclass, so they don't.
+        ``member in State`` and ``State["MENU"]`` need a metaclass, so they don't: `gamekit.run`
+        gets them by finishing each enum class through `_iterable` as it loads a game.
         """
         _fill(cls, {key: cls.__dict__[key] for key in _plain_names(cls.__dict__)})
         return cls
+
+    def _iterable(names):
+        """Return a decorator that finishes a class and wraps it so it iterates, members in ``names`` order.
+
+        A class body's names come back in no set order here, so the caller reads them from the source.
+        """
+
+        def decorate(cls):
+            finish(cls)
+            members = cls._members_
+            members.sort(key=lambda member: names.index(member._name_) if member._name_ in names else len(names))
+            return _EnumClass(cls)
+
+        return decorate
 
 
 class IntEnum(Enum):
