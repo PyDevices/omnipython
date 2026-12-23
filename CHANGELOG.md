@@ -1,3 +1,8 @@
+## v0.10.0rc38 (2026-12-23)
+
+- SDLDisplay: clean up after partial initialization (#1547)
+- PGDisplay: present RGB565 frames with a bulk copy (#1546)
+
 ## v0.10.0rc37 (2026-12-23)
 
 - gamekit: run Pygame Zero games with its own pygame on desktop (#1543)
