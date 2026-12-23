@@ -163,6 +163,12 @@ took about 12 minutes with the console showing and 7 with it off.
 
 ## System prerequisites (desktop)
 
+On Debian, Ubuntu or WSL, `python -m venv` needs the venv package first:
+
+```bash
+sudo apt install python3-venv
+```
+
 On Linux (including WSL), the CPython pip install brings SDL2 on x86-64, Arm64
 and 32-bit x86 systems that support the manylinux wheel. If the wheel cannot
 load or you use MicroPython's SDL backend, install your distribution's SDL2
