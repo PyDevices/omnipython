@@ -233,6 +233,8 @@ class Canvas:
         self.buf = None
         self.fb = None
         self._sync_from = None
+        self._barred = []
+        self._spilled = False
         self.rebind(buf if buf is not None else bytearray(self.screen_w * self.screen_h * 2))
         self.letterboxed = self.out_w != self.screen_w or self.out_h != self.screen_h
         self._blend = None
@@ -289,10 +291,24 @@ class Canvas:
         """Say the whole logical canvas is about to be repainted, so the old picture isn't needed."""
         self._sync_from = None
 
+    def _spill(self, x, y, w, h):
+        """Note a device rectangle just drawn that may reach the bars, so `bars` paints them again."""
+        if x < self.ox or y < self.oy or x + w > self.ox + self.out_w or y + h > self.oy + self.out_h:
+            self._spilled = True
+
     def bars(self):
-        """Paint the letterbox bars black."""
+        """Paint the letterbox bars black, unless this buffer's are still black.
+
+        A buffer keeps its bars until a draw reaches past the logical canvas. The two buffers of a
+        double-buffered display are each painted once, and then again only after such a draw.
+        """
         if not self.letterboxed:
             return
+        buf = self.buf
+        if not self._spilled and any(done is buf for done in self._barred):
+            return
+        self._spilled = False
+        self._barred = [done for done in self._barred if done is not buf][-1:] + [buf]
         fb = self.fb
         sw, sh = self.screen_w, self.screen_h
         if self.oy:
@@ -354,6 +370,7 @@ class Canvas:
         c = to565(r, g, b)
         ax, ay, bx, by = self.dx(x0), self.dy(y0), self.dx(x1), self.dy(y1)
         thick = max(1, self.ds(width))
+        self._spill(min(ax, bx) - thick, min(ay, by) - thick, abs(bx - ax) + 2 * thick, abs(by - ay) + 2 * thick)
         steep = abs(by - ay) > abs(bx - ax)
         for k in range(thick):
             off = k - thick // 2
@@ -368,6 +385,7 @@ class Canvas:
         r, g, b, _ = rgba(color)
         c = to565(r, g, b)
         dx, dy, dw, dh = self.device_rect(x, y, w, h)
+        self._spill(dx, dy, dw, dh)
         for k in range(max(1, self.ds(width))):
             if dw - 2 * k <= 0 or dh - 2 * k <= 0:
                 break
@@ -379,6 +397,7 @@ class Canvas:
         r, g, b, _ = rgba(color)
         c = to565(r, g, b)
         cx, cy, rad = self.dx(x), self.dy(y), self.ds(radius)
+        self._spill(cx - rad, cy - rad, 2 * rad + 1, 2 * rad + 1)
         if filled:
             self.fb.circle(cx, cy, rad, c, True)
             return
@@ -402,6 +421,7 @@ class Canvas:
         if clipped is None:
             return
         sx, sy, cw, ch = clipped
+        self._spill(x + sx, y + sy, cw, ch)
         rows = isinstance(rgb, list)
         if not rows:
             colour = to565(*rgb[:3])
