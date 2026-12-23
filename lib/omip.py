@@ -1693,12 +1693,14 @@ def _finish_swap(libs):
 
 
 def _carry_out(note):
-    """Put each staged copy the note names in its place, remove each file it says goes, then remove it.
+    """Put staged copies in place and remove stale files and empty packages.
 
     Each step can run again: a copy already in place has no staged copy left,
-    and a file already removed is skipped. So a reset during this finishes
-    the next time too.
+    and a file or folder already removed is skipped. The note stays until
+    the end so a reset during this finishes the next time too.
     """
+    prefix = _record_file(note).rpartition("/")[0] + "/"
+    folders = set()
     with open(note) as f:
         for line in f:
             path = line.rstrip("\n")[1:]
@@ -1707,6 +1709,18 @@ def _carry_out(note):
                     _replace(path, path[: -len(".part")])
             elif line[0] == "-":
                 _remove(path)
+                if path.endswith(("/__init__.py", "/__init__.mpy")):
+                    folder = _record_file(path).rpartition("/")[0]
+                    if folder.startswith(prefix) and folder != prefix + RECORDS:
+                        folders.add(folder)
+    # The initializer in the note still identifies the package on replay,
+    # even if the reset happened after the file was removed.
+    for folder in sorted(folders, reverse=True):
+        if not (_MP or _CP):
+            real_target = os.path.realpath(prefix).replace(os.sep, "/").rstrip("/") + "/"
+            if not os.path.realpath(folder).replace(os.sep, "/").startswith(real_target):
+                continue
+        _prune(folder, folder.rpartition("/")[0])
     os.remove(note)
 
 
