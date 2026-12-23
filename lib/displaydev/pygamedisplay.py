@@ -8,6 +8,7 @@ displaydev.pygamedisplay
 
 import boarddev
 
+import sys
 import time
 
 import pygame as pg
@@ -440,13 +441,60 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
         Blit a buffer into the logical framebuffer.  Compositing is deferred until ``show()``.
         """
 
+        if (
+            self.color_depth == 16
+            and sys.byteorder == "little"
+            and self._buffer.get_masks() == (0xF800, 0x07E0, 0x001F, 0)
+            and type(buffer) in (bytes, bytearray, memoryview)
+            and isinstance(x, int)
+            and isinstance(y, int)
+            and isinstance(w, int)
+            and isinstance(h, int)
+            and w > 0
+            and h > 0
+        ):
+            with memoryview(buffer) as pixels:
+                if pixels.ndim == 1 and pixels.format == "B" and len(pixels) >= w * h * 2:
+                    self._blit_rgb565(pixels, x, y, w, h)
+                else:
+                    self._blit_colors(buffer, x, y, w, h)
+        else:
+            self._blit_colors(buffer, x, y, w, h)
+        self._render_dirty = True
+        return (x, y, w, h)
+
+    def _blit_rgb565(self, pixels, x, y, w, h):
+        # The surface clip uses actual surface coordinates, even after rotation.
+        clip = self._buffer.get_clip()
+        left, top = max(x, clip.left), max(y, clip.top)
+        right, bottom = min(x + w, clip.right), min(y + h, clip.bottom)
+        if left >= right or top >= bottom:
+            return
+
+        source_pitch = w * 2
+        surface_pitch = self._buffer.get_pitch()
+        source_start = (top - y) * source_pitch + (left - x) * 2
+        surface_start = top * surface_pitch + left * 2
+        row_bytes = (right - left) * 2
+        rows = bottom - top
+
+        with memoryview(self._buffer.get_buffer()) as surface:
+            if row_bytes == source_pitch == surface_pitch:
+                count = rows * row_bytes
+                surface[surface_start : surface_start + count] = pixels[source_start : source_start + count]
+            else:
+                for _ in range(rows):
+                    surface[surface_start : surface_start + row_bytes] = pixels[source_start : source_start + row_bytes]
+                    surface_start += surface_pitch
+                    source_start += source_pitch
+
+    def _blit_colors(self, buffer, x, y, w, h):
+        # RGB triples and other color sequences need pygame's pixel mapping.
         for i in range(h):
             for j in range(w):
                 pixel_index = (i * w + j) * self._bytes_per_pixel
                 color = color_rgb(buffer[pixel_index : pixel_index + self._bytes_per_pixel])
                 self._buffer.set_at((x + j, y + i), color)
-        self._render_dirty = True
-        return (x, y, w, h)
 
     def fill_rect(self, x: int, y: int, w: int, h: int, c: int):
         """

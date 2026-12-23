@@ -160,14 +160,13 @@ Backends use several patterns to map **565 API input** to **native storage**:
 |---------|-------|-------------|
 | **Bitwise expand** | `color_rgb()` | Per-color 565 → `(r,g,b)`; fills and single pixels |
 | **One JavaScript call** | **PSDisplay**, **WorkerDisplay** | The whole RGB565 buffer goes to JavaScript once and is expanded to RGBA there for `putImageData` (`_webcanvas.blit565`); a per-pixel loop through the Pyodide bridge took about 2 s for a 1280x720 frame |
-| **Python pixel loop** | **PGDisplay** blit, **JNDisplay** blit | Per pixel: read 2 bytes → `color_rgb` → `set_at` / PIL `point` |
+| **Python pixel loop** | **PGDisplay** for other input layouts, **JNDisplay** blit | Per pixel: `color_rgb` → `set_at` / PIL `point` |
+| **Packed 565 copy** | **PGDisplay** with matching RGB565 storage | Copy the rectangle or its clipped rows directly to the surface buffer |
 | **Zero-copy passthrough** | **SDLDisplay** at 16 bpp | `SDL_UpdateTexture` with 565 pitch — buffer format matches texture |
 | **Raw 565 pack** | **BusDisplay**, **FBDisplay** | `(c & 0xFFFF).to_bytes(2, …)` — no expand |
 
 Not yet centralized in `displaydev`, but useful for future shared helpers:
 
-- **`frombuffer` + blit** (Pygame) — `pg.image.frombuffer(buf, (w,h), "RGB565")`
-  then `dest.blit(src, (x,y))` for **16-in / 16-stored** without a Python loop
 - **Row expand** — convert one row of 565 to RGB/RGBA, bulk-write
 - **Component mini-LUTs** — small 5/6/5-bit tables (~128 bytes) instead of 256 KB
 
@@ -177,7 +176,7 @@ Not yet centralized in `displaydev`, but useful for future shared helpers:
 |---------|-------------|-----------|-----------|
 | **SDLDisplay** (16) | RGB565 texture | Zero-copy upload | Throughput on large blits; matches app buffers |
 | **SDLDisplay** fill | Same texture | `color_rgb` → SDL RGB draw | Draw API expects 8-bit RGB |
-| **PGDisplay** | Pygame surface (default 16) | Per-pixel `set_at` loop | Simple; partial `renderRect`; room to switch to `frombuffer`+`blit` |
+| **PGDisplay** | Pygame surface (default 16) | Copy little-endian RGB565 bytes into a matching surface | Whole-row spans can use one copy. Partial or padded rows use the surface pitch. |
 | **PSDisplay**, **WorkerDisplay** | Canvas RGBA | One JS call → `ImageData` | Browser API requires RGBA bytes; the bridge is the cost, so cross it once |
 | **JNDisplay** | PIL RGB | Loop → `pixel` | Present is PNG-bound; blit speed secondary |
 | **PixelDisplay** | RGB888 strip buf | 565 in → `color_rgb` → inner 888 | Tiny grids; standard DisplayDriver API |
@@ -187,11 +186,10 @@ Not yet centralized in `displaydev`, but useful for future shared helpers:
 **SDL** at `color_depth=16` is true **16-in / 16-stored** for blits: the app’s
 565 buffer is uploaded directly into a RGB565 render-target texture.
 
-**Pygame** can match that intent (not the same mechanism) by keeping a 16-bit
-surface and using **`frombuffer` + `blit`** once per `blit_rect` call instead of
-`set_at` per pixel. The current PG implementation still expands each pixel to
-RGB for `set_at`, which quantizes back to 565 on a 16-bit surface — correct but
-slow at 320×480.
+**Pygame** copies packed little-endian RGB565 directly into a matching 16-bit
+surface. The copy follows the surface clip and pitch. `show()` then composites
+the framebuffer into the window. Other surface formats and color sequences
+use pygame's per-pixel color mapping.
 
 ### LUT size and MCUs
 
@@ -244,7 +242,7 @@ Goals for displaydev maintenance:
 3. **Keep backend-specific fast paths** where they matter:
    - SDL: zero-copy 565 blit
    - PS: one JavaScript call expands to RGBA
-   - PG: consider `frombuffer`+`blit` for 565 surfaces
+   - PG: packed 565 copy for matching surfaces
    - PixelDisplay: loop expand (tiny grids)
 
 Internal buffer format may remain 565 (SDL), RGB (JN), RGBA (PS), or RGB888
