@@ -1,3 +1,8 @@
+## v0.10.0rc42 (2026-12-23)
+
+- gamekit: draw clipped sprites and opaque backgrounds faster (#1567)
+- endpointkit: restore Bluetooth device roles when opted in (#1568)
+
 ## v0.10.0rc41 (2026-12-23)
 
 - endpointkit: a page's grants and serial ports are devices to pair (#1560)
