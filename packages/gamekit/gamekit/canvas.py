@@ -25,6 +25,64 @@ def _drop_opaque_alpha(alpha):
     return alpha
 
 
+class _Cache:
+    """A least-recently-used store with a ceiling on its bytes and its entries.
+
+    Pictures and text layouts are rebuilt only when asked for again after they were pushed out,
+    so a game that makes many variants can't grow the heap without limit.
+    """
+
+    def __init__(self, max_bytes, max_items):
+        self.max_bytes = max_bytes
+        self.max_items = max_items
+        self.items = {}
+        self.size = 0
+        self._tick = 0
+
+    def get(self, key):
+        """Return what ``key`` holds and mark it recently used, or None."""
+        entry = self.items.get(key)
+        if entry is None:
+            return None
+        self._tick += 1
+        entry[2] = self._tick
+        return entry[0]
+
+    def put(self, key, value, size):
+        """Keep ``value`` costing ``size`` bytes, dropping the stalest entries to make room.
+
+        A value bigger than the whole budget is not kept.
+        """
+        old = self.items.pop(key, None)
+        if old is not None:
+            self.size -= old[1]
+        if size > self.max_bytes:
+            return
+        while self.items and (self.size + size > self.max_bytes or len(self.items) >= self.max_items):
+            stalest = None
+            for k, entry in self.items.items():
+                if stalest is None or entry[2] < self.items[stalest][2]:
+                    stalest = k
+            self.size -= self.items.pop(stalest)[1]
+        self._tick += 1
+        self.items[key] = [value, size, self._tick]
+        self.size += size
+
+    def clear(self):
+        self.items.clear()
+        self.size = 0
+
+
+# Scaled, turned and flipped copies of pictures and surfaces share this budget: 2 MiB, which is
+# under three 800x480 framebuffers and a quarter of the smallest PSRAM a screen this size ships with.
+_variants = _Cache(2 * 1024 * 1024, 128)
+
+
+def _cost(bitmap):
+    """Bytes a bitmap holds."""
+    return len(bitmap.pix) + (len(bitmap.alpha) if bitmap.alpha is not None else 0)
+
+
 class Bitmap:
     """A picture in device pixels: RGB565 bytes and, if it has soft edges, one alpha byte a pixel.
 

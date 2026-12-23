@@ -16,6 +16,7 @@ try:
 except ImportError:
     ttfio = None
 
+from .canvas import _Cache
 from .colors import rgb as _rgb
 from .resources import exists, read_bytes
 
@@ -142,8 +143,33 @@ def wrap(font, text, limit):
     return lines
 
 
+# Set text is kept so a score or a label that repeats from frame to frame is rasterized once. The
+# mask doesn't hold a colour, so the same words in any colour share it. 256 KiB holds a few dozen
+# lines of ordinary size, which is about as many different strings as a screen shows at once;
+# a mask bigger than that is rebuilt on each draw.
+_layouts = _Cache(256 * 1024, 32)
+# The sizes a textbox settled on, which cost a few bytes each.
+_fits = _Cache(8 * 1024, 64)
+
+
 def layout(font, text, limit, align, lineheight):
-    """Set text into one coverage mask. Returns ``(mask, w, h)``."""
+    """Set text into one coverage mask. Returns ``(mask, w, h)``, which the caller must not change."""
+    key = (font, text, limit, align, lineheight)
+    found = _layouts.get(key)
+    if found is None:
+        found = _set_text(font, text, limit, align, lineheight)
+        _layouts.put(key, found, len(found[0]))
+    return found
+
+
+def measure(font, text, limit, lineheight):
+    """Return the ``(w, h)`` that `layout` would give, without drawing a pixel."""
+    lines = wrap(font, text, limit)
+    step = max(1, round(font.line_height * lineheight))
+    return max(max(1, font.width(s)) for s in lines), step * (len(lines) - 1) + font.line_height
+
+
+def _set_text(font, text, limit, align, lineheight):
     lines = wrap(font, text, limit)
     rendered = [font.line(s) for s in lines]
     step = max(1, round(font.line_height * lineheight))
@@ -257,14 +283,19 @@ def draw_text(canvas, base, text, pos=None, **kwargs):
 
 def fit_fontsize(canvas, base, text, box_w, box_h, kwargs):
     """Return the largest font size whose wrapped text fits inside a box, in logical units."""
+    lineheight = kwargs.get("lineheight", 1.0)
+    key = (base, kwargs.get("fontname"), text, box_w, box_h, canvas.scale, lineheight)
+    found = _fits.get(key)
+    if found is not None:
+        return found
     low, high = 1, 400
     while low < high:
         mid = (low + high + 1) // 2
         font = get_font(base, kwargs.get("fontname"), mid * canvas.scale)
-        _, w, h = layout(font, text, int(box_w * canvas.scale), kwargs.get("align", "center"),
-                         kwargs.get("lineheight", 1.0))
+        w, h = measure(font, text, int(box_w * canvas.scale), lineheight)
         if w <= box_w * canvas.scale and h <= box_h * canvas.scale:
             low = mid
         else:
             high = mid - 1
+    _fits.put(key, low, 64 + len(text))
     return low
