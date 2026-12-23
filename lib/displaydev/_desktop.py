@@ -148,6 +148,36 @@ class DesktopDisplay(DisplayDriver):
 
     _render_dirty = False
     _scale = 1.0
+    _source_sized = False
+
+    @staticmethod
+    def _check_source_size(width, height):
+        if not isinstance(width, int) or not isinstance(height, int) or width <= 0 or height <= 0:
+            raise ValueError("Source dimensions must be positive integers")
+
+    def _set_source_dimensions(self, width, height):
+        if (self._rotation // 90) & 1:
+            width, height = height, width
+        self._width, self._height = width, height
+        self._source_sized = True
+        self._reset_vscroll()
+
+    def _source_viewport(self, client_w, client_h):
+        if client_w <= 0 or client_h <= 0:
+            return 0, 0, 0, 0
+        width, height = self.width, self.height
+        if client_w * height <= client_h * width:
+            w, h = client_w, max(1, client_w * height // width)
+        else:
+            w, h = max(1, client_h * width // height), client_h
+        return (client_w - w) // 2, (client_h - h) // 2, w, h
+
+    def _source_point(self, x, y, viewport):
+        left, top, w, h = viewport
+        if w and h:
+            # Measure from the middle of the window pixel, so a click on a game pixel's centre lands on it.
+            return (2 * (x - left) + 1) * self.width // (2 * w), (2 * (y - top) + 1) * self.height // (2 * h)
+        return x, y
 
     def _scroll_changed(self) -> None:
         """React to a scroll definition / offset change.

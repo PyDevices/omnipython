@@ -545,6 +545,7 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         self._window = None
         self._renderer = None
         self._buffer = None
+        self._stage = None
         _save_tty()
         # SDL startup can fail after the video subsystem has already opened.
         self._sdl_init_started = True
@@ -687,7 +688,7 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         On Android the Activity already owns a single SurfaceView-backed window;
         ``SetWindowSize`` / min==max locks fight that surface and can break presents.
         """
-        if sys.platform == "android" or self._maximized:
+        if sys.platform == "android" or self._maximized or self._source_sized:
             return
         w = int(self.width * self._scale)
         h = int(self.height * self._scale)
@@ -709,6 +710,46 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
 
         # Full-height scroll region, no repaint during init.
         self._reset_vscroll()
+
+    def set_source_size(self, width, height):
+        """Set the drawing size and fit it to the open window with black bars."""
+        self._check_source_size(width, height)
+        buffer = self._new_texture(self._px_format, width, height)
+        self._rotating = True
+        try:
+            # SDL also translates window pointer events into this logical space.
+            retcheck(_sdl2.SDL_RenderSetLogicalSize(self._renderer, width, height))
+            old, self._buffer = self._buffer, buffer
+            buffer = None
+            self._set_source_dimensions(width, height)
+            retcheck(_sdl2.SDL_DestroyTexture(old))
+        finally:
+            if buffer is not None:
+                _sdl2.SDL_DestroyTexture(buffer)
+            self._rotating = False
+
+    def _new_texture(self, px_format, width, height):
+        texture = _sdl2.SDL_CreateTexture(self._renderer, px_format, _sdl2.SDL_TEXTUREACCESS_TARGET, width, height)
+        if not texture:
+            raise RuntimeError(f"{_sdl2.SDL_GetError()}")
+        retcheck(_sdl2.SDL_SetTextureBlendMode(texture, _sdl2.SDL_BLENDMODE_NONE))
+        return texture
+
+    def _scaling_source(self):
+        """Return the texture SDL scales to the window, or None to scale the display buffer.
+
+        SDL's software renderer stretches an RGB565 texture through a generic
+        per-pixel converter, about eight times slower than a 32-bit one, so a
+        16-bit frame is converted at its own size first.
+        """
+        if self._px_format != _sdl2.SDL_PIXELFORMAT_RGB565:
+            return None
+        if self._stage is None or self._stage_size != (self.width, self.height):
+            if self._stage is not None:
+                _sdl2.SDL_DestroyTexture(self._stage)
+            self._stage = self._new_texture(_sdl2.SDL_PIXELFORMAT_RGB888, self.width, self.height)
+            self._stage_size = (self.width, self.height)
+        return self._stage
 
     def blit_rect(self, buffer: memoryview, x: int, y: int, w: int, h: int):
         """
@@ -869,6 +910,17 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
             rows.extend(range(self._tfa + self._vsa, height))
             source = b"".join(source[y * stride : (y + 1) * stride] for y in rows)
 
+        if self._source_sized:
+            out_w, out_h = self._output_size()
+            x, y, w, h = self._source_viewport(out_w, out_h)
+            cols = [i * width // w * 3 for i in range(w)]
+            frame = bytearray(out_w * out_h * 3)
+            for row in range(h):
+                src = row * height // h * stride
+                at = ((y + row) * out_w + x) * 3
+                frame[at : at + w * 3] = b"".join(source[src + c : src + c + 3] for c in cols)
+            return bytes(frame), out_w, out_h
+
         out_width = int(width * self._scale)
         out_height = int(height * self._scale)
         if out_width == width and out_height == height:
@@ -907,6 +959,9 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         if not self._sdl_active():
             return
         # Single SDL_RenderCopy was disabled: not working on Chromebooks, Ubuntu, Raspberry Pi OS.
+        stage = self._scaling_source() if self._source_sized else None
+        if stage is not None:
+            retcheck(_sdl2.SDL_SetRenderTarget(self._renderer, stage))
         y_start = self.vscsad()
         if self._tfa > 0:
             tfaRect = _sdl2.SDL_Rect(0, 0, self.width, self._tfa)
@@ -925,6 +980,9 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         if self._bfa > 0:
             bfaRect = _sdl2.SDL_Rect(0, self._tfa + self._vsa, self.width, self._bfa)
             retcheck(_sdl2.SDL_RenderCopy(self._renderer, self._buffer, bfaRect, bfaRect))
+        if stage is not None:
+            retcheck(_sdl2.SDL_SetRenderTarget(self._renderer, None))
+            retcheck(_sdl2.SDL_RenderCopy(self._renderer, stage, None, None))
         self._render_dirty = False
 
     def show(self, _timer=None) -> None:
@@ -990,6 +1048,9 @@ class SDLDisplay(FrameRecorderMixin, DesktopDisplay):
         if self._buffer is not None:
             _sdl2.SDL_DestroyTexture(self._buffer)
             self._buffer = None
+        if self._stage is not None:
+            _sdl2.SDL_DestroyTexture(self._stage)
+            self._stage = None
         if self._renderer is not None:
             _sdl2.SDL_DestroyRenderer(self._renderer)
             self._renderer = None

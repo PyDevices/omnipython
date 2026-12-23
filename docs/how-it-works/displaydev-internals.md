@@ -89,6 +89,23 @@ rule.
 **PixelDisplay** is different: there is no ILI9341 scroll model. Drawing updates
 an RGB888 grid buffer; `show()` diff-flushes to the LED strip.
 
+### Fixed drawing size in a desktop window
+
+Call `display.set_source_size(width, height)` on an open desktop SDL, pygame-ce,
+or Win32 display before drawing. Pass positive integer dimensions. The method
+replaces the drawing buffer and resets scrolling. The display's `width` and
+`height` then give the source size you requested, while the window keeps its
+size. On each present the display fits the source to the client area, centres
+it, and fills any bars with black. Pointer positions use source coordinates; a
+position over a bar comes out negative or past the source size.
+Gamekit uses this method when its desktop display provides it.
+
+SDL scales with its renderer's logical size and translates pointer events
+itself. A 16-bit frame goes through a 32-bit texture at the source size first,
+because SDL's software renderer stretches 16-bit textures about eight times
+slower. pygame-ce scales with `pygame.transform.scale`, and Win32 uses
+`StretchDIBits`; both map pointer events into source coordinates.
+
 ### Vertical scroll (shared by SDL / PG / PS / JN)
 
 All four implement the same band compositing in `render()`:
