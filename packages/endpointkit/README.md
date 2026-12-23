@@ -107,7 +107,8 @@ gets `.out`, since the plain kind is what the board reads: `keys.out`,
 host-side `usb-keys` ([endpointkit.device](endpointkit/device.py)).
 `from usbdev.device import endpoints; endpoints.register()` lists what the board
 can be over USB, and `from endpointkit.providers import btdevice; btdevice.register()` its Bluetooth
-keyboard, mouse and gamepad.
+keyboard, mouse and gamepad. With Classic Bluetooth, you can choose the
+keyboard and mouse together. They share one device that also sends media keys.
 
 The kinds are `audio.out`, `audio.in`, `midi.in`, `midi.out`, `net`,
 `cast.target`, `camera`, `gamepad`, `keys`, `pointer`, `lora.radio` and `assistant` (the

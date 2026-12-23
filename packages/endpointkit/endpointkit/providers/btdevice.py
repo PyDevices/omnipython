@@ -20,11 +20,13 @@ point with::
     # pair the board from the computer, then:
     btdevice.device("keys.out").type("Hello from the board\\n")
 
-The endpoint is connected while a host is. A board runs one Bluetooth HID
-role at a time, so these take the resource ``"bt.hid"``, as a Bluetooth
-keyboard the board reads does, and choosing a second asks to stop the first.
-Letting go stops the device and leaves the radio on. None of these choices is
-kept across a restart.
+Over Classic Bluetooth, keyboard and mouse share one device with media keys.
+It keeps the same report descriptor whichever you choose first, and
+`device` gives each chosen kind the same HIDDevice for typing, pointing or
+sending a media key with ``consumer(usage)``. The device stops when both kinds
+are let go. The gamepad and Bluetooth HID host each need their own HID role,
+so switching to either asks before stopping the current one. The radio
+stays on when the device stops. None of these choices is kept across a restart.
 
 Needs firmware with ``btclassic`` (an ESP32, or a Pico W or Pico 2 W).
 
@@ -64,6 +66,40 @@ DESCRIPTORS = {"keys.out": "KEYBOARD", "pointer.out": "MOUSE", "gamepad.out": "G
 LABEL = "Paired device over Bluetooth"
 
 
+class _ClassicHid:
+    def __init__(self, descriptor, device=None):
+        self._descriptor = descriptor
+        self._device = device
+        self._bt = None
+        self._hid = None
+        self._users = 0
+
+    def _start(self, bt, make):
+        if self._hid is None:
+            bt = bt or self._bt
+            if make is None or bt is None:
+                import btclassic
+
+                make = make or btclassic.HIDDevice
+                # Listing the device never touches the radio.
+                bt = bt or btclassic.Bluetooth()
+            self._bt = bt
+            hid = make(bt, getattr(make, self._descriptor))
+            try:
+                hid.connect()
+            except OSError:
+                pass  # a paired host can also connect by itself
+            self._hid = hid
+        self._users += 1
+        return self._hid
+
+    def _release(self):
+        self._users -= 1
+        if not self._users:
+            hid, self._hid = self._hid, None
+            hid.deinit()
+
+
 class BtDeviceProvider(endpointkit.Provider):
     """The board as one kind of Bluetooth HID device.
 
@@ -84,6 +120,7 @@ class BtDeviceProvider(endpointkit.Provider):
         self.bt = bt
         self.make = hid
         self.hid = None
+        self._shared = _ClassicHid(DESCRIPTORS[kind])
         self._seen = None
 
     def _connected(self):
@@ -95,7 +132,7 @@ class BtDeviceProvider(endpointkit.Provider):
     def scan(self):
         self._seen = self._connected()
         state = endpointkit.CONNECTED if self._seen else endpointkit.AVAILABLE
-        return [self.endpoint("0", LABEL, state, {"role": devside.ROLE})]
+        return [self.endpoint("0", LABEL, state, {"role": devside.ROLE}, device=self._shared._device)]
 
     def poll(self):
         if self._connected() == self._seen:
@@ -108,25 +145,14 @@ class BtDeviceProvider(endpointkit.Provider):
             return
         if self.hid is not None:
             return
-        make = self.make
-        if make is None or self.bt is None:
-            import btclassic
-
-            make = make or btclassic.HIDDevice
-            # Made here, not at registering, so listing never touches the radio.
-            self.bt = self.bt or btclassic.Bluetooth()
-        descriptor = getattr(make, DESCRIPTORS[self.kind])
-        self.hid = make(self.bt, descriptor)
-        try:
-            self.hid.connect()
-        except OSError:
-            pass  # no host yet: one that pairs with the board connects by itself
+        self.hid = self._shared._start(self.bt, self.make)
+        self.bt = self._shared._bt
         self._seen = None
 
     def stop(self):
-        hid, self.hid = self.hid, None
-        if hid is not None:
-            hid.deinit()
+        if self.hid is not None:
+            self.hid = None
+            self._shared._release()
 
 
 _bledev = None
@@ -347,10 +373,10 @@ def _classic_possible():
 def register(registry=None, bt=None, hid=None, ble=None, peripheral=None):
     """Register the board's Bluetooth keyboard, mouse and gamepad.
 
-    With Classic Bluetooth (``btclassic.HIDDevice``) they are Classic devices;
-    without it, they are Bluetooth LE ones (``bledev.hid``) when the board
-    has Bluetooth LE. Registering again returns the providers already
-    registered.
+    With Classic Bluetooth (``btclassic.HIDDevice``) the keyboard and mouse
+    share a device with media keys. Without Classic Bluetooth, the kinds
+    share a Bluetooth LE device (``bledev.hid``) when available. Registering
+    again returns the providers already registered.
 
     Args:
         registry (endpointkit.Registry): where to register; endpointkit's own when None.
@@ -379,16 +405,20 @@ def register(registry=None, bt=None, hid=None, ble=None, peripheral=None):
             for kind in ("keys.out", "pointer.out", "gamepad.out"):
                 _providers[kind] = registry.register(BleDeviceProvider(kind, _shared))
         else:
+            combo = _ClassicHid("COMBO", "bt-hid")
             for kind in ("keys.out", "pointer.out", "gamepad.out"):
-                _providers[kind] = registry.register(BtDeviceProvider(kind, bt, hid))
+                provider = BtDeviceProvider(kind, bt, hid)
+                if kind != "gamepad.out":
+                    provider._shared = combo
+                _providers[kind] = registry.register(provider)
     return [_providers[k] for k in ("keys.out", "pointer.out", "gamepad.out")]
 
 
 def device(kind):
     """The running device chosen under *kind*, or None.
 
-    A ``btclassic.HIDDevice`` over Classic Bluetooth; over Bluetooth LE, the
-    ``bledev.hid.Peripheral`` the three kinds share.
+    A ``btclassic.HIDDevice`` over Classic Bluetooth, shared by keyboard and
+    mouse, or a ``bledev.hid.Peripheral`` over Bluetooth LE, shared by all three.
     """
     provider = _providers.get(kind)
     return provider.hid if provider is not None else None
