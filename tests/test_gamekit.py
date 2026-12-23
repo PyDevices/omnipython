@@ -426,6 +426,34 @@ class DirectDrawing(unittest.TestCase):
             self.assertEqual(pixel(frame, 40, 0, 10), 0)
             self.assertNotEqual(pixel(frame, 40, 20, 10), 0)
 
+    def test_letterbox_bars_are_painted_once_for_each_buffer(self):
+        display = DirectDisplay(40, 20)
+        game = gamekit.run({"WIDTH": 10, "HEIGHT": 10, "draw": lambda: gamekit.screen.fill("white")},
+                           display=display, start_loop=False)
+        for _ in range(3):
+            game.step()
+        for buf in display.bufs:
+            buf[0:2] = b"\xff\xff"
+        for _ in range(2):
+            game.step()
+        # Nothing drew past the canvas, so the frames left the bars alone.
+        self.assertEqual([pixel(display.shown[-2], 40, 0, 0), pixel(display.shown[-1], 40, 0, 0)], [0xFFFF, 0xFFFF])
+
+    def test_a_draw_past_the_canvas_gets_its_bars_black_again(self):
+        def draw():
+            gamekit.screen.fill("white")
+            if game.frames % 2:
+                gamekit.screen.draw.circle((0, 5), 8, "red")
+            else:
+                gamekit.screen.draw.text("wide text past the edge", (-20, 2), color="red")
+
+        display = DirectDisplay(40, 20)
+        game = gamekit.run({"WIDTH": 10, "HEIGHT": 10, "draw": draw}, display=display, start_loop=False)
+        for _ in range(6):
+            game.step()
+        for frame in display.shown:
+            self.assertEqual([pixel(frame, 40, x, y) for x in (0, 5, 34, 39) for y in (0, 5, 10, 15, 19)], [0] * 20)
+
     def test_a_frame_that_draws_less_keeps_the_last_picture(self):
         display = DirectDisplay()
 
