@@ -414,6 +414,14 @@ class Provider:
         call, or None. Called from the registry's `poll`."""
         return None
 
+    def discover(self, on):
+        """Start scanning for peers when *on* is True, stop when False.
+
+        A provider with ``pairs`` enabled overrides this hook. Report
+        unpaired peers through `poll` or `scan` with a device id and state
+        `NEEDS_PAIRING`.
+        """
+
     def apply(self, endpoint, chosen):
         """Start using *endpoint* when *chosen* is True, stop when False.
 
@@ -602,6 +610,19 @@ class Registry:
                 continue
             self._update(provider, found)
 
+    def discover(self, on):
+        """Start or stop discovery on every provider that sets ``pairs``.
+
+        Call `poll` to receive scan results and `devices` to list peers
+        by state and transport. A provider that raises is reported and skipped.
+        """
+        for provider in self.providers():
+            if getattr(provider, "pairs", False):
+                try:
+                    provider.discover(on)
+                except Exception as exc:  # noqa: BLE001
+                    _report("discover", provider.name, exc)
+
     # -- endpoints -------------------------------------------------------------
 
     def endpoints(self, kind):
@@ -775,6 +796,37 @@ class Registry:
             else:
                 live[device_id] = (name, kept, transport)
         self._device_rows = live
+
+    def pair_device(self, id, secret=None):
+        """Pair a device through its first endpoint that needs pairing.
+
+        Pass the secret named by the endpoint's ``asks`` flag. Pairing
+        leaves the device's services off and sends a `DEVICES` event.
+
+        Raises:
+            ValueError: the device isn't found, doesn't need pairing or the
+                provider refuses to pair.
+        """
+        endpoints = [ep for ep in self._device_endpoints() if ep.device == id]
+        if not endpoints:
+            raise ValueError("%s isn't found" % id)
+        if self._device(endpoints).state != NEEDS_PAIRING:
+            raise ValueError("%s doesn't need pairing" % id)
+        peer = next(ep for ep in endpoints if ep.state == NEEDS_PAIRING)
+        row = self._device_rows.get(id)
+        endpoint_ids = set(row[1]) if row else set()
+        endpoint_ids.update(ep.id for ep in endpoints)
+        with self.batch():
+            self.pair(peer.id, secret if peer.asks else None)
+            endpoint_ids.update(ep.id for ep in self._device_endpoints() if ep.device == id)
+            by_kind = {}
+            for kind, ids in self._enabled.items():
+                remove = endpoint_ids.intersection(ids)
+                if remove:
+                    by_kind[kind] = remove
+            if by_kind:
+                self._toggle(by_kind, False)
+            self._notify(DEVICES, peer.kind)
 
     def pair(self, endpoint_id, secret=None):
         """Pair with or join the endpoint *endpoint_id* through its provider,

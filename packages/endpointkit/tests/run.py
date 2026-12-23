@@ -664,6 +664,115 @@ class _DevicePart(endpointkit.Provider):
         return self.items
 
 
+class _PairingPart(_DevicePart):
+    pairs = True
+
+    def __init__(self, transport, kind="keys", asks=None):
+        super().__init__(kind, transport + "-" + kind, endpointkit.USE)
+        self.transport = transport
+        self.peer = transport + ":AABBCC"
+        self.asks = asks
+        self.items = []
+        self.discovery_calls = []
+        self.pair_calls = []
+
+    def discover(self, on):
+        self.discovery_calls.append(on)
+        if not self.pair_calls:
+            self.items = [self.endpoint("peer", self.name, endpointkit.NEEDS_PAIRING,
+                                        asks=self.asks, device=self.peer)] if on else []
+
+    def pair(self, endpoint, secret=None):
+        self.pair_calls.append((endpoint.id, secret))
+        self.items = [self.endpoint("peer", self.name, device=self.peer)]
+
+
+def t_discover_providers():
+    r = Registry()
+    classic = r.register(_PairingPart("bt"))
+    ble = r.register(_PairingPart("ble"))
+    plain = _PairingPart("other")
+    plain.pairs = False
+    r.register(plain)
+    r.discover(True)
+    r.discover(False)
+    check(classic.discovery_calls == [True, False] and ble.discovery_calls == [True, False]
+          and not plain.discovery_calls, "discovery starts and stops only providers that opt in")
+
+
+def t_discover_device_rows():
+    r = Registry()
+    classic = r.register(_PairingPart("bt"))
+    ble = r.register(_PairingPart("ble"))
+    r.discover(True)
+    r.poll()
+    state = endpointkit.NEEDS_PAIRING
+    check([(d.id, d.state, d.transport) for d in r.devices()] ==
+          [(classic.peer, state, "bt"), (ble.peer, state, "ble")], "discovery lists both transports for pairing")
+    r.discover(False)
+    r.poll()
+    check(r.devices() == [], "providers can withdraw unpaired rows when scanning stops")
+
+
+def t_pair_device_services_and_event():
+    r = Registry()
+    keys = r.register(_PairingPart("bt"))
+    pointer = r.register(_PairingPart("bt", "pointer"))
+    pad = r.register(_DevicePart("gamepad", "Pad", endpointkit.USE, device=keys.peer))
+    other = r.register(_DevicePart("keys", "Other", endpointkit.USE, device="bt:other"))
+    r.enable(keys.peer, "Gamepad", endpointkit.USE)
+    r.unregister(pad)
+    keys.discover(True)
+    pointer.discover(True)
+    r.poll()
+    r.enable("bt:other", "Keyboard", endpointkit.USE)
+    r.enable(keys.peer, "Mouse", endpointkit.USE)
+    events = []
+
+    def changed(event, kind):
+        if event == endpointkit.DEVICES:
+            device = r.find_device(keys.peer)
+            events.append((kind, device.state, [s.enabled for s in device.services]))
+
+    r.subscribe(None, changed)
+    r.pair_device(keys.peer)
+    check(keys.pair_calls == [(keys.items[0].id, None)] and not pointer.pair_calls,
+          "device pairing delegates once to its pairing endpoint")
+    check(r.enabled("keys") == r.chosen("keys") == [other.items[0].id]
+          and not r.enabled("pointer") and not r.chosen("pointer")
+          and not r.enabled("gamepad") and not r.chosen("gamepad"),
+          "pairing clears live and absent ticks while another device keeps its choice")
+    check(("keys", endpointkit.AVAILABLE, [False, False]) in events
+          and all(state == endpointkit.AVAILABLE and ticks == [False, False] for _, state, ticks in events),
+          "device events expose the paired row with its services off")
+
+
+def t_pair_device_passes_secret():
+    r = Registry()
+    peer = r.register(_PairingPart("ble", asks=endpointkit.PIN))
+    peer.discover(True)
+    r.poll()
+    r.pair_device(peer.peer, "0427")
+    check(peer.pair_calls == [(peer.items[0].id, "0427")], "device pairing passes the requested PIN")
+    r.discover(False)
+    r.poll()
+    device = r.find_device(peer.peer)
+    check(device is not None and device.state == endpointkit.AVAILABLE and not r.enabled("keys"),
+          "the paired device stays listed without ticks when discovery stops")
+
+
+def t_pair_device_refuses_unknown_and_paired():
+    r = Registry()
+    known = r.register(_DevicePart("keys", "Paired", endpointkit.USE))
+    calls = []
+    known.pair = lambda ep, secret: calls.append(ep.id)
+    missing = raises(ValueError, r.pair_device, "bt:unknown")
+    paired = raises(ValueError, r.pair_device, "bt:AABBCC")
+    check(missing is not None and "isn't found" in str(missing), "an unknown device cannot pair")
+    check(paired is not None and "doesn't need pairing" in str(paired) and not calls,
+          "an already paired device never calls the provider")
+
+
 def t_resource_groups():
     r = Registry()
     for name, device, group in (
