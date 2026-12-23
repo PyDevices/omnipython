@@ -119,7 +119,7 @@ def set_hotspot(name: str | None = None, password: str | None = None) -> None:
     ...
 
 def start_hotspot(*, captive: bool = False) -> str:
-    """Start the hotspot with the name and password `hotspot` gives, leaving the station as it is.
+    """Start the hotspot with the name and password `hotspot` gives. Under MicroPython the station stays on its network; on CircuitPython it drops first.
 
     Args:
         captive: Offer the registered ``/setup`` page through captive DNS and
