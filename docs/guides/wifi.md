@@ -228,6 +228,52 @@ pings in 100 to 900 ms however good the signal is. To judge the link, read
 the signal strength (`wifi.radio.ap_info.rssi`) instead, or measure with
 power saving off.
 
+## Set up from the Setup app
+
+The Setup app is one more way to get a board online, beside `settings.toml`,
+[mcuctl](#reaching-the-board-over-wi-fi), [Bluetooth Improv](bluetooth-le-services.md#wi-fi-setup-with-improv)
+and the [setup mode](#setup-mode) below. You don't need it. It comes from the
+apps library:
+
+```python
+import omip
+omip.install("app-setup")
+```
+
+It needs apps 0.2.1rc30 or later with OmniPython 0.10.0rc35 or later.
+
+**A board with a screen.** While Wi-Fi, the board's name or an assistant is
+still unset, Home offers "Set up NAME?" with **Start** and **Not now**. Setup
+then walks through three steps: Wi-Fi, [Board name](board-name.md) and
+sign-ins (an assistant server's address and key, plus any other app that
+brings a step, such as Spotify). Every step has **Skip**. Pick a network from
+the scan, or **Other network...** for a hidden one, and type its password.
+
+**Use my phone instead** on the Wi-Fi step turns the board into a hotspot with
+a password of its own. The screen shows two QR codes: one joins the hotspot,
+the other opens the Setup page. On an ESP32 that's `http://192.0.2.1/setup/`;
+other chips use the address `wifi_manager.start_hotspot()` reports. The REPL
+prints the same name, password and address. The page has the same three steps. Press **Back to
+Setup** on the board to close the hotspot.
+
+**A board with no screen.** With Setup installed and no network it can join,
+the board starts that hotspot and Bluetooth Improv at boot and prints the
+hotspot's name, password and Setup address on the console. Join the hotspot
+from your phone and open the address. Once the board has joined a network it
+starts Home without a reset.
+
+**The Setup page's password.** `/setup/` asks for the board's remote password,
+`OMNIPYTHON_REMOTE_PASSWORD` or the one in `webrepl_cfg.py`, with any username. A
+board with neither set leaves `/setup/` open for the first 15 minutes after boot,
+then asks, so reset the board to open it again. Set a password before you
+leave the board on a network you share.
+
+**Limits.** Android's sign-in sheet, the one a phone opens by itself after
+joining the hotspot, can't answer the password prompt and shows an error. Open
+the Setup address in the phone's browser instead. On CircuitPython the page
+takes port 80 when it's free and port 8080 when it isn't, since Web Workflow
+holds 80; the address on the screen and in the REPL includes the port.
+
 ## Setup mode
 
 When setup mode starts, the board shows how to reach it, on its display when
