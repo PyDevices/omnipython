@@ -246,6 +246,17 @@ class BoardGaps(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(self.fill()["itertools"].islice(range(3), -1))
 
+    def test_islice_rejects_bad_arguments_at_the_call(self):
+        islice = self.fill()["itertools"].islice
+        with self.assertRaises(ValueError):
+            islice(range(3), -1)
+        with self.assertRaises(ValueError):
+            islice(range(3), 0, 5, 0)
+        with self.assertRaises(TypeError):
+            islice(range(3), 1, 2, 3, 4)
+        with self.assertRaises(TypeError):
+            islice(5, 2)
+
     def test_an_itertools_that_lacks_only_some_names_keeps_the_rest(self):
         import types
 
@@ -559,6 +570,28 @@ class EnumPorts(unittest.TestCase):
         member = Mode.A
         enum.finish(enum.finish(Mode))
         self.assertIs(Mode.A, member)
+
+
+class EnumIteration(unittest.TestCase):
+    """Where a class can't be iterable, ``_EnumClass`` is what a finished enum's name is bound to."""
+
+    def test_the_wrapper_iterates_counts_calls_and_looks_up(self):
+        class Dir(enum.Enum):
+            RIGHT = (1, 0)
+            UP = (0, -1)
+
+        wrapped = enum._EnumClass(enum.finish(Dir))
+        self.assertEqual([m.name for m in wrapped], ["RIGHT", "UP"])
+        self.assertEqual(len(wrapped), 2)
+        self.assertIs(wrapped((0, -1)), Dir.UP)
+        self.assertIs(wrapped["RIGHT"], Dir.RIGHT)
+        self.assertIn(Dir.UP, wrapped)
+        self.assertIs(wrapped.UP, Dir.UP)
+        self.assertEqual(sorted(wrapped.__members__), ["RIGHT", "UP"])
+        with self.assertRaises(KeyError):
+            wrapped["DOWN"]
+        with self.assertRaises(ValueError):
+            wrapped((9, 9))
 
 
 class DesktopEnum(unittest.TestCase):
