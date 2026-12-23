@@ -1,3 +1,7 @@
+## v0.10.0rc34 (2026-12-23)
+
+- OmniPython: use Apps 0.2.1rc29 with the moved modules (#1531)
+
 ## v0.10.0rc33 (2026-12-22)
 
 - Release PRs: changelog counts from the last v tag, not a package tag (#1530)
