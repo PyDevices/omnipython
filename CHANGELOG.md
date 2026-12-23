@@ -1,3 +1,8 @@
+## v0.10.0rc36 (2026-12-23)
+
+- lib-lock: applibs 0.2.1rc30 (#1540)
+- endpointkit: use Classic Bluetooth keyboard and mouse together (#1538)
+
 ## v0.10.0rc35 (2026-12-23)
 
 - endpointkit: Bluetooth keyboards, mice and gamepads pair from one scan (#1536)
