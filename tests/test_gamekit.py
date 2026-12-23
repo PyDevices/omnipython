@@ -2982,9 +2982,17 @@ print("GAPS", sorted(cards) == list(range(12)), hypot(3, 4), list(trail), sys.ve
 MP_ENUMS = """
 import gamekit
 
-ns = {"__name__": "__main__"}
+
+class Disp:
+    width = 160
+    height = 120
+
+    def blit_rect(self, buf, x, y, w, h):
+        pass
+
+
 open("enum_game.py", "w").write(GAME)
-g = gamekit.run("enum_game.py", display=None, start_loop=False, base=".")
+g = gamekit.run("enum_game.py", display=Disp(), start_loop=False, base=".")
 d = g.ns["Direction"]
 print("ENUMS", [m.value for m in list(d)[:2]], len(d), d["UP"].name, d.UP in d, g.ns["FROM_KEY"][1].value,
       d.RIGHT.opposite() is d.LEFT, g.ns["SUM"], len(d.__members__))
