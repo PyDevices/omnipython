@@ -468,6 +468,29 @@ class DirectDrawing(unittest.TestCase):
         # present() looked each time, and found nothing left to copy.
         self.assertEqual(pending, [False] * 6)
 
+    def test_only_an_opaque_covering_blit_skips_the_copy(self):
+        canvas = Canvas(8, 8, 12, 8)
+        front = bytearray(b"\x1f\x00" * 96)
+        for w, opacity, alpha, copies in (
+            (8, 255, None, 0), (10, 255, None, 0), (7, 255, None, 1), (8, 128, None, 1),
+            (10, 255, (bytes(2) + b"\xff" * 8) * 8, 0),
+            (10, 255, (bytes(3) + b"\xff" * 7) * 8, 1),
+        ):
+            with self.subTest(width=w, opacity=opacity):
+                canvas.rebind(bytearray(len(front)), sync_from=front)
+                bm = gamekit.Bitmap(w, 8, b"\xff\xff" * (w * 8), alpha)
+                with patch.object(canvas, "sync", wraps=canvas.sync) as sync:
+                    canvas.blit(bm, canvas.ox - max(0, w - 8), 0, opacity)
+                self.assertEqual(sync.call_count, copies)
+                self.assertIsNone(canvas._sync_from)
+                if not copies:
+                    self.assertEqual(pixel(canvas.buf, 12, canvas.ox, 0), 0xFFFF)
+                    self.assertEqual(pixel(canvas.buf, 12, canvas.ox + 7, 7), 0xFFFF)
+                elif w == 7:
+                    self.assertEqual(pixel(canvas.buf, 12, canvas.ox + 7, 7), 0x001F)
+                elif alpha is not None:
+                    self.assertEqual(pixel(canvas.buf, 12, canvas.ox, 0), 0x001F)
+
     def test_drawing_after_a_fill_does_not_copy_either(self):
         display = DirectDisplay()
 
@@ -1681,11 +1704,32 @@ class BlitBlend(unittest.TestCase):
         self.assertNotEqual(self.canvas.get_pixel(20, 12), (0, 0, 0))
         self.assertEqual(self.canvas.get_pixel(13, 13), (0, 0, 0))
 
-    def test_it_refuses_rather_than_draw_over_the_letterbox_bars(self):
+    def test_turned_sprite_clips_to_the_letterbox_without_shifting(self):
+        bm = self.square()
+        reference = Canvas(20, 20)
+        reference.blit_turned(bm, 10, 10, 6.0, 45, 255)
         canvas = Canvas(20, 20, 40, 20)
-        gamekit.screen.canvas = canvas
-        self.assertFalse(canvas.blit_turned(self.square(), 20, 10, 6.0, 45, 255))
-        self.assertEqual(non_black(canvas.snapshot()), 0)
+        for _ in range(2):
+            canvas.rebind(bytearray(40 * 20 * 2))
+            self.assertTrue(canvas.blit_turned(bm, 20, 10, 6.0, 45, 255))
+            for y in range(20):
+                row = memoryview(canvas.buf)[y * 80:(y + 1) * 80]
+                self.assertEqual(row[:20], bytes(20))
+                self.assertEqual(row[20:60], reference.buf[y * 40:(y + 1) * 40])
+                self.assertEqual(row[60:], bytes(20))
+
+    def test_clipped_alpha_blit_keeps_the_source_stride(self):
+        bm = gamekit.Bitmap(4, 4, struct.pack("<16H", *range(1, 17)), b"\x00\xff" * 8)
+        for screen_w, screen_h in ((12, 8), (8, 12)):
+            for dx, dy in ((-1, -2), (5, 6)):
+                with self.subTest(panel=(screen_w, screen_h), origin=(dx, dy)):
+                    native = Canvas(8, 8, screen_w, screen_h)
+                    fallback = Canvas(8, 8, screen_w, screen_h)
+                    fallback._blend = False
+                    with patch("gamekit.canvas._unpack_from", side_effect=AssertionError("software sprite loop")):
+                        native.blit(bm, native.ox + dx, native.oy + dy)
+                    fallback.blit(bm, fallback.ox + dx, fallback.oy + dy)
+                    self.assertEqual(native.snapshot(), fallback.snapshot())
 
     def test_it_declines_without_the_method(self):
         self.canvas._blend = False
@@ -1860,6 +1904,15 @@ class AlphaPng(unittest.TestCase):
     def test_a_palette_png_without_a_trns_chunk_is_opaque(self):
         bm = gamekit.art.load_png(palette_png(2, 2, 8, [[0, 1], [1, 0]], [(1, 2, 3), (4, 5, 6)]))
         self.assertTrue(bm.alpha is None or set(bm.alpha) == {255})
+
+    def test_fully_opaque_alpha_is_elided_after_decoding_and_scaling(self):
+        solid = (200, 0, 0, 255)
+        pngs = (png_bytes(2, 2, [[solid] * 2] * 2), adam7_png(2, 2, lambda x, y: solid))
+        for data in pngs:
+            self.assertIsNone(gamekit.art.load_png(data).alpha)
+        bm = gamekit.Bitmap(2, 2, b"\x1f\x00" * 4, bytes([255, 0, 0, 0]))
+        self.assertIsNone(bm.scaled(1, 1).alpha)
+        self.assertEqual(bm.scaled(2, 4).alpha, bytes([255, 0, 255, 0, 0, 0, 0, 0]))
 
     def test_an_rgb_png_colour_key_is_transparent(self):
         rows = [[(10, 20, 30), (200, 0, 0)], [(200, 0, 0), (10, 20, 30)]]

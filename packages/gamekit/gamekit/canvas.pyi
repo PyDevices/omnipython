@@ -116,8 +116,7 @@ class Canvas:
 
         Uses ``FrameBuffer.blit_blend(buf, alpha, x, y, w, h, scale, scale_y, angle, opacity)``,
         which turns counter-clockwise like ``Actor.angle``. Returns False without drawing when
-        pygraphics has no such method, or the result would cross the letterbox bars; the
-        caller then draws a bitmap baked at that size and angle.
+        pygraphics has no such method. The caller then draws a bitmap baked at that size and angle.
 
         Args:
             bitmap (Bitmap): The picture at its own size.
