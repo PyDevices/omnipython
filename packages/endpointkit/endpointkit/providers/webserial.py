@@ -8,8 +8,10 @@ In MicroPython's WebAssembly port, register the provider and the serial
 ports the person has let the page use appear under ``serial``, with one more
 endpoint, "Choose a serial port". Pairing that one (a tap in applibs.app's
 picker, or `endpointkit.pair`) opens the browser's chooser, and the port
-picked joins the list. The browser remembers the ports it was given, so they
-are listed again when the page reloads::
+picked joins the list. Each port is a device of the ``serial`` transport,
+and the chooser is a device that needs pairing (``serial:ask``), as
+`endpointkit.devices` lists them. The browser remembers the ports it was
+given, so they are listed again when the page reloads::
 
     import endpointkit
     from endpointkit.providers import webserial
@@ -233,6 +235,9 @@ class Ports(endpointkit.Provider):
 
     kind = KIND
     name = "webserial"
+    transport = "serial"
+    role = endpointkit.USE
+    pairs = True
 
     def __init__(self, page=None):
         endpointkit.Provider.__init__(self)
@@ -252,7 +257,8 @@ class Ports(endpointkit.Provider):
             why = refused
         else:
             why = "Tap to have the browser ask"
-        return self.endpoint(ASK, ASK_LABEL, endpointkit.NEEDS_PAIRING, caps={"why": why, "grant": True})
+        return self.endpoint(ASK, ASK_LABEL, endpointkit.NEEDS_PAIRING, caps={"why": why, "grant": True},
+                             device="serial:" + ASK)
 
     def scan(self):
         self._changes = self.page.changes()
@@ -269,7 +275,7 @@ class Ports(endpointkit.Provider):
                     local = "%s #%d" % (name, n)
                     n += 1
                 ids[local] = i
-                found.append(self.endpoint(local, local, caps={"index": i}))
+                found.append(self.endpoint(local, local, caps={"index": i}, device="serial:" + local))
         found.append(self._ask())
         self._ids = ids
         self._seen = [(ep.id, ep.state, ep.caps.get("why")) for ep in found]
