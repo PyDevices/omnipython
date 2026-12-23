@@ -91,8 +91,8 @@ class Game:
     def mainloop(self, frames=None):
         """Run until the window closes, ``exit()`` is called or the game frame limit is reached.
 
-        An open controls card waits for an input or quit event. Provide ``events`` if your
-        display has no ``get_events`` method.
+        An open controls card waits for an input or quit event. The game starts
+        immediately if it has no event source.
 
         In a browser page this returns at once: the page keeps the thread, and the game draws one
         frame at a time from its timer until it ends. Check ``running`` to see whether it has.
@@ -105,8 +105,9 @@ def run(target, display=None, events=None, touch: bool = False, base=None, fps: 
 
     A script's optional ``CONTROLS`` list of ``(control, action)`` string pairs
     is shown on its first frame and dismissed by a key press, click or tap.
-    For headless runs, supply a dismissal or quit event through ``events``.
-    An automatic loop with a card and no event source raises ``ValueError``.
+    The game skips the card if neither ``events`` nor the display supplies an
+    event callback. In headless tests with an event source, supply a dismissal
+    or quit event to end the wait.
 
     Args:
         target (str | module | dict): A path to the script, a module, or a namespace dict.

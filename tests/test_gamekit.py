@@ -1180,13 +1180,20 @@ class ControlsCard(unittest.TestCase):
         self.assertEqual(display.shows, 4)
         self.assertEqual(seen, ["game"] * 3)
 
-    def test_automatic_card_requires_an_event_source(self):
-        with self.assertRaisesRegex(ValueError, "CONTROLS requires an event source"):
-            gamekit.run({"CONTROLS": []}, display=FakeDisplay(), frames=1)
-
-    def test_host_can_dismiss_the_card_without_an_event_callback(self):
+    def test_display_without_an_event_source_skips_the_card(self):
         display = FakeDisplay()
-        game = gamekit.run({"CONTROLS": []}, display=display, start_loop=False)
+        seen = []
+        game = gamekit.run({
+            "CONTROLS": [("Space", "Fire")],
+            "draw": lambda: seen.append("game"),
+        }, display=display, frames=2, fps=1000)
+        self.assertEqual(seen, ["game", "game"])
+        self.assertEqual(game.frames, 2)
+        self.assertEqual(display.shows, 2)
+
+    def test_host_can_pass_a_dismissal_event_directly(self):
+        display = FakeDisplay()
+        game = gamekit.run({"CONTROLS": []}, display=display, events=lambda: [], start_loop=False)
         self.addCleanup(game.close)
         game.step()
         game.step()

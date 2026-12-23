@@ -77,12 +77,15 @@ touches act as the arrows and space. Omit `CONTROLS` to start straight
 away. Pygame Zero ignores this extra global.
 
 With `frames=`, the automatic loop counts only game frames after the card.
-The card waits for input, and a quit event can close it. For a headless run,
-pass an `events` callback that supplies a dismissal or quit event.
+The card waits for input, and a quit event can close it. If your display
+has no `get_events()` method and you pass no `events` callback, play starts
+immediately. To test the card on a headless run, supply a dismissal or quit
+event.
 
-With `start_loop=False`, the card appears on the first call to `game.step()`.
-Your host decides how many times to step and can feed input through
-`game.handle_event()`. `game.frames` counts the game frames it presents.
+With `start_loop=False`, the card appears on the first call to `game.step()`
+if an event source is available. Your host decides how many times to step
+and can feed input through `game.handle_event()`. `game.frames` counts the
+game frames it presents.
 
 ## What you get
 

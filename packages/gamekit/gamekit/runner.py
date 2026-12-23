@@ -308,6 +308,8 @@ class Game:
                     _restore_pygame_modules(game_pygame)
         if self.events is None:
             self.events = getattr(self.display, "get_events", None)
+        if self.events is None:
+            self._controls = None
         self._direct = _direct_buffer(self.display)
         self.canvas = Canvas(width, height, self.display.width, self.display.height, self._direct)
         self.canvas.fb.fill(0)
@@ -497,16 +499,13 @@ class Game:
     def mainloop(self, frames=None):
         """Run until the window closes, ``exit()`` is called or the game frame limit is reached.
 
-        An open controls card waits for an input or quit event. Provide ``events`` if your
-        display has no ``get_events`` method.
+        An open controls card waits for an input or quit event. The game starts
+        immediately if it has no event source.
 
         In a browser page this returns at once: the page keeps the thread, and the game draws one
         frame at a time from its timer until it ends. Check ``running`` to see whether it has.
         """
         self.start()
-        if self._controls is not None and self.events is None and (frames is None or self.frames < frames):
-            self._finish()
-            raise ValueError("CONTROLS requires an event source. Pass events= or step the game yourself.")
         if _browser():
             return self._detach(frames)
         period = 1000 // self.fps
@@ -681,8 +680,9 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
 
     A script's optional ``CONTROLS`` list of ``(control, action)`` string pairs
     is shown on its first frame and dismissed by a key press, click or tap.
-    For headless runs, supply a dismissal or quit event through ``events``.
-    An automatic loop with a card and no event source raises ``ValueError``.
+    The game skips the card if neither ``events`` nor the display supplies an
+    event callback. In headless tests with an event source, supply a dismissal
+    or quit event to end the wait.
 
     Args:
         target (str | module | dict): A path to the script, a module, or a namespace dict.
