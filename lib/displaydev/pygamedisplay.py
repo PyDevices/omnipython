@@ -108,20 +108,32 @@ def _convert(e):  # noqa: PLR0911 — one return per pygame event type
         return inputevents.Quit(inputevents.QUIT)
     if t == getattr(pg, "WINDOWCLOSE", -1):
         return _handle_window_close(getattr(e, "window", None))
-    win = _window_id_of(getattr(e, "window", None))
+    window = getattr(e, "window", None)
+    win = _window_id_of(window)
+    display = _display_for_window(window)
+    source_sized = getattr(display, "_source_sized", False)
     if t == pg.MOUSEMOTION:
+        pos, rel = e.pos, e.rel
+        if source_sized:
+            viewport = display._source_viewport(*display._window.get_size())
+            pos = display._source_point(*pos, viewport)
+            if viewport[2] and viewport[3]:
+                rel = int(rel[0] * display.width / viewport[2]), int(rel[1] * display.height / viewport[3])
         return inputevents.Motion(
             t,
-            e.pos,
-            e.rel,
+            pos,
+            rel,
             e.buttons,
             bool(getattr(e, "touch", False)),
             win,
         )
     if t in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+        pos = e.pos
+        if source_sized:
+            pos = display._source_point(*pos, display._source_viewport(*display._window.get_size()))
         return inputevents.Button(
             t,
-            e.pos,
+            pos,
             e.button,
             bool(getattr(e, "touch", False)),
             win,
@@ -129,11 +141,16 @@ def _convert(e):  # noqa: PLR0911 — one return per pygame event type
     if t in (pg.FINGERDOWN, pg.FINGERUP, pg.FINGERMOTION):
         # Real OS multitouch (touchscreen). Same contract as sdldisplay SDL_FINGER*.
         # Not mouse-chord inject — trackpad OS-pinch still will not appear here.
-        w, h = _panel_size(getattr(e, "window", None))
         fx = float(getattr(e, "x", 0.0))
         fy = float(getattr(e, "y", 0.0))
         fid = int(getattr(e, "finger_id", getattr(e, "finger", 0)))
-        return inputevents.Finger(t, (int(fx * w), int(fy * h)), fid, win)
+        if source_sized:
+            w, h = display._window.get_size()
+            pos = display._source_point(int(fx * w), int(fy * h), display._source_viewport(w, h))
+        else:
+            w, h = _panel_size(window)
+            pos = int(fx * w), int(fy * h)
+        return inputevents.Finger(t, pos, fid, win)
     if t == pg.MOUSEWHEEL:
         return inputevents.Wheel(
             t,
@@ -373,6 +390,9 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
         """
         Initializes the display instance.  Called by __init__ and rotation setter.
         """
+        if self._source_sized:
+            self._reset_vscroll()
+            return
         win_w = int(self.width * self._scale)
         win_h = int(self.height * self._scale)
         Window = _pg_window_cls()
@@ -435,6 +455,15 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
             self._width, self._height = w, h
         self._buffer = pg.Surface(size=(w, h), depth=self.color_depth)
         self._buffer.fill((0, 0, 0))
+
+    def set_source_size(self, width, height):
+        """Set the drawing size and fit it to the open window with black bars."""
+        self._check_source_size(width, height)
+        buffer = pg.Surface(size=(width, height), depth=self.color_depth)
+        buffer.fill((0, 0, 0))
+        self._buffer = buffer
+        self.touch_scale = 1.0
+        self._set_source_dimensions(width, height)
 
     def blit_rect(self, buffer: memoryview, x: int, y: int, w: int, h: int):
         """
@@ -562,41 +591,51 @@ class PGDisplay(FrameRecorderMixin, DesktopDisplay):
         """
         if not self._video_active():
             return
-        s = self._scale
-        buffer = pg.transform.scale_by(self._buffer, s) if s != 1 else self._buffer
+        x0 = y0 = 0
+        sx = sy = self._scale
+        if self._source_sized:
+            x0, y0, w, h = self._source_viewport(*self._window.get_size())
+            if not w or not h:
+                return
+            buffer = pg.transform.scale(self._buffer, (w, h))
+            self._window.fill((0, 0, 0))
+            sx, sy = w / self.width, h / self.height
+            renderRect = None
+        else:
+            buffer = pg.transform.scale_by(self._buffer, sx) if sx != 1 else self._buffer
         if not (y_start := self.vscsad()):
             if renderRect is not None:
                 x, y, w, h = renderRect
-                renderRect = pg.Rect(x * s, y * s, w * s, h * s)
+                renderRect = pg.Rect(x * sx, y * sy, w * sx, h * sy)
                 dest = renderRect
             else:
-                dest = (0, 0)
+                dest = (x0, y0)
             self._window.blit(buffer, dest, renderRect)
         else:
             # Ignore renderRect and render the entire buffer to the window in four steps
-            y_start *= s
-            tfa = self._tfa * s
-            vsa = self._vsa * s
-            bfa = self._bfa * s
-            width = self.width * s
+            y_start *= sy
+            tfa = self._tfa * sy
+            vsa = self._vsa * sy
+            bfa = self._bfa * sy
+            width = self.width * sx
 
             if tfa > 0:
                 tfaRect = pg.Rect(0, 0, width, tfa)
-                self._window.blit(buffer, tfaRect, tfaRect)
+                self._window.blit(buffer, (x0, y0), tfaRect)
 
             vsaTopHeight = vsa + tfa - y_start
             vsaTopSrcRect = pg.Rect(0, y_start, width, vsaTopHeight)
-            vsaTopDestRect = pg.Rect(0, tfa, width, vsaTopHeight)
+            vsaTopDestRect = pg.Rect(x0, y0 + tfa, width, vsaTopHeight)
             self._window.blit(buffer, vsaTopDestRect, vsaTopSrcRect)
 
             vsaBtmHeight = vsa - vsaTopHeight
             vsaBtmSrcRect = pg.Rect(0, tfa, width, vsaBtmHeight)
-            vsaBtmDestRect = pg.Rect(0, tfa + vsaTopHeight, width, vsaBtmHeight)
+            vsaBtmDestRect = pg.Rect(x0, y0 + tfa + vsaTopHeight, width, vsaBtmHeight)
             self._window.blit(buffer, vsaBtmDestRect, vsaBtmSrcRect)
 
             if bfa > 0:
                 bfaRect = pg.Rect(0, tfa + vsa, width, bfa)
-                self._window.blit(buffer, bfaRect, bfaRect)
+                self._window.blit(buffer, (x0, y0 + int(tfa + vsa)), bfaRect)
 
     def _repaint(self) -> None:
         """Draw the panel again after the window was resized or uncovered.

@@ -115,6 +115,8 @@ def _mouse_buttons(wparam):
 
 def _map_coords(display, x, y):
     if display is not None:
+        if getattr(display, "_source_sized", False):
+            return display._source_point(x, y, display._client_viewport()[1])
         scale = getattr(display, "_scale", 1.0)
         if scale and scale != 1.0:
             x = int(x / scale)
@@ -548,7 +550,7 @@ class WinDisplay(DesktopDisplay):
         dims = (self.width, self.height)
         if self._bmi_dims == dims and self._bits is not None:
             return
-        self._bmi = win.bmi_rgb565(dims[0], dims[1])
+        self._bmi = win.bmi_rgb565(dims[0] + (dims[0] & 1), dims[1])
         # Held directly: re-reading .bmiHeader per present builds a new
         # accessor object every time, on both backends.
         self._bmi_header = self._bmi.bmiHeader
@@ -558,6 +560,10 @@ class WinDisplay(DesktopDisplay):
 
     def init(self):
         _ensure_class()
+        if self._source_sized:
+            self._source_client = None
+            self._finish_init()
+            return
         if self._maximized:
             self._init_maximized()
             return
@@ -654,6 +660,14 @@ class WinDisplay(DesktopDisplay):
     # ------------------------------------------------------------------
     # Drawing
     # ------------------------------------------------------------------
+
+    def set_source_size(self, width, height):
+        """Set the drawing size and fit it to the open window with black bars."""
+        self._check_source_size(width, height)
+        self._replace_framebuffer(width * height * 2)
+        self._source_client = None
+        self._source_padding = None
+        self._set_source_dimensions(width, height)
 
     def _scroll_changed(self):
         """A scroll definition or offset change remaps every row, so the whole
@@ -834,6 +848,33 @@ class WinDisplay(DesktopDisplay):
         """Present pending draws. Kept for API symmetry with the other backends."""
         self._present()
 
+    def _client_viewport(self):
+        _, _, w, h = win.GetClientRect(self._hwnd)
+        return (w, h), self._source_viewport(w, h)
+
+    def _present_source(self, hdc, full):
+        client, (x, y, w, h) = self._client_viewport()
+        if not w or not h:
+            return
+        if full or client != self._source_client:
+            self._source_client = client
+            if (w, h) != client:
+                black = bytearray(4)
+                win.StretchDIBits(hdc, *client, 2, 1, win.dib_bits(black), win.bmi_rgb565(2, 1))
+        width, height = self.width, self.height
+        bands = self._scroll_bands()
+        bits = self._compose_scrolled(bands) if bands else self._bits
+        if width & 1:
+            # A DIB row must be DWORD-aligned even when the game has an odd width.
+            pitch, padded = width * 2, (width + 1) * 2
+            if self._source_padding is None or len(self._source_padding) != padded * height:
+                self._source_padding = bytearray(padded * height)
+            pixels = memoryview(self._scroll_scratch if bands else self._buffer)
+            for row in range(height):
+                self._source_padding[row * padded : row * padded + pitch] = pixels[row * pitch : (row + 1) * pitch]
+            bits = win.dib_bits(self._source_padding)
+        win.StretchDIBits(hdc, w, h, width, height, bits, self._bmi, dest_x=x, dest_y=y)
+
     def _present(self, hdc=None, full=False):
         if self._hwnd is None or self._buffer is None:
             return
@@ -846,6 +887,10 @@ class WinDisplay(DesktopDisplay):
             if not hdc:
                 return
         try:
+            if self._source_sized:
+                self._present_source(hdc, full)
+                self._render_dirty = False
+                return
             bands = self._scroll_bands()
             if bands is not None:
                 # A scroll offset remaps every row; the dirty band says nothing
