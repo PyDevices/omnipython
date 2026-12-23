@@ -20,6 +20,7 @@ import sys
 import tempfile
 import types
 import unittest
+from ipaddress import IPv4Address
 from pathlib import Path
 from unittest import mock
 
@@ -1034,6 +1035,26 @@ class BoardNameTest(unittest.TestCase):
 
 
 class SetupModeTest(_Patched):
+    def test_circuitpython_setup_url_and_log_use_the_fallback_port(self):
+        import boardweb
+        import netsockets
+
+        web = mock.Mock(port=8080, routes=[])
+        pool = mock.Mock()
+        pool.getaddrinfo.return_value = [(None, None, None, None, ("0.0.0.0", 53))]
+        setup = wm._Setup(None, None, 5, rescan=False)
+        with (
+            mock.patch.object(wm, "_CP", True),
+            mock.patch.object(boardweb, "start", return_value=web),
+            mock.patch.object(netsockets, "pool", return_value=pool),
+            mock.patch.object(wm.boarddev, "log") as log,
+        ):
+            try:
+                self.assertEqual(setup._open_sockets("192.0.2.1"), "http://192.0.2.1:8080/setup/")
+                log.assert_called_once_with("wifi_manager", "Setup portal listening on port 8080.")
+            finally:
+                setup._close_sockets()
+
     def _setup(self, radio, rescan):
         ui = FakeUI()
         wm._make_ui = lambda display_drv: ui
@@ -2021,6 +2042,46 @@ class HotspotTest(unittest.TestCase):
         setup._open_sockets.assert_called_once_with(captive[0])
         self.assertEqual(self.ap.ifconfig(), original)
         self.assertFalse(self.ap.on)
+        self.assertTrue(ui.closed)
+
+    def test_circuitpython_setup_restores_the_ap_subnet(self):
+        original = tuple(map(IPv4Address, ("192.168.4.1", "255.255.255.0", "192.168.4.1")))
+        captive = IPv4Address("192.0.2.1")
+        hw = types.SimpleNamespace(ipv4_address_ap=original[0], ipv4_subnet_ap=original[1],
+                                   ipv4_gateway_ap=original[2], start_ap=mock.Mock(), stop_ap=mock.Mock())
+
+        def set_address(*, ipv4, netmask, gateway):
+            hw.ipv4_address_ap, hw.ipv4_subnet_ap, hw.ipv4_gateway_ap = ipv4, netmask, gateway
+
+        hw.set_ipv4_address_ap = mock.Mock(side_effect=set_address)
+        radio = wm._CPRadio.__new__(wm._CPRadio)
+        radio.r = hw
+        radio.scan = lambda: {}
+        ui = FakeUI()
+        setup = wm._Setup(radio, None, 5, rescan=False)
+        setup._open_sockets = mock.Mock(return_value="http://192.0.2.1/setup/")
+        setup._close_sockets = mock.Mock()
+
+        def serve_dns(ip):
+            self.assertEqual(hw.ipv4_address_ap, captive)
+            self.assertEqual(ip, str(captive))
+            wm.cancel()
+
+        setup._serve_dns = serve_dns
+        with (
+            mock.patch.object(wm, "_CP", True),
+            mock.patch.object(wm.sys, "platform", "Espressif"),
+            mock.patch.object(wm, "AP_NAME", "Setup"),
+            mock.patch.object(wm, "_make_ui", return_value=ui),
+            mock.patch.object(wm, "_cancelled", False),
+        ):
+            self.assertIsNone(setup.run())
+        setup._open_sockets.assert_called_once_with(str(captive))
+        self.assertEqual(hw.set_ipv4_address_ap.call_args_list, [
+            mock.call(ipv4=captive, netmask=original[1], gateway=captive),
+            mock.call(ipv4=original[0], netmask=original[1], gateway=original[2]),
+        ])
+        hw.stop_ap.assert_called_once()
         self.assertTrue(ui.closed)
 
     def test_a_password_is_made_once_and_kept(self):

@@ -1508,9 +1508,16 @@ class _Setup:
         ap_ip = radio.start_ap(ap_name, ap_pass)
         ui = decoder = ap_config = None
         try:
-            if not _CP and sys.platform == "esp32":
-                # Android can skip its HTTP probe when DNS returns a private IP.
-                # Use a documentation subnet for this isolated setup network.
+            # Android can skip its HTTP probe when DNS returns a private IP.
+            # Use a documentation subnet for this isolated setup network.
+            if _CP and sys.platform == "Espressif":
+                from ipaddress import IPv4Address
+
+                ap_config = (radio.r.ipv4_address_ap, radio.r.ipv4_subnet_ap, radio.r.ipv4_gateway_ap)
+                addr = IPv4Address("192.0.2.1")
+                radio.r.set_ipv4_address_ap(ipv4=addr, netmask=IPv4Address("255.255.255.0"), gateway=addr)
+                ap_ip = radio.ap_address()
+            elif not _CP and sys.platform == "esp32":
                 ap_config = radio.ap.ifconfig()
                 ap_ip = "192.0.2.1"
                 radio.ap.ifconfig((ap_ip, "255.255.255.0", ap_ip, ap_ip))
@@ -1610,7 +1617,11 @@ class _Setup:
                     radio.stop_ap()
                 finally:
                     if ap_config is not None:
-                        radio.ap.ifconfig(ap_config)
+                        if _CP:
+                            addr, mask, gateway = ap_config
+                            radio.r.set_ipv4_address_ap(ipv4=addr, netmask=mask, gateway=gateway)
+                        else:
+                            radio.ap.ifconfig(ap_config)
             except Exception as exc:
                 boarddev.log("wifi_manager", "stopping the setup access point failed.", exc, quiet=True)
             if ui is not None:
@@ -1635,6 +1646,8 @@ class _Setup:
         self.dns.bind(pool.getaddrinfo("0.0.0.0", 53)[0][-1])
         self.dns.setblocking(False)
         self._release_captive = web._temporary_captive(self._respond)
+        if _CP:
+            boarddev.log("wifi_manager", "Setup portal listening on port %d." % web.port)
         return self._portal_url
 
     def _close_sockets(self):
