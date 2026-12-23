@@ -1,3 +1,10 @@
+## v0.10.0rc35 (2026-12-23)
+
+- endpointkit: Bluetooth keyboards, mice and gamepads pair from one scan (#1536)
+- endpointkit: discover peers and pair a device from one list (#1535)
+- omip: remove empty directories after package upgrades (#1534)
+- wifi_manager: open a captive hotspot for an app's setup page (#1533)
+
 ## v0.10.0rc34 (2026-12-23)
 
 - OmniPython: use Apps 0.2.1rc29 with the moved modules (#1531)
