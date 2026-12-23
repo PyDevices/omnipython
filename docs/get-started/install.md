@@ -163,18 +163,15 @@ took about 12 minutes with the console showing and 7 with it off.
 
 ## System prerequisites (desktop)
 
-The desktop backends need SDL2 from the system package manager before the Python
-packages are installed:
+On Linux (including WSL), the CPython pip install brings SDL2 on x86-64, Arm64
+and 32-bit x86 systems that support the manylinux wheel. If the wheel cannot
+load or you use MicroPython's SDL backend, install your distribution's SDL2
+runtime, for example `sudo apt install libsdl2-2.0-0` on Debian or Ubuntu.
 
-```bash
-sudo apt update && sudo apt install libsdl2-dev python3-venv   # Debian / Ubuntu / WSL
-```
-
-Fedora uses `SDL2-devel`; macOS uses Homebrew's `sdl2`. On Windows, install
-Python from python.org and nothing else: the window is drawn through Win32
-(`WinDisplay`), and `omnipython-desktop` brings `SDL2.dll` for `SDLDisplay`
+On macOS, install SDL2 with `brew install sdl2`. On Windows, install
+Python from python.org. The window is drawn through Win32 (`WinDisplay`),
+and `omnipython-desktop` brings `SDL2.dll` for `SDLDisplay`
 (on Arm64, where there's no wheel for it, put `SDL2.dll` beside `python.exe`).
-WSL supports the Linux workflow unchanged.
 
 Headless CI should set `SDL_VIDEODRIVER=dummy` and `SDL_AUDIODRIVER=dummy`. For
 Linux without X11 or Wayland, install the [`board_configs/sdldisplay/linux_kms`](https://github.com/PyDevices/omnipython/tree/main/board_configs/sdldisplay/linux_kms)

@@ -58,7 +58,7 @@ class Sound:
         """Stop it if it is playing."""
 
 def open_stream(path):
-    """Open an Ogg Vorbis or MP3 file as a mixer sample; it must be 44100 Hz stereo."""
+    """Open a 44100 Hz mono or stereo Ogg Vorbis or MP3 file as a mixer sample."""
 
 class Sounds(Folder):
     """``sounds.<name>``: look a sound up in the ``sounds`` folder the first time it is used."""

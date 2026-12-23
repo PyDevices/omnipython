@@ -10,6 +10,7 @@
 import array
 import math
 import struct
+import sys
 
 from .resources import Folder, read_bytes
 
@@ -273,8 +274,42 @@ class Sound:
         self._voice = None
 
 
+class _StereoStream:
+    """Give the CPython mixer interleaved stereo from a mono decoder."""
+
+    channel_count = CHANNELS
+    bits_per_sample = 16
+    samples_signed = True
+
+    def __init__(self, source):
+        import audiocore
+
+        self._core = audiocore
+        self._source = source
+        self.sample_rate = source.sample_rate
+        self.max_buffer_length = audiocore.get_structure(source)[2] * CHANNELS
+
+    def _reset_buffer(self, single_channel_output=False, audio_channel=0):
+        self._core.reset_buffer(self._source)
+
+    def _get_buffer(self, single_channel_output=False, audio_channel=0):
+        status, block = self._core.get_buffer(self._source)
+        if not block:
+            return status, b""
+        mono = memoryview(block).cast("B").cast("h")
+        stereo = memoryview(bytearray(mono.nbytes * CHANNELS)).cast("h")
+        for i, value in enumerate(mono):
+            stereo[2 * i] = stereo[2 * i + 1] = value
+        return status, stereo
+
+    def deinit(self):
+        self._source.deinit()
+
+    __del__ = deinit
+
+
 def open_stream(path):
-    """Open an Ogg Vorbis or MP3 file as a mixer sample; it must be 44100 Hz stereo."""
+    """Open a 44100 Hz mono or stereo Ogg Vorbis or MP3 file as a mixer sample."""
     lower = path.lower()
     if lower.endswith(".ogg"):
         import audiovorbis
@@ -286,11 +321,16 @@ def open_stream(path):
         sample = audiomp3.MP3Decoder(path)
     else:
         raise ValueError("can't play %s" % path)
-    if sample.sample_rate != RATE or sample.channel_count != CHANNELS:
+    rate, channels = sample.sample_rate, sample.channel_count
+    if rate != RATE or channels not in (1, CHANNELS):
+        sample.deinit()
         raise ValueError(
-            "%s is %d Hz with %d channels; gamekit plays %d Hz stereo"
-            % (path, sample.sample_rate, sample.channel_count, RATE)
+            "%s is %d Hz with %d channels; gamekit plays %d Hz mono or stereo"
+            % (path, rate, channels, RATE)
         )
+    # Native mixers already duplicate mono samples into both channels.
+    if channels == 1 and sys.implementation.name == "cpython":
+        return _StereoStream(sample)
     return sample
 
 

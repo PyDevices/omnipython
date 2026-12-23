@@ -83,8 +83,8 @@ CircuitPython has no MicroPython-compatible `framebuf`. Install the shim from
 
 ### Blank window on desktop (CPython)
 
-1. Confirm the SDL2 system libraries are installed — see
-   [Install](../get-started/install.md).
+1. Check that SDL2 loads from the wheel or your system packages. See the
+   [desktop prerequisites](../get-started/install.md#system-prerequisites-desktop).
 2. Try **`PGDisplay`** (PyGame) instead of SDL2.
 3. Run a minimal draw script; a window should appear immediately.
 
