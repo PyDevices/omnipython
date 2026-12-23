@@ -116,6 +116,122 @@ class PgzrunNames(unittest.TestCase):
         self.assertIs(pgzero.keymods, gamekit.keymods)
 
 
+class OursIsFound(unittest.TestCase):
+    """The runner leaves compat's own `pgzero` and `pgzrun` alone only if it finds their flag."""
+
+    def test_the_runner_recognises_both_modules_as_ours(self):
+        import shutil
+        import tempfile
+
+        names = ("pgzero", "pgzrun")
+        saved = {name: sys.modules.pop(name, None) for name in names}
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copytree(COMPAT / "pgzero", Path(tmp) / "pgzero")
+            shutil.copy(COMPAT / "pgzrun.py", tmp)
+            sys.path.insert(0, tmp)
+            try:
+                for name in names:
+                    self.assertTrue(gamekit.runner._ours(name), name)
+            finally:
+                sys.path.remove(tmp)
+                for name in names:
+                    sys.modules.pop(name, None)
+                    if saved[name] is not None:
+                        sys.modules[name] = saved[name]
+
+
+class BoardGaps(unittest.TestCase):
+    """What MicroPython lacks and Pygame Zero games call, shimmed by importing pgzrun."""
+
+    def stand_ins(self):
+        """The modules as a board has them, and an empty registry to fill."""
+        import collections
+        import math
+        import random
+        import types
+
+        def module(real, **drop):
+            return types.SimpleNamespace(**{k: v for k, v in vars(real).items() if k not in drop})
+
+        registry = {}
+        fakes = dict(
+            random=module(random, shuffle=1),
+            math=module(math, hypot=1),
+            collections=types.SimpleNamespace(deque=self.positional_deque()),
+            system=types.SimpleNamespace(version_info=(3, 4, 0)),
+        )
+        return registry, fakes
+
+    @staticmethod
+    def positional_deque():
+        """MicroPython's `deque`: ``(iterable, maxlen[, flags])``, no keywords, an empty iterable."""
+        class Deque:
+            def __init__(self, iterable, maxlen, flags=0, /):
+                assert len(iterable) == 0
+                self.items, self.maxlen = [], maxlen
+
+            def append(self, item):
+                self.items.append(item)
+                del self.items[: max(0, len(self.items) - self.maxlen)]
+
+        return Deque
+
+    def fill(self):
+        registry, fakes = self.stand_ins()
+        pgzrun._fill_gaps(registry, fakes["random"], fakes["math"], fakes["collections"], fakes["system"])
+        return registry
+
+    def test_shuffle_is_added_and_moves_every_item_once(self):
+        shuffle = self.fill()["random"].shuffle
+        for seed in range(20):
+            items = list(range(10))
+            shuffle(items)
+            self.assertEqual(sorted(items), list(range(10)))
+        self.assertNotEqual(items, list(range(10)), "20 shuffles of 10 items left the order alone")
+
+    def test_hypot_is_added_for_any_number_of_coordinates(self):
+        hypot = self.fill()["math"].hypot
+        self.assertEqual(hypot(3, 4), 5.0)
+        self.assertEqual(hypot(2, 3, 6), 7.0)
+        self.assertEqual(hypot(), 0)
+
+    def test_a_replaced_module_still_answers_for_the_original(self):
+        registry = self.fill()
+        self.assertEqual(registry["math"].sqrt(9), 3.0)
+        self.assertIsNotNone(registry["random"].randrange)
+
+    def test_deque_takes_maxlen_by_keyword_and_keeps_the_newest(self):
+        deque = self.fill()["collections"].deque
+        items = deque(maxlen=3)
+        for n in range(5):
+            items.append(n)
+        self.assertEqual(items.items, [2, 3, 4])
+        self.assertEqual(deque([1, 2], maxlen=5).items, [1, 2])
+        with self.assertRaises(TypeError):
+            deque()
+
+    def test_python_version_reads_as_3_5(self):
+        self.assertGreaterEqual(self.fill()["sys"].version_info, (3, 5))
+
+    def test_a_python_that_has_the_names_is_left_alone(self):
+        import collections
+        import math
+        import random
+
+        registry = {}
+        pgzrun._fill_gaps(registry, random, math, collections, sys)
+        self.assertEqual(registry, {})
+
+    def test_the_version_string_splits_into_parts_with_isnumeric(self):
+        version = pgzero._version("1.2.1", False)
+        parts = version.split(".")
+        self.assertEqual([part.isnumeric() for part in parts], [True, True, True])
+        self.assertEqual([int(part) for part in parts], [1, 2, 1])
+        self.assertEqual("{0}".format(version), "1.2.1")
+        self.assertEqual(version, "1.2.1")
+        self.assertEqual(pgzero._version("1.2.1", True), "1.2.1")
+
+
 class Mixer(unittest.TestCase):
     def test_mixer_calls_do_nothing(self):
         self.assertIsNone(pygame.mixer.pre_init(44100) if hasattr(pygame.mixer, "pre_init") else None)
