@@ -20,7 +20,9 @@ _pack_into = struct.pack_into
 
 def _drop_opaque_alpha(alpha):
     """Keep the alpha plane only when it contains some transparency."""
-    return None if alpha is not None and alpha.count(b"\xff") == len(alpha) else alpha
+    if not alpha or (alpha[0] == 255 and alpha[-1] == 255 and alpha.count(b"\xff") == len(alpha)):
+        return None
+    return alpha
 
 
 class Bitmap:
@@ -48,6 +50,7 @@ class Bitmap:
         cols = [(x * self.w) // nw for x in range(nw)]
         pix = bytearray(nw * nh * 2)
         alpha = bytearray(nw * nh) if self.alpha is not None else None
+        alpha_view = memoryview(alpha) if alpha is not None else None
         fmt = "<%dH" % nw
         last = -1
         row = None
@@ -62,8 +65,8 @@ class Bitmap:
                     a = self.alpha[sy * self.w:(sy + 1) * self.w]
                     arow = bytes([a[c] for c in cols])
             _pack_into(fmt, pix, y * nw * 2, *row)
-            if alpha is not None:
-                alpha[y * nw:(y + 1) * nw] = arow
+            if alpha_view is not None:
+                alpha_view[y * nw:(y + 1) * nw][:] = arow
         return Bitmap(nw, nh, pix, _drop_opaque_alpha(alpha))
 
     def flipped(self, horizontal, vertical):
