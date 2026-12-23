@@ -42,9 +42,10 @@ choosing it.
 A browser offers no ports until the person allows MIDI for the page. Until
 then each direction lists one endpoint, "Allow MIDI", that needs pairing:
 pairing it (a tap in applibs.app's picker, or `endpointkit.pair`) has the browser
-ask. A page the person allowed before lists its ports at once. Where the
-browser has no Web MIDI, or the person said no, that endpoint is unavailable
-and its ``caps["why"]`` says why.
+ask. In a page that endpoint is a device too (``midi:webmidi:allow``), so
+`endpointkit.devices` lists it as a device that needs pairing. A page the person allowed before lists its ports at once.
+Where the browser has no Web MIDI, or the person said no, that endpoint is
+unavailable and its ``caps["why"]`` says why.
 
 In a browser the other tabs of the same page are ports too, through
 `midiports.tabs`: "Tab: Synth Station" is an output that plays the Synth
@@ -153,6 +154,8 @@ class HostMidi(endpointkit.Provider):
         self._device_prefix = "midi:" + where + ":"
         self._fixed_device = getattr(self.backend, "_fixed_device", None)
         self.transport = self._fixed_device.split(":", 1)[0] if self._fixed_device else "midi"
+        # In a page, a permission to ask for is a device to pair, listed under "Pair new device".
+        self.pairs = getattr(self.backend, "state", None) is not None and sys.platform in ("webassembly", "emscripten")
         self.role = endpointkit.OFFER if getattr(self.backend, "_offers_midi", False) else endpointkit.USE
         #: Whether a store keeps this provider's choices across a restart.
         self.remember = getattr(self.backend, "REMEMBER", True)
@@ -174,7 +177,8 @@ class HostMidi(endpointkit.Provider):
         label = getattr(self.backend, "ASK", "Allow MIDI")
         asking = getattr(self.backend, "ASKING", _ASKING).get(state)
         if asking is not None:
-            return self.endpoint(ALLOW, label, endpointkit.NEEDS_PAIRING, caps={"why": asking, "grant": True})
+            device = self._device_prefix + ALLOW if self.pairs else None
+            return self.endpoint(ALLOW, label, endpointkit.NEEDS_PAIRING, caps={"why": asking, "grant": True}, device=device)
         why = self.backend.why() or "No MIDI here"
         return self.endpoint(ALLOW, label, endpointkit.UNAVAILABLE, caps={"why": why})
 
