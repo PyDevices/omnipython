@@ -19,6 +19,7 @@ first output port, which a program reads. Android numbers a device again each
 time it's plugged in, so a choice is kept by name, as `midiports.endpoints` does.
 """
 
+import threading
 import time
 
 from . import IN, OUT, PortIn, PortInfo, Stamps, _count, _stamp, ticks_us
@@ -143,14 +144,17 @@ def _opener_class():
                 self.device = None
                 self.done = False
                 self.gave_up = False
+                # Android calls back on its own thread: keep storing a device and giving up one step each.
+                self.lock = threading.Lock()
 
             @java_method("(Landroid/media/midi/MidiDevice;)V")
             def onDeviceOpened(self, device):
-                if self.gave_up and device is not None:
-                    device.close()  # nobody is waiting for it any more
-                    return
-                self.device = device
-                self.done = True
+                with self.lock:
+                    if self.gave_up and device is not None:
+                        device.close()  # nobody is waiting for it any more
+                        return
+                    self.device = device
+                    self.done = True
 
         _cache["opener"] = Opened
     return _cache["opener"]
@@ -168,10 +172,11 @@ def _open_device(device_id):
     end = time.monotonic() + OPEN_WAIT
     while not box.done and time.monotonic() < end:
         time.sleep(0.01)
-    if box.device is None:
-        box.gave_up = True
+    with box.lock:  # a device that arrives from here on is closed, not stored
         if box.device is None:
-            raise OSError("Android wouldn't open MIDI device %s" % _name(info))
+            box.gave_up = True
+    if box.device is None:
+        raise OSError("Android wouldn't open MIDI device %s" % _name(info))
     return box.device
 
 
