@@ -875,6 +875,8 @@ def _name_default(impl, platform):
         return _name_random()
     if platform.startswith(_DESKTOPS):  # CircuitPython's unix port too: no microcontroller module
         return _computer_name() or _name_random()
+    if platform == "android":
+        return _name_from_id(_android_id())
     if impl == "circuitpython":
         import microcontroller
 
@@ -893,6 +895,15 @@ def _name_default(impl, platform):
     import machine
 
     return _name_from_id(machine.unique_id())
+
+
+def _android_id():
+    """The phone's ANDROID_ID as bytes: the same on every start, different on each phone."""
+    from jnius import autoclass
+
+    activity = autoclass("org.kivy.android.PythonActivity").mActivity
+    secure = autoclass("android.provider.Settings$Secure")
+    return bytes.fromhex(str(secure.getString(activity.getContentResolver(), secure.ANDROID_ID)))
 
 
 def _name_from_id(uid):
