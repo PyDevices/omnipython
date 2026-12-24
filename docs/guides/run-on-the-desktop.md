@@ -28,13 +28,10 @@ bundle while core OmniPython libraries continue to come from OmniPython packages
 
 ## Install (PyPI)
 
-Install and verification flows are centralized here:
-[Install](../get-started/install.md)
-
-Use the sections:
-- "omnipython-desktop via pip"
-- "Verify with .venv"
-- "Verify without .venv (python.exe / pip.exe)"
+[Desktop with pip](../get-started/install.md#desktop-with-pip) has the install
+commands and a check that they worked. The
+[desktop prerequisites](../get-started/install.md#system-prerequisites-desktop)
+list what your system needs first.
 
 `board_config` constructs `display_drv` and exports neutral host/input callables
 via `displaydev.auto.AutoDisplay`; it does not create an event app. Lazy roles such as `audio_out` /
