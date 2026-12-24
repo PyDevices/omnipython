@@ -1,0 +1,22 @@
+{
+  "board": "esp32_generic",
+  "runs": [
+    {
+      "hardware": "Adafruit QT Py ESP32 Pico (ESP32-PICO-MINI-02, 8 MB flash, 2 MB PSRAM), nothing attached",
+      "firmware": "micropython 1.30.0 (Generic ESP32 module with SPIRAM with ESP32), v1.30.0-preview.395.gced2dfa37c on 2026-12-24",
+      "date": "2026-12-24",
+      "smoke": "passed",
+      "checks": [
+        "board_config imports",
+        "display draws",
+        "ble answers",
+        "boot_button answers",
+        "wlan answers"
+      ],
+      "skipped": [
+        "audio_out"
+      ],
+      "tool": "tools/mark_tested.py"
+    }
+  ]
+}

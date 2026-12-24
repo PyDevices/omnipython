@@ -17,7 +17,9 @@ here. Install the board config for the display that is fitted, such as
 place of this package; without a display, Home and appdev apps use a
 browser display automatically.
 
-Not checked yet: every role below on a board.
+Checked on a QT Py ESP32 Pico with nothing attached and no panel: Home on a
+``RemoteDisplay``, and ``boot_button``, ``wlan`` and ``ble`` each answer. Not
+checked yet: the Boot button pressed by hand, and ``keypad`` with a press.
 """
 
 import sys
