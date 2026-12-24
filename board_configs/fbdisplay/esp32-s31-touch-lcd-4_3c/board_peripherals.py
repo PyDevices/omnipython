@@ -457,6 +457,25 @@ audio_in_power = _audio_in_power
 # --- storage, sensors, power -------------------------------------------------
 
 
+# SDCard() fails with ESP_ERR_INVALID_STATE (-259) while an earlier card still
+# holds the SD slot. deinit() on that earlier card frees it; sdcard() doesn't,
+# because the card may be mounted, or shared with a computer, right now.
+# (On the ESP32-S31 the earlier card also needs a power cycle until
+# omnipython-builds#1102 is fixed.)
+_SLOT_HELD = (
+    "the SD slot is held by a card from an earlier sdcard() or "
+    "board_config.sdcard: call deinit() on that one first"
+)
+
+
+def _slot_held(error):
+    import errno
+
+    if error.args and error.args[0] == -259:
+        return OSError(errno.EBUSY, _SLOT_HELD, error)  # the driver's own error rides along
+    return None
+
+
 def sdcard():
     """The microSD slot over 4-bit SDIO (``machine.SDCard`` slot 0).
 
@@ -467,7 +486,13 @@ def sdcard():
     from machine import Pin, SDCard
 
     Pin(_SD_POWER, Pin.OUT, value=0)
-    return SDCard(slot=0, width=4)
+    try:
+        return SDCard(slot=0, width=4)
+    except OSError as e:
+        held = _slot_held(e)
+        if held is None:
+            raise
+        raise held
 
 
 def _qmi8658():
