@@ -33,8 +33,25 @@ Two APKs are in play:
 
 | Package id | Role |
 |---|---|
-| `org.pydevices.launcher` | **PyDevices Launcher** — a baked LVGL home that fetches examples on button press (`mip` / `pip`). It does *not* auto-fetch on launch. |
-| `org.pydevices.runner` | **Runner** — the target of [`bin/android.py`](https://github.com/PyDevices/omnipython/blob/main/bin/android.py); receives staged scripts over `adb`. |
+| `org.pydevices.omnipythonapps` | **OmniPython Apps**: Home and every OmniPython app, installed from PyPI and kept up to date by the app itself. |
+| `org.pydevices.runner` | **Runner**: the target of [`bin/android.py`](https://github.com/PyDevices/omnipython/blob/main/bin/android.py); receives staged scripts over `adb`. |
+
+## OmniPython Apps
+
+To use the apps on a phone or an Android TV, download the `.apk` from the newest
+entry on the
+[android-template releases page](https://github.com/PyDevices/android-template/releases)
+and install it. You don't need a computer or a build.
+
+The APK doesn't contain the apps. The first time it opens, it installs
+[omnipython-apps](https://pypi.org/project/omnipython-apps/) and what that needs
+from PyPI, then opens Home, so it needs the internet then. Each time it starts
+after that, it asks PyPI for newer releases of the OmniPython packages,
+development releases included, installs them if there are any, and opens Home.
+With no network it opens what it already has.
+
+Two packages the apps can use, scipy and zeroconf, are left out on Android: Wake
+says it can't run, and media links find each other by SSDP rather than mDNS.
 
 ## Staging a script with `android.py`
 
@@ -171,7 +188,7 @@ not drive the Android window size; desktop `SDLDisplay` still uses software
 `multimer` uses its `pending` source on Android: a worker thread keeps time
 and the callback runs on the main (GLES) thread between two bytecodes, so
 SDL's timer thread is never involved and `EGL_BAD_ACCESS` has no path to
-happen through. Nothing needs setting in the launcher. See
+happen through. Nothing needs setting in your app. See
 [multimer](timers.md).
 
 ## Audio
@@ -186,9 +203,8 @@ stops the service. Non-Android consumers still get `session=None` — no API cha
 ## LVGL on Android
 
 Prebuilt **`omnipython-lvgl`** wheels for Android are on
-[PyPI](https://pypi.org/project/omnipython-lvgl/) and are included in the
-launcher APK. The launcher home UI is LVGL; its buttons `mip.install` examples
-from GitHub with `index=` the [OmniPython index](https://lib.omnipython.org).
+[PyPI](https://pypi.org/project/omnipython-lvgl/). The Runner APK carries LVGL,
+and OmniPython Apps installs `omnipython-lvgl` from PyPI with the rest.
 
 ## Android TV / Fire OS
 
