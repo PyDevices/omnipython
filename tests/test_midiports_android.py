@@ -5,6 +5,7 @@
 
 from pathlib import Path
 import sys
+import threading
 import types
 import unittest
 from unittest import mock
@@ -242,6 +243,33 @@ class AndroidMidi(unittest.TestCase):
                 android.open_port(android.available()[0])
         device = Device()
         late[0].onDeviceOpened(device)
+        self.assertTrue(device.closed)
+
+    def test_giving_up_and_a_late_device_take_turns(self):
+        """The wait ends and a device arrives at once: it is stored and used, or closed, never lost."""
+        manager = self._phone(Info(3, "Keystep"))
+        listeners = []
+        manager.openDevice = lambda info, listener, handler: listeners.append(listener)
+        held = []
+        real = threading.Lock
+
+        class Watched:
+            def __init__(self):
+                self.inner = real()
+
+            def __enter__(self):
+                held.append("take")
+                return self.inner.__enter__()
+
+            def __exit__(self, *exc):
+                return self.inner.__exit__(*exc)
+
+        with mock.patch.object(android.threading, "Lock", Watched), mock.patch.object(android, "OPEN_WAIT", 0):
+            with self.assertRaises(OSError):
+                android.open_port(android.available()[0])
+        device = Device()
+        listeners[0].onDeviceOpened(device)
+        self.assertEqual(held, ["take", "take"], "giving up and the callback each take the listener's lock")
         self.assertTrue(device.closed)
 
     def test_a_device_that_never_opens_says_so(self):
