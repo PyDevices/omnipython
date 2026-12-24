@@ -103,8 +103,6 @@ def read(path):
 
 def the_next_start():
     """What the block in boot.py turns on, run against the saved store."""
-    if exists(cpboot._TRIED_FILE):
-        os.remove(cpboot._TRIED_FILE)  # the program of the start before ran
     UsbHid.enabled = "unset"
     Storage.drive_off = False
     exec(compile(read(cpboot._BOOT), "boot.py", "exec"), {})
@@ -118,14 +116,13 @@ def find(registry, endpoint_id):
 def main(scratch):
     cpboot.storage = Storage
     cpboot._BOOT, cpboot._STORE, cpboot._ERROR_FILE = scratch + "/boot.py", scratch + "/store.json", scratch + "/usb_roles.err"
+    cpboot._SAFEMODE = scratch + "/safemode.py"
 
     cpboot._TRIED_FILE = scratch + "/usb_roles.tried"
-    open(cpboot._TRIED_FILE, "w").close()
     registry = endpointkit.Registry(store=cpboot._STORE)
     made = cpusb.register(registry)
     check(len(made) == 4, "a keyboard, mouse, gamepad and drive provider register")
     check(not exists(cpboot._BOOT), "registering writes nothing")
-    check(not exists(cpboot._TRIED_FILE), "a program that gets to register clears the mark of a start that was trying roles")
     registry.poll()
     check(registry.chosen("keys.out") == [KEYS] and registry.chosen("pointer.out") == [], "the first poll ticks what the board started with")
     check(registry.chosen("storage.out") == [DRIVE], "the drive starts ticked, as CircuitPython shares it")
@@ -139,6 +136,8 @@ def main(scratch):
     check(find(registry, MOUSE).caps["reset"] is True, "a ticked mouse that isn't running waits for a reset")
     check(find(registry, KEYS).caps["reset"] is False, "the running keyboard doesn't")
     check(the_next_start() == (["KEYBOARD", "CONSUMER_CONTROL", "MOUSE"], False), "the next start turns on keyboard and mouse and leaves the drive")
+    check([the_next_start()[0] for _ in range(3)] == [["KEYBOARD", "CONSUMER_CONTROL", "MOUSE"]] * 3,
+          "and so do the starts of programs that never register")
     registry.select("keys.out", [])
     check(find(registry, KEYS).caps["reset"] is True, "an unticked keyboard that is running waits for a reset")
     registry.select("storage.out", ["usb-device-storage-out:off"])

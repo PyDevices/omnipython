@@ -26,8 +26,6 @@ Where ``boot.py`` can't be written, every endpoint is unavailable and its
 as CircuitPython sets it.
 """
 
-import os
-
 import endpointkit
 from endpointkit import device as devside
 
@@ -189,10 +187,6 @@ def register(registry=None):
     if usb_hid is None:
         raise OSError("this firmware has no usb_hid, so it can't be a USB device")
     reg = registry if registry is not None else endpointkit.registry
-    try:
-        os.remove(cpboot._TRIED_FILE)  # this program got to run, so the last start's roles fit
-    except OSError:
-        pass
     made = [_Hid(kind) for kind in _USAGE]
     made.append(_Drive())
     for provider in made:

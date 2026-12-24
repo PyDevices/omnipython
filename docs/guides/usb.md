@@ -285,13 +285,12 @@ USB stays as CircuitPython sets it and `caps["why"]` gives the reason.
 USB MIDI isn't part of this: `midiports` offers it.
 
 A set of roles that needs more endpoints than the chip has sends CircuitPython
-to safe mode, where no program runs to say why. So the block leaves a mark,
-`/usb_roles.tried`, before it applies the roles, and `register()` removes it
-once your program runs. A start that finds the mark still there turns every
-role off for that start and puts the reason in `caps["why"]`. Call `register()`
-at the start of every program that runs on a board with ticked roles: a start
-whose program never calls it leaves the mark, and the next start turns the
-roles off.
+to safe mode. `usbdev.device.cpboot` also writes a marked block into
+`safemode.py`, which CircuitPython runs there: it resets the board, and that
+start turns the keyboard, mouse and gamepad off, keeps the drive, and puts the
+reason in `caps["why"]`. Untick a role and reset. The start after the one with
+the reason applies your ticks again. Your program has nothing to call for this,
+and roles that fit stay on whatever your `code.py` does.
 
 ## The board as a USB host
 
