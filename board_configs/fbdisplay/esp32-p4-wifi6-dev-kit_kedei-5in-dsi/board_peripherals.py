@@ -155,6 +155,7 @@ _pa = None
 _mclk = None
 _mclk_rate = _RATE
 _i2c_own = None
+_card = None
 
 
 def load_peripherals(ns):
@@ -463,9 +464,19 @@ def sdcard(width=4):
             mounts and reads but fails every write in 4-bit mode,
             ``sdcard(width=1)`` writes.
     """
+    global _card
     from machine import SDCard
 
-    return SDCard(slot=0, width=width, sck=43, cmd=44, data=(39, 40, 41, 42)[:width])
+    # The slot takes one SDCard at a time. A card handed out before and let go
+    # without deinit() (a script that mounted and unmounted it, or the cached
+    # ``board_config.sdcard``) still holds it, and the next SDCard() fails with
+    # ESP_ERR_INVALID_ARG (-258) however good the card is. Free that one first.
+    # A card that isn't there still raises from SDCard() below.
+    if _card is not None:
+        previous, _card = _card, None
+        previous.deinit()
+    _card = SDCard(slot=0, width=width, sck=43, cmd=44, data=(39, 40, 41, 42)[:width])
+    return _card
 
 
 def camera(**kwargs):
