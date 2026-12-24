@@ -460,6 +460,8 @@ audio_in_power = _audio_in_power
 # SDCard() fails with ESP_ERR_INVALID_STATE (-259) while an earlier card still
 # holds the SD slot. deinit() on that earlier card frees it; sdcard() doesn't,
 # because the card may be mounted, or shared with a computer, right now.
+# (On the ESP32-S31 the earlier card also needs a power cycle until
+# omnipython-builds#1102 is fixed.)
 _SLOT_HELD = (
     "the SD slot is held by a card from an earlier sdcard() or "
     "board_config.sdcard: call deinit() on that one first"

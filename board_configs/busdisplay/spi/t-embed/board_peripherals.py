@@ -411,23 +411,6 @@ audio_power = _audio_power
 audio_in_power = _audio_in_power
 
 
-# SDCard() fails with ESP_ERR_INVALID_STATE (-259) while an earlier card still
-# holds the SD slot. deinit() on that earlier card frees it; sdcard() doesn't,
-# because the card may be mounted, or shared with a computer, right now.
-_SLOT_HELD = (
-    "the SD slot is held by a card from an earlier sdcard() or "
-    "board_config.sdcard: call deinit() on that one first"
-)
-
-
-def _slot_held(error):
-    import errno
-
-    if error.args and error.args[0] == -259:
-        return OSError(errno.EBUSY, _SLOT_HELD, error)  # the driver's own error rides along
-    return None
-
-
 def sdcard():
     """The microSD slot over 1-bit SDMMC (``machine.SDCard``); mount it yourself.
 
@@ -443,13 +426,7 @@ def sdcard():
     from machine import Pin, SDCard
 
     Pin(_SD_CS, Pin.OUT, value=1)
-    try:
-        return SDCard(slot=1, width=1, freq=20_000_000, sck=_SD_SCK, cmd=_SD_MOSI, data=(_SD_MISO,))
-    except OSError as e:
-        held = _slot_held(e)
-        if held is None:
-            raise
-        raise held
+    return SDCard(slot=1, width=1, freq=20_000_000, sck=_SD_SCK, cmd=_SD_MOSI, data=(_SD_MISO,))
 
 
 def battery():

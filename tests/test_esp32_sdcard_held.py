@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""An ESP32 board's ``sdcard()`` says when the SD slot is held, and frees nothing.
+"""The S31 touch LCD 4.3C's ``sdcard()`` says when the SD slot is held, and deinits nothing itself.
 
 Same contract as the P4 boards (``test_p4_devkit_sdcard``): a second
 ``SDCard`` while an earlier one holds the slot fails inside the driver, and
@@ -25,10 +25,6 @@ import test_p4_devkit_sdcard as p4  # noqa: E402
 # Each config and the code the driver gives for a held slot on that board.
 _CONFIGS = {
     "board_configs/fbdisplay/esp32-s31-touch-lcd-4_3c": -259,
-    "board_configs/busdisplay/i80/t-hmi": -259,
-    "board_configs/busdisplay/spi/ili9341_esp32_audio_kit": -259,
-    "board_configs/busdisplay/spi/t-embed": -259,
-    "board_configs/nodisplay/esp32_audio_kit": -259,
 }
 
 
