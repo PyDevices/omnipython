@@ -22,3 +22,9 @@ A set of roles that needs more endpoints than the chip has sends CircuitPython
 to safe mode. `install()` also writes a block into `safemode.py` that resets the
 board from there; that start turns the keyboard, mouse and gamepad off, keeps
 the drive, and leaves the reason in `/usb_roles.err`.
+
+`usbdev.device.cpusb.register()` lists the same keyboard, mouse, gamepad and
+drive endpoints under the **USB port** for a picker. A tick is a request for the
+next start: an endpoint whose tick and running state differ has
+`caps["reset"]` set, and a board that can't write `boot.py` lists them as
+unavailable with `caps["why"]` saying how to fix that.

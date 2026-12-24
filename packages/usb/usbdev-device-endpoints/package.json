@@ -1,7 +1,8 @@
 {
   "urls": [
     ["usbdev/device/endpoints.py", "github:PyDevices/omnipython/packages/usb/usbdev-device-endpoints/usbdev/device/endpoints.py"],
-    ["usbdev/device/cpboot.py", "github:PyDevices/omnipython/packages/usb/usbdev-device-endpoints/usbdev/device/cpboot.py"]
+    ["usbdev/device/cpboot.py", "github:PyDevices/omnipython/packages/usb/usbdev-device-endpoints/usbdev/device/cpboot.py"],
+    ["usbdev/device/cpusb.py", "github:PyDevices/omnipython/packages/usb/usbdev-device-endpoints/usbdev/device/cpusb.py"]
   ],
   "deps": [
     ["usb-device", "latest"],
