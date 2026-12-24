@@ -51,6 +51,10 @@ class FakeStorage:
     def disable_usb_drive(cls):
         cls.drive_off = True
 
+    @classmethod
+    def remount(cls, path, readonly):
+        pass
+
 
 class Device:
     def __init__(self, name=None, **kwargs):
@@ -97,13 +101,40 @@ def write(path, text):
         f.write(text)
 
 
-def run_block(store, kept=None, started=True):
-    """Run the block as a start of the board would; what the fakes saw.
+class Reset(BaseException):
+    """What ``microcontroller.reset()`` does: nothing after it runs."""
 
-    *started* False leaves the file a start that never reached the program leaves.
-    """
-    if started and exists(cpboot._TRIED_FILE):
-        os.remove(cpboot._TRIED_FILE)
+
+class FakeMicrocontroller:
+    @staticmethod
+    def reset():
+        raise Reset
+
+
+class FakeSupervisor:
+    class SafeModeReason:
+        USB_TOO_MANY_ENDPOINTS = "endpoints"
+        BROWNOUT = "brownout"
+
+    class runtime:
+        safe_mode_reason = None
+
+
+def run_safemode(reason):
+    """Run safemode.py's block in safe mode for *reason*; True when it reset the board."""
+    FakeSupervisor.runtime.safe_mode_reason = reason
+    sys.modules["microcontroller"] = FakeMicrocontroller
+    sys.modules["supervisor"] = FakeSupervisor
+    sys.modules["storage"] = FakeStorage
+    try:
+        exec(compile(cpboot._safe_block(), "safemode.py", "exec"), {})
+    except Reset:
+        return True
+    return False
+
+
+def run_block(store, kept=None):
+    """Run the block as a start of the board would; what the fakes saw."""
     if kept is not None:
         write(store, kept if isinstance(kept, str) else json.dumps(kept))
     FakeUsbHid.enabled = "unset"
@@ -128,7 +159,8 @@ def main(scratch):
     boot = scratch + "/boot.py"
     store = scratch + "/store.json"
     err = scratch + "/usb_roles.err"
-    cpboot._BOOT, cpboot._STORE, cpboot._ERROR_FILE = boot, store, err
+    safemode = scratch + "/safemode.py"
+    cpboot._BOOT, cpboot._STORE, cpboot._ERROR_FILE, cpboot._SAFEMODE = boot, store, err, safemode
     cpboot._TRIED_FILE = scratch + "/usb_roles.tried"
     text = cpboot.block()
     check(text.startswith("# BEGIN omnipython usb\n") and text.endswith("# END omnipython usb\n"), "the block is between its markers")
@@ -136,8 +168,9 @@ def main(scratch):
 
     check(cpboot.writable(), "a drive the program can write is writable")
     check(cpboot.install() is True and read(boot) == text, "install makes boot.py with the block")
+    check(read(safemode) == cpboot._safe_block(), "and safemode.py with its own")
     check(cpboot.install() is False and read(boot) == text, "installing again changes nothing")
-    check(cpboot.remove() is True and not exists(boot), "remove deletes a boot.py that held only the block")
+    check(cpboot.remove() is True and not exists(boot) and not exists(safemode), "remove deletes files that held only the blocks")
     check(cpboot.remove() is False, "remove with no boot.py has nothing to take out")
 
     mine = "import storage\nstorage.remount('/', False)\nprint('hi')\n"
@@ -186,6 +219,17 @@ def main(scratch):
     FakeStorage.mount.readonly = False
     os.remove(boot)
 
+    cpboot.storage = None
+    check(not cpboot.writable(), "a port with no storage module isn't writable")
+    for call in (cpboot.install, cpboot.remove):
+        try:
+            call()
+        except OSError as exc:
+            check("CircuitPython-only" in str(exc), "%s says it is CircuitPython-only there" % call.__name__)
+        else:
+            check(False, "%s says it is CircuitPython-only there" % call.__name__)
+    cpboot.storage = FakeStorage
+
     # What a start does with the ticks in the store.
     check(run_block(store) == ("unset", False), "no store: nothing is touched")
     check(run_block(store, {"selection": {"keys.out": ["usb-device-keys-out:0"]}}) == ("unset", False),
@@ -204,7 +248,6 @@ def main(scratch):
     check(run_block(store, ticked("usb-device-gamepad-out:0"))[0] == ["GAMEPAD"], "a firmware's own gamepad is used when it has one")
     del FakeUsbHid.Device.GAMEPAD
     FakeUsbHid.refuse = "Too many USB endpoints"
-    os.remove(cpboot._TRIED_FILE)
     sys.modules["usb_hid"], sys.modules["storage"] = FakeUsbHid, FakeStorage
     exec(compile(cpboot.block(), "boot.py", "exec"), {})
     check(read(err) == "Too many USB endpoints", "a role set the chip can't carry is left alone and the reason written")
@@ -215,10 +258,16 @@ def main(scratch):
     check(got == ("unset", False) and exists(err), "a store that isn't JSON leaves USB alone and says why")
 
     ticks = ticked("usb-device-keys-out:0", "usb-device-pointer-out:0")
-    check(run_block(store, ticks)[0] == ["KEYBOARD", "CONSUMER_CONTROL", "MOUSE"] and exists(cpboot._TRIED_FILE), "a start marks that it is trying the roles")
-    got = run_block(store, started=False)
-    check(got == ([], True) and "never got to your program" in read(err), "a start after one that never reached the program turns every role off and says why")
-    check(not exists(cpboot._TRIED_FILE) and run_block(store, started=False)[0] == ["KEYBOARD", "CONSUMER_CONTROL", "MOUSE"], "and the start after that tries them again")
+    on = (["KEYBOARD", "CONSUMER_CONTROL", "MOUSE"], True)
+    run_block(store, ticks)
+    check([run_block(store) for _ in range(3)] == [on] * 3 and not exists(cpboot._TRIED_FILE),
+          "starts whose program calls nothing keep the roles on")
+    check(not run_safemode("brownout") and not exists(cpboot._TRIED_FILE), "safe mode for another reason is left alone")
+    check(run_safemode("endpoints") and read(cpboot._TRIED_FILE) == "overflow", "safe mode for too many endpoints leaves a note and resets")
+    got = run_block(store)
+    check(got == ([], False) and "more endpoints" in read(err), "the start after it turns HID off, keeps the drive and says why")
+    check(not run_safemode("endpoints"), "an overflow with the roles already off stays in safe mode, so no reset loop")
+    check(run_block(store) == on and not exists(cpboot._TRIED_FILE) and not exists(err), "and the start after that tries the ticks again")
 
     if FAILS:
         print("%d checks failed" % len(FAILS))

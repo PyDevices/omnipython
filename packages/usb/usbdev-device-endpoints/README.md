@@ -17,3 +17,8 @@ turns on the roles you ticked at each start (`cpboot.install()`), and takes it
 out again (`cpboot.remove()`). `cpboot.writable()` says whether the board can
 save at all: a program can't write `boot.py` while the computer has the
 CIRCUITPY drive writable.
+
+A set of roles that needs more endpoints than the chip has sends CircuitPython
+to safe mode. `install()` also writes a block into `safemode.py` that resets the
+board from there; that start turns the keyboard, mouse and gamepad off, keeps
+the drive, and leaves the reason in `/usb_roles.err`.

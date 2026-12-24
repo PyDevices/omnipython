@@ -20,11 +20,15 @@ a ``usb_hid.enable()`` of your own earlier in the file is replaced by what's
 ticked. It never touches ``usb_cdc``, so the board's serial console stays,
 and safe mode skips ``boot.py`` altogether. If the block can't do its work,
 it leaves USB as CircuitPython sets it and writes the reason to
-``/usb_roles.err``; the next start that works removes that file. A set of roles
-a chip can't carry fails after ``boot.py`` ends, in safe mode, where no program
-runs. The block marks each attempt in ``/usb_roles.tried`` and the program
-(`usbdev.device.cpusb`) clears the mark, so a start that finds it still there
-turns every role off once and says why, so your program runs and you can untick one.
+``/usb_roles.err``; the next start that works removes that file.
+
+A set of roles a chip can't carry fails after ``boot.py`` ends and sends the
+board to safe mode. `install` also puts a block between the same two markers in
+``safemode.py``, which CircuitPython runs there: it leaves a note in
+``/usb_roles.tried`` and resets the board. The start that finds the note turns
+the keyboard, mouse and gamepad off, leaves the drive on, and writes the reason
+to ``/usb_roles.err``. The start after that applies the ticks again. Your
+program has nothing to call.
 
 The block reads the ticks in ``/data/.connections.json``, where a board keeps
 `endpointkit`'s choices, and does nothing until `usbdev.device.cpusb` has put
@@ -46,9 +50,11 @@ except ImportError:
 _BEGIN = "# BEGIN omnipython usb"
 _END = "# END omnipython usb"
 _BOOT = "/boot.py"
+_SAFEMODE = "/safemode.py"
 _STORE = "/data/.connections.json"
 _ERROR_FILE = "/usb_roles.err"
 _TRIED_FILE = "/usb_roles.tried"
+_NOT_CIRCUITPYTHON = "usbdev.device.cpboot is CircuitPython-only: this port has no storage module."
 _READ_ONLY = (
     "This board can't save USB settings: its drive is read-only to programs. "
     'Add `import storage; storage.remount("/", False)` to boot.py once, then reset.'
@@ -86,19 +92,18 @@ try:
     if kept.get("devices", {}).get("usb:local", {}).get("roles_set"):
         ticked = kept.get("selection", {})
         try:
-            os.remove("%(tried)s")
+            with open("%(tried)s") as f:
+                note = f.read()
         except OSError:
-            pass
-        else:
+            note = None
+        if note == "overflow":  # safemode.py's: the ticks don't fit this chip
+            with open("%(tried)s", "w") as f:
+                f.write("recovered")
             usb_hid.disable()
-            storage.disable_usb_drive()
-            raise RuntimeError("The last start with these USB roles never got to your program, "
-                               "which CircuitPython does when a chip can't carry them all. "
-                               "Every role is off for this start: untick one and reset.")
-        try:
-            open("%(tried)s", "w").close()
-        except OSError:
-            pass
+            raise RuntimeError("These USB roles need more endpoints than this chip has. The keyboard, "
+                               "mouse and gamepad are off for this start: untick one and reset.")
+        if note is not None:
+            os.remove("%(tried)s")
         devices = []
         if has(ticked, "keys.out"):
             devices.extend((usb_hid.Device.KEYBOARD, usb_hid.Device.CONSUMER_CONTROL))
@@ -127,6 +132,30 @@ except Exception as e:
 %(end)s
 '''
 
+_SAFE_BLOCK = '''%(begin)s
+# Gets the board out of safe mode when the ticked USB roles need more endpoints
+# than the chip has. Written by usbdev.device.cpboot.
+try:
+    import microcontroller
+    import storage
+    import supervisor
+
+    if supervisor.runtime.safe_mode_reason == supervisor.SafeModeReason.USB_TOO_MANY_ENDPOINTS:
+        try:
+            with open("%(tried)s") as f:
+                note = f.read()
+        except OSError:
+            note = None
+        if note != "recovered":  # else the start with the roles off failed too: stay here
+            storage.remount("/", False)
+            with open("%(tried)s", "w") as f:
+                f.write("overflow")
+            microcontroller.reset()
+except Exception as e:
+    print("usb roles:", e)
+%(end)s
+'''
+
 
 def block():
     """The lines `install` puts in ``boot.py``, markers included.
@@ -137,6 +166,10 @@ def block():
     return _BLOCK % {"begin": _BEGIN, "end": _END, "store": _STORE, "error": _ERROR_FILE,
                     "tried": _TRIED_FILE,
                     "gamepad": _GAMEPAD.hex()}
+
+
+def _safe_block():
+    return _SAFE_BLOCK % {"begin": _BEGIN, "end": _END, "tried": _TRIED_FILE}
 
 
 def writable():
@@ -151,70 +184,81 @@ def writable():
 
 
 def install():
-    """Put the block in ``boot.py``, making the file if there isn't one.
+    """Put the blocks in ``boot.py`` and ``safemode.py``, making a file that isn't there.
 
     A block already there is replaced, so a changed block takes effect and a
     current one leaves the file alone.
 
     Returns:
-        bool: True when ``boot.py`` changed.
+        bool: True when either file changed.
 
     Raises:
         OSError: the drive is read-only to programs; the message says how to
-            let the board write it.
-        ValueError: ``boot.py`` has the begin line and no end line.
+            let the board write it. Or this port isn't CircuitPython.
+        ValueError: a file has the begin line and no end line.
     """
+    if storage is None:
+        raise OSError(_NOT_CIRCUITPYTHON)
     if not writable():
         raise OSError(_READ_ONLY)
-    text = _read()
-    new = _with_block(text, block())
-    if new == text:
-        return False
-    _write(new)
-    return True
+    changed = []
+    for path, new_block in ((_SAFEMODE, _safe_block()), (_BOOT, block())):
+        text = _read(path)
+        new = _with_block(path, text, new_block)
+        if new != text:
+            changed.append((path, new))
+    for path, new in changed:
+        _write(path, new)
+    return bool(changed)
 
 
 def remove():
-    """Take the block out of ``boot.py``, leaving every other line as it was.
+    """Take the blocks out, leaving every other line of both files as it was.
 
-    The file goes too when nothing else was in it.
+    A file goes too when nothing else was in it.
 
     Returns:
         bool: True when there was a block to take out.
 
     Raises:
-        OSError: the drive is read-only to programs.
-        ValueError: ``boot.py`` has the begin line and no end line.
+        OSError: the drive is read-only to programs, or this port isn't
+            CircuitPython.
+        ValueError: a file has the begin line and no end line.
     """
-    text = _read()
-    new = _with_block(text, "")
-    if new == text:
-        return False
-    if not writable():
+    if storage is None:
+        raise OSError(_NOT_CIRCUITPYTHON)
+    changed = []
+    for path in (_BOOT, _SAFEMODE):
+        text = _read(path)
+        new = _with_block(path, text, "")
+        if new != text:
+            changed.append((path, new))
+    if changed and not writable():
         raise OSError(_READ_ONLY)
-    if new.strip():
-        _write(new)
-    else:
-        os.remove(_BOOT)
-    return True
+    for path, new in changed:
+        if new.strip():
+            _write(path, new)
+        else:
+            os.remove(path)
+    return bool(changed)
 
 
-def _read():
+def _read(path):
     try:
-        with open(_BOOT) as f:
+        with open(path) as f:
             return f.read()
     except OSError:
         return ""
 
 
-def _write(text):
-    with open(_BOOT, "w") as f:
+def _write(path, text):
+    with open(path, "w") as f:
         f.write(text)
     if hasattr(os, "sync"):
         os.sync()
 
 
-def _with_block(text, new):
+def _with_block(path, text, new):
     """*text* with its block replaced by *new*, or *new* added at the end."""
     lines = text.splitlines(True)
     first = _marker(lines, _BEGIN, 0)
@@ -226,7 +270,7 @@ def _with_block(text, new):
         return text + ("\n" if text else "") + new
     last = _marker(lines, _END, first)
     if last is None:
-        raise ValueError("boot.py has %r and no %r after it" % (_BEGIN, _END))
+        raise ValueError("%s has %r and no %r after it" % (path.rsplit("/", 1)[-1], _BEGIN, _END))
     if not new and first and not lines[first - 1].strip():
         first -= 1  # the blank line install put before the block
     return "".join(lines[:first]) + new + "".join(lines[last + 1:])
