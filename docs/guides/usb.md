@@ -258,6 +258,32 @@ The ESP32-P4X-EYE's image lets the flash controller pause an erase when the
 CPU reads flash, and it loses nothing. On the other P4 boards, keep what you
 record in RAM and write it out after the stream stops.
 
+### On CircuitPython
+
+CircuitPython fixes its USB roles before your program starts and changes them
+only after a reset, so a tick is a request for the next start. Register
+`usbdev.device.cpusb` instead of `endpoints`, and a picker lists the keyboard,
+mouse, gamepad and the CIRCUITPY drive under the board's **USB port**:
+
+```python
+from usbdev.device import cpusb
+
+cpusb.register()
+```
+
+The first time, the ticks are what CircuitPython started with. Each tick you
+change writes a marked block into `boot.py` (`usbdev.device.cpboot`) that turns
+on exactly the ticked roles at every start, and sets `caps["reset"]` on the
+endpoint until the board has reset. The block leaves the serial console alone,
+and it keeps every other line of your `boot.py`.
+
+A program can only write `boot.py` while the computer doesn't have the drive
+writable. Where it can't, the endpoints are unavailable and `caps["why"]` says
+to add `import storage; storage.remount("/", False)` to `boot.py` once and
+reset. If the block fails at a start (a firmware without a gamepad role, say),
+USB stays as CircuitPython sets it and `caps["why"]` gives the reason.
+USB MIDI isn't part of this: `midiports` offers it.
+
 ## The board as a USB host
 
 ```python
