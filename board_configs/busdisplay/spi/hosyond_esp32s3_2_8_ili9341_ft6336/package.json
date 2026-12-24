@@ -1,0 +1,41 @@
+{
+  "urls": [
+    [
+      "board_config.py",
+      "github:PyDevices/omnipython/board_configs/busdisplay/spi/hosyond_esp32s3_2_8_ili9341_ft6336/board_config.py"
+    ],
+    [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/busdisplay/spi/hosyond_esp32s3_2_8_ili9341_ft6336/board_peripherals.py"
+    ],
+    [
+      "ili9341.py",
+      "github:PyDevices/omnipython/drivers/display/ili9341.py"
+    ],
+    [
+      "ft6x36.py",
+      "github:PyDevices/omnipython/drivers/touch/ft6x36.py"
+    ],
+    [
+      "battery_adc.py",
+      "github:PyDevices/omnipython/drivers/power/battery_adc.py"
+    ]
+  ],
+  "deps": [
+    [
+      "omnipython",
+      "latest"
+    ],
+    [
+      "boarddev",
+      "latest"
+    ],
+    [
+      "displaydev",
+      "latest"
+    ]
+  ],
+  "version": "0.1",
+  "description": "Hosyond ESP32-S3 2.8 inch 240x320 ILI9341 capacitive touch display",
+  "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
+}
