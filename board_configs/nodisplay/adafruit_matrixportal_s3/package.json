@@ -1,0 +1,29 @@
+{
+  "urls": [
+    [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/nodisplay/adafruit_matrixportal_s3/board_peripherals.py"
+    ],
+    [
+      "keypad_gpio.py",
+      "github:PyDevices/omnipython/drivers/input/keypad_gpio.py"
+    ],
+    [
+      "lis3dh.py",
+      "github:PyDevices/omnipython/drivers/imu/lis3dh.py"
+    ]
+  ],
+  "deps": [
+    [
+      "omnipython",
+      "latest"
+    ],
+    [
+      "boarddev",
+      "latest"
+    ]
+  ],
+  "version": "0.1.0",
+  "description": "board_peripherals for an Adafruit MatrixPortal S3 with no matrix, on MicroPython",
+  "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
+}

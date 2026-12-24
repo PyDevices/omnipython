@@ -23,7 +23,7 @@ def i2c():
     from machine import I2C, Pin
 
     # STEMMA QT on MatrixPortal S3
-    _i2c = I2C(0, sda=Pin(16), scl=Pin(15), freq=400_000)
+    _i2c = I2C(0, sda=Pin(16), scl=Pin(17), freq=400_000)
     return _i2c
 
 

@@ -245,6 +245,11 @@ install the optional `nodisplay/remote-display` package. See the
 | `nodisplay/qtpy_esp32_pico` | Adafruit QT Py ESP32 Pico with nothing fitted (MicroPython; `pixels`, `boot_button`, `i2c` on STEMMA QT, `wlan`, `ble`; Boot as `keypad()`) |
 | `nodisplay/qtpy_esp32_pico_audio_bff` | QT Py ESP32 Pico + Adafruit Audio BFF (MicroPython; `audio_out` on I2S, `boot_button`) |
 | `nodisplay/esp32-s31-zero` | Waveshare ESP32-S31-Zero (MicroPython; `pixels`, `boot_button`, `wlan`, `ble`) |
+| `nodisplay/um_feathers3` | Unexpected Maker FeatherS3 with nothing fitted (MicroPython; `pixels`, `led`, `boot_button`, `i2c` on STEMMA QT, `spi`, `battery`, `vbus`, `light`, `wlan`, `ble`; Boot as `keypad()`) |
+| `nodisplay/adafruit_qtpy_esp32s3` | Adafruit QT Py ESP32-S3 with nothing fitted (MicroPython; `pixels`, `boot_button`, `i2c` on STEMMA QT, `spi`, `wlan`, `ble`; Boot as `keypad()`) |
+| `nodisplay/adafruit_matrixportal_s3` | Adafruit MatrixPortal S3 with no matrix (MicroPython; `pixels`, `led`, `i2c` on STEMMA QT, `accelerometer`, `wlan`, `ble`; Up and Down as `keypad()`) |
+| `nodisplay/rpi_pico_w` | Raspberry Pi Pico W (MicroPython; `led`, `bootsel_button`, `vsys`, `wlan`, `ble`) |
+| `nodisplay/esp32_generic` | a generic ESP32 DevKitC-style board (MicroPython; `boot_button`, `wlan`, `ble`; Boot as `keypad()`) |
 | `nodisplay/pimoroni_pico_plus2_w` | Pimoroni Pico Plus 2 W (MicroPython; `led`, `i2c`, `wlan`, `ble`; the BOOT switch as `keypad()`) |
 | `nodisplay/seeed_xiao_esp32c5` | Seeed Studio XIAO ESP32C5 (MicroPython; `led`, `boot_button`, `battery`, `i2c`, `wlan`, `ble`; BOOT as `keypad()`) |
 | `cp/nodisplay/qtpy_esp32_pico_audio_bff` | the same, on CircuitPython (`audio_out` is `audiobusio.I2SOut`) |

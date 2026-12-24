@@ -35,7 +35,7 @@ def accelerometer():
 
 
 def i2c():
-    """The STEMMA QT I2C (SDA 16, SCL 15), as ``board.I2C()``.
+    """The STEMMA QT I2C (SDA 16, SCL 17), as ``board.I2C()``.
 
     Not yet proved on CircuitPython on this board, so this raises
     ``NotImplementedError`` rather than guess.
