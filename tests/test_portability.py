@@ -153,8 +153,10 @@ class NextDefaultTests(unittest.TestCase):
         found = []
         for top in ("lib", "drivers", "board_configs", "packages", "examples"):
             for path in (ROOT / top).rglob("*.py"):
-                if {"scripts", "tests"} & set(path.relative_to(ROOT).parts):
-                    continue  # Run on the computer that builds or tests.
+                if {"scripts", "tests", "tools", "docs"} & set(path.relative_to(ROOT).parts):
+                    continue  # Run on the computer that builds, tests or documents.
+                if path.name == "manifest.py":
+                    continue  # Read by the firmware build, never frozen.
                 for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "next" and len(node.args) > 1:
                         found.append("%s:%d" % (path.relative_to(ROOT).as_posix(), node.lineno))
