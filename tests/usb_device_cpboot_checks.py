@@ -111,7 +111,7 @@ def ticked(*ids):
     for i in ids:
         kind = {"keys": "keys.out", "pointer": "pointer.out", "gamepad": "gamepad.out", "storage": "storage.out"}[i.split("-")[2]]
         kinds.setdefault(kind, []).append(i)
-    return {"devices": {"usb:local": {"roles_set": True}}, "enabled": kinds}
+    return {"devices": {"usb:local": {"roles_set": True}}, "selection": kinds}
 
 
 def main(scratch):
@@ -178,7 +178,7 @@ def main(scratch):
 
     # What a start does with the ticks in the store.
     check(run_block(store) == ("unset", False), "no store: nothing is touched")
-    check(run_block(store, {"enabled": {"keys.out": ["usb-device-keys-out:0"]}}) == ("unset", False),
+    check(run_block(store, {"selection": {"keys.out": ["usb-device-keys-out:0"]}}) == ("unset", False),
           "ticks the page hasn't claimed are left alone")
     got = run_block(store, ticked("usb-device-keys-out:0", "usb-device-storage-out:drive"))
     check(got == (["KEYBOARD", "CONSUMER_CONTROL"], False), "a ticked keyboard enables keyboard and media keys, the drive stays")

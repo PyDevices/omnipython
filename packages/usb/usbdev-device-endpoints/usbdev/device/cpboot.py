@@ -64,7 +64,7 @@ try:
     except OSError:
         kept = {}
     if kept.get("devices", {}).get("usb:local", {}).get("roles_set"):
-        ticked = kept.get("enabled", {})
+        ticked = kept.get("selection", {})
         devices = []
         for kind, names in (("keys.out", ("KEYBOARD", "CONSUMER_CONTROL")),
                             ("pointer.out", ("MOUSE",)), ("gamepad.out", ("GAMEPAD",))):
