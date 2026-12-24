@@ -3,14 +3,22 @@
 # SPDX-License-Identifier: MIT
 """audiodev.android_routes with a stand-in AudioManager, as Android 12 behaves."""
 
+from pathlib import Path
 import sys
 import types
 import unittest
 
-import _env  # noqa: F401  (puts lib/ on sys.path)
+_TESTS = Path(__file__).resolve().parent
+if str(_TESTS) not in sys.path:
+    sys.path.insert(0, str(_TESTS))
+import _env  # noqa: E402, F401  (puts lib/ on sys.path)
 
-import endpointkit
-from audiodev import android_routes, endpoints
+_ENDPOINTKIT = str(_TESTS.parent / "packages" / "endpointkit")
+if _ENDPOINTKIT not in sys.path:
+    sys.path.insert(0, _ENDPOINTKIT)
+
+import endpointkit  # noqa: E402
+from audiodev import android_routes, endpoints  # noqa: E402
 
 
 def Info(kind, name, address=""):
