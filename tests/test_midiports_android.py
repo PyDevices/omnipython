@@ -81,14 +81,17 @@ class Device:
 class Info:
     """MidiDeviceInfo: its Bundle of properties and how many ports each way."""
 
-    def __init__(self, number, name, outputs=1, inputs=1):
-        self.number, self.name, self.outputs, self.inputs = number, name, outputs, inputs
+    def __init__(self, number, name, outputs=1, inputs=1, link=None):
+        self.number, self.name, self.outputs, self.inputs, self.link = number, name, outputs, inputs, link
 
     def getId(self):
         return self.number
 
     def getProperties(self):
-        return types.SimpleNamespace(getString=lambda key: self.name if key == "name" else None)
+        return types.SimpleNamespace(
+            getString=lambda key: self.name if key == "name" else None,
+            getParcelable=lambda key: self.link if key == "bluetooth_device" else None,
+        )
 
     def getOutputPortCount(self):
         return self.outputs
@@ -212,6 +215,13 @@ class AndroidMidi(unittest.TestCase):
                 android.open_port(info)
         self.assertTrue(manager.devices[3].closed)
         self.assertIs(Device.openOutputPort, original)
+
+    def test_a_bluetooth_device_with_no_name_is_known_by_its_address(self):
+        link = types.SimpleNamespace(getName=lambda: None, getAddress=lambda: "C0:4E:30:03:F6:32")
+        self._phone(Info(16, None, link=link), Info(17, None))
+        with mock.patch.object(android, "cast", lambda name, value: value, create=True):
+            names = [info.name for info in android.available()]
+        self.assertEqual(names, ["Bluetooth MIDI C0:4E:30:03:F6:32"] * 2 + ["MIDI device 17"] * 2)
 
     def test_a_device_that_never_opens_says_so(self):
         manager = self._phone(Info(3, "Keystep"))

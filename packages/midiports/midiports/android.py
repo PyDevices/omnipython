@@ -25,9 +25,9 @@ from . import IN, OUT, PortIn, PortInfo, Stamps, _count, _stamp, ticks_us
 from .webmidi import _WholeOut
 
 try:
-    from jnius import PythonJavaClass, autoclass, java_method
+    from jnius import PythonJavaClass, autoclass, cast, java_method
 except ImportError:
-    autoclass = None
+    autoclass = cast = None
 
 OPEN_WAIT = 3  # seconds to wait for Android to open a device
 LOOK_EVERY = 0.5  # seconds between `changes` asking Android for its devices
@@ -98,6 +98,11 @@ def _name(device):
         name = properties.getString(key)
         if name:
             return str(name)
+    # A Bluetooth device often carries no name of its own: its address stays the same between opens, its id doesn't.
+    link = properties.getParcelable("bluetooth_device")
+    if link is not None:
+        link = cast("android.bluetooth.BluetoothDevice", link)
+        return str(link.getName() or "Bluetooth MIDI " + link.getAddress())
     return "MIDI device %d" % device.getId()
 
 
