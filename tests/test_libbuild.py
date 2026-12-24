@@ -1303,6 +1303,34 @@ class Bundle(unittest.TestCase):
                 with self.assertRaisesRegex(libbuild.BuildError, wanted):
                     libbuild.assemble_pinned(pinned, self.scratch / "src", tree, "lib", self.local)
 
+    def test_an_app_may_ask_its_bundle_for_a_floor_at_or_below_the_release(self):
+        pinned = self.with_apps()
+        path = self.scratch / "src" / "apps" / "clock" / "package.json"
+        body = json.loads(path.read_text())
+        cases = (
+            (">=1.2.2", None),
+            (">=1.2.3", None),
+            (">=1.2.3rc1", None),
+            ("1.2.3", None),
+            (">=1.2.4", "needs 1.2.4 or newer, and v1.2.3 is 1.2.3"),
+            ("1.2.2", "all must be 1.2.3"),
+            (">=oops", "isn't a version"),
+        )
+        for version, wanted in cases:
+            with self.subTest(version=version):
+                deps = [["all", version]] + [dep for dep in body["deps"] if dep[0] != "all"]
+                path.write_text(json.dumps(dict(body, deps=deps)), encoding="utf-8")
+                tree = libbuild.Tree(self.scratch / ("floor-" + version.replace(">=", "ge")))
+                tree.path.mkdir()
+                shutil.copytree(self.tree.path / "icons", tree.path / "icons")
+                tree.packages["icons"] = "icons/"
+                if wanted:
+                    with self.assertRaisesRegex(libbuild.BuildError, wanted):
+                        libbuild.assemble_pinned(pinned, self.scratch / "src", tree, "lib", self.local)
+                else:
+                    libbuild.assemble_pinned(pinned, self.scratch / "src", tree, "lib", self.local)
+                    self.assertEqual(tree.needs["app-clock"]["deps"][:2], ["one", "two"])
+
     def test_installing_and_updating_an_app_keeps_its_release_together(self):
         source = self.scratch / "src"
         apps = source / "apps"
