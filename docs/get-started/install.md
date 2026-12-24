@@ -275,8 +275,10 @@ it replaced.
 
 ## Desktop with MicroPython MIP
 
-This route covers Linux (x86-64 and Arm64) and Windows x86_64, the platforms the release has interpreter binaries for. On
-macOS or another system, use [Desktop with pip](#desktop-with-pip) instead.
+This route covers Linux (x86-64 and Arm64), macOS on Apple silicon and
+Windows x86_64, the platforms the release has interpreter binaries for. On
+Intel Macs, or another system, use [Desktop with pip](#desktop-with-pip)
+instead.
 
 Download the file for your system from the
 [OmniPython releases page](https://github.com/PyDevices/omnipython/releases),
@@ -288,21 +290,25 @@ into `bin/` (it downloads those assets and checks them):
 | --- | --- | --- |
 | Linux, x86-64 (and WSL) | `micropython` | `circuitpython` |
 | Linux, Arm64 (a Raspberry Pi on 64-bit Raspberry Pi OS, for example) | `micropython-linux-aarch64` | none yet |
+| macOS, Apple silicon | `micropython-macos-arm64` | none yet |
 | Windows, x86-64 | `micropython.exe` | `circuitpython.exe` |
 
 The commands below run the interpreter as `micropython`, so give it that name
-and put it on your `PATH`. On Linux, run
+and put it on your `PATH`. On Linux and macOS, run
 `chmod +x micropython-linux-aarch64` (or the file you downloaded), rename it
 to `micropython` and move it to a folder on `PATH`, such as `~/.local/bin`; on
 a checkout, `bin/` on `PATH` does it for the Linux x86-64 file. On Windows, put
-`micropython.exe` in a folder on `PATH`. The Linux binaries load SDL2 at run
-time: install it as [System prerequisites](#system-prerequisites-desktop)
-says, with `sudo apt install libsdl2-2.0-0`.
+`micropython.exe` in a folder on `PATH`. The Linux and macOS binaries load
+SDL2 at run time: install it as
+[System prerequisites](#system-prerequisites-desktop) says, with
+`sudo apt install libsdl2-2.0-0` on Linux or `brew install sdl2` on macOS. If
+macOS refuses to open a file your browser downloaded, run
+`xattr -d com.apple.quarantine micropython` on it.
 
 Then create a ready-to-use workspace in the default user library location:
 
 ```bash
-# Linux
+# Linux and macOS
 mkdir -p ~/.micropython && cd ~/.micropython
 micropython -m mip install --target lib \
   --index https://lib.omnipython.org \
