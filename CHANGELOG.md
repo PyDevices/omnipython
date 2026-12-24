@@ -1,3 +1,13 @@
+## v0.10.0rc50 (2026-12-24)
+
+- libbuild: an app's dependency on its bundle may be a floor at or below the release (#1615)
+- CONTRIBUTING: move lib-lock.json to the newest releases with one command (#1612)
+- Library index: say what lib-lock.json is for (#1614)
+- examples: ethnet_simpletest tested with an Ethernet link and a DHCP address (#1613)
+- stack: usbdev-device-endpoints runs on CircuitPython too (#1599)
+- ROADMAP: open an app on a TV with DIAL (#1611)
+- P4X-EYE: the flash LED stays off at boot (#1610)
+
 ## v0.10.0rc49 (2026-12-24)
 
 - boarddev: name() lists the OSError an Android phone raises with no files folder (#1607)
