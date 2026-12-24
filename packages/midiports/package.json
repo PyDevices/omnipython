@@ -33,6 +33,10 @@
       "github:PyDevices/omnipython/packages/midiports/midiports/linux.py"
     ],
     [
+      "midiports/android.py",
+      "github:PyDevices/omnipython/packages/midiports/midiports/android.py"
+    ],
+    [
       "midiports/loopback.py",
       "github:PyDevices/omnipython/packages/midiports/midiports/loopback.py"
     ],

@@ -16,7 +16,8 @@ chosen input as one port and write every chosen output at once::
     midi = adafruit_midi.MIDI(midi_in=endpoints.merged_in(), midi_out=endpoints.fan_out())
 
 Windows' ports come from `midiports.windows`, Linux raw MIDI from
-`midiports.linux`, and a browser page's from Web MIDI through
+`midiports.linux`, an Android phone's from its MidiManager through
+`midiports.android`, and a browser page's from Web MIDI through
 `midiports.webmidi`. An endpoint's id holds the port's name, which stays put
 across reboots where Windows' indices don't, so a saved choice finds its port
 again. Choosing a port opens it, and letting it go closes it: on Windows a
@@ -104,6 +105,10 @@ def _backend():
         from . import linux
 
         return linux
+    if sys.platform == "android":
+        from . import android
+
+        return android
     return None
 
 
