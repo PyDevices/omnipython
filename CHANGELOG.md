@@ -1,3 +1,12 @@
+## v0.10.0rc48 (2026-12-24)
+
+- Library packages: pin audiodsp rc14 (#1596)
+- Docs: what a first library build and the stock ROMFS test need (#1595)
+- Wi-Fi guide: Setup's phone hotspot isn't offered on CircuitPython (#1593)
+- Connections: allow the microphone and the camera from the Pair list (#1590)
+- Library packages: pin Apps rc35 (#1587)
+- Roadmap: faster Pygame Zero games on boards (#1588)
+
 ## v0.10.0rc47 (2026-12-23)
 
 - gamekit: Enum classes iterate on boards without @finish (#1585)
