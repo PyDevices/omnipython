@@ -322,6 +322,23 @@ audio_out = AudioFactory(_audio_out, AUDIO_OUT)
 audio_power = _audio_power
 
 
+# SDCard() fails with ESP_ERR_INVALID_STATE (-259) while an earlier card still
+# holds the SD slot. deinit() on that earlier card frees it; sdcard() doesn't,
+# because the card may be mounted, or shared with a computer, right now.
+_SLOT_HELD = (
+    "the SD slot is held by a card from an earlier sdcard() or "
+    "board_config.sdcard: call deinit() on that one first"
+)
+
+
+def _slot_held(error):
+    import errno
+
+    if error.args and error.args[0] == -259:
+        return OSError(errno.EBUSY, _SLOT_HELD, error)  # the driver's own error rides along
+    return None
+
+
 def sdcard():
     """The kit's microSD slot in 1-bit mode (CLK IO14, CMD IO15, D0 IO2).
 
@@ -331,7 +348,13 @@ def sdcard():
     """
     from machine import SDCard
 
-    return SDCard(slot=1, width=1)
+    try:
+        return SDCard(slot=1, width=1)
+    except OSError as e:
+        held = _slot_held(e)
+        if held is None:
+            raise
+        raise held
 
 
 def wlan():

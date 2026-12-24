@@ -18,14 +18,37 @@ def load_peripherals(ns):
     boarddev.bind_lazy(ns, sys.modules[__name__])
 
 
+# SDCard() fails with ESP_ERR_INVALID_STATE (-259) while an earlier card still
+# holds the SD slot. deinit() on that earlier card frees it; sdcard() doesn't,
+# because the card may be mounted, or shared with a computer, right now.
+_SLOT_HELD = (
+    "the SD slot is held by a card from an earlier sdcard() or "
+    "board_config.sdcard: call deinit() on that one first"
+)
+
+
+def _slot_held(error):
+    import errno
+
+    if error.args and error.args[0] == -259:
+        return OSError(errno.EBUSY, _SLOT_HELD, error)  # the driver's own error rides along
+    return None
+
+
 def sdcard():
     """T-HMI TF via SDMMC 1-bit (SCLK/CMD/DAT0)."""
     from machine import SDCard
 
     try:
-        return SDCard(slot=1, width=1, sck=_SD_SCLK, cmd=_SD_CMD, data=(_SD_DAT0,))
-    except TypeError:
-        return SDCard(slot=1)
+        try:
+            return SDCard(slot=1, width=1, sck=_SD_SCLK, cmd=_SD_CMD, data=(_SD_DAT0,))
+        except TypeError:
+            return SDCard(slot=1)
+    except OSError as e:
+        held = _slot_held(e)
+        if held is None:
+            raise
+        raise held
 
 
 def i2c():
