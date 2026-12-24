@@ -1094,7 +1094,8 @@ def _gave_up(radio, order, end, carry_on, failed=()):
         boarddev.log("wifi_manager", "out of time without a network")
     start = getattr(radio, "start", None)
     if carry_on and start is not None and order:
-        n = next((m for m in order if m["ssid"] not in failed), order[0])
+        untried = [m for m in order if m["ssid"] not in failed]
+        n = (untried or order)[0]
         boarddev.log("wifi_manager", "joining %s in the background" % n["ssid"])
         start(n["ssid"], n.get("password", ""))
     return None

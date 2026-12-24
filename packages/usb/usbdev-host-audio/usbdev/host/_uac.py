@@ -334,7 +334,8 @@ def feature_unit(blob, terminal, direction):
         if direction == IN:
             at = sources[0] if sources else None
         else:
-            at = next((uid for uid, u in units.items() if at in u[1][:1]), None)
+            fed = [uid for uid, u in units.items() if at in u[1][:1]]
+            at = fed[0] if fed else None
     return None
 
 
