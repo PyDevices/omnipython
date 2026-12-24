@@ -290,6 +290,17 @@ def build_indexes(scratch):
         json.dumps({"urls": [["pkg.py", "pkg.py"]], "deps": [["core", "latest"]], "upstream": [["sdcard", "latest"]]}),
         encoding="utf-8",
     )
+    # A GitHub package.json names micropython-lib's in deps, for stock mip, and under upstream.
+    # micropython-lib has no CircuitPython channels.
+    write_package(upstream, "mp-driver", {"mp_driver.py": "D = True\n"}, channels=("py", MPY_CHANNEL))
+    (ours / "repo" / "driven").mkdir(parents=True)
+    (ours / "repo" / "driven" / "driven.py").write_text("DRIVEN = True\n", encoding="utf-8")
+    (ours / "repo" / "driven" / "package.json").write_text(
+        json.dumps(
+            {"urls": [["driven.py", "driven.py"]], "deps": [["mp-driver", "latest"], ["core", "latest"]], "upstream": [["mp-driver", "latest"]]}
+        ),
+        encoding="utf-8",
+    )
     # A file fetched by URL, as a SoundFont is: one entry gives its sha256, one doesn't.
     (ours / "repo" / "kit").mkdir(parents=True)
     (ours / "repo" / "kit" / "kit.sf2").write_bytes(KIT)
@@ -761,6 +772,10 @@ class CPythonInstall(Indexes):
     def test_a_package_json_by_url_finds_its_deps_and_upstream(self):
         self.install(self.ours_url + "/repo/pkg")
         self.assertEqual(self.landed(), ["core.py", "pkg.py", "sdcard.py"])
+
+    def test_a_name_in_deps_and_upstream_is_installed(self):
+        self.install(self.ours_url + "/repo/driven")
+        self.assertEqual(self.landed(), ["core.py", "driven.py", "mp_driver.py"])
 
     def test_a_version_on_a_github_install_stays_in_its_own_repository(self):
         bodies = {
@@ -2286,6 +2301,12 @@ class CircuitPythonRun(Indexes):
         out = self.run_cp(self.script("channelled").replace("import omip\n", "import omip\nomip.CP_MPY_MAJORS = ()\n", 1))
         self.assertIn("RESULT True", out, out)
         self.assertEqual((self.target / "channelled.py").read_text(), "CHANNEL = 'py'\n")
+
+    def test_a_micropython_lib_need_listed_in_deps_stays_off_circuitpython(self):
+        out = self.run_cp(self.script("https://ours.test/repo/driven"))
+        self.assertIn("RESULT True", out, out)
+        self.assertIn("Skipping mp-driver", out)
+        self.assertEqual(self.landed(), ["core.py", "driven.py"])
 
     def test_what_only_micropython_takes_stays_off_circuitpython(self):
         out = self.run_cp(self.script("mp-only-need"))

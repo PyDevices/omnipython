@@ -2,6 +2,7 @@
   "urls": [
     ["usbdev/device/video.py", "github:PyDevices/omnipython/packages/usb/usbdev-device-video/usbdev/device/video.py"]
   ],
+  "upstream": [["usb-device", "latest"]],
   "deps": [["usb-device", "latest"]],
   "version": "0.1.0"
 }

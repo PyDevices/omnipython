@@ -22,6 +22,8 @@ Python and Pyodide in a browser. To get this one file onto a stock MicroPython b
 A package names what it needs from micropython-lib under `upstream` in its JSON,
 beside `deps`. `mip` and `mpremote` ignore that key, so they behave as they
 always have: `mip` takes every file of a package from the one index it was given.
+A `package.json` that stock `mip` reads from GitHub lists such a name under both,
+so `mip` installs it, and omip on CircuitPython still skips it.
 What a package needs from Adafruit's bundle on CircuitPython goes under
 `circuitpython`, and only omip on CircuitPython reads it. What only MicroPython
 should get, such as a driver built on `machine`, goes under `micropython`, in
@@ -1227,7 +1229,11 @@ def _walk(plan, spec, version, indexes, owner=None):
             url = "%s/%s" % (base.rstrip("/"), url[2:] if url.startswith("./") else url)
         plan.files.append((path, _rewrite_url(url, _ref(plan, url, own, version)), known.get(path), owner, entry))
     first = True
+    upstream = body.get("upstream", ())
     for dep, dep_version in body.get("deps", ()):
+        # Also under `upstream`: micropython-lib's, in `deps` too for stock mip.
+        if _CP and not _is_url(dep) and any(dep == name for name, _ in upstream):
+            continue
         if dep_version and dep_version.startswith(">="):
             # The oldest version that will do, not one to fetch: the newest is
             # looked up, and _check_needs holds the copy that runs to it.
@@ -1240,7 +1246,7 @@ def _walk(plan, spec, version, indexes, owner=None):
         if base and first and found and not _is_url(dep):
             entry[1] = found
             first = False
-    for dep, dep_version in body.get("upstream", ()):
+    for dep, dep_version in upstream:
         # micropython-lib is for MicroPython: CircuitPython's own libraries
         # come from Adafruit's bundle, so only a URL means anything there.
         if _CP and not _is_url(dep):
