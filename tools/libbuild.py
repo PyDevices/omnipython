@@ -1024,6 +1024,27 @@ def url_sha256(url: str) -> str | None:
     return _URL_SHA256[url]
 
 
+def check_bundle_need(where: Path, dep: str, version, pinned: Pinned) -> None:
+    """Accept what an app asks of its own bundle: nothing, ``latest``, the release's version or a floor at or below it.
+
+    The index still pins the app to the release it came from, so a floor
+    only has to be one this release meets.
+    """
+    if version in (None, "latest", pinned.version):
+        return
+    text = str(version)
+    if text.startswith(">="):
+        floor = text[2:].strip()
+        try:
+            version_key(floor)
+        except ValueError:
+            raise BuildError(f"{where}: {dep} {text!r}: {floor!r} isn't a version") from None
+        if version_key(floor) <= version_key(pinned.version):
+            return
+        raise BuildError(f"{where}: {dep} needs {floor} or newer, and {pinned.ref} is {pinned.version}")
+    raise BuildError(f"{where}: {dep} must be {pinned.version} or a floor of the form >=X at or below it, at {pinned.ref}")
+
+
 def app_needs(body: dict, name: str, pinned: Pinned, apps: set[str], members: set[str], tree: Tree, where: Path) -> dict[str, list[str]]:
     """An app's package.json needs, said in the index's names.
 
@@ -1042,8 +1063,7 @@ def app_needs(body: dict, name: str, pinned: Pinned, apps: set[str], members: se
 
     for dep, version in body.get("deps", ()):
         if dep == pinned.name:
-            if version not in (None, "latest", pinned.version):
-                raise BuildError(f"{where}: {dep} must be {pinned.version} at {pinned.ref}")
+            check_bundle_need(where, dep, version, pinned)
             # An app from a release that doesn't list them needs the bundle whole.
             listed = body.get(pinned.name) or [pinned.name]
             for member in listed:
