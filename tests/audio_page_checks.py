@@ -61,8 +61,16 @@ _FAKE = """(labels, sinks, bridge) => {
     const fake = {routes: [], errors: {}};
     fake.plug = (kind, deviceId, label) => { devices.push({kind, deviceId, label}); for (const fn of heard) fn(); };
     fake.unplug = (deviceId) => { const i = devices.findIndex((d) => d.deviceId === deviceId); devices.splice(i, 1); for (const fn of heard) fn(); };
+    // The question the browser asks before it names devices: what it was asked, and what the tracks did.
+    fake.asked = []; fake.stopped = 0; fake.refuse = '';
     const media = {
         enumerateDevices: () => Promise.resolve(devices.map((d) => Object.assign({}, d))),
+        getUserMedia: (want) => {
+            fake.asked.push(Object.keys(want).join());
+            if (fake.refuse) return Promise.reject(Object.assign(new Error('refused'), {name: fake.refuse}));
+            for (const d of devices) if (d.deviceId === 'mic') d.label = 'USB Mic';
+            return Promise.resolve({getTracks: () => [{stop: () => { fake.stopped++; }}]});
+        },
         addEventListener: (type, fn) => { if (type === 'devicechange') heard.add(fn); },
     };
     Object.defineProperty(globalThis, 'navigator', {value: {mediaDevices: media}, configurable: true, writable: true});
@@ -112,7 +120,45 @@ async def unnamed_devices_get_numbers(air):
     fake, reg = fresh(labels=False)
     await settle(reg)
     expect(labels(reg, "audio.out") == ["System default", "Speaker 1", "Speaker 2"], "out: %r" % labels(reg, "audio.out"))
-    expect(labels(reg, "audio.in") == ["System default", "Microphone 1"], "in: %r" % labels(reg, "audio.in"))
+    expect(labels(reg, "audio.in") == ["System default", "Microphone 1", "Allow microphone"], "in: %r" % labels(reg, "audio.in"))
+
+
+@check
+async def allowing_the_microphone_is_a_device_to_pair(air):
+    fake, reg = fresh(labels=False)
+    await settle(reg)
+    [grant] = reg.devices("web")
+    expect((grant.id, grant.state) == ("web:mic", endpointkit.NEEDS_PAIRING), "grant: %r" % ((grant.id, grant.state),))
+    expect(fake.asked.length == 0, "listing asked the browser: %s" % fake.asked.join())
+    reg.pair_device("web:mic")
+    expect(fake.asked.join() == "audio", "asked for %s" % fake.asked.join())
+    await settle(reg)
+    expect(fake.stopped == 1, "the microphone stayed open: %d" % fake.stopped)
+    expect(reg.devices("web") == [], "the grant stayed: %r" % reg.devices("web"))
+    expect(labels(reg, "audio.in") == ["System default", "USB Mic"], "in: %r" % labels(reg, "audio.in"))
+
+
+@check
+async def a_refused_microphone_stays_and_says_why(air):
+    fake, reg = fresh(labels=False)
+    fake.refuse = "NotAllowedError"
+    await settle(reg)
+    reg.pair_device("web:mic")
+    await settle(reg)
+    [ep] = [ep for ep in reg.endpoints("audio.in") if ep.device == "web:mic"]
+    expect(ep.state == endpointkit.NEEDS_PAIRING and "Blocked" in ep.caps["why"], "row: %r %r" % (ep.state, ep.caps))
+    fake.refuse = ""
+    reg.pair_device("web:mic")  # the person changed the setting
+    await settle(reg)
+    expect(reg.devices("web") == [], "the grant stayed after allowing")
+
+
+@check
+async def named_devices_and_speakers_need_no_grant(air):
+    fake, reg = fresh()
+    await settle(reg)
+    expect(reg.devices("web") == [], "a grant for a named microphone: %r" % reg.devices("web"))
+    expect(not any(ep.device for ep in reg.endpoints("audio.out")), "a speaker is a device")
 
 
 @check

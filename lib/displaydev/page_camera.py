@@ -22,7 +22,12 @@ so a camera app runs unchanged::
 (`displaydev.endpoints.register` adds it in a browser). The one chosen there
 is the one a `Camera` opens, and choosing another while one is open moves it
 there. A browser names its cameras only once the person has let the page use
-one; until then they're "Camera 1", "Camera 2" and so on.
+one; until then they're "Camera 1", "Camera 2" and so on, and ``camera`` has
+one more endpoint, "Allow camera", a device to pair (``web:camera``) in
+`endpointkit.devices`. Pairing it, a tap in applibs.app's picker or
+`endpointkit.pair`, has the browser ask, then lets the camera go at once; the
+names it then reports replace the numbers and the endpoint leaves. If the
+person says no, it stays and its ``caps["why"]`` says so.
 
 In MicroPython's page the frames come through the runtime's bridge
 (``_wasm_bridge``); a runtime from before the camera has none, and `Camera`
@@ -36,6 +41,13 @@ import endpointkit
 
 #: The local id of the endpoint that leaves the choice to the browser.
 DEFAULT = "default"
+
+# The local id of the endpoint that has the browser ask for the camera.
+_ALLOW = "allow"
+
+# Its label, and the id of the device it is.
+_ALLOW_LABEL = "Allow camera"
+_ALLOW_DEVICE = "web:camera"
 
 #: How long, in milliseconds, `Camera` waits for the browser to open the
 #: camera: the person may be answering the browser's question.
@@ -60,22 +72,44 @@ _WHY = {
 _DEVICES = """() => {
     const media = globalThis.navigator && navigator.mediaDevices;
     const has = !!(media && media.enumerateDevices && media.getUserMedia);
-    let text = '', changes = 0, listed = false;
+    let text = '', changes = 0, listed = false, named = false, asking = false, refused = '';
     const refresh = () => media.enumerateDevices().then((found) => {
         listed = true;
         const lines = [];
+        let labelled = false;
         for (const device of found) {
             if (device.kind !== 'videoinput') continue;
+            if (device.label) labelled = true;
             lines.push(device.deviceId + '\\t' + (device.label || '').replace(/[\\t\\n]/g, ' '));
         }
         const next = lines.join('\\n');
-        if (next !== text) { text = next; changes++; }
+        if (next !== text || labelled !== named) { text = next; named = labelled; changes++; }
     }, () => {});
     if (has) {
         refresh();
         if (media.addEventListener) media.addEventListener('devicechange', refresh);
     }
-    return {has: () => has, list: () => text, changes: () => changes, listed: () => listed || !has, refresh};
+    return {
+        has: () => has, list: () => text, changes: () => changes, listed: () => listed || !has, refresh,
+        // Whether the page can ask for the camera and hasn't been given it: one is listed, and its label comes with the grant.
+        needs: () => has && listed && !named && text !== '',
+        refused: () => refused,
+        // The browser's own question; the camera goes again as soon as it is answered.
+        ask: () => {
+            if (!has || asking) return;
+            asking = true; refused = ''; changes++;
+            media.getUserMedia({video: true}).then((stream) => {
+                for (const track of stream.getTracks()) track.stop();
+                asking = false; refresh();
+                // Every provider lists the names the grant brings, as when a device comes or goes.
+                if (media.dispatchEvent) media.dispatchEvent(new Event('devicechange'));
+            }, (e) => {
+                asking = false; changes++;
+                refused = e && e.name === 'NotFoundError' ? 'No camera found'
+                    : e && e.name === 'NotAllowedError' ? 'Blocked: change it in the site settings' : String(e && e.message || e);
+            });
+        },
+    };
 }"""
 
 _ROUTE = """() => { const b = globalThis.Module && globalThis.Module.omnipythonBridge; return b && b.route ? b : null; }"""
@@ -415,6 +449,8 @@ class Cameras(endpointkit.Provider):
 
     kind = "camera"
     name = "page-camera"
+    transport = "web"
+    pairs = True
 
     def __init__(self, devices=None, route=None, has_camera=None):
         endpointkit.Provider.__init__(self)
@@ -473,8 +509,12 @@ class Cameras(endpointkit.Provider):
                 found.append(self.endpoint(local, local, caps={"page_device": device_id}))
         else:
             found[0].caps["why"] = why
+        if self.devices.needs():
+            asked = str(self.devices.refused()) or "Tap to have the browser ask"
+            found.append(self.endpoint(_ALLOW, _ALLOW_LABEL, endpointkit.NEEDS_PAIRING,
+                                       caps={"why": asked, "grant": True}, device=_ALLOW_DEVICE))
         self._ids = ids
-        self._seen = [ep.id for ep in found]
+        self._seen = [(ep.id, ep.state, ep.caps.get("why")) for ep in found]
         return found
 
     def poll(self):
@@ -484,8 +524,16 @@ class Cameras(endpointkit.Provider):
         found = self.scan()
         return found if self._seen != before else None
 
+    def pair(self, endpoint, secret=None):
+        """Have the browser ask for the camera; what it reports next follows from `poll`."""
+        if endpoint.local_id != _ALLOW:
+            endpointkit.Provider.pair(self, endpoint, secret)
+        self.devices.ask()
+
     def apply(self, endpoint, chosen):
         local = endpoint.local_id
+        if chosen and local == _ALLOW:
+            raise OSError(endpoint.caps.get("why") or "Tap to have the browser ask")
         if chosen and local != DEFAULT and local not in self._ids:
             raise OSError(self._why() or "%s isn't listed now" % endpoint.label)
         endpoint.state = endpointkit.CONNECTED if chosen else endpointkit.AVAILABLE

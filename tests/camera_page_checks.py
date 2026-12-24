@@ -56,12 +56,18 @@ _FAKE = """(labels, media) => {
         {kind: 'videoinput', deviceId: 'usb', label: labels ? 'USB Camera' : ''},
     ];
     const heard = new Set();
-    const fake = {routes: []};
+    // The question the browser asks before it names cameras: what it was asked, and what the tracks did.
+    const fake = {routes: [], asked: [], stopped: 0, refuse: ''};
     fake.plug = (deviceId, label) => { devices.push({kind: 'videoinput', deviceId, label}); for (const fn of heard) fn(); };
     fake.unplug = (deviceId) => { devices.splice(devices.findIndex((d) => d.deviceId === deviceId), 1); for (const fn of heard) fn(); };
     const api = {
         enumerateDevices: () => Promise.resolve(devices.map((d) => Object.assign({}, d))),
-        getUserMedia: () => Promise.reject(new Error('not in these checks')),
+        getUserMedia: (want) => {
+            fake.asked.push(Object.keys(want).join());
+            if (fake.refuse) return Promise.reject(Object.assign(new Error('refused'), {name: fake.refuse}));
+            for (const d of devices) d.label = d.deviceId === 'usb' ? 'USB Camera' : 'Integrated Camera';
+            return Promise.resolve({getTracks: () => [{stop: () => { fake.stopped++; }}]});
+        },
         addEventListener: (type, fn) => { if (type === 'devicechange') heard.add(fn); },
     };
     Object.defineProperty(globalThis, 'navigator', {value: media ? {mediaDevices: api} : {}, configurable: true, writable: true});
@@ -147,7 +153,52 @@ async def cameras_are_listed(air):
 async def unnamed_cameras_get_numbers(air):
     fake, reg = fresh(labels=False)
     await settle(reg)
-    expect(labels(reg) == ["Browser's choice", "Camera 1", "Camera 2"], "cameras: %r" % labels(reg))
+    expect(labels(reg) == ["Browser's choice", "Camera 1", "Camera 2", "Allow camera"], "cameras: %r" % labels(reg))
+
+
+@check
+async def allowing_the_camera_is_a_device_to_pair(air):
+    fake, reg = fresh(labels=False)
+    await settle(reg)
+    [grant] = reg.devices("web")
+    expect((grant.id, grant.state) == ("web:camera", endpointkit.NEEDS_PAIRING), "grant: %r" % ((grant.id, grant.state),))
+    expect(fake.asked.length == 0, "listing asked the browser: %s" % fake.asked.join())
+    reg.pair_device("web:camera")
+    expect(fake.asked.join() == "video", "asked for %s" % fake.asked.join())
+    await settle(reg)
+    expect(fake.stopped == 1, "the camera stayed open: %d" % fake.stopped)
+    expect(reg.devices("web") == [], "the grant stayed: %r" % reg.devices("web"))
+    expect(labels(reg) == ["Browser's choice", "Integrated Camera", "USB Camera"], "cameras: %r" % labels(reg))
+
+
+@check
+async def a_refused_camera_stays_and_says_why(air):
+    fake, reg = fresh(labels=False)
+    fake.refuse = "NotFoundError"
+    await settle(reg)
+    reg.pair_device("web:camera")
+    await settle(reg)
+    [ep] = [ep for ep in reg.endpoints("camera") if ep.device == "web:camera"]
+    expect(ep.state == endpointkit.NEEDS_PAIRING and ep.caps["why"] == "No camera found", "row: %r %r" % (ep.state, ep.caps))
+    expect(fake.asked.length == 1, "asked %d times" % fake.asked.length)
+
+
+@check
+async def a_browser_with_no_camera_has_nothing_to_allow(air):
+    fake, reg = fresh(labels=False)
+    await settle(reg)
+    fake.unplug("front")
+    fake.unplug("usb")
+    await settle(reg)
+    expect(reg.devices("web") == [], "a grant with no camera: %r" % reg.devices("web"))
+    expect(labels(reg) == ["Browser's choice"], "cameras: %r" % labels(reg))
+
+
+@check
+async def named_cameras_need_no_grant(air):
+    fake, reg = fresh()
+    await settle(reg)
+    expect(reg.devices("web") == [], "a grant for named cameras: %r" % reg.devices("web"))
 
 
 @check
@@ -254,6 +305,9 @@ class SlowList:
 
     def list(self):
         return "front\tIntegrated Camera\nusb\tUSB Camera" if self.looks <= 0 else ""
+
+    def needs(self):
+        return False
 
 
 @check
