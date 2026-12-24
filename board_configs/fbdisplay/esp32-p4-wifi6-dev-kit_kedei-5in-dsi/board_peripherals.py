@@ -451,6 +451,23 @@ audio_out = AudioFactory(_audio_out, AUDIO_OUT)
 audio_power = _audio_power
 
 
+# SDCard() fails with ESP_ERR_INVALID_ARG (-258) while an earlier card still
+# holds the SD slot. deinit() on that earlier card frees it; sdcard() doesn't,
+# because the card may be mounted, or shared with a computer, right now.
+_SLOT_HELD = (
+    "the SD slot is held by a card from an earlier sdcard() or "
+    "board_config.sdcard: call deinit() on that one first"
+)
+
+
+def _slot_held(error):
+    import errno
+
+    if error.args and error.args[0] == -258:
+        return OSError(errno.EBUSY, _SLOT_HELD, error)  # the driver's own error rides along
+    return None
+
+
 def sdcard(width=4):
     """The microSD slot over SDMMC (``machine.SDCard``).
 
@@ -465,7 +482,13 @@ def sdcard(width=4):
     """
     from machine import SDCard
 
-    return SDCard(slot=0, width=width, sck=43, cmd=44, data=(39, 40, 41, 42)[:width])
+    try:
+        return SDCard(slot=0, width=width, sck=43, cmd=44, data=(39, 40, 41, 42)[:width])
+    except OSError as e:
+        held = _slot_held(e)
+        if held is None:
+            raise
+        raise held
 
 
 def camera(**kwargs):

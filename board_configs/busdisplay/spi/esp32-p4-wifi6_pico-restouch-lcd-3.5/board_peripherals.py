@@ -526,6 +526,23 @@ audio_power = _pico_audio_power
 pcm_in = AudioFactory(_pcm_in, AUDIO_IN)
 
 
+# SDCard() fails with ESP_ERR_INVALID_ARG (-258) while an earlier card still
+# holds the SD slot. deinit() on that earlier card frees it; sdcard() doesn't,
+# because the card may be mounted, or shared with a computer, right now.
+_SLOT_HELD = (
+    "the SD slot is held by a card from an earlier sdcard() or "
+    "board_config.sdcard: call deinit() on that one first"
+)
+
+
+def _slot_held(error):
+    import errno
+
+    if error.args and error.args[0] == -258:
+        return OSError(errno.EBUSY, _SLOT_HELD, error)  # the driver's own error rides along
+    return None
+
+
 def sdcard():
     """The microSD slot over 1-bit SDMMC (``machine.SDCard``); mount it yourself.
 
@@ -535,7 +552,13 @@ def sdcard():
     """
     from machine import SDCard
 
-    return SDCard(slot=0, width=1, freq=40_000_000, sck=43, cmd=44, data=(39,))
+    try:
+        return SDCard(slot=0, width=1, freq=40_000_000, sck=43, cmd=44, data=(39,))
+    except OSError as e:
+        held = _slot_held(e)
+        if held is None:
+            raise
+        raise held
 
 
 def camera(**kwargs):
