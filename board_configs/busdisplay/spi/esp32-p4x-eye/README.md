@@ -31,7 +31,7 @@ omip.install("github:PyDevices/omnipython/board_configs/busdisplay/spi/esp32-p4x
 | `sdcard` | the microSD slot as `machine.SDCard`, powered on; mount it yourself |
 | `camera(**kw)` | the OV2710 through `cameraio`, powered on; keywords pass through |
 | `pcm_in(format=None)` | the microphone, 16 kHz 16-bit mono, DC removed |
-| `led` | the flash LED as a `machine.Pin`, off to start |
+| `led` | the flash LED as a `machine.Pin`, off to start. The board has no status light: its red and green LEDs belong to the charger |
 | `accelerometer` | the QMA6100P, `acceleration` in g |
 | `i2c` | the I2C bus the camera and accelerometer share |
 | `sleep(ms=None, *, deep=False, wake=...)` | light or deep sleep until a time or a button |

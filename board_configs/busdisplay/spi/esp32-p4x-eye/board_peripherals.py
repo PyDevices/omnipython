@@ -69,10 +69,10 @@ _IN_PORT = 0
 _IBUF = 20000
 _MIN_IBUF = 4096
 
+# The camera's flash. The board's only other LEDs are the red and green charge
+# lights, which the charger chip drives, so there is no STATUS_LIGHT here.
 _LED = 23
 _C6_EN = 9
-
-STATUS_LIGHT = boarddev.status_light({"kind": "led", "pin": _LED})
 
 _BUTTONS = {"menu": 3, "up": 4, "down": 5, "knob": 2}
 WAKE_SOURCES = ("menu", "up", "down", "knob")
