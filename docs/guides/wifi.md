@@ -146,9 +146,12 @@ already reads, so stock firmware needs nothing from PyDevices.
 
 **MicroPython.** Put a `settings.toml` on the board with `CIRCUITPY_WIFI_SSID`
 and `CIRCUITPY_WIFI_PASSWORD`, then run `mcuctl wifi enable` over USB. It shows
-you the change and writes two files: `/webrepl_cfg.py` with `PASS = "..."` (4 to 9 characters),
-and a block at the top of `boot.py` that joins the network with `network.WLAN`
-and calls `webrepl.start()`. Set a `hostname` when you connect, and the board
+you the change and writes two files: `/webrepl_cfg.py` with `PASS = "..."` (4 to 9 characters)
+and `BASE = "https://workbench.pydevices.com/"`, and a block at the top of `boot.py` that joins the network with `network.WLAN`
+and calls `webrepl.start()`. `BASE` makes the page the board serves at
+`http://<board>:8266/` open [Workbench](https://github.com/PyDevices/workbench/blob/main/docs/guides/connect-over-your-network.md),
+which connects back to the board over WebREPL; firmware whose `webrepl` doesn't
+read it ignores the line, and a `webrepl_cfg.py` that has no `BASE` gets one added. Set a `hostname` when you connect, and the board
 answers as `NAME.local`:
 
 ```bash
