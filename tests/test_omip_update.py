@@ -235,7 +235,13 @@ class Updates(_Releases, _ResetSet, Indexes):
             "orientation.py": "",
             "netsockets.py": "",
         })
-        self.assertTrue(self.install("omnipython"))
+
+        def board_next(iterator):
+            # CircuitPython boards' next() takes no default.
+            return next(iterator)
+
+        with mock.patch.object(self.omip, "next", board_next, create=True):
+            self.assertTrue(self.install("omnipython"))
         with mock.patch.dict(sys.modules):
             sys.modules.pop("omnipython", None)
             sys.modules.pop("omnipython.mp4mux", None)

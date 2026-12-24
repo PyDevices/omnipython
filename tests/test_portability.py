@@ -146,6 +146,21 @@ class OsEnvironTests(unittest.TestCase):
                     )
 
 
+class NextDefaultTests(unittest.TestCase):
+    """CircuitPython boards' next() takes no default, though the unix build's does."""
+
+    def test_no_board_code_passes_next_a_default(self):
+        found = []
+        for top in ("lib", "drivers", "board_configs", "packages", "examples"):
+            for path in (ROOT / top).rglob("*.py"):
+                if {"scripts", "tests"} & set(path.relative_to(ROOT).parts):
+                    continue  # Run on the computer that builds or tests.
+                for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "next" and len(node.args) > 1:
+                        found.append("%s:%d" % (path.relative_to(ROOT).as_posix(), node.lineno))
+        self.assertEqual(sorted(found), [])
+
+
 class InterpreterProbeTests(unittest.TestCase):
     """Run the real thing under whatever non-CPython interpreters are present."""
 

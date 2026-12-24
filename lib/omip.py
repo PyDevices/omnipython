@@ -1559,8 +1559,9 @@ def _stage_records(plan, skipped, staged):
     replaced = {}
     entries = plan.records + plan.empty
     if plan.umbrella_move and not skipped:
-        umbrella = next((entry for entry in plan.records if entry[0] == "omnipython"), None)
-        if umbrella:
+        for umbrella in plan.records:
+            if umbrella[0] != "omnipython":
+                continue
             # Replacing the old payload records transfers their shared server
             # and removes the dotted files in the same transaction.
             entries += [
@@ -1568,6 +1569,7 @@ def _stage_records(plan, skipped, staged):
                 for name in _UMBRELLA_ALIASES
                 if name not in plan.seen and _exists(_record_path(plan.libs, name))
             ]
+            break
     for entry in entries:
         if any(entry is p for p in skipped):
             continue
