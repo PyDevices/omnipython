@@ -715,7 +715,9 @@ def name(new=_GET):
     Raises:
         ValueError: The new name breaks one of the rules above.
         OSError: ``settings.toml`` can't be written; CircuitPython can't
-            while a computer has the CIRCUITPY drive mounted.
+            while a computer has the CIRCUITPY drive mounted. On an Android
+            phone, ``ANDROID_PRIVATE`` isn't set, so there's no files folder
+            to keep the name in.
     """
     import sys
 
