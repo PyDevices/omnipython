@@ -1,0 +1,26 @@
+{
+  "board": "hosyond_esp32s3_2_8_ili9341_ft6336",
+  "runs": [
+    {
+      "hardware": "Hosyond ESP32-S3 2.8 inch 240x320 capacitive touch display (ESP32-S3R8, 16 MB flash)",
+      "firmware": "micropython 1.30.0 (Generic ESP32S3 module with Octal-SPIRAM with ESP32-S3), v1.30.0-preview.395.gced2dfa37c on 2026-12-23",
+      "date": "2026-12-24",
+      "smoke": "passed",
+      "checks": [
+        "board_config imports",
+        "display draws",
+        "touch reads",
+        "battery answers",
+        "ble answers",
+        "boot_button answers",
+        "i2c answers",
+        "pixels answers",
+        "wlan answers"
+      ],
+      "skipped": [
+        "sdcard"
+      ],
+      "tool": "tools/mark_tested.py"
+    }
+  ]
+}
