@@ -20,6 +20,11 @@ voltage and nothing flows. Pass ``bin_tied_low=True`` on such a board, and
 the driver counts a battery as present only while current flows through it.
 A battery on a powered board always carries some: its charge, or once the
 charger rests, whatever the board draws from it.
+
+Some boards power the gauge from the battery side, so with no battery fitted
+the gauge is off the bus and every read fails. ``present`` then returns False
+when the gauge's address is missing from a bus scan; a failed read while the
+address still answers is a real fault and raises.
 """
 
 import struct
@@ -74,6 +79,17 @@ class BQ27220:
             self._i2c.readfrom_mem_into(self._addr, cmd, self._buf)
         return self._buf[0] | (self._buf[1] << 8)
 
+    def _answers(self):
+        """True when the gauge's address shows up in a bus scan."""
+        if self._busio:
+            while not self._i2c.try_lock():
+                pass
+            try:
+                return self._addr in self._i2c.scan()
+            finally:
+                self._i2c.unlock()
+        return self._addr in self._i2c.scan()
+
     @property
     def status(self):
         """The raw BatteryStatus word."""
@@ -85,7 +101,13 @@ class BQ27220:
     @property
     def present(self):
         """True when a battery is connected."""
-        if not self.status & _BATTPRES:
+        try:
+            flags = self.status
+        except OSError:
+            if self._answers():
+                raise
+            return False  # the gauge is off the bus: no battery powers it
+        if not flags & _BATTPRES:
             return False
         if not self._bin_tied_low:
             return True

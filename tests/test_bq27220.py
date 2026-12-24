@@ -21,10 +21,17 @@ from bq27220 import BQ27220  # noqa: E402
 class FakeI2C:
     """A ``machine.I2C`` stand-in that answers word reads from a dict."""
 
-    def __init__(self, words):
+    def __init__(self, words, absent=False, fault=False):
         self.words = words
+        self.absent = absent
+        self.fault = fault
+
+    def scan(self):
+        return [0x10, 0x51] if self.absent else [0x10, 0x51, 0x55]
 
     def readfrom_mem_into(self, addr, cmd, buf):
+        if self.absent or self.fault:
+            raise OSError(264)
         buf[:] = struct.pack("<H", self.words.get(cmd, 0) & 0xFFFF)
 
 
@@ -62,6 +69,23 @@ class TiedBin(unittest.TestCase):
 
     def test_flag_clear_is_missing_whatever_flows(self):
         self.assertFalse(gauge(0x0000, 0, 50, 50, bin_tied_low=True).present)
+
+
+class GaugeOffTheBus(unittest.TestCase):
+    """No battery on a board that powers the gauge from it: reads fail."""
+
+    def test_absent_gauge_reads_missing(self):
+        g = BQ27220(FakeI2C({}, absent=True), bin_tied_low=True)
+        self.assertFalse(g.present)
+        self.assertIsNone(g.voltage)
+        self.assertIsNone(g.percent)
+        self.assertFalse(g.charging)
+        self.assertEqual(g.battery_status, "missing")
+
+    def test_failed_read_with_the_gauge_answering_raises(self):
+        g = BQ27220(FakeI2C({}, fault=True), bin_tied_low=True)
+        with self.assertRaises(OSError):
+            bool(g.present)
 
 
 class WorkingBin(unittest.TestCase):
