@@ -11,6 +11,8 @@ import sys
 import gamekit
 
 __version__ = gamekit.PGZERO_VERSION
+# On CPython, gamekit's runner looks for this exact line in the first 1024
+# characters of the file before it imports it: keep it up here.
 _GAMEKIT_COMPAT = True
 
 
