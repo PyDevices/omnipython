@@ -76,6 +76,39 @@ def test_browser():
     check(boarddev._name_store("cpython", "emscripten") == "env", "a browser keeps a saved name in the environment")
 
 
+def test_android():
+    """A phone has no machine module: its name comes from its ANDROID_ID, the same on every start."""
+
+    class _Secure:
+        ANDROID_ID = "android_id"
+
+        @staticmethod
+        def getString(resolver, key):
+            check(resolver == "resolver" and key == "android_id", "asked for ANDROID_ID")
+            return "9774d56d682e549c"
+
+    class _Activity:
+        @staticmethod
+        def getContentResolver():
+            return "resolver"
+
+    def autoclass(name):
+        if name == "org.kivy.android.PythonActivity":
+            return type("PythonActivity", (), {"mActivity": _Activity})
+        if name == "android.provider.Settings$Secure":
+            return _Secure
+        raise AssertionError("asked for %s" % name)
+
+    _fake("jnius", autoclass=autoclass)
+    sys.modules.pop("machine", None)  # Android has none
+    try:
+        first = boarddev._name_default("cpython", "android")
+        check(first == "omnipython-2e549c", "the ANDROID_ID's last three bytes: %r" % first)
+        check(boarddev._name_default("cpython", "android") == first, "the same name on every start")
+    finally:
+        _unfake("jnius")
+
+
 class _NVS:
     blobs = {}
 
@@ -291,6 +324,7 @@ def main():
     test_rules()
     test_desktop()
     test_browser()
+    test_android()
     test_esp32()
     test_esp32_mac()
     test_other_ports()
