@@ -1,3 +1,9 @@
+## v0.10.0rc51 (2026-12-24)
+
+- Locks: follow the newest releases the All-apps browser page run built from (#1619)
+- USB: untested serial chips noted; MCP2222 and CircuitPython MIDI on the roadmap (#1618)
+- Wi-Fi guides: webrepl_cfg.py also holds BASE, which opens Workbench from the board's page (#1617)
+
 ## v0.10.0rc50 (2026-12-24)
 
 - libbuild: an app's dependency on its bundle may be a floor at or below the release (#1615)
