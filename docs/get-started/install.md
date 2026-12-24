@@ -210,7 +210,7 @@ board and utility entry points in a fresh environment:
 python -m venv .venv
 . .venv/bin/activate
 python -m pip install --pre "omnipython-desktop>=0.10.0rc33"
-python -c "import board_config, micropython, mip; print(board_config.__file__)"
+python -c "import board_config, micropython, omip; print(board_config.__file__)"
 ```
 
 Install only the portable libraries when no desktop board is wanted:
