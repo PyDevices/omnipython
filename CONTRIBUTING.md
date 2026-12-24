@@ -313,6 +313,13 @@ from the releases it has recorded, and serves the result from GitHub Pages at
 `latest` can be a release candidate. A board installs from it with
 `omip.install("omnipython")`.
 
+`lib-lock.json` pins the other repositories' releases that the index builds
+from. [`scripts/move_locks.py`](https://github.com/PyDevices/omnipython-builds/blob/main/scripts/move_locks.py)
+in omnipython-builds moves its rows to their newest published releases:
+`python3 <omnipython-builds checkout>/scripts/move_locks.py --library-lock lib-lock.json`
+(add `--dry-run` to preview). The order that keeps the firmware locks in step
+is in [omnipython-builds' CONTRIBUTING](https://github.com/PyDevices/omnipython-builds/blob/main/CONTRIBUTING.md#move-both-locks-to-the-newest-releases).
+
 Boards and drivers don't wait for a release. A merge to `main` that touches
 `board_configs/` (a `tested.json` included) or `drivers/` runs
 [`publish-lib-boards.yml`](.github/workflows/publish-lib-boards.yml), which
