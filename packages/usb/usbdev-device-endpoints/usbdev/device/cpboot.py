@@ -49,6 +49,18 @@ _READ_ONLY = (
     'Add `import storage; storage.remount("/", False)` to boot.py once, then reset.'
 )
 
+# Sixteen buttons, a hat that reads 0 when centred and X, Y, Z, Rz, report ID 4,
+# seven bytes: what `usb_hid.Device.GAMEPAD` is on MicroPython with omnipython's
+# usb_hid, for firmware that has no gamepad of its own.
+_GAMEPAD = bytes((
+    0x05, 0x01, 0x09, 0x05, 0xA1, 0x01, 0x85, 0x04,
+    0x05, 0x09, 0x19, 0x01, 0x29, 0x10, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x10, 0x81, 0x02,
+    0x05, 0x01, 0x09, 0x39, 0x15, 0x01, 0x25, 0x08, 0x35, 0x00, 0x46, 0x3B, 0x01, 0x65, 0x14,
+    0x75, 0x04, 0x95, 0x01, 0x81, 0x42, 0x35, 0x00, 0x45, 0x00, 0x65, 0x00, 0x81, 0x03,
+    0x09, 0x30, 0x09, 0x31, 0x09, 0x32, 0x09, 0x35, 0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x04, 0x81, 0x02,
+    0xC0,
+))
+
 _BLOCK = '''%(begin)s
 # Turns on the USB roles ticked on the board's Devices page. Written by
 # usbdev.device.cpboot: change the roles on that page, not here.
@@ -58,6 +70,9 @@ try:
     import storage
     import usb_hid
 
+    def has(ticked, kind):
+        return "usb-device-" + kind.replace(".", "-") + ":0" in ticked.get(kind, ())
+
     try:
         with open("%(store)s") as f:
             kept = json.load(f)
@@ -66,10 +81,14 @@ try:
     if kept.get("devices", {}).get("usb:local", {}).get("roles_set"):
         ticked = kept.get("selection", {})
         devices = []
-        for kind, names in (("keys.out", ("KEYBOARD", "CONSUMER_CONTROL")),
-                            ("pointer.out", ("MOUSE",)), ("gamepad.out", ("GAMEPAD",))):
-            if "usb-device-" + kind.replace(".", "-") + ":0" in ticked.get(kind, ()):
-                devices.extend(getattr(usb_hid.Device, name) for name in names)
+        if has(ticked, "keys.out"):
+            devices.extend((usb_hid.Device.KEYBOARD, usb_hid.Device.CONSUMER_CONTROL))
+        if has(ticked, "pointer.out"):
+            devices.append(usb_hid.Device.MOUSE)
+        if has(ticked, "gamepad.out"):
+            devices.append(getattr(usb_hid.Device, "GAMEPAD", None) or usb_hid.Device(
+                report_descriptor=bytes.fromhex("%(gamepad)s"),
+                usage_page=1, usage=5, report_ids=(4,), in_report_lengths=(7,), out_report_lengths=(0,)))
         if devices:
             usb_hid.enable(tuple(devices))
         else:
@@ -96,7 +115,8 @@ def block():
     Returns:
         str: the block, ending in a newline.
     """
-    return _BLOCK % {"begin": _BEGIN, "end": _END, "store": _STORE, "error": _ERROR_FILE}
+    return _BLOCK % {"begin": _BEGIN, "end": _END, "store": _STORE, "error": _ERROR_FILE,
+                    "gamepad": _GAMEPAD.hex()}
 
 
 def writable():

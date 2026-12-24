@@ -53,22 +53,25 @@ class FakeStorage:
 
 
 class Device:
-    def __init__(self, name):
-        self.name = name
+    def __init__(self, name=None, **kwargs):
+        self.name = name or "custom, usage %d" % kwargs["usage"]
 
 
 class FakeUsbHid:
     """``usb_hid``: records what ``enable()`` and ``disable()`` were given."""
 
-    class Device:
+    class Device(Device):
         KEYBOARD = Device("KEYBOARD")
         CONSUMER_CONTROL = Device("CONSUMER_CONTROL")
         MOUSE = Device("MOUSE")
 
     enabled = "unset"
+    refuse = None
 
     @classmethod
     def enable(cls, devices):
+        if cls.refuse:
+            raise ValueError(cls.refuse)
         cls.enabled = [d.name for d in devices]
 
     @classmethod
@@ -99,6 +102,7 @@ def run_block(store, kept=None, error=None):
     if kept is not None:
         write(store, kept if isinstance(kept, str) else json.dumps(kept))
     FakeUsbHid.enabled = "unset"
+    FakeUsbHid.refuse = None
     FakeStorage.drive_off = False
     sys.modules["usb_hid"] = FakeUsbHid
     sys.modules["storage"] = FakeStorage
@@ -189,7 +193,14 @@ def main(scratch):
     check(not exists(err), "a start that works leaves no error file")
 
     got = run_block(store, ticked("usb-device-gamepad-out:0"))
-    check(got == ("unset", False) and "GAMEPAD" in read(err), "a role this firmware lacks leaves USB alone and says why")
+    check(got == (["custom, usage 5"], True), "a firmware with no gamepad gets one built from the descriptor")
+    FakeUsbHid.Device.GAMEPAD = Device("GAMEPAD")
+    check(run_block(store, ticked("usb-device-gamepad-out:0"))[0] == ["GAMEPAD"], "a firmware's own gamepad is used when it has one")
+    del FakeUsbHid.Device.GAMEPAD
+    FakeUsbHid.refuse = "Too many USB endpoints"
+    sys.modules["usb_hid"], sys.modules["storage"] = FakeUsbHid, FakeStorage
+    exec(compile(cpboot.block(), "boot.py", "exec"), {})
+    check(read(err) == "Too many USB endpoints", "a role set the chip can't carry is left alone and the reason written")
     write(err, "old failure")
     run_block(store, ticked("usb-device-keys-out:0"))
     check(not exists(err), "the next start that works removes the error file")
