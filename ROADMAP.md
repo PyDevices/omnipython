@@ -72,6 +72,9 @@ with each kind of peripheral described honestly by its role.
   play a link or a live screen, as a DLNA renderer does today.
 - Cast to an Apple TV or an AirPlay speaker: send a picture or sound with
   AirPlay, listed under **Cast to** beside the Rokus and DLNA renderers.
+- Open an app on a TV, such as YouTube or Netflix, with DIAL: castdisplay finds
+  the TV in the same network search it uses for DLNA renderers, and you pick the
+  app to launch.
 
 ## On a computer
 
