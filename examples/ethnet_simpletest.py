@@ -16,8 +16,10 @@ Run it:
 
     mpremote run ethnet_simpletest.py
 
-Tested on: Waveshare ESP32-P4-WIFI6-DEV-KIT on MicroPython 1.30 preview,
-with no Ethernet link, so the port listed as available with no address.
+Tested on: Waveshare ESP32-P4-WIFI6-DEV-KIT on OmniPython 0.10.0rc45
+(MicroPython 1.30 preview), cabled to a PC sharing its connection. With
+USE_ETHERNET = True, Ethernet had a DHCP address within the 5-second wait
+and was chosen.
 """
 
 import time
