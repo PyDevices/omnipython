@@ -81,7 +81,7 @@
     },
     "audiocomponent": {
       "repository": "PyDevices/audiodsp",
-      "ref": "v0.6.21rc13",
+      "ref": "v0.6.21rc14",
       "description": "Shared controls for audio effects and instruments"
     },
     "audioinstruments": {
@@ -98,7 +98,7 @@
     },
     "audiovorbis": {
       "repository": "PyDevices/audiodsp",
-      "ref": "v0.6.21rc13",
+      "ref": "v0.6.21rc14",
       "description": "Ogg Vorbis decoding for MicroPython firmware that has audiocore, as a native module; import as audiovorbis",
       "native": "natmod/audiovorbis",
       "native_siblings": true
