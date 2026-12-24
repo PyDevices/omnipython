@@ -275,22 +275,25 @@ it replaced.
 
 ## Desktop with MicroPython MIP
 
+This route covers Linux x86_64 and Windows x86_64, the platforms the release
+has interpreter binaries for. On a Raspberry Pi, other Arm64 Linux or macOS,
+use [Desktop with pip](#desktop-with-pip) instead.
+
 Get the `micropython` (or `micropython.exe`) interpreter binary, or
 `circuitpython` (or `circuitpython.exe`) for the CircuitPython-compatible one,
 either by running [`./bin/fetch_interpreters.sh`](https://github.com/PyDevices/omnipython/blob/main/bin/fetch_interpreters.sh) from a `omnipython` checkout (downloads
 the latest release's assets into `bin/`) or by downloading it directly from
 the [OmniPython releases page](https://github.com/PyDevices/omnipython/releases).
 
-The commands below run it by name, so it has to be on your `PATH`. On Linux
-or macOS, add the checkout's `bin/` to `PATH`, or make a downloaded file
-executable with `chmod +x micropython` and move it to a folder on `PATH`,
-such as `~/.local/bin`. On Windows, put `micropython.exe` in a folder on
-`PATH`.
+The commands below run it by name, so it has to be on your `PATH`. On Linux,
+add the checkout's `bin/` to `PATH`, or make a downloaded file executable with
+`chmod +x micropython` and move it to a folder on `PATH`, such as
+`~/.local/bin`. On Windows, put `micropython.exe` in a folder on `PATH`.
 
 Then create a ready-to-use workspace in the default user library location:
 
 ```bash
-# Linux / macOS
+# Linux
 mkdir -p ~/.micropython && cd ~/.micropython
 micropython -m mip install --target lib \
   --index https://lib.omnipython.org \
