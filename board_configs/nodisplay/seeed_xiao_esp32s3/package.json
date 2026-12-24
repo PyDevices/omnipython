@@ -1,0 +1,25 @@
+{
+  "urls": [
+    [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/nodisplay/seeed_xiao_esp32s3/board_peripherals.py"
+    ],
+    [
+      "keypad_gpio.py",
+      "github:PyDevices/omnipython/drivers/input/keypad_gpio.py"
+    ]
+  ],
+  "deps": [
+    [
+      "omnipython",
+      "latest"
+    ],
+    [
+      "boarddev",
+      "latest"
+    ]
+  ],
+  "version": "0.1.0",
+  "description": "board_peripherals for the Seeed Studio XIAO ESP32S3, on MicroPython",
+  "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
+}
