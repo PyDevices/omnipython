@@ -24,7 +24,9 @@ It has no display. Home and appdev apps can use a browser display
 automatically. Install ``qualia_tl040hds20`` in place of this package
 when the 4.0" 720x720 panel is fitted.
 
-Not checked yet: every role below on a board, and the three buttons by hand.
+Checked on a board with no panel fitted: Home on a RemoteDisplay, and each
+role below answers. Not checked yet: the Boot, Up and Down buttons by hand,
+and a device on the STEMMA QT port.
 """
 
 import sys
