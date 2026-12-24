@@ -102,7 +102,11 @@ def _name(device):
     link = properties.getParcelable("bluetooth_device")
     if link is not None:
         link = cast("android.bluetooth.BluetoothDevice", link)
-        return str(link.getName() or "Bluetooth MIDI " + link.getAddress())
+        try:
+            name = link.getName()
+        except Exception:  # noqa: BLE001 - Android 12 and later refuse getName without the Bluetooth permission
+            name = None
+        return str(name or "Bluetooth MIDI " + link.getAddress())
     return "MIDI device %d" % device.getId()
 
 
@@ -138,9 +142,13 @@ def _opener_class():
                 super().__init__()
                 self.device = None
                 self.done = False
+                self.gave_up = False
 
             @java_method("(Landroid/media/midi/MidiDevice;)V")
             def onDeviceOpened(self, device):
+                if self.gave_up and device is not None:
+                    device.close()  # nobody is waiting for it any more
+                    return
                 self.device = device
                 self.done = True
 
@@ -161,7 +169,9 @@ def _open_device(device_id):
     while not box.done and time.monotonic() < end:
         time.sleep(0.01)
     if box.device is None:
-        raise OSError("Android wouldn't open MIDI device %s" % _name(info))
+        box.gave_up = True
+        if box.device is None:
+            raise OSError("Android wouldn't open MIDI device %s" % _name(info))
     return box.device
 
 

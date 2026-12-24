@@ -223,6 +223,27 @@ class AndroidMidi(unittest.TestCase):
             names = [info.name for info in android.available()]
         self.assertEqual(names, ["Bluetooth MIDI C0:4E:30:03:F6:32"] * 2 + ["MIDI device 17"] * 2)
 
+    def test_a_bluetooth_name_the_phone_refuses_falls_back_to_the_address(self):
+        def refused():
+            raise PermissionError("needs BLUETOOTH_CONNECT")
+
+        link = types.SimpleNamespace(getName=refused, getAddress=lambda: "C0:4E:30:03:F6:32")
+        self._phone(Info(16, None, link=link), Info(3, "Keystep"))
+        with mock.patch.object(android, "cast", lambda name, value: value, create=True):
+            names = [info.name for info in android.available()]
+        self.assertEqual(names, ["Bluetooth MIDI C0:4E:30:03:F6:32"] * 2 + ["Keystep"] * 2)
+
+    def test_a_device_that_opens_after_the_wait_is_closed(self):
+        manager = self._phone(Info(3, "Keystep"))
+        late = []
+        manager.openDevice = lambda info, listener, handler: late.append(listener)
+        with mock.patch.object(android, "OPEN_WAIT", 0):
+            with self.assertRaises(OSError):
+                android.open_port(android.available()[0])
+        device = Device()
+        late[0].onDeviceOpened(device)
+        self.assertTrue(device.closed)
+
     def test_a_device_that_never_opens_says_so(self):
         manager = self._phone(Info(3, "Keystep"))
         manager.openDevice = lambda info, listener, handler: None

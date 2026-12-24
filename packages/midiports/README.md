@@ -40,6 +40,7 @@ To use another transport, change the line that opens the ports:
 | Windows' loopback, for trying MIDI with no hardware | `windows.ports(midiports.LOOPBACK)` |
 | Linux's MIDI ports (a keyboard, a DAW, a Bluetooth MIDI device BlueZ connected) | `linux.ports("DMK25")` |
 | Linux, 5-pin DIN on a serial port (a Pi's UART) | `linux.serial_ports("/dev/ttyAMA0")` |
+| An Android phone's MIDI ports (USB, and Bluetooth MIDI the phone has open), in the Android Runner | `android.available()`, then `android.open_port(info)`; reading needs a Runner with `MidiTap` |
 | Web MIDI, in a browser page (Pyodide) | `await webmidi.open("DMK25")` |
 | Web MIDI, in a browser page (MicroPython) | `webmidi.page_in("DMK25")`, `webmidi.page_out("synth")` |
 | Web MIDI, in a Web Worker, relayed by the page | `webmidi.relay_ports(port)` |
@@ -232,7 +233,7 @@ How close a time is depends on the transport:
 |---|---|---|
 | `usb_device` | in the USB event callback | one USB frame (1 ms at full speed), plus the wait for the scheduled callback |
 | Web MIDI | by the browser | the browser's event time |
-| `uart`, `linux`, `windows`, `usb_host`, and `usb_device` on CircuitPython | by the read that finds the bytes | how often you poll |
+| `uart`, `linux`, `windows`, `android`, `usb_host`, and `usb_device` on CircuitPython | by the read that finds the bytes | how often you poll |
 
 The [package docstring](midiports/__init__.py) has the rules: one time per
 message in order, how running status, SysEx and a message split across reads
