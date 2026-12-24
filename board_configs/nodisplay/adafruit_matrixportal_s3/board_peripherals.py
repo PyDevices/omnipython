@@ -12,7 +12,7 @@ made to drive HUB75 panels. Pins are from Adafruit's pinout and the
     Down button       GPIO7, low when pressed
     NeoPixel          GPIO4
     status LED        GPIO13, high = on
-    STEMMA QT / I2C   SDA GPIO16, SCL GPIO15
+    STEMMA QT / I2C   SDA GPIO16, SCL GPIO17
     LIS3DH            on that I2C bus at 0x19 (0x18 if the address pin is low)
     reset button      the chip's enable line; no GPIO
 
@@ -33,7 +33,7 @@ _DOWN = 7
 _PIXEL = 4
 _LED = 13
 _SDA = 16
-_SCL = 15
+_SCL = 17
 
 STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": _PIXEL})
 
