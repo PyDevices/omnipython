@@ -1,3 +1,16 @@
+## v0.10.0rc49 (2026-12-24)
+
+- boarddev: name() lists the OSError an Android phone raises with no files folder (#1607)
+- boarddev: keep an Android phone's saved name in the app's files folder (#1606)
+- midiports.android: store a late-opened device or close it under one lock (#1604)
+- boarddev: name an Android phone from its ANDROID_ID (#1603)
+- ci: bump actions/setup-node from 6 to 7 in the actions group (#1583)
+- midiports: an Android phone's MIDI devices in the MIDI pickers (#1598)
+- omip: GitHub installs of USB device packages work on CircuitPython (#1601)
+- usbdev cpusb: offer USB roles on CircuitPython, applied at the next reset (#1594)
+- usbdev cpboot: apply ticked USB roles at each CircuitPython start (#1591)
+- audiodev: an Android phone's speaker, microphones and headsets in the sound pickers (#1592)
+
 ## v0.10.0rc48 (2026-12-24)
 
 - Library packages: pin audiodsp rc14 (#1596)
