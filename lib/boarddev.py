@@ -678,7 +678,8 @@ def name(new=_GET):
 
     With no saved name, a board is ``omnipython-`` plus the last three bytes
     of its unique ID in hex (``omnipython-a1b2c3``; of its Wi-Fi MAC on an
-    ESP32), a desktop is the
+    ESP32), an Android phone is ``omnipython-`` plus the last three bytes of
+    its ``ANDROID_ID``, a desktop is the
     computer's name, and a browser is ``omnipython-`` plus six random hex
     digits, new on each page load.
 

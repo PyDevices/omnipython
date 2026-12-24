@@ -37,6 +37,7 @@ Case is kept as you type it. mDNS and DHCP compare names without case.
 | Other MicroPython boards | the same | `/omnipython.json` (`/flash/omnipython.json` on an STM32, i.MX RT, nRF or Alif) |
 | CircuitPython | `omnipython-` and the last three bytes of `microcontroller.cpu.uid` | `OMNIPYTHON_BOARD_NAME` in `settings.toml` |
 | A desktop | the computer's name | the `OMNIPYTHON_BOARD_NAME` environment variable, for this process |
+| An Android phone | `omnipython-` and the last three bytes of its `ANDROID_ID` | not kept yet: `boarddev.name("kitchen")` raises `OSError` |
 | A browser | `omnipython-` and six random hex digits, new on each page load | the same, for this page |
 
 On CircuitPython the board can't write `settings.toml` while a computer has
