@@ -519,14 +519,37 @@ audio_power = _audio_power
 audio_in_power = _audio_in_power
 
 
+# SDCard() fails with ESP_ERR_INVALID_ARG (-258) while an earlier card still
+# holds the SD slot. deinit() on that earlier card frees it; sdcard() doesn't,
+# because the card may be mounted, or shared with a computer, right now.
+_SLOT_HELD = (
+    "the SD slot is held by a card from an earlier sdcard() or "
+    "board_config.sdcard: call deinit() on that one first"
+)
+
+
+def _slot_held(error):
+    import errno
+
+    if error.args and error.args[0] == -258:
+        return OSError(errno.EBUSY, _SLOT_HELD, error)  # the driver's own error rides along
+    return None
+
+
 def sdcard():
     """TF card via SDIO 3.0 (``machine.SDCard``)."""
     from machine import SDCard
 
     try:
-        return SDCard()
-    except TypeError:
-        return SDCard(slot=0)
+        try:
+            return SDCard()
+        except TypeError:
+            return SDCard(slot=0)
+    except OSError as e:
+        held = _slot_held(e)
+        if held is None:
+            raise
+        raise held
 
 
 # MIPI-CSI camera control shares the panel's I2C bus (GPIO7/8, alongside

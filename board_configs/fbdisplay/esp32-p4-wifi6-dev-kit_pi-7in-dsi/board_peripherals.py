@@ -155,7 +155,6 @@ _pa = None
 _mclk = None
 _mclk_rate = _RATE
 _i2c_own = None
-_card = None
 
 
 def load_peripherals(ns):
@@ -452,6 +451,23 @@ audio_out = AudioFactory(_audio_out, AUDIO_OUT)
 audio_power = _audio_power
 
 
+# SDCard() fails with ESP_ERR_INVALID_ARG (-258) while an earlier card still
+# holds the SD slot. deinit() on that earlier card frees it; sdcard() doesn't,
+# because the card may be mounted, or shared with a computer, right now.
+_SLOT_HELD = (
+    "the SD slot is held by a card from an earlier sdcard() or "
+    "board_config.sdcard: call deinit() on that one first"
+)
+
+
+def _slot_held(error):
+    import errno
+
+    if error.args and error.args[0] == -258:
+        return OSError(errno.EBUSY, _SLOT_HELD, error)  # the driver's own error rides along
+    return None
+
+
 def sdcard(width=4):
     """The microSD slot over SDMMC (``machine.SDCard``).
 
@@ -464,19 +480,15 @@ def sdcard(width=4):
             mounts and reads but fails every write in 4-bit mode,
             ``sdcard(width=1)`` writes.
     """
-    global _card
     from machine import SDCard
 
-    # The slot takes one SDCard at a time. A card handed out before and let go
-    # without deinit() (a script that mounted and unmounted it, or the cached
-    # ``board_config.sdcard``) still holds it, and the next SDCard() fails with
-    # ESP_ERR_INVALID_ARG (-258) however good the card is. Free that one first.
-    # A card that isn't there still raises from SDCard() below.
-    if _card is not None:
-        previous, _card = _card, None
-        previous.deinit()
-    _card = SDCard(slot=0, width=width, sck=43, cmd=44, data=(39, 40, 41, 42)[:width])
-    return _card
+    try:
+        return SDCard(slot=0, width=width, sck=43, cmd=44, data=(39, 40, 41, 42)[:width])
+    except OSError as e:
+        held = _slot_held(e)
+        if held is None:
+            raise
+        raise held
 
 
 def camera(**kwargs):
