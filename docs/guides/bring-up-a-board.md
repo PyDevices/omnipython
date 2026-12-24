@@ -94,7 +94,8 @@ CIRCUITPY_WIFI_PASSWORD = "..."
 ```
 
 The same file is all `mcuctl wifi enable` needs to set the board up for
-reaching it over Wi-Fi later: it writes `/webrepl_cfg.py` and a `boot.py` block
+reaching it over Wi-Fi later: it writes `/webrepl_cfg.py` (the WebREPL password, and
+a `BASE` line that points the board's own web page at Workbench) and a `boot.py` block
 on MicroPython, and the web workflow settings in `settings.toml` on
 CircuitPython. Stock firmware works, with or without `wifi_manager`.
 [Reaching the board over Wi-Fi](wifi.md#reaching-the-board-over-wi-fi) has the
