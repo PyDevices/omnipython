@@ -1,3 +1,7 @@
+## v0.10.0rc53 (2026-12-24)
+
+- board configs: headless board_peripherals for five boards with add-on screens (#1648)
+
 ## v0.10.0rc52 (2026-12-24)
 
 - Release interpreters: micropython for Linux aarch64 (#1639)
