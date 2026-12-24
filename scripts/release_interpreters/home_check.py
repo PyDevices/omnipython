@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Brad Barnett
+#
+# SPDX-License-Identifier: MIT
 """Start Home from the install page's route and leave it cleanly.
 
 Run by the workflow's macOS check, from the folder the page installs into
