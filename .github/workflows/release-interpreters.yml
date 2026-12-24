@@ -1,5 +1,5 @@
 # The interpreters attached to a release: micropython (Linux x86-64),
-# micropython-linux-aarch64, micropython.exe (Windows),
+# micropython-linux-aarch64, micropython-macos-arm64, micropython.exe (Windows),
 # micropython.mjs and micropython.wasm (browser and Node), circuitpython
 # (Linux) and circuitpython.exe (Windows), each built with one module list,
 # every OmniPython module, plus the interpreters.json manifest
@@ -120,6 +120,8 @@ jobs:
           # image is Ubuntu 24.04 too, so the binary needs the same glibc.
           - target: mp-linux-aarch64
             runner: ubuntu-24.04-arm
+          - target: mp-macos-arm64
+            runner: macos-latest
     steps:
       # The recipe comes from the commit this run is on; the OmniPython that
       # goes into the interpreters comes from the release's tag, which for a
@@ -141,6 +143,7 @@ jobs:
         run: python3 recipe/scripts/release_interpreters/sources.py --lock recipe/scripts/release_interpreters/sources.lock verify omnipython-builds omnipython-builds
 
       - name: Packages the ${{ matrix.target }} build needs
+        if: runner.os == 'Linux'
         run: |
           case "${{ matrix.target }}" in
             mp-unix)    pkgs="libsdl2-dev libffi-dev pkg-config" ;;
@@ -154,6 +157,18 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y $pkgs
           fi
+
+      - name: Packages the ${{ matrix.target }} build needs (Homebrew)
+        if: runner.os == 'macOS'
+        run: |
+          brew install sdl2 libffi pkg-config make
+          # macOS ships GNU make 3.81, whose $(wildcard) misses a file that
+          # a $(shell) earlier in the same makefile fetched (audiodsp's MP3
+          # decoder); Homebrew's GNU make goes first on PATH as `make`.
+          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+      - name: make on PATH is GNU make 4 or later
+        if: runner.os == 'macOS'
+        run: make --version | head -1 | tee /dev/stderr | grep -Eq '^GNU Make ([4-9]|[1-9][0-9])\.'
 
       - name: CircuitPython's LVGL helpers
         if: startsWith(matrix.target, 'cp-')
@@ -222,8 +237,58 @@ jobs:
           "$bin/micropython-linux-aarch64" -c "import inputevents, pdwidgets, palettes; print('micropython-linux-aarch64 frozen packages ok')"
           if nm "$bin/micropython-linux-aarch64" | grep -q __gcov; then echo "micropython-linux-aarch64 is instrumented for coverage" >&2; exit 1; fi
 
+  # micropython-macos-arm64 runs on a Mac, then follows the install page's
+  # "Desktop with MicroPython MIP" route as written: put the downloaded binary
+  # on PATH as micropython, mip install the desktop board config into
+  # ~/.micropython, install Home, and start it. "Started" here means Home's
+  # main loop ran a timer under SDL's dummy video driver and, asked to quit,
+  # exited with status 0 (scripts/release_interpreters/home_check.py).
+  mp-macos-arm64-run:
+    needs: [gate, build]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: recipe
+      - uses: actions/download-artifact@v8
+        with:
+          name: interpreter-mp-macos-arm64
+          path: dl
+      - name: SDL2, as the install page says
+        run: brew install sdl2
+      - name: micropython-macos-arm64 starts and carries the modules
+        run: |
+          file dl/micropython-macos-arm64 | tee /dev/stderr | grep -q 'Mach-O 64-bit executable arm64'
+          test "$(uname -m)" = arm64
+          otool -L dl/micropython-macos-arm64
+          chmod +x dl/micropython-macos-arm64
+          bin=$PWD/dl
+          mkdir -p "$RUNNER_TEMP/imports" && cd "$RUNNER_TEMP/imports"
+          "$bin/micropython-macos-arm64" -c "import sys; print(sys.version); import displaydev, appdev, lvgl, ulab, synthio, audiovoices; from audiodev import pump; assert pump.available(), 'missing audio pump'; print('micropython-macos-arm64 modules ok')"
+          "$bin/micropython-macos-arm64" -c "import inputevents, pdwidgets, palettes; print('micropython-macos-arm64 frozen packages ok')"
+          if nm "$bin/micropython-macos-arm64" | grep -q __gcov; then echo "micropython-macos-arm64 is instrumented for coverage" >&2; exit 1; fi
+      - name: The install page's route, as written
+        run: |
+          # Download, chmod +x, onto PATH as micropython.
+          mkdir -p "$HOME/.local/bin"
+          cp dl/micropython-macos-arm64 "$HOME/.local/bin/micropython"
+          chmod +x "$HOME/.local/bin/micropython"
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p ~/.micropython && cd ~/.micropython
+          micropython -m mip install --target lib \
+            --index https://lib.omnipython.org \
+            github:PyDevices/omnipython/board_configs/desktop
+          micropython -c "import omip; omip.install('github:PyDevices/apps/apps/home', target='.')"
+          ls apps lib
+          # Home's main loop, headless, then a clean exit.
+          export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
+          perl -e 'alarm 120; exec @ARGV' micropython "$GITHUB_WORKSPACE/recipe/scripts/release_interpreters/home_check.py" 2>&1 | tee "$RUNNER_TEMP/home.log"
+          grep -q '^Home main loop running$' "$RUNNER_TEMP/home.log"
+          grep -q '^Home exited cleanly$' "$RUNNER_TEMP/home.log"
+
   assemble:
-    needs: [gate, build, cp-windows-run, mp-linux-aarch64-run]
+    needs: [gate, build, cp-windows-run, mp-linux-aarch64-run, mp-macos-arm64-run]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -341,5 +406,6 @@ jobs:
             bin/micropython.mjs
             bin/micropython.wasm
             bin/micropython-linux-aarch64
+            bin/micropython-macos-arm64
             bin/interpreters.json
           if-no-files-found: error
