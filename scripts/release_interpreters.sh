@@ -27,7 +27,6 @@
 #         mp-unix     micropython              (linux-x86_64)
 #         mp-windows  micropython.exe          (windows-amd64, MinGW cross build)
 #         mp-linux-aarch64  micropython-linux-aarch64  (linux-aarch64, on an Arm64 runner)
-#         mp-macos-arm64    micropython-macos-arm64    (macos-arm64, on an Arm64 Mac)
 #         mp-wasm     micropython.mjs, micropython.wasm
 #         cp-unix     circuitpython            (linux-x86_64)
 #         cp-windows  circuitpython.exe        (windows-amd64, MinGW cross build)
@@ -121,7 +120,7 @@ build() {
     local target="${1:?target}" out="${2:?out-dir}"
     : "${MPP_DIR:?set MPP_DIR to a omnipython-builds checkout}"
     local pyd="${PYD_DIR:-$(cd "$HERE/.." && pwd)}"
-    local jobs="${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu)}"
+    local jobs="${JOBS:-$(nproc)}"
     local mpp
     mpp=$(cd "$MPP_DIR" && pwd)
     mkdir -p "$out"
@@ -147,19 +146,15 @@ build() {
             install -m 755 builds/windows/omnipython/micropython.exe "$out/micropython.exe"
             modules_built builds/windows/omnipython
             ;;
-        mp-linux-aarch64|mp-macos-arm64)
+        mp-linux-aarch64)
             # The same build as mp-unix, run on a machine of the target's own
             # architecture; the file says where it runs. A binary of another
             # architecture is a failed build, never an asset under this name.
-            local want
-            case "$target" in
-                mp-linux-aarch64) want="ELF 64-bit.*ARM aarch64" ;;
-                mp-macos-arm64)   want="Mach-O 64-bit executable arm64" ;;
-            esac
+            local want="ELF 64-bit.*ARM aarch64"
             JOBS="$jobs" python3 build_mp.py --port unix --variant omnipython --modules "$MODULES" --allow-unpinned-omnipython
             file builds/unix/omnipython/micropython
             file builds/unix/omnipython/micropython | grep -q "$want" || { echo "error: builds/unix/omnipython/micropython is not '$want'" >&2; return 1; }
-            install -m 755 builds/unix/omnipython/micropython "$out/micropython-${target#mp-}"
+            install -m 755 builds/unix/omnipython/micropython "$out/micropython-linux-aarch64"
             modules_built builds/unix/omnipython
             ;;
         mp-wasm)
@@ -203,7 +198,7 @@ build() {
             modules_built "builds/circuitpython/$cp_port/coverage"
             ;;
         *)
-            echo "error: unknown target '$target' (mp-unix, mp-windows, mp-linux-aarch64, mp-macos-arm64, mp-wasm, cp-unix, cp-windows)" >&2
+            echo "error: unknown target '$target' (mp-unix, mp-windows, mp-linux-aarch64, mp-wasm, cp-unix, cp-windows)" >&2
             return 1
             ;;
     esac
