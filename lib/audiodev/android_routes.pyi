@@ -10,8 +10,6 @@ import endpointkit
 RESCAN_MS: int
 
 class Routes(endpointkit.Provider):
-    """The phone's playback or capture routes."""
-
     capture: bool
     rescan_ms: int
     def __init__(self, capture: bool = False, manager: Any = None, rescan_ms: int = ...) -> None: ...
@@ -19,5 +17,4 @@ class Routes(endpointkit.Provider):
     def poll(self) -> list[endpointkit.Endpoint] | None: ...
     def apply(self, endpoint: endpointkit.Endpoint, chosen: bool) -> None: ...
 
-def register(registry: endpointkit.Registry | None = None) -> tuple[Routes, Routes]:
-    """Register the phone's outputs and inputs; returns ``(outputs, inputs)``."""
+def register(registry: endpointkit.Registry | None = None) -> tuple[Routes, Routes]: ...

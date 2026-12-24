@@ -4,28 +4,16 @@
 
 """List a phone's sound routes as endpointkit endpoints, for ``audio.out`` and ``audio.in``.
 
-On Android, `audiodev.endpoints.register` lists these in place of the host's
-device names: the phone's speaker and microphone, a headset or USB sound
-card plugged in, and Bluetooth audio that is connected. Each is a row in a
-picker, and the list follows what is plugged in or unplugged::
+`audiodev.endpoints.register` lists these on Android in place of SDL's
+device names: the phone's speaker and microphones, and a headset, USB sound
+card or Bluetooth audio while it's connected. Choosing an output asks Android
+to send the phone's sound there (``AudioManager.setCommunicationDevice``,
+Android 12 and up), and ``System default`` lets go. A program still plays
+through `audiodev` as before: every ``caps["device"]`` is None.
 
-    from audiodev import android_routes
-
-    outputs, inputs = android_routes.register()
-
-``System default`` is first and means "let Android decide". Choosing an
-output asks Android to send the phone's sound there
-(``AudioManager.setCommunicationDevice``, API 31 and up), and choosing
-``System default`` lets go. Android moves music by itself when a headset
-connects, so a program plays through `audiodev` as it always did: every
-endpoint's ``caps["device"]`` is None, and the choice acts on the phone,
-not on the stream.
-
-Android lets an app direct a recording only on the ``AudioRecord`` that
-opens it, which SDL opens inside its own code. A microphone chosen under
-``audio.in`` is listed as chosen, and no recording follows it yet.
-
-It needs pyjnius, which the Android runner carries.
+Android directs a recording only on the ``AudioRecord`` that opens it, which
+SDL opens itself, so a chosen microphone is listed as chosen and no recording
+follows it yet. It needs pyjnius.
 """
 
 import time
@@ -37,87 +25,52 @@ try:
     from jnius import autoclass
 except ImportError:
     autoclass = None
-
 #: How often, in milliseconds, `endpointkit.poll` lists the routes again.
 RESCAN_MS = 3000
 
-# AudioManager.GET_DEVICES_INPUTS and GET_DEVICES_OUTPUTS.
-_INPUTS = 1
-_OUTPUTS = 2
+_INPUTS, _OUTPUTS = 1, 2  # AudioManager.GET_DEVICES_INPUTS and GET_DEVICES_OUTPUTS
+_ROUTING_API = 31  # Android 12, the first with setCommunicationDevice
 
-# The first Android with setCommunicationDevice (Android 12).
-_ROUTING_API = 31
-
-# AudioDeviceInfo types worth listing: what a picker calls each, and whether it
-# is part of the phone. Telephony, remote submix and the tuners are plumbing.
+# AudioDeviceInfo types worth listing, as a picker names them. Telephony,
+# remote submix and the tuners are plumbing. The phone's own are _BUILTIN.
 _TYPES = {
-    1: ("Phone earpiece", True),
-    2: ("Phone speaker", True),
-    3: ("Wired headset", False),
-    4: ("Wired headphones", False),
-    5: ("Line in/out", False),
-    6: ("Digital line", False),
-    7: ("Bluetooth call audio", False),
-    8: ("Bluetooth audio", False),
-    9: ("HDMI", False),
-    10: ("HDMI ARC", False),
-    11: ("USB audio", False),
-    12: ("USB accessory", False),
-    13: ("Dock", False),
-    15: ("Phone microphone", True),
-    22: ("USB headset", False),
-    23: ("Hearing aid", False),
-    24: ("Phone speaker", True),
-    26: ("Bluetooth LE headset", False),
-    27: ("Bluetooth LE speaker", False),
-    29: ("HDMI eARC", False),
+    1: "Phone earpiece",
+    2: "Phone speaker",
+    3: "Wired headset",
+    7: "Bluetooth call audio",
+    8: "Bluetooth audio",
+    11: "USB audio",
+    15: "Phone microphone",
+    22: "USB headset",
+    26: "Bluetooth LE headset",
 }
+_BUILTIN = (1, 2, 15)
 
-_ticks_ms = getattr(time, "ticks_ms", None)
-_ticks_diff = getattr(time, "ticks_diff", None)
-if _ticks_ms is None:
 
-    def _ticks_ms():
-        return int(time.monotonic() * 1000)
-
-    def _ticks_diff(a, b):
-        return a - b
+def _java(name):
+    if autoclass is None:
+        raise OSError("Android audio routes need pyjnius (add pyjnius to the APK)")
+    return autoclass(name)
 
 
 def _audio_manager():
-    if autoclass is None:
-        raise OSError("Android audio routes need pyjnius (add pyjnius to the APK)")
-    activity = autoclass("org.kivy.android.PythonActivity").mActivity
+    activity = _java("org.kivy.android.PythonActivity").mActivity
     if activity is None:
         raise OSError("the Android activity isn't ready")
     return activity.getSystemService("audio")
 
 
-def _sdk():
-    if autoclass is None:
-        raise OSError("Android audio routes need pyjnius (add pyjnius to the APK)")
-    return autoclass("android.os.Build$VERSION").SDK_INT
-
-
 class Routes(endpointkit.Provider):
-    """The phone's playback or capture routes.
-
-    Args:
-        capture (bool): microphones when True, outputs when False.
-        manager: Android's ``AudioManager``, to stand in for it in a test;
-            the phone's own when None.
-        rescan_ms (int): how often `poll` lists the routes again.
-    """
+    """The phone's playback routes, or its capture routes when *capture*; *manager* stands in for ``AudioManager``."""
 
     def __init__(self, capture=False, manager=None, rescan_ms=RESCAN_MS):
-        endpointkit.Provider.__init__(
-            self, "audio.in" if capture else "audio.out", "android-in" if capture else "android-out"
-        )
+        way = "in" if capture else "out"
+        endpointkit.Provider.__init__(self, "audio." + way, "android-" + way)
         self.capture = capture
         self.rescan_ms = rescan_ms
         self._manager = manager
         self._infos = {}  # local id -> AudioDeviceInfo
-        self._last = _ticks_ms()
+        self._last = time.monotonic()
         self._seen = None
 
     def _am(self):
@@ -126,7 +79,7 @@ class Routes(endpointkit.Provider):
         return self._manager
 
     def scan(self):
-        self._last = _ticks_ms()
+        self._last = time.monotonic()
         found = [self.endpoint("default", "System default", caps={"backend": "android_routes", "device": None})]
         infos = {}
         try:
@@ -138,12 +91,12 @@ class Routes(endpointkit.Provider):
             kind = info.getType()
             if kind not in _TYPES:
                 continue
-            label, builtin = _TYPES[kind]
+            label = _TYPES[kind]
             name = str(info.getProductName() or "")
             where = str(info.getAddress() or "")
-            if builtin and where:
+            if kind in _BUILTIN and where:
                 label = "%s (%s)" % (label, where)  # the phone's bottom and back microphones
-            elif not builtin and name:
+            elif kind not in _BUILTIN and name:
                 label = "%s (%s)" % (name, label)
             local = "%d:%s:%s" % (kind, name, where)
             n = 2
@@ -157,7 +110,7 @@ class Routes(endpointkit.Provider):
         return found
 
     def poll(self):
-        if _ticks_diff(_ticks_ms(), self._last) < self.rescan_ms:
+        if (time.monotonic() - self._last) * 1000 < self.rescan_ms:
             return None
         before = self._seen
         found = self.scan()
@@ -169,7 +122,7 @@ class Routes(endpointkit.Provider):
         endpoint.state = endpointkit.CONNECTED if chosen else endpointkit.AVAILABLE
 
     def _route(self, endpoint, chosen):
-        if _sdk() < _ROUTING_API:
+        if _java("android.os.Build$VERSION").SDK_INT < _ROUTING_API:
             if chosen and endpoint.local_id != "default":
                 raise OSError("Android before version 12 moves sound by itself: plug in or connect the device")
             return
@@ -179,8 +132,8 @@ class Routes(endpointkit.Provider):
         else:
             try:
                 taken = am.setCommunicationDevice(self._infos[endpoint.local_id])
-            except Exception as exc:  # noqa: BLE001 - Android refuses with a long Java trace
-                raise OSError("Android won't send sound to %s" % endpoint.label) from exc
+            except Exception:  # noqa: BLE001 - Android refuses with a long Java trace
+                taken = False
             if not taken:
                 raise OSError("Android won't send sound to %s" % endpoint.label)
 
@@ -189,10 +142,7 @@ _providers = []
 
 
 def register(registry=None):
-    """Register the phone's outputs and inputs; returns ``(outputs, inputs)``.
-
-    Registering again returns the providers already registered.
-    """
+    """Register the phone's outputs and inputs, once; returns ``(outputs, inputs)``."""
     if not _providers:
         registry = registry or endpointkit.registry
         _providers.append(registry.register(Routes(False)))
