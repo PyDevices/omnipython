@@ -25,7 +25,9 @@ it leaves USB as CircuitPython sets it and writes the reason to
 A set of roles a chip can't carry fails after ``boot.py`` ends and sends the
 board to safe mode. `install` also puts a block between the same two markers in
 ``safemode.py``, which CircuitPython runs there: it leaves a note in
-``/usb_roles.tried`` and resets the board. The start that finds the note turns
+``/usb_roles.tried`` and resets the board. With a note already there it stays in
+safe mode, so it resets at most once until a start uses the note or `install`
+runs again. The start that finds the note turns
 the keyboard, mouse and gamepad off, leaves the drive on, and writes the reason
 to ``/usb_roles.err``. The start after that applies the ticks again. Your
 program has nothing to call.
@@ -137,16 +139,14 @@ _SAFE_BLOCK = '''%(begin)s
 # than the chip has. Written by usbdev.device.cpboot.
 try:
     import microcontroller
+    import os
     import storage
     import supervisor
 
     if supervisor.runtime.safe_mode_reason == supervisor.SafeModeReason.USB_TOO_MANY_ENDPOINTS:
         try:
-            with open("%(tried)s") as f:
-                note = f.read()
+            os.stat("%(tried)s")  # a reset was tried already: stay here
         except OSError:
-            note = None
-        if note != "recovered":  # else the start with the roles off failed too: stay here
             storage.remount("/", False)
             with open("%(tried)s", "w") as f:
                 f.write("overflow")
@@ -209,6 +209,10 @@ def install():
             changed.append((path, new))
     for path, new in changed:
         _write(path, new)
+    try:
+        os.remove(_TRIED_FILE)  # the ticks may have changed: give them a fresh try
+    except OSError:
+        pass
     return bool(changed)
 
 

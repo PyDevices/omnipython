@@ -269,6 +269,16 @@ def main(scratch):
     check(not run_safemode("endpoints"), "an overflow with the roles already off stays in safe mode, so no reset loop")
     check(run_block(store) == on and not exists(cpboot._TRIED_FILE) and not exists(err), "and the start after that tries the ticks again")
 
+    # An overflow that isn't the ticks': boot.py's block never gets to the note.
+    for what, kept in (("a board that never ticked anything", {"selection": {}}), ("a store that isn't JSON", "{not json")):
+        resets = []
+        for _ in range(4):
+            resets.append(run_safemode("endpoints"))
+            run_block(store, kept)
+        check(resets == [True, False, False, False], "with %s, an overflow resets once and then stays in safe mode" % what)
+        cpboot.install()
+        check(not exists(cpboot._TRIED_FILE), "and install clears the note, so a new tick gets a fresh try")
+
     if FAILS:
         print("%d checks failed" % len(FAILS))
         sys.exit(1)
