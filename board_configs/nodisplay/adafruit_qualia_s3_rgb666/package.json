@@ -1,0 +1,29 @@
+{
+  "urls": [
+    [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/nodisplay/adafruit_qualia_s3_rgb666/board_peripherals.py"
+    ],
+    [
+      "keypad_gpio.py",
+      "github:PyDevices/omnipython/drivers/input/keypad_gpio.py"
+    ],
+    [
+      "pca9554.py",
+      "github:PyDevices/omnipython/drivers/io_expander/pca9554.py"
+    ]
+  ],
+  "deps": [
+    [
+      "omnipython",
+      "latest"
+    ],
+    [
+      "boarddev",
+      "latest"
+    ]
+  ],
+  "version": "0.1.0",
+  "description": "board_peripherals for the Adafruit Qualia ESP32-S3 RGB666 with no panel, on MicroPython",
+  "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
+}

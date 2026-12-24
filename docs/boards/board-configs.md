@@ -239,6 +239,7 @@ install the optional `nodisplay/remote-display` package. See the
 |-----------|-------|
 | `nodisplay/remote-display` | any board with a network: the board config, with no pins (MicroPython; `display_drv` in a browser, `host_read`, `keypad` from the board's package) |
 | `nodisplay/adafruit_feather_esp32_v2` | Adafruit ESP32 Feather V2 (MicroPython; `pixels`, `led`, `i2c`, `battery`, `wlan`, `ble`; SW38 as `keypad()`) |
+| `nodisplay/adafruit_qualia_s3_rgb666` | Adafruit Qualia ESP32-S3 RGB666 with no panel (MicroPython; `boot_button`, `i2c` on STEMMA QT, `io_expander` (PCA9554 at `0x3f`), `wlan`, `ble`; Boot, Up and Down as `keypad()`) |
 | `nodisplay/esp32_audio_kit` | Ai-Thinker ESP32-Audio-Kit V2.2, ES8388 (MicroPython; `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `led`, `sdcard`, `wlan`, `bt`, `ble`; KEY1-KEY6 as `keypad()`) |
 | `nodisplay/esp32-p4-wifi6-dev-kit` | Waveshare ESP32-P4-WIFI6-DEV-KIT (MicroPython; `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `i2c`, `sdcard`, `camera`, `ethernet`, `radio`, `wlan`, `ble`, `boot_button`, `usb_device`) |
 | `nodisplay/qtpy_esp32_pico` | Adafruit QT Py ESP32 Pico with nothing fitted (MicroPython; `pixels`, `boot_button`, `i2c` on STEMMA QT, `wlan`, `ble`; Boot as `keypad()`) |
