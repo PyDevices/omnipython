@@ -231,7 +231,8 @@ by
 A release, final (`vX.Y.Z`) or pre-release (`vX.Y.Z.devN`, `vX.Y.ZrcN`), also gets fresh desktop interpreters as release
 assets, built by
 [`release-interpreters.yml`](.github/workflows/release-interpreters.yml):
-`micropython`, `micropython.exe`, `micropython.mjs`, `micropython.wasm`,
+`micropython`, `micropython-linux-aarch64`, `micropython-macos-arm64`,
+`micropython.exe`, `micropython.mjs`, `micropython.wasm`,
 `circuitpython` and `circuitpython.exe`, each built with one module list,
 every OmniPython module, with this release's `omnipython` frozen in (the two
 CircuitPython builds leave out a module that declares it doesn't build there

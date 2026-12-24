@@ -47,7 +47,7 @@ if [[ "$DRY_RUN" != "1" ]]; then
     fi
 fi
 
-FILES=(micropython micropython.exe circuitpython circuitpython.exe micropython.mjs micropython.wasm)
+FILES=(micropython micropython.exe circuitpython circuitpython.exe micropython.mjs micropython.wasm micropython-linux-aarch64 micropython-macos-arm64)
 for f in "${FILES[@]}"; do
     if [[ ! -f "$HERE/$f" ]]; then
         echo "error: $HERE/$f not found; build the interpreters first." >&2
@@ -90,6 +90,8 @@ MANIFEST="$HERE/interpreters.json"
         [circuitpython.exe]="windows-amd64"
         [micropython.mjs]="node/browser wasm32"
         [micropython.wasm]="node/browser wasm32"
+        [micropython-linux-aarch64]="linux-aarch64"
+        [micropython-macos-arm64]="macos-arm64"
     )
     declare -A VERSIONS=(
         [micropython]="$MP_VERSION"
@@ -98,6 +100,9 @@ MANIFEST="$HERE/interpreters.json"
         [circuitpython.exe]="$CP_VERSION"
         [micropython.mjs]="$MP_VERSION"
         [micropython.wasm]="$MP_VERSION"
+        # Built from the same tree as micropython; this x86-64 host can't run them.
+        [micropython-linux-aarch64]="$MP_VERSION"
+        [micropython-macos-arm64]="$MP_VERSION"
     )
 
     n=${#FILES[@]}
