@@ -911,14 +911,18 @@ class PointerHoverTest(unittest.TestCase):
 
         lv = types.SimpleNamespace(point_t=_Point,
                                    INDEV_STATE=types.SimpleNamespace(PRESSED="pressed", RELEASED="released"))
-        ns = {"lv": lv, "inputevents": inputevents, "_PARKED": (-1, -1)}
+        ns = {"lv": lv, "inputevents": inputevents, "_PARKED": (-1, -1), "_gesture_slots": {}}
         for name in ("_touch_state_for", "_make_touch_cb"):
             exec(compile(_function_source(name), str(DISPLAY_DRIVER), "exec"), ns)
         self.events = inputevents
-        self.cb = ns["_make_touch_cb"](types.SimpleNamespace())
+        self.ns = ns
+        self.data = types.SimpleNamespace()
+        self.dev = types.SimpleNamespace(_down={}, _state=None, _inject_q=[])
+        self.cb = ns["_make_touch_cb"](self.dev)
 
     def read(self, event):
-        data = types.SimpleNamespace()
+        # LVGL hands the callback the same data it left: an idle read may leave it be.
+        data = self.data
         self.cb(event, None, data)
         return (data.point.x, data.point.y), data.state
 
@@ -1013,6 +1017,66 @@ class PointerHoverTest(unittest.TestCase):
         self.touch_lift()
         self.read(e.Button(e.MOUSEBUTTONDOWN, (50, 60), 1, True, None))
         self.assertEqual(self.read(None), ((50, 60), "pressed"))
+
+
+    def test_an_idle_read_leaves_the_data_alone(self):
+        data = types.SimpleNamespace()
+        self.cb(None, None, data)
+        self.assertFalse(hasattr(data, "point"))
+
+    def test_an_idle_read_still_runs_when_a_finger_is_in_flight(self):
+        for busy in ({"_down": {0: (1, 1)}}, {"_state": (1, 1)}, {"_inject_q": [(1, 1)]}):
+            dev = types.SimpleNamespace(_down={}, _state=None, _inject_q=[])
+            vars(dev).update(busy)
+            data = types.SimpleNamespace()
+            self.ns["_make_touch_cb"](dev)(None, None, data)
+            self.assertTrue(hasattr(data, "point"), busy)
+
+    def test_an_idle_read_still_runs_while_a_gesture_slot_is_open(self):
+        self.ns["_gesture_slots"][id(self.dev)] = {0: (5, 5, 0)}
+        self.assertEqual(self.read(None), ((0, 0), "released"))
+
+    def test_the_first_read_after_idle_registers_a_press(self):
+        e = self.events
+        self.cb(None, None, self.data)
+        self.assertEqual(self.read(e.Button(e.MOUSEBUTTONDOWN, (30, 40), 1, True, None)), ((30, 40), "pressed"))
+
+
+class GestureFeedIdleTest(unittest.TestCase):
+    """``_gesture_feed`` returns at once with no finger down and no open slot."""
+
+    def setUp(self):
+        self.calls = []
+        lv = types.SimpleNamespace(point_t=_Point, INDEV_STATE=types.SimpleNamespace(PRESSED=1, RELEASED=0))
+        self.ns = {
+            "lv": lv, "_GESTURE_UPDATE": True, "_gesture_touches": None, "_gesture_slots": {},
+            "_MAX_GESTURE_TOUCHES": 2, "_gesture_tick_ms": lambda: 0,
+            "_gesture_track_slots": lambda key, pts, now: self.calls.append("track") or ({}, {}),
+            "_gesture_recognizers_update": lambda *a: self.calls.append("update"),
+            "_gesture_recognizers_set_data": lambda *a: self.calls.append("set"),
+        }
+        for name in ("_touch_state_for", "_gesture_feed"):
+            exec(compile(_function_source(name), str(DISPLAY_DRIVER), "exec"), self.ns)
+        self.lv_touch = types.SimpleNamespace(points=())
+        lv.indev_touch_data_t = lambda n: [types.SimpleNamespace() for _ in range(n)]
+
+    def test_idle_returns_without_feeding_lvgl(self):
+        self.ns["_gesture_feed"](None, types.SimpleNamespace(), self.lv_touch)
+        self.assertEqual(self.calls, [])
+
+    def test_a_finger_lifted_mid_swipe_still_ends_the_gesture(self):
+        dev = self.lv_touch
+        self.ns["_touch_state_for"](dev)["pressed"] = False
+        self.ns["_gesture_slots"][id(dev)] = {0: (90, 10, 0)}
+        self.ns["_gesture_feed"](None, types.SimpleNamespace(), dev)
+        self.assertEqual(self.calls, ["track", "update", "set"])
+        self.assertEqual(self.ns["_gesture_slots"][id(dev)], {})
+
+    def test_a_press_after_idle_feeds_on_the_first_read(self):
+        dev = self.lv_touch
+        self.ns["_touch_state_for"](dev).update(pressed=True, x=3, y=4)
+        self.ns["_gesture_feed"](None, types.SimpleNamespace(), dev)
+        self.assertEqual(self.calls[0], "track")
 
 
 class KeyTakersTest(unittest.TestCase):

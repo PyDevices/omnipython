@@ -1145,6 +1145,12 @@ def _make_touch_cb(device):
     def _touch_cb(event, indev, data):
         st = _touch_state_for(device)
         if event is None:
+            # Nothing down, nothing queued and the pointer parked: LVGL keeps
+            # the last point and the released state, so skip the work.
+            if (not st["pressed"] and not st["park"] and not getattr(device, "_down", None)
+                    and getattr(device, "_state", None) is None and not getattr(device, "_inject_q", None)
+                    and not _gesture_slots.get(id(device))):
+                return
             # Idle reads after a lift. The first leaves the pointer where the
             # finger was, so the click lands. The second moves it one pixel:
             # LVGL only remembers the widget it hovered when the pointer moves
@@ -1361,12 +1367,14 @@ def _gesture_feed(indev, data, device):
     if not _GESTURE_UPDATE:
         return
 
+    dev_key = id(device)
     points = getattr(device, "points", None)
     if not points:
         st = _touch_state_for(device)
+        if not st["pressed"] and not _gesture_slots.get(dev_key):
+            return  # no finger down and no gesture open: nothing to feed
         points = ((st["x"], st["y"]),) if st["pressed"] else ()
 
-    dev_key = id(device)
     now = _gesture_tick_ms()
     pressed, released = _gesture_track_slots(dev_key, points or (), now)
 
