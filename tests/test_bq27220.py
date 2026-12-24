@@ -85,7 +85,7 @@ class GaugeOffTheBus(unittest.TestCase):
     def test_failed_read_with_the_gauge_answering_raises(self):
         g = BQ27220(FakeI2C({}, fault=True), bin_tied_low=True)
         with self.assertRaises(OSError):
-            g.present
+            bool(g.present)
 
 
 class WorkingBin(unittest.TestCase):
