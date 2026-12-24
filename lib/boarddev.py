@@ -686,7 +686,8 @@ def name(new=_GET):
     A new name is saved where `wifi_manager` keeps networks: ``esp32.NVS``
     on an ESP32, ``OMNIPYTHON_BOARD_NAME`` in ``settings.toml`` on
     a CircuitPython board, ``/omnipython.json`` on other boards (in ``/flash`` on
-    an STM32, i.MX RT, nRF or Alif). On those MicroPython boards a name written in ``settings.toml``
+    an STM32, i.MX RT, nRF or Alif), and ``omnipython.json`` in the app's own files
+    folder on an Android phone, whose root is read-only. On those MicroPython boards a name written in ``settings.toml``
     wins over the saved one: ``name(new)`` then changes that line, and
     ``name(None)`` removes it and the saved copy. On a desktop or in a
     browser it sets the ``OMNIPYTHON_BOARD_NAME`` environment variable for
@@ -743,7 +744,7 @@ def check_name(text):
 
 
 def _name_store(impl, platform):
-    """Where a saved name lives here: "env", "toml", "nvs" or "file"."""
+    """Where a saved name lives here: "env", "toml", "nvs" or "file" (an Android phone's is in the app's files folder)."""
     if platform in _BROWSERS or platform.startswith(_DESKTOPS):
         return "env"  # includes CircuitPython's unix port, which has no CIRCUITPY drive
     if impl == "circuitpython":
@@ -759,6 +760,14 @@ def _name_store(impl, platform):
 
 
 def _name_file(platform=None):
+    import sys
+
+    if (platform or sys.platform) == "android":
+        # The Runner's root is read-only: its own files folder is the place to write.
+        folder = env_get("ANDROID_PRIVATE")
+        if not folder:
+            raise OSError("no files folder to keep the board name in: ANDROID_PRIVATE isn't set")
+        return folder + "/omnipython.json"
     return _drive(platform) + "/omnipython.json"
 
 

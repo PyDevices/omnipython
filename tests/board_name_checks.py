@@ -109,6 +109,46 @@ def test_android():
         _unfake("jnius")
 
 
+def test_android_keeps_a_name():
+    """A phone's root is read-only: a saved name goes in the app's files folder and survives a restart."""
+    folder = _TMP + "/omnipython-android-private"
+    if not os.path.isdir(folder):
+        os.mkdir(folder)
+    path = folder + "/omnipython.json"
+    if os.path.exists(path):
+        os.remove(path)
+    saved_platform, saved_env = sys.platform, os.environ.get("ANDROID_PRIVATE")
+    sys.platform = "android"
+    os.environ["ANDROID_PRIVATE"] = folder
+    try:
+        check(boarddev._name_store("cpython", "android") == "file", "a phone keeps it in a file")
+        check(boarddev._name_file() == path, "in the app's files folder: %r" % boarddev._name_file())
+        check(boarddev._name_read("file") is None, "nothing saved yet")
+        boarddev.name("kitchen")
+        check(os.path.exists(path), "written to the files folder")
+        # A restart reads the same file with nothing else kept.
+        check(boarddev._name_read("file") == "kitchen", "read back")
+        check(boarddev.name() == "kitchen", "name() gives the saved name")
+        boarddev.name(None)
+        check(boarddev._name_read("file") is None, "forgotten")
+        del os.environ["ANDROID_PRIVATE"]
+        try:
+            boarddev.name("kitchen")
+        except OSError as exc:
+            check("ANDROID_PRIVATE" in str(exc), "says what is missing: %s" % exc)
+        else:
+            raise AssertionError("no OSError without a files folder")
+    finally:
+        sys.platform = saved_platform
+        if saved_env is None:
+            os.environ.pop("ANDROID_PRIVATE", None)
+        else:
+            os.environ["ANDROID_PRIVATE"] = saved_env
+        if os.path.exists(path):
+            os.remove(path)
+        os.rmdir(folder)
+
+
 class _NVS:
     blobs = {}
 
@@ -325,6 +365,7 @@ def main():
     test_desktop()
     test_browser()
     test_android()
+    test_android_keeps_a_name()
     test_esp32()
     test_esp32_mac()
     test_other_ports()
