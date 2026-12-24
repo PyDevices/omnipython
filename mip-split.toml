@@ -34,6 +34,7 @@ host-only = [
 host-only = [
     "alsa_audio",
     "android_audio",
+    "android_routes",
     "page_devices",
     "pygame_audio",
     "sdl2_audio",
