@@ -109,43 +109,54 @@ def test_android():
         _unfake("jnius")
 
 
+def _remove(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def _exists(path):
+    try:
+        os.stat(path)
+    except OSError:
+        return False
+    return True
+
+
 def test_android_keeps_a_name():
     """A phone's root is read-only: a saved name goes in the app's files folder and survives a restart."""
     folder = _TMP + "/omnipython-android-private"
-    if not os.path.isdir(folder):
+    try:
         os.mkdir(folder)
+    except OSError:
+        pass  # left by an earlier run
     path = folder + "/omnipython.json"
-    if os.path.exists(path):
-        os.remove(path)
-    saved_platform, saved_env = sys.platform, os.environ.get("ANDROID_PRIVATE")
-    sys.platform = "android"
-    os.environ["ANDROID_PRIVATE"] = folder
+    _remove(path)
+    saved_file, saved_env = boarddev._name_file, boarddev.env_get("ANDROID_PRIVATE")
+    boarddev._name_file = lambda: saved_file("android")  # this interpreter's sys.platform can't be changed
+    boarddev.env_set("ANDROID_PRIVATE", folder)
     try:
         check(boarddev._name_store("cpython", "android") == "file", "a phone keeps it in a file")
-        check(boarddev._name_file() == path, "in the app's files folder: %r" % boarddev._name_file())
+        check(saved_file("android") == path, "in the app's files folder: %r" % saved_file("android"))
         check(boarddev._name_read("file") is None, "nothing saved yet")
-        boarddev.name("kitchen")
-        check(os.path.exists(path), "written to the files folder")
+        boarddev._name_write("file", "kitchen")
+        check(_exists(path), "written to the files folder")
         # A restart reads the same file with nothing else kept.
         check(boarddev._name_read("file") == "kitchen", "read back")
-        check(boarddev.name() == "kitchen", "name() gives the saved name")
-        boarddev.name(None)
+        boarddev._name_write("file", None)
         check(boarddev._name_read("file") is None, "forgotten")
-        del os.environ["ANDROID_PRIVATE"]
+        boarddev.env_set("ANDROID_PRIVATE", None)
         try:
-            boarddev.name("kitchen")
+            boarddev._name_write("file", "kitchen")
         except OSError as exc:
             check("ANDROID_PRIVATE" in str(exc), "says what is missing: %s" % exc)
         else:
             raise AssertionError("no OSError without a files folder")
     finally:
-        sys.platform = saved_platform
-        if saved_env is None:
-            os.environ.pop("ANDROID_PRIVATE", None)
-        else:
-            os.environ["ANDROID_PRIVATE"] = saved_env
-        if os.path.exists(path):
-            os.remove(path)
+        boarddev._name_file = saved_file
+        boarddev.env_set("ANDROID_PRIVATE", saved_env)
+        _remove(path)
         os.rmdir(folder)
 
 
