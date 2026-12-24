@@ -121,7 +121,7 @@ jobs:
           - target: mp-linux-aarch64
             runner: ubuntu-24.04-arm
           - target: mp-macos-arm64
-            runner: macos-15
+            runner: macos-latest
     steps:
       # The recipe comes from the commit this run is on; the OmniPython that
       # goes into the interpreters comes from the release's tag, which for a
@@ -237,7 +237,7 @@ jobs:
   # exited with status 0 (scripts/release_interpreters/home_check.py).
   mp-macos-arm64-run:
     needs: [gate, build]
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
