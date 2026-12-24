@@ -7,6 +7,7 @@
 
 """The pixels a game draws into: a framebuffer, the logical canvas over it, and blits."""
 
+import gc
 import math
 import struct
 
@@ -73,9 +74,23 @@ class _Cache:
         self.size = 0
 
 
-# Scaled, turned and flipped copies of pictures and surfaces share this budget: 2 MiB, which is
-# under three 800x480 framebuffers and a quarter of the smallest PSRAM a screen this size ships with.
-_variants = _Cache(2 * 1024 * 1024, 128)
+# Scaled, turned and flipped copies of pictures and surfaces share this budget. It starts at 2 MiB,
+# and a game on a bigger screen gets more, so its screen-sized pictures aren't scaled again each frame.
+_VARIANT_BYTES = 2 * 1024 * 1024
+_variants = _Cache(_VARIANT_BYTES, 128)
+
+
+def _budget_variants(screen_w, screen_h):
+    """Budget the shared copies for a screen: six framebuffers, within a quarter of free memory.
+
+    The budget never drops below 2 MiB. CPython doesn't report free memory, so nothing caps it there.
+    """
+    budget = 6 * screen_w * screen_h * 2
+    if hasattr(gc, "mem_free"):
+        gc.collect()
+        # What the cache already holds can be given back, so it counts as free.
+        budget = min(budget, (gc.mem_free() + _variants.size) // 4)
+    _variants.max_bytes = max(_VARIANT_BYTES, budget)
 
 
 def _cost(bitmap):

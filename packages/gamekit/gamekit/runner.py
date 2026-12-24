@@ -16,7 +16,7 @@ from . import audio as _audio
 from .actor import Actor
 from .animation import animate
 from .art import images
-from .canvas import Canvas
+from .canvas import Canvas, _budget_variants
 from .clock import clock
 from .hooks import call_hook, params_of, parse_defs
 from .inputs import GamepadMap, TouchMap, keyboard, keymods, keys, mouse
@@ -324,6 +324,7 @@ class Game:
         self._direct = _direct_buffer(self.display)
         self.canvas = Canvas(width, height, self.display.width, self.display.height, self._direct)
         self.canvas.fb.fill(0)
+        _budget_variants(self.canvas.screen_w, self.canvas.screen_h)
         screen.canvas = self.canvas
         screen.base = self.base
         # Keep the pictures already loaded by top-level Actors on desktop.

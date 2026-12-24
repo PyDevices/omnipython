@@ -49,12 +49,25 @@ from .resources import Folder, read_bytes
 ROTATION_STEP = 3
 
 
-def _inflate(data):
+def _inflate(data, size=None):
+    """Unpack a zlib stream. ``size``, when the length is known, is how many bytes it must hold."""
     if zlib is not None:
         return zlib.decompress(data)
     import io
 
-    return deflate.DeflateIO(io.BytesIO(data), deflate.ZLIB).read()
+    stream = deflate.DeflateIO(io.BytesIO(data), deflate.ZLIB)
+    if size is None:
+        return stream.read()
+    # Filling one buffer of the right size is many times faster than letting `read` grow one.
+    out = bytearray(size)
+    view = memoryview(out)
+    at = 0
+    while at < size:
+        got = stream.readinto(view[at:])
+        if not got:
+            raise ValueError("PNG data ends after %d of %d bytes" % (at, size))
+        at += got
+    return out
 
 
 _CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
@@ -130,6 +143,9 @@ def png_alpha(data, width, height):
         found = _alpha_with_pillow(data)
         if found is not None:
             return found
+    if depth == 8 and colour_type in (4, 6):
+        raw = _inflate(b"".join(idat), height * (1 + width * channels))
+        return _alpha_channel(raw, width, height, channels)
     raw = _inflate(b"".join(idat))
     bits = channels * depth
     stride = (width * bits + 7) // 8
@@ -160,6 +176,63 @@ def png_alpha(data, width, height):
         base = y * width
         for x in range(width):
             out[base + x] = line[x]
+    return out
+
+
+def _alpha_channel(raw, width, height, step):
+    """Return the alpha bytes of filtered 8-bit RGBA or grey-with-alpha rows, ``step`` bytes a pixel.
+
+    A PNG filter predicts each byte from bytes of its own channel, so colour can stay filtered.
+    """
+    out = bytearray(width * height)
+    prev = bytearray(width)
+    at = 0
+    for y in range(height):
+        kind = raw[at]
+        row = bytearray(width)
+        i = at + step  # the first pixel's alpha, its last byte
+        if kind == 1:
+            a = 0
+            for x in range(width):
+                a = (raw[i] + a) & 255
+                row[x] = a
+                i += step
+        elif kind == 2:
+            for x in range(width):
+                row[x] = (raw[i] + prev[x]) & 255
+                i += step
+        elif kind == 3:
+            a = 0
+            for x in range(width):
+                a = (raw[i] + ((a + prev[x]) >> 1)) & 255
+                row[x] = a
+                i += step
+        elif kind == 4:
+            a = c = 0
+            for x in range(width):
+                b = prev[x]
+                # Flat alpha is common, and then the predictor needs no arithmetic.
+                if a == c:
+                    pred = b
+                elif b == c:
+                    pred = a
+                else:
+                    p = a + b - c
+                    pa = abs(p - a)
+                    pb = abs(p - b)
+                    pc = abs(p - c)
+                    pred = a if pa <= pb and pa <= pc else b if pb <= pc else c
+                a = (raw[i] + pred) & 255
+                row[x] = a
+                c = b
+                i += step
+        else:
+            for x in range(width):
+                row[x] = raw[i]
+                i += step
+        out[y * width:(y + 1) * width] = row
+        prev = row
+        at += 1 + width * step
     return out
 
 
