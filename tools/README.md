@@ -50,6 +50,16 @@ import mip
 mip.install("omnipython", index="http://192.168.1.10:8000")
 ```
 
+A first build clones the pinned repositories and downloads their native
+modules, so it needs the network and takes several minutes (over 3 on a
+12-core computer). Give any script that runs it a timeout of 10 minutes or
+more.
+
+`tests/test_stock_romfs.py` checks the stock ROMFS image on a unix MicroPython
+with no OmniPython frozen in. Set `OMNIPYTHON_MICROPYTHON` to such a build: a
+frozen copy of a module is imported ahead of the image's, and the test fails
+on it.
+
 `build/lib/index` is what `mip` reads; `build/lib/library` holds one folder
 per package with its `manifest.py`, so a firmware manifest can take a package
 from it:
