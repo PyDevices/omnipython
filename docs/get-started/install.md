@@ -275,20 +275,29 @@ it replaced.
 
 ## Desktop with MicroPython MIP
 
-This route covers Linux x86_64 and Windows x86_64, the platforms the release
-has interpreter binaries for. On a Raspberry Pi, other Arm64 Linux or macOS,
-use [Desktop with pip](#desktop-with-pip) instead.
+This route covers Linux (x86-64 and Arm64) and Windows x86_64, the platforms the release has interpreter binaries for. On
+macOS or another system, use [Desktop with pip](#desktop-with-pip) instead.
 
-Get the `micropython` (or `micropython.exe`) interpreter binary, or
-`circuitpython` (or `circuitpython.exe`) for the CircuitPython-compatible one,
-either by running [`./bin/fetch_interpreters.sh`](https://github.com/PyDevices/omnipython/blob/main/bin/fetch_interpreters.sh) from a `omnipython` checkout (downloads
-the latest release's assets into `bin/`) or by downloading it directly from
-the [OmniPython releases page](https://github.com/PyDevices/omnipython/releases).
+Download the file for your system from the
+[OmniPython releases page](https://github.com/PyDevices/omnipython/releases),
+or run [`./bin/fetch_interpreters.sh`](https://github.com/PyDevices/omnipython/blob/main/bin/fetch_interpreters.sh)
+from a `omnipython` checkout to fetch the Linux x86-64, Windows and browser files
+into `bin/` (it downloads those assets and checks them):
 
-The commands below run it by name, so it has to be on your `PATH`. On Linux,
-add the checkout's `bin/` to `PATH`, or make a downloaded file executable with
-`chmod +x micropython` and move it to a folder on `PATH`, such as
-`~/.local/bin`. On Windows, put `micropython.exe` in a folder on `PATH`.
+| System | MicroPython | CircuitPython-compatible |
+| --- | --- | --- |
+| Linux, x86-64 (and WSL) | `micropython` | `circuitpython` |
+| Linux, Arm64 (a Raspberry Pi on 64-bit Raspberry Pi OS, for example) | `micropython-linux-aarch64` | none yet |
+| Windows, x86-64 | `micropython.exe` | `circuitpython.exe` |
+
+The commands below run the interpreter as `micropython`, so give it that name
+and put it on your `PATH`. On Linux, run
+`chmod +x micropython-linux-aarch64` (or the file you downloaded), rename it
+to `micropython` and move it to a folder on `PATH`, such as `~/.local/bin`; on
+a checkout, `bin/` on `PATH` does it for the Linux x86-64 file. On Windows, put
+`micropython.exe` in a folder on `PATH`. The Linux binaries load SDL2 at run
+time: install it as [System prerequisites](#system-prerequisites-desktop)
+says, with `sudo apt install libsdl2-2.0-0`.
 
 Then create a ready-to-use workspace in the default user library location:
 
@@ -328,6 +337,16 @@ and says which parts it skips because they're frozen:
 ```bash
 micropython -c "import omip; omip.install('github:PyDevices/omnipython/board_configs/desktop', target='lib')"
 ```
+
+To start Home, the app launcher, from that folder, install it and run it:
+
+```bash
+cd ~/.micropython
+micropython -c "import omip; omip.install('github:PyDevices/apps/apps/home', target='.')"
+micropython -c "import applibs.app; applibs.app.run()"
+```
+
+Home opens in a window and runs until you close it.
 
 `circuitpython` has OmniPython frozen in but not the board config, and has no
 network to fetch it with, so install for it with `micropython`, adding

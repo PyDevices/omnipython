@@ -26,6 +26,7 @@
 #       the files it makes in <out-dir>. Targets:
 #         mp-unix     micropython              (linux-x86_64)
 #         mp-windows  micropython.exe          (windows-amd64, MinGW cross build)
+#         mp-linux-aarch64  micropython-linux-aarch64  (linux-aarch64, on an Arm64 runner)
 #         mp-wasm     micropython.mjs, micropython.wasm
 #         cp-unix     circuitpython            (linux-x86_64)
 #         cp-windows  circuitpython.exe        (windows-amd64, MinGW cross build)
@@ -145,6 +146,17 @@ build() {
             install -m 755 builds/windows/omnipython/micropython.exe "$out/micropython.exe"
             modules_built builds/windows/omnipython
             ;;
+        mp-linux-aarch64)
+            # The same build as mp-unix, run on a machine of the target's own
+            # architecture; the file says where it runs. A binary of another
+            # architecture is a failed build, never an asset under this name.
+            local want="ELF 64-bit.*ARM aarch64"
+            JOBS="$jobs" python3 build_mp.py --port unix --variant omnipython --modules "$MODULES" --allow-unpinned-omnipython
+            file builds/unix/omnipython/micropython
+            file builds/unix/omnipython/micropython | grep -q "$want" || { echo "error: builds/unix/omnipython/micropython is not '$want'" >&2; return 1; }
+            install -m 755 builds/unix/omnipython/micropython "$out/micropython-linux-aarch64"
+            modules_built builds/unix/omnipython
+            ;;
         mp-wasm)
             JOBS="$jobs" python3 build_mp.py --port webassembly --variant omnipython --modules "$MODULES" --allow-unpinned-omnipython
             sed -i 's/[[:space:]]\+$//' builds/webassembly/omnipython/micropython.mjs
@@ -186,7 +198,7 @@ build() {
             modules_built "builds/circuitpython/$cp_port/coverage"
             ;;
         *)
-            echo "error: unknown target '$target' (mp-unix, mp-windows, mp-wasm, cp-unix, cp-windows)" >&2
+            echo "error: unknown target '$target' (mp-unix, mp-windows, mp-linux-aarch64, mp-wasm, cp-unix, cp-windows)" >&2
             return 1
             ;;
     esac

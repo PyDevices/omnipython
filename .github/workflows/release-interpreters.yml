@@ -1,7 +1,8 @@
-# The interpreters attached to a release: micropython (Linux),
-# micropython.exe (Windows), micropython.mjs and micropython.wasm (browser and
-# Node), circuitpython (Linux) and circuitpython.exe (Windows), each built with
-# one module list, every OmniPython module, plus the interpreters.json manifest
+# The interpreters attached to a release: micropython (Linux x86-64),
+# micropython-linux-aarch64, micropython.exe (Windows),
+# micropython.mjs and micropython.wasm (browser and Node), circuitpython
+# (Linux) and circuitpython.exe (Windows), each built with one module list,
+# every OmniPython module, plus the interpreters.json manifest
 # that bin/fetch_interpreters.sh checks them against. The CircuitPython builds
 # leave out, with a line in the log saying why, each module that declares it
 # doesn't build on CircuitPython yet.
@@ -108,12 +109,17 @@ jobs:
     if: needs.gate.outputs.build == 'true'
     # A Linux binary runs only on a C library at least as new as the one it was
     # built on, so this names a release people have, not the runner's latest.
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner || 'ubuntu-24.04' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         target: [mp-unix, mp-windows, mp-wasm, cp-unix, cp-windows]
+        include:
+          # Built on a machine of their own architecture. The Arm64 Linux
+          # image is Ubuntu 24.04 too, so the binary needs the same glibc.
+          - target: mp-linux-aarch64
+            runner: ubuntu-24.04-arm
     steps:
       # The recipe comes from the commit this run is on; the OmniPython that
       # goes into the interpreters comes from the release's tag, which for a
@@ -138,6 +144,7 @@ jobs:
         run: |
           case "${{ matrix.target }}" in
             mp-unix)    pkgs="libsdl2-dev libffi-dev pkg-config" ;;
+            mp-linux-aarch64) pkgs="libsdl2-dev libffi-dev pkg-config" ;;
             mp-windows) pkgs="gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 libtool libltdl-dev autoconf automake" ;;
             mp-wasm)    pkgs="" ;;
             cp-unix)    pkgs="libsdl2-dev libffi-dev pkg-config" ;;
@@ -191,8 +198,32 @@ jobs:
           bin/circuitpython.exe -c "import pygraphics, lvgl, audiograph, ulab, synthio; print('circuitpython.exe modules ok')"
           bin/circuitpython.exe -c "import inputevents, pdwidgets, palettes; print('circuitpython.exe frozen packages ok')"
 
+  # micropython-linux-aarch64 runs on an Arm64 Linux machine, the assemble job
+  # being x86-64: it is ELF aarch64, starts, and carries the modules.
+  mp-linux-aarch64-run:
+    needs: [gate, build]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: interpreter-mp-linux-aarch64
+          path: bin
+      - name: micropython-linux-aarch64 starts and carries the modules
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-2.0-0 libffi8
+          chmod +x bin/micropython-linux-aarch64
+          file bin/micropython-linux-aarch64 | tee /dev/stderr | grep -q 'ELF 64-bit.*ARM aarch64'
+          test "$(uname -m)" = aarch64
+          bin=$PWD/bin
+          mkdir -p "$RUNNER_TEMP/imports" && cd "$RUNNER_TEMP/imports"
+          "$bin/micropython-linux-aarch64" -c "import sys; print(sys.version); import displaydev, appdev, lvgl, ulab, synthio, audiovoices; from audiodev import pump; assert pump.available(), 'missing audio pump'; print('micropython-linux-aarch64 modules ok')"
+          "$bin/micropython-linux-aarch64" -c "import inputevents, pdwidgets, palettes; print('micropython-linux-aarch64 frozen packages ok')"
+          if nm "$bin/micropython-linux-aarch64" | grep -q __gcov; then echo "micropython-linux-aarch64 is instrumented for coverage" >&2; exit 1; fi
+
   assemble:
-    needs: [gate, build, cp-windows-run]
+    needs: [gate, build, cp-windows-run, mp-linux-aarch64-run]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -309,5 +340,6 @@ jobs:
             bin/circuitpython.exe
             bin/micropython.mjs
             bin/micropython.wasm
+            bin/micropython-linux-aarch64
             bin/interpreters.json
           if-no-files-found: error
