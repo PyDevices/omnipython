@@ -217,7 +217,7 @@ def main(scratch):
     ticks = ticked("usb-device-keys-out:0", "usb-device-pointer-out:0")
     check(run_block(store, ticks)[0] == ["KEYBOARD", "CONSUMER_CONTROL", "MOUSE"] and exists(cpboot._TRIED_FILE), "a start marks that it is trying the roles")
     got = run_block(store, started=False)
-    check(got == ("unset", False) and "never got to your program" in read(err), "a start after one that never reached the program skips the roles and says why")
+    check(got == ([], True) and "never got to your program" in read(err), "a start after one that never reached the program turns every role off and says why")
     check(not exists(cpboot._TRIED_FILE) and run_block(store, started=False)[0] == ["KEYBOARD", "CONSUMER_CONTROL", "MOUSE"], "and the start after that tries them again")
 
     if FAILS:

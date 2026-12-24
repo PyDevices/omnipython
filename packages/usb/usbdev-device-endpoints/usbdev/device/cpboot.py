@@ -24,7 +24,7 @@ it leaves USB as CircuitPython sets it and writes the reason to
 a chip can't carry fails after ``boot.py`` ends, in safe mode, where no program
 runs. The block marks each attempt in ``/usb_roles.tried`` and the program
 (`usbdev.device.cpusb`) clears the mark, so a start that finds it still there
-skips the roles once and says why, and you can untick one.
+turns every role off once and says why, so your program runs and you can untick one.
 
 The block reads the ticks in ``/data/.connections.json``, where a board keeps
 `endpointkit`'s choices, and does nothing until `usbdev.device.cpusb` has put
@@ -90,9 +90,11 @@ try:
         except OSError:
             pass
         else:
+            usb_hid.disable()
+            storage.disable_usb_drive()
             raise RuntimeError("The last start with these USB roles never got to your program, "
                                "which CircuitPython does when a chip can't carry them all. "
-                               "Untick a role and reset.")
+                               "Every role is off for this start: untick one and reset.")
         try:
             open("%(tried)s", "w").close()
         except OSError:
