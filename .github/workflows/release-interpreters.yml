@@ -160,7 +160,15 @@ jobs:
 
       - name: Packages the ${{ matrix.target }} build needs (Homebrew)
         if: runner.os == 'macOS'
-        run: brew install sdl2 libffi pkg-config
+        run: |
+          brew install sdl2 libffi pkg-config make
+          # macOS ships GNU make 3.81, whose $(wildcard) misses a file that
+          # a $(shell) earlier in the same makefile fetched (audiodsp's MP3
+          # decoder); Homebrew's GNU make goes first on PATH as `make`.
+          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+      - name: make on PATH is GNU make 4 or later
+        if: runner.os == 'macOS'
+        run: make --version | head -1 | tee /dev/stderr | grep -Eq '^GNU Make ([4-9]|[1-9][0-9])\.'
 
       - name: CircuitPython's LVGL helpers
         if: startsWith(matrix.target, 'cp-')
