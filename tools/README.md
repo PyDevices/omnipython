@@ -75,6 +75,10 @@ repositories (palettes, pdwidgets, pygraphics, audioinstruments, audioeffects)
 are cloned at the tags [`lib-lock.json`](../lib-lock.json) names; pass
 `--source palettes=../palettes` to build one from a local checkout instead.
 
+`lib-lock.json` pins the exact package versions the All Apps page is built from
+and an omnipython release carries. It doesn't decide what the package index
+serves: that is the latest published release of every package.
+
 A pin marked `"bundle": true` (applibs, from the apps repository) is one
 package holding every folder of that repository's `lib/` with an
 `__init__.py`, each under its own import name. It requires what each folder's

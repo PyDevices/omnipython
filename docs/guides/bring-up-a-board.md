@@ -214,8 +214,8 @@ did not take.
 | `omip.install("name")` | the **released** version, as `.mpy` bytecode | running a release, which is the normal case |
 | `omip.install("github:owner/repo/path")` | whatever is on that **branch**, as `.py` source | developing against current `main` |
 
-Two separate axes hide in there. The index serves a *release* — the tag pinned
-in omnipython's [lockfile](https://github.com/PyDevices/omnipython/blob/main/lib-lock.json) — while
+Two separate axes hide in there. The index serves a *release* — the latest published
+release of each package — while
 `github:` serves the branch as it stands this minute. Separately, the index
 serves bytecode by default and source on request:
 
