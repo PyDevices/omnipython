@@ -21,7 +21,8 @@ and is ``device=None``. Choosing an endpoint opens nothing: the program that
 plays subscribes to ``audio.out`` and opens its stream on the chosen device.
 
 In a browser the page's speakers and microphones are listed instead, and
-choosing one moves the page's sound there (`audiodev.page_devices`).
+choosing one moves the page's sound there (`audiodev.page_devices`). On an
+Android phone they're its sound routes (`audiodev.android_routes`).
 
 Devices plugged in later are found by `endpointkit.poll`, which lists them
 again every ``rescan_ms``.
@@ -146,7 +147,8 @@ def register(registry=None, backend=None):
     """Register the host's outputs and inputs; returns ``(outputs, inputs)``.
 
     In a browser, with no *backend* given, they're the page's speakers and
-    microphones (`audiodev.page_devices`).
+    microphones (`audiodev.page_devices`), and on Android the phone's sound
+    routes (`audiodev.android_routes`).
 
     Registering again returns the providers already registered.
     """
@@ -157,6 +159,11 @@ def register(registry=None, backend=None):
 
             _providers.append(registry.register(page_devices.PageAudio(False)))
             _providers.append(registry.register(page_devices.PageAudio(True)))
+            return _providers[0], _providers[1]
+        if backend is None and sys.platform == "android":
+            from audiodev import android_routes
+
+            _providers.extend(android_routes.register(registry))
             return _providers[0], _providers[1]
         _providers.append(registry.register(HostAudio(False, backend)))
         _providers.append(registry.register(HostAudio(True, backend)))

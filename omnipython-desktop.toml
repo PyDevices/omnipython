@@ -19,6 +19,7 @@
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/audiodev/accel.py" = "/lib/audiodev/accel.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/audiodev/alsa_audio.py" = "/lib/audiodev/alsa_audio.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/audiodev/android_audio.py" = "/lib/audiodev/android_audio.py"
+"https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/audiodev/android_routes.py" = "/lib/audiodev/android_routes.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/audiodev/auto.py" = "/lib/audiodev/auto.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/audiodev/bt_audio.py" = "/lib/audiodev/bt_audio.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/audiodev/bytequeue.py" = "/lib/audiodev/bytequeue.py"
