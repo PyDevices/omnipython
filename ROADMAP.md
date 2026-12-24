@@ -49,6 +49,11 @@ with each kind of peripheral described honestly by its role.
 - The HID, CDC and MSC host drivers on CircuitPython's own `usb.core` (RP2040,
   i.MX): they lack only `configuration_descriptor()` and the private
   `_release_all()` there. Audio, video and net need the usbhost engine.
+- An MCP2222 breakout's GPIO, I2C and SPI from a board's USB host, so a board
+  can reach parts on its STEMMA QT port as if they were wired to its own pins.
+- On CircuitPython, a MIDI tick among the USB port's roles, so `boot.py`
+  turns `usb_midi` on where the chip has the endpoints. An ESP32-S3 starts
+  with it off, and today only a hand edit to `boot.py` turns it on.
 
 ## Stock firmware
 
