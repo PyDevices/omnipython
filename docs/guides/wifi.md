@@ -255,9 +255,12 @@ the other opens the Setup page. On an ESP32 that's `http://192.0.2.1/setup/`;
 other chips use the address `wifi_manager.start_hotspot()` reports. The REPL
 prints the same name, password and address. The page has the same three
 steps. Press **Back to Setup** on the board to close the hotspot.
+CircuitPython doesn't offer it: a phone can join the board's hotspot there but
+isn't given an address. Join from the board's own screen, with Bluetooth
+Improv, or with `settings.toml`.
 
 **A board with no screen.** With Setup installed and no network it can join,
-the board starts that hotspot and Bluetooth Improv at boot and prints the
+the board starts that hotspot (MicroPython only) and Bluetooth Improv at boot and prints the
 hotspot's name, password and Setup address on the console. Join the hotspot
 from your phone and open the address. Once the board has joined a network it
 starts Home without a reset.
