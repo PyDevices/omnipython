@@ -4,6 +4,7 @@
     ["usbdev/device/cpboot.py", "github:PyDevices/omnipython/packages/usb/usbdev-device-endpoints/usbdev/device/cpboot.py"],
     ["usbdev/device/cpusb.py", "github:PyDevices/omnipython/packages/usb/usbdev-device-endpoints/usbdev/device/cpusb.py"]
   ],
+  "upstream": [["usb-device", "latest"]],
   "deps": [
     ["usb-device", "latest"],
     ["github:PyDevices/omnipython/packages/endpointkit", "main"],

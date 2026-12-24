@@ -33,6 +33,7 @@
       "https://raw.githubusercontent.com/adafruit/Adafruit_CircuitPython_HID/6.1.10/adafruit_hid/mouse.py"
     ]
   ],
+  "upstream": [["__future__", "latest"]],
   "deps": [
     [
       "__future__",

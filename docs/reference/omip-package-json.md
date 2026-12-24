@@ -25,7 +25,7 @@ An empty package can be used to group dependencies.
 |---|---|
 | `version` | String recorded for `omip.versions()` and dependency checks. If absent or empty, omip uses the requested version, or an empty string when none was requested. |
 | `target` | String naming the package's own destination. An absolute path is used as written. A relative path sits beside a destination named `lib`, or inside any other destination. For example, `apps/weather` goes to `/apps/weather` with destination `/lib`, or `/flash/apps/weather` with `/flash`; dependencies go to `/lib` or `/flash/lib` respectively. |
-| `upstream` | Array of `[package, version]` string pairs fetched from the micropython-lib index. On CircuitPython, named entries are skipped; URL entries are still fetched. |
+| `upstream` | Array of `[package, version]` string pairs fetched from the micropython-lib index. On CircuitPython, named entries are skipped, including from `deps` when a name is listed in both; URL entries are still fetched. Stock mip ignores this field, so a GitHub `package.json` lists a micropython-lib package in `deps` as well. |
 | `circuitpython` | Array of `[package, version]` string pairs fetched from the Adafruit bundle index on CircuitPython. Ignored on other runtimes. |
 | `micropython` | Array of `[package, version]` string pairs fetched on MicroPython using the same index lookup rules as `deps` (or directly for URLs). Ignored on other runtimes. |
 | `stands_in_for` | Module name string. If that module is built in, or frozen and ahead of the destination on the import path, omip skips this package's files. `force=True` when installing the package itself overrides the skip. |

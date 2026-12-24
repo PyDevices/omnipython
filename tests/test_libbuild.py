@@ -518,6 +518,16 @@ for name in names:
             self.assertEqual(body["upstream"], [["usb-device", "latest"]])
             self.assertNotIn("usb-device", [dep for dep, _version in body.get("deps", ())])
 
+    def test_a_github_package_json_names_micropython_libs_needs_twice(self):
+        # Stock mip reads deps; omip on CircuitPython skips what's under upstream.
+        ours = {package["name"] for package in self.everything["packages"]}
+        for path in sorted((ROOT / "packages").rglob("package.json")):
+            body = json.loads(path.read_text(encoding="utf-8"))
+            upstream = [name for name, _version in body.get("upstream", ())]
+            needed = [name for name, _version in body.get("deps", ()) if ":" not in name and name not in ours]
+            with self.subTest(package=path.parent.name):
+                self.assertEqual(upstream, needed)
+
     def test_bledev_names_aioble_for_omip_and_nothing_else_sees_it(self):
         # aioble is micropython-lib's. In deps, mip would stop at it; in the
         # manifest, a CircuitPython firmware freezing bledev would look for it.

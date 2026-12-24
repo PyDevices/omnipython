@@ -26,6 +26,9 @@ Stock mip reads `package.json` for GitHub installs. The `bledev_hid` installer
 uses it to fetch Adafruit's HID modules at a pinned tag alongside the local
 media-key module, so it has no standalone freeze manifest.
 
+In a `package.json` you write by hand, list a micropython-lib package under both
+`deps`, for stock mip, and `upstream`, so omip skips it on CircuitPython.
+
 ## Run the tests
 
 ```bash

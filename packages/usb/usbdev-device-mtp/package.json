@@ -2,6 +2,7 @@
   "urls": [
     ["usbdev/device/mtp.py", "github:PyDevices/omnipython/packages/usb/usbdev-device-mtp/usbdev/device/mtp.py"]
   ],
+  "upstream": [["usb-device", "latest"]],
   "deps": [["usb-device", "latest"]],
   "version": "0.1.0"
 }
