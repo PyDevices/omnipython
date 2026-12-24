@@ -284,6 +284,15 @@ reset. If the block fails at a start (a firmware without a gamepad role, say),
 USB stays as CircuitPython sets it and `caps["why"]` gives the reason.
 USB MIDI isn't part of this: `midiports` offers it.
 
+A set of roles that needs more endpoints than the chip has sends CircuitPython
+to safe mode, where no program runs to say why. So the block leaves a mark,
+`/usb_roles.tried`, before it applies the roles, and `register()` removes it
+once your program runs. A start that finds the mark still there turns every
+role off for that start and puts the reason in `caps["why"]`. Call `register()`
+at the start of every program that runs on a board with ticked roles: a start
+whose program never calls it leaves the mark, and the next start turns the
+roles off.
+
 ## The board as a USB host
 
 ```python
