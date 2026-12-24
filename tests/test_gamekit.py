@@ -34,7 +34,7 @@ import inputevents as ev
 import pygraphics
 from gamekit import hooks
 from gamekit.art import Art as Picture
-from gamekit.canvas import Bitmap, Canvas, _blend565, _Cache, _variants
+from gamekit.canvas import Bitmap, Canvas, _blend565, _budget_variants, _Cache, _variants
 from gamekit.colors import rgba
 from gamekit.text import KEYWORDS, layout, _measure
 
@@ -862,6 +862,23 @@ class DrawCaches(unittest.TestCase):
             art.bitmap(5, step)
         self.assertLessEqual(_variants.size, _variants.max_bytes)
         self.assertLessEqual(len(_variants.items), _variants.max_items)
+
+    def test_the_budget_follows_the_screen(self):
+        with patch.object(_variants, "max_bytes", _variants.max_bytes), patch.object(_variants, "size", 0):
+            _budget_variants(320, 240)
+            self.assertEqual(_variants.max_bytes, 2 * 1024 * 1024)
+            _budget_variants(720, 720)
+            self.assertEqual(_variants.max_bytes, 6 * 720 * 720 * 2)
+            # A board gives the copies a quarter of its free memory at most, and never under 2 MiB.
+            for free, budget in ((16_000_000, 4_000_000), (4_000_000, 2 * 1024 * 1024)):
+                with patch("gc.mem_free", return_value=free, create=True):
+                    _budget_variants(720, 720)
+                self.assertEqual(_variants.max_bytes, budget)
+
+    def test_starting_a_game_budgets_for_its_display(self):
+        with patch.object(_variants, "max_bytes", 0), tempfile.TemporaryDirectory() as tmp:
+            gamekit.Game({}, base=tmp, display=FakeDisplay(720, 720), events=lambda: None).start()
+            self.assertEqual(_variants.max_bytes, 6 * 720 * 720 * 2)
 
     def test_the_same_text_is_set_once(self):
         font = gamekit.text.get_font(".", None, 16)
@@ -2121,6 +2138,47 @@ def rgb_key_png(width, height, rows, key):
     return out + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
 
 
+def filtered_png(width, height, kind, rows, first):
+    """An 8-bit RGBA (``kind`` 6) or grey-alpha (4) PNG whose row ``y`` uses filter ``(first + y) % 5``."""
+    step = {4: 2, 6: 4}[kind]
+    raw = bytearray()
+    above = bytes(width * step)
+    for y, row in enumerate(rows):
+        filt = (first + y) % 5
+        raw.append(filt)
+        for i, value in enumerate(row):
+            a = row[i - step] if i >= step else 0
+            b = above[i]
+            c = above[i - step] if i >= step else 0
+            p = a + b - c
+            paeth = min((a, b, c), key=lambda v: abs(p - v))
+            raw.append((value - (0, a, b, (a + b) // 2, paeth)[filt]) & 255)
+        above = row
+
+    def chunk(tag, data):
+        body = tag + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    out = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, kind, 0, 0, 0))
+    return out + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b"")
+
+
+def alpha_cases():
+    """``(png, width, height, alpha)`` for both kinds, with each filter taking a turn on the first row."""
+    import random
+
+    rng = random.Random(7)
+    width, height = 13, 11
+    cases = []
+    for kind, step in ((6, 4), (4, 2)):
+        for first in range(5):
+            # Many repeats of 0 and 255, so Paeth meets ties and flat runs as well as noise.
+            rows = [bytes(rng.choice((0, 0, 255, 255, rng.randrange(256))) for _ in range(width * step)) for _ in range(height)]
+            alpha = b"".join(bytes(row[x * step + step - 1] for x in range(width)) for row in rows)
+            cases.append((filtered_png(width, height, kind, rows, first), width, height, alpha))
+    return cases
+
+
 class PortableCode(unittest.TestCase):
     """What MicroPython and CircuitPython can't do stays out of both packages."""
 
@@ -2217,6 +2275,14 @@ class AlphaPng(unittest.TestCase):
                     art._Image = saved
                 self.assertEqual(bytes(fast), bytes(portable))
                 self.assertGreater(len(set(portable)), 1)
+
+    def test_8_bit_alpha_is_read_without_unfiltering_colour(self):
+        art = gamekit.art
+        with patch.object(art, "_Image", None), \
+                patch.object(art, "_unfilter_rows", side_effect=AssertionError("unfiltered the colour too")):
+            for case, (data, width, height, alpha) in enumerate(alpha_cases()):
+                with self.subTest(case):
+                    self.assertEqual(bytes(art.png_alpha(data, width, height)), alpha)
 
     def test_a_32_bit_bmp_with_all_zero_alpha_is_opaque(self):
         bm = gamekit.art.load_bmp(bmp_bytes(3, 3, 32, lambda x, y: (200, 10, 10, 0)))
@@ -2940,6 +3006,22 @@ class MicroPythonGame(unittest.TestCase):
         extra = next(ln for ln in lines if ln.startswith("EXTRA")).split()
         # The PNG's second pixel column is transparent, the WAV is 100 ms, and the Enum works unmetaclassed.
         self.assertEqual(extra[1:], ["255", "0", "100", "PLAY", "2", "True"])
+
+    def test_png_alpha_on_micropython(self):
+        cases = alpha_cases()
+        cut = filtered_png(4, 4, 6, [bytes(16)] * 2, 0)  # two rows where the header says four
+        cut = cut[:20] + struct.pack(">I", 4) + cut[24:]
+        lines = self.run_script(
+            {
+                "alpha.py": "from gamekit import art\n"
+                "print('ALPHA', [art.png_alpha(d, w, h) == a for d, w, h, a in %r].count(True))\n"
+                "try:\n    art.png_alpha(%r, 4, 4)\nexcept (ValueError, IndexError):\n    print('SHORT')\n"
+                % (cases, cut)
+            },
+            "alpha.py",
+        )
+        self.assertIn("ALPHA %d" % len(cases), lines)
+        self.assertIn("SHORT", lines)
 
     def test_unfinished_enum_iterates_like_snake_needs(self):
         lines = self.run_script({"enums.py": MP_ENUMS.replace("GAME", repr(MP_ENUM_GAME), 1), "dummy": ""}, "enums.py")
