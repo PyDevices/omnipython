@@ -25,6 +25,14 @@ microphone; until then they're "Speaker 1", "Microphone 1" and so on. One
 that can't send a page's sound to a chosen speaker (no
 ``AudioContext.setSinkId``) lists the default alone for ``audio.out``.
 
+Until the person allows the microphone, ``audio.in`` has one more endpoint,
+"Allow microphone", a device to pair (``web:mic``) in `endpointkit.devices`.
+Pairing it, a tap in applibs.app's picker or `endpointkit.pair`, has the
+browser ask, then lets the microphone go at once; the labels it then reports
+replace "Microphone 1" and the endpoint leaves. If the person says no, it
+stays and its ``caps["why"]`` says so. A browser with no ``getUserMedia``
+lists no such endpoint.
+
 In MicroPython's page the routing is the runtime's
 (``Module.omnipythonBridge.route``), and a runtime from before it lists the
 default alone. In Pyodide it's `audiodev.web_audio`'s, which plays and
@@ -39,25 +47,55 @@ import endpointkit
 #: The local id of the endpoint that follows the browser's default device.
 DEFAULT = "default"
 
+# The local id of the endpoint that has the browser ask for the microphone.
+_ALLOW = "allow"
+
+# Its label, and the id of the device it is.
+_ALLOW_LABEL = "Allow microphone"
+_ALLOW_DEVICE = "web:mic"
+
 _DEVICES = """(kind) => {
     const media = globalThis.navigator && navigator.mediaDevices;
     const has = !!(media && media.enumerateDevices);
-    let text = '', changes = 0;
+    const can = !!(has && media.getUserMedia);
+    let text = '', changes = 0, listed = false, named = false, asking = false, refused = '';
     const refresh = () => media.enumerateDevices().then((found) => {
         const lines = [];
+        let labelled = false;
         for (const device of found) {
             // The browser's own aliases for its default: "System default" stands for them.
             if (device.kind !== kind || device.deviceId === 'default' || device.deviceId === 'communications') continue;
+            if (device.label) labelled = true;
             lines.push(device.deviceId + '\\t' + (device.label || '').replace(/[\\t\\n]/g, ' '));
         }
         const next = lines.join('\\n');
-        if (next !== text) { text = next; changes++; }
+        if (next !== text || labelled !== named || !listed) { text = next; named = labelled; listed = true; changes++; }
     }, () => {});
     if (has) {
         refresh();
         if (media.addEventListener) media.addEventListener('devicechange', refresh);
     }
-    return {has: () => has, list: () => text, changes: () => changes, refresh};
+    return {
+        has: () => has, list: () => text, changes: () => changes, refresh,
+        // Whether the page can ask for the microphone and hasn't been given it: one is listed, and its label comes with the grant.
+        needs: () => can && listed && !named && text !== '',
+        refused: () => refused,
+        // The browser's own question; the microphone goes again as soon as it is answered.
+        ask: () => {
+            if (!can || asking) return;
+            asking = true; refused = ''; changes++;
+            media.getUserMedia({audio: true}).then((stream) => {
+                for (const track of stream.getTracks()) track.stop();
+                asking = false; refresh();
+                // Every provider lists the names the grant brings, as when a device comes or goes.
+                if (media.dispatchEvent) media.dispatchEvent(new Event('devicechange'));
+            }, (e) => {
+                asking = false; changes++;
+                refused = e && e.name === 'NotFoundError' ? 'No microphone found'
+                    : e && e.name === 'NotAllowedError' ? 'Blocked: change it in the site settings' : String(e && e.message || e);
+            });
+        },
+    };
 }"""
 
 _SINKS = """() => typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype"""
@@ -98,9 +136,12 @@ class PageAudio(endpointkit.Provider):
             when None.
     """
 
+    transport = "web"
+
     def __init__(self, capture=False, devices=None, bridge=None, sinks=None):
         way = "in" if capture else "out"
         endpointkit.Provider.__init__(self, "audio." + way, "page-" + way)
+        self.pairs = bool(capture)  # only the microphone has a grant to pair
         self.way = way
         self.capture = capture
         if devices is None:
@@ -150,8 +191,12 @@ class PageAudio(endpointkit.Provider):
                 found.append(self.endpoint(local, local, caps={"page_device": device_id}))
         else:
             found[0].caps["why"] = self._why()
+        if self.capture and self.devices.needs():
+            why = str(self.devices.refused()) or "Tap to have the browser ask"
+            found.append(self.endpoint(_ALLOW, _ALLOW_LABEL, endpointkit.NEEDS_PAIRING,
+                                       caps={"why": why, "grant": True}, device=_ALLOW_DEVICE))
         self._ids = ids
-        self._seen = [ep.id for ep in found]
+        self._seen = [(ep.id, ep.state, ep.caps.get("why")) for ep in found]
         return found
 
     def poll(self):
@@ -164,8 +209,16 @@ class PageAudio(endpointkit.Provider):
         found = self.scan()
         return found if self._seen != before else None
 
+    def pair(self, endpoint, secret=None):
+        """Have the browser ask for the microphone; what it reports next follows from `poll`."""
+        if endpoint.local_id != _ALLOW:
+            endpointkit.Provider.pair(self, endpoint, secret)
+        self.devices.ask()
+
     def apply(self, endpoint, chosen):
         local = endpoint.local_id
+        if chosen and local == _ALLOW:
+            raise OSError(endpoint.caps.get("why") or "Tap to have the browser ask")
         if chosen and local != DEFAULT and local not in self._ids:
             raise OSError(self._why() or "%s isn't listed now" % endpoint.label)
         if chosen and local not in self.chosen:
