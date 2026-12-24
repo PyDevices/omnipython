@@ -97,8 +97,13 @@ def write(path, text):
         f.write(text)
 
 
-def run_block(store, kept=None, error=None):
-    """Run the block as a start of the board would; what the fakes saw."""
+def run_block(store, kept=None, started=True):
+    """Run the block as a start of the board would; what the fakes saw.
+
+    *started* False leaves the file a start that never reached the program leaves.
+    """
+    if started and exists(cpboot._TRIED_FILE):
+        os.remove(cpboot._TRIED_FILE)
     if kept is not None:
         write(store, kept if isinstance(kept, str) else json.dumps(kept))
     FakeUsbHid.enabled = "unset"
@@ -124,6 +129,7 @@ def main(scratch):
     store = scratch + "/store.json"
     err = scratch + "/usb_roles.err"
     cpboot._BOOT, cpboot._STORE, cpboot._ERROR_FILE = boot, store, err
+    cpboot._TRIED_FILE = scratch + "/usb_roles.tried"
     text = cpboot.block()
     check(text.startswith("# BEGIN omnipython usb\n") and text.endswith("# END omnipython usb\n"), "the block is between its markers")
     check(store in text and err in text, "the block names the store and the error file")
@@ -198,6 +204,7 @@ def main(scratch):
     check(run_block(store, ticked("usb-device-gamepad-out:0"))[0] == ["GAMEPAD"], "a firmware's own gamepad is used when it has one")
     del FakeUsbHid.Device.GAMEPAD
     FakeUsbHid.refuse = "Too many USB endpoints"
+    os.remove(cpboot._TRIED_FILE)
     sys.modules["usb_hid"], sys.modules["storage"] = FakeUsbHid, FakeStorage
     exec(compile(cpboot.block(), "boot.py", "exec"), {})
     check(read(err) == "Too many USB endpoints", "a role set the chip can't carry is left alone and the reason written")
@@ -206,6 +213,12 @@ def main(scratch):
     check(not exists(err), "the next start that works removes the error file")
     got = run_block(store, "{not json")
     check(got == ("unset", False) and exists(err), "a store that isn't JSON leaves USB alone and says why")
+
+    ticks = ticked("usb-device-keys-out:0", "usb-device-pointer-out:0")
+    check(run_block(store, ticks)[0] == ["KEYBOARD", "CONSUMER_CONTROL", "MOUSE"] and exists(cpboot._TRIED_FILE), "a start marks that it is trying the roles")
+    got = run_block(store, started=False)
+    check(got == ("unset", False) and "never got to your program" in read(err), "a start after one that never reached the program skips the roles and says why")
+    check(not exists(cpboot._TRIED_FILE) and run_block(store, started=False)[0] == ["KEYBOARD", "CONSUMER_CONTROL", "MOUSE"], "and the start after that tries them again")
 
     if FAILS:
         print("%d checks failed" % len(FAILS))

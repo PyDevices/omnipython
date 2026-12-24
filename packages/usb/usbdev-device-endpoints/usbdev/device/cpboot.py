@@ -20,7 +20,11 @@ a ``usb_hid.enable()`` of your own earlier in the file is replaced by what's
 ticked. It never touches ``usb_cdc``, so the board's serial console stays,
 and safe mode skips ``boot.py`` altogether. If the block can't do its work,
 it leaves USB as CircuitPython sets it and writes the reason to
-``/usb_roles.err``; the next start that works removes that file.
+``/usb_roles.err``; the next start that works removes that file. A set of roles
+a chip can't carry fails after ``boot.py`` ends, in safe mode, where no program
+runs. The block marks each attempt in ``/usb_roles.tried`` and the program
+(`usbdev.device.cpusb`) clears the mark, so a start that finds it still there
+skips the roles once and says why, and you can untick one.
 
 The block reads the ticks in ``/data/.connections.json``, where a board keeps
 `endpointkit`'s choices, and does nothing until `usbdev.device.cpusb` has put
@@ -44,6 +48,7 @@ _END = "# END omnipython usb"
 _BOOT = "/boot.py"
 _STORE = "/data/.connections.json"
 _ERROR_FILE = "/usb_roles.err"
+_TRIED_FILE = "/usb_roles.tried"
 _READ_ONLY = (
     "This board can't save USB settings: its drive is read-only to programs. "
     'Add `import storage; storage.remount("/", False)` to boot.py once, then reset.'
@@ -80,6 +85,18 @@ try:
         kept = {}
     if kept.get("devices", {}).get("usb:local", {}).get("roles_set"):
         ticked = kept.get("selection", {})
+        try:
+            os.remove("%(tried)s")
+        except OSError:
+            pass
+        else:
+            raise RuntimeError("The last start with these USB roles never got to your program, "
+                               "which CircuitPython does when a chip can't carry them all. "
+                               "Untick a role and reset.")
+        try:
+            open("%(tried)s", "w").close()
+        except OSError:
+            pass
         devices = []
         if has(ticked, "keys.out"):
             devices.extend((usb_hid.Device.KEYBOARD, usb_hid.Device.CONSUMER_CONTROL))
@@ -116,6 +133,7 @@ def block():
         str: the block, ending in a newline.
     """
     return _BLOCK % {"begin": _BEGIN, "end": _END, "store": _STORE, "error": _ERROR_FILE,
+                    "tried": _TRIED_FILE,
                     "gamepad": _GAMEPAD.hex()}
 
 
