@@ -1,3 +1,17 @@
+## v0.10.0rc52 (2026-12-24)
+
+- Release interpreters: micropython for Linux aarch64 (#1639)
+- Qualia ESP32-S3 RGB666: a board package for use with no panel (#1644)
+- S31 touch LCD 4.3C: sdcard() says when the SD slot is held (#1640)
+- gamekit: PNG alpha read in a fraction of the time; scaled copies sized to the screen (#1637)
+- P4 boards: sdcard() says when the SD slot is held (#1633)
+- bq27220: a gauge that is off the bus reads as no battery (#1636)
+- tests: the next() scan skips host tools, docs and manifests (#1635)
+- omip: board-side install runs on CircuitPython (#1634)
+- Android guide: describe OmniPython Apps and how it updates itself (#1628)
+- install docs: verify with omip after a pip install (#1625)
+- install docs: say which platforms the MicroPython desktop route covers (#1626)
+
 ## v0.10.0rc51 (2026-12-24)
 
 - Locks: follow the newest releases the All-apps browser page run built from (#1619)
