@@ -2,6 +2,10 @@
 
 - gamekit: load and scale pictures natively where pngio and pygraphics can (#1656)
 
+## v0.10.1 (2026-12-25)
+
+- Throwaway section to prove the release check
+
 ## v0.10.0rc55 (2026-12-25)
 
 - Locks: follow the newest releases the Release firmware run built from (#1660)
