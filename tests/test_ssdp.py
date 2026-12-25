@@ -201,6 +201,62 @@ class Answers(unittest.TestCase):
         self.assertTrue(all(f["host"] == "10.0.0.5" for f in found))
         self.assertEqual(q.read(), [])
 
+    def test_burst_is_answered_over_several_polls(self):
+        addrs = [("10.0.0.9", 50000 + i) for i in range(8)]
+        self.sock.inbox = [
+            (_msearch("urn:omnipython-org:device:other:1" if i % 4 == 3 else self.entry.type), a) for i, a in enumerate(addrs)
+        ]
+        expected = [a for i, a in enumerate(addrs) if i % 4 != 3]
+        polls = 0
+        while self.sock.inbox and polls < 10:
+            self.svc._poll()
+            polls += 1
+            if polls == 1:
+                self.assertTrue(self.sock.inbox)
+        self.assertGreater(polls, 1)
+        self.assertEqual([to for _, to in self.sock.sent], expected)
+
+        # Non-M-SEARCH traffic does not consume the M-SEARCH budget.
+        self.sock.sent = []
+        notify = (b"NOTIFY * HTTP/1.1\r\nNT: upnp:rootdevice\r\n\r\n", ("10.0.0.8", 1900))
+        self.sock.inbox = [notify] * 8 + [(_msearch(self.entry.type), ("10.0.0.9", 50100)), (_msearch(self.entry.type), ("10.0.0.9", 50101))]
+        self.svc._poll()
+        self.assertEqual(self.sock.inbox, [])
+        self.assertEqual([to for _, to in self.sock.sent], [("10.0.0.9", 50100), ("10.0.0.9", 50101)])
+
+    def test_non_matching_st_skips_own_address_and_caches_per_poll(self):
+        calls = []
+        boardssdp.own_address = lambda: (calls.append(1), "10.0.0.5")[1]
+        self.sock.inbox = [(_msearch("urn:omnipython-org:device:other:1"), ("10.0.0.9", 50000))]
+        self.svc._poll()
+        self.assertEqual((calls, self.sock.sent), ([], []))
+        self.sock.inbox = [(_msearch(self.entry.type), ("10.0.0.9", 50001)), (_msearch(self.entry.type), ("10.0.0.9", 50002))]
+        self.svc._poll()
+        self.assertEqual((len(calls), len(self.sock.sent)), (1, 2))
+        self.sock.inbox = [(_msearch(self.entry.type), ("10.0.0.9", 50003))]
+        self.svc._poll()
+        self.assertEqual(len(calls), 2)
+
+    def test_msearch_header_parse_is_case_insensitive_and_tolerates_spaces(self):
+        self.svc.entries.append(boardssdp.Entry(self.svc, "Mixed", "/", "urn:example:device:Demo:1", 80, "/m.xml", None, None))
+        variants = (
+            b'M-SEARCH * HTTP/1.1\r\nhost: 239.255.255.250:1900\r\nman: "ssdp:discover"\r\nst: urn:example:device:Demo:1\r\n\r\n',
+            b'M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n  Man :  "ssdp:discover"  \r\n  sT :   urn:example:device:Demo:1  \r\n\r\n',
+            b'M-SEARCH * HTTP/1.1\r\nMAN:"ssdp:discover"\r\nST:urn:example:device:Demo:1\r\n\r\n',
+        )
+        for idx, pkt in enumerate(variants):
+            self.sock.sent = []
+            self.sock.inbox = [(pkt, ("10.0.0.9", 51000 + idx))]
+            self.svc._poll()
+            self.assertEqual([boardssdp._headers(d)[1]["st"] for d, _ in self.sock.sent], ["urn:example:device:Demo:1"])
+        self.sock.sent = []
+        self.sock.inbox = [
+            (b'M-SEARCH * HTTP/1.1\r\nMAN: "ssdp:discover"\r\nST: \xff\xfe\r\n\r\n', ("10.0.0.9", 51010)),
+            (b'M-SEARCH * HTTP/1.1\r\nMAN: "other"\r\nST: ssdp:all\r\n\r\n', ("10.0.0.9", 51011)),
+        ]
+        self.svc._poll()
+        self.assertEqual(self.sock.sent, [])
+
 
 class _Pool:
     """A socket module with only the names a desktop MicroPython port has."""
