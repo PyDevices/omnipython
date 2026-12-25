@@ -378,3 +378,14 @@ See also [Board configs](board-configs.md), which lists every board with its rol
 - [Board configs](board-configs.md) — how to pick and install a config
 - [App and board config](../guides/write-an-application.md) — `display_drv` / `app` / touch read
 - [Architecture](../how-it-works/architecture.md) — how pieces fit together
+
+## Withdrawing a role
+
+A board's own code can take a role away when using something else makes it
+unsafe. The ESP32-P4 dev kit's BOOT button is GPIO35, which is also Ethernet's
+TXD1, so its `ethernet()` calls `boarddev.withdraw_role(board_peripherals,
+"boot_button", reason)`. From then on the role is out of `PERIPHERALS`, so
+`board_config.boot_button` raises `AttributeError` and a program that looks
+for a role finds none. An interrupt on a button already handed out is cleared,
+and calling `board_peripherals.boot_button()` raises `RuntimeError` with the
+reason.
