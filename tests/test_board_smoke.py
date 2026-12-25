@@ -137,6 +137,45 @@ class TestBoardSmoke(unittest.TestCase):
         self.assertEqual(details["pcm_out answers"], "object")
         self.assertEqual(details["battery answers"], "object")
 
+    def test_an_audio_out_with_no_speaker_chosen_is_skipped_not_failed(self):
+        # A routed audio_out on a board with no speaker of its own raises
+        # audiodev's NOWHERE until one is chosen: nothing to play on, no fault.
+        peripherals = PERIPHERALS.replace(
+            'return object()\n',
+            'raise OSError("this board has no speaker of its own: choose one under Audio out")\n',
+        )
+        result = self._smoke(board_config=False, peripherals=peripherals)
+        self.assertTrue(result["board_ok"], result)
+        self.assertNotIn("pcm_out answers", [c["check"] for c in result["checks"]])
+        self.assertEqual(result["skipped"], ["pcm_out"])
+
+    def test_another_oserror_from_a_factory_still_fails(self):
+        peripherals = PERIPHERALS.replace('return object()\n', 'raise OSError("no codec")\n')
+        result = self._smoke(board_config=False, peripherals=peripherals)
+        self.assertFalse(result["board_ok"], result)
+
+    def test_the_smoke_test_knows_audiodev_s_no_speaker_message(self):
+        sys.path.insert(0, str(ROOT / "lib"))
+        from audiodev.endpoints import NOWHERE
+
+        self.assertIn(repr(NOWHERE)[1:-1], (ROOT / "tools" / "smoke" / "board_smoke.py").read_text(encoding="utf-8"))
+
+    def test_skip_adds_to_the_default_skips(self):
+        captured = {}
+
+        def fake_smoke_script(skip, path):
+            captured["skip"] = skip
+            raise SystemExit(0)
+
+        original = mark_tested.smoke_script
+        mark_tested.smoke_script = fake_smoke_script
+        try:
+            with self.assertRaises(SystemExit):
+                mark_tested.main(["qtpy_esp32_pico", "--local", "micropython", "--hardware", "x", "--skip", "audio_out"])
+        finally:
+            mark_tested.smoke_script = original
+        self.assertEqual(captured["skip"], [*mark_tested.DEFAULT_SKIP, "audio_out"])
+
     def test_a_skipped_role_is_left_out(self):
         result = self._smoke(skip=["sleep"])
         checks = [c["check"] for c in result["checks"]]

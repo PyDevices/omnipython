@@ -23,10 +23,12 @@ and the smoke test runs the same checks. The record goes beside the config's
 ``package.json``, and the index then lists the config as tested.
 ``--local MICROPYTHON`` runs a desktop interpreter instead, for the desktop
 board configs. ``--path`` is where the package was installed if not the
-board's ``/lib``. ``--skip ROLE`` leaves a peripheral out (by default
-``usb_device``, ``usb_midi`` and ``can``, which take the USB console away on
-some boards: ``usb_midi`` re-enumerates the port as a MIDI device); skipped
-roles are written in the record.
+board's ``/lib``. ``--skip ROLE`` leaves a peripheral out, on top of
+``usb_device``, ``usb_midi`` and ``can``, which are always left out because
+they take the USB console away on some boards (``usb_midi`` re-enumerates the
+port as a MIDI device). An ``audio_out`` on a board with no speaker of its own
+is left out too while no speaker is chosen. Skipped roles are written in the
+record.
 """
 
 from __future__ import annotations
@@ -120,13 +122,13 @@ def main(argv=None) -> int:
     where.add_argument("--local", metavar="MICROPYTHON", help="run on this desktop interpreter instead")
     parser.add_argument("--hardware", required=True, help="what it ran on, as a person would say it")
     parser.add_argument("--path", help="where the package is installed, if not the board's /lib")
-    parser.add_argument("--skip", action="append", default=None, help=f"a peripheral role to leave out (default: {', '.join(DEFAULT_SKIP)})")
+    parser.add_argument("--skip", action="append", default=None, help=f"a peripheral role to leave out, as well as {', '.join(DEFAULT_SKIP)}")
     parser.add_argument("--timeout", type=int, default=180, help="seconds to wait for the smoke test (default 180)")
     parser.add_argument("--dry-run", action="store_true", help="run and report, but write nothing")
     args = parser.parse_args(argv)
 
     folder = board_folder(args.board)
-    skip = list(DEFAULT_SKIP) if args.skip is None else args.skip
+    skip = [*DEFAULT_SKIP, *(args.skip or ())]
     result = parse(run_smoke(args, smoke_script(skip, args.path)))
     for check in result["checks"]:
         print(f"  {'ok  ' if check['ok'] else 'FAIL'} {check['check']}: {check['detail']}")
