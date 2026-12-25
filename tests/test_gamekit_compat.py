@@ -210,8 +210,31 @@ class BoardGaps(unittest.TestCase):
         with self.assertRaises(TypeError):
             deque()
 
-    def test_python_version_reads_as_3_5(self):
-        self.assertGreaterEqual(self.fill()["sys"].version_info, (3, 5))
+    def test_python_version_reads_as_3_6(self):
+        import types
+
+        self.assertGreaterEqual(self.fill()["sys"].version_info, (3, 6))
+        registry, fakes = self.stand_ins()
+        pgzrun._fill_gaps(
+            registry, fakes["random"], fakes["math"], fakes["collections"],
+            types.SimpleNamespace(version_info=(3, 5, 0)), None,
+        )
+        self.assertGreaterEqual(registry["sys"].version_info, (3, 6))
+
+    def test_python_at_3_6_or_newer_is_left_alone(self):
+        import collections
+        import itertools
+        import math
+        import random
+        import types
+
+        for version in ((3, 6, 0), (3, 12, 0)):
+            registry = {}
+            pgzrun._fill_gaps(
+                registry, random, math, collections,
+                types.SimpleNamespace(version_info=version), itertools,
+            )
+            self.assertNotIn("sys", registry)
 
     def test_a_python_that_has_the_names_is_left_alone(self):
         import collections

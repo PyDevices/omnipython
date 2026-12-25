@@ -36,7 +36,7 @@ gamekit.run("game.py")
   A name your program already has is left alone. On MicroPython it also adds
   what Pygame Zero games call and the firmware lacks: `random.shuffle`,
   `math.hypot`, `collections.deque(maxlen=...)`, `itertools.islice`,
-  `itertools.product` and `itertools.cycle`, a Python version of 3.5 for
+  `itertools.product` and `itertools.cycle`, a Python version of 3.6 for
   the games that check it, and `isnumeric` on the parts of `pgzero.__version__`.
 - `pgzero`: `__version__` and the same names gamekit gives a game (`from pgzero.builtins import *` is not provided; use `from pgzero import ...` or the names `pgzrun` injects).
 - `pygame`: `mixer.init`, `mixer.quit` and `mixer.set_num_channels` (they do
