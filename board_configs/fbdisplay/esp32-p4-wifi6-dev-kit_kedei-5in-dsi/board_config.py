@@ -50,8 +50,11 @@ fb = Display(
     width=800,
     height=480,
     color_depth=16,
-    pixel_clock_frequency=33_000_000,  # 16 bits x 33 MHz = 528 Mbps on one lane
-    hsync_front_porch=46,
+    # 16 bits at 33 MHz would fill the whole 528 Mbps lane and leave the
+    # panel's bridge smearing. 240 MHz / 9 with a 1104-pixel line (about
+    # 45 Hz) gives it the headroom it needs.
+    pixel_clock_frequency=26_666_666,
+    hsync_front_porch=74,
     hsync_pulse_width=20,
     hsync_back_porch=210,
     vsync_front_porch=22,
