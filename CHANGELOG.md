@@ -1,3 +1,9 @@
+## v0.10.0rc54 (2026-12-25)
+
+- mark_tested: a speakerless board's audio_out is skipped, and --skip adds to the defaults (#1653)
+- appdev.lvgl: idle touch reads skip their Python work, so LVGL turns more often (#1652)
+- esp32_generic: tested on a QT Py ESP32 Pico with no panel (#1650)
+
 ## v0.10.0rc53 (2026-12-24)
 
 - board configs: headless board_peripherals for five boards with add-on screens (#1648)
