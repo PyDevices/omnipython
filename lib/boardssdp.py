@@ -65,6 +65,11 @@ MAX_AGE = 180
 ANNOUNCE_MS = 60_000
 #: How often, in milliseconds, the service reads questions.
 POLL_MS = 100
+# Per-tick limits so an M-SEARCH burst answers across ticks without stalling the scheduler.
+_POLL_MAX_SEARCH = 2
+_POLL_MAX_RX = 16
+_POLL_BUDGET_MS = 20
+_UNSET = object()
 #: The header that carries an entry's name in each answer, so a search
 #: lists names without fetching each description. `search` gives it as
 #: ``found["name.omnipython.org"]``.
@@ -179,6 +184,44 @@ def _headers(data):
         if i > 0:
             h[line[:i].strip().lower()] = line[i + 1 :].strip()
     return lines[0], h
+
+
+def _msearch_header(data, low, name, prefix):
+    """Value bytes for header *name* in *data* (*low* is ``data.lower()``), or None."""
+    i = low.find(prefix)
+    if i >= 0:
+        start = i + len(prefix)
+    else:
+        start = -1
+        pos = low.find(b"\r\n")
+        while pos >= 0:
+            end = low.find(b"\r\n", pos + 2)
+            line = low[pos + 2 :] if end < 0 else low[pos + 2 : end]
+            colon = line.find(b":")
+            if colon > 0 and line[:colon].strip() == name:
+                start = pos + 2 + colon + 1
+                break
+            pos = end
+        if start < 0:
+            return None
+    end = low.find(b"\r\n", start)
+    raw = data[start:] if end < 0 else data[start:end]
+    return raw.strip()
+
+
+def _msearch_st(data):
+    """The ST string from an M-SEARCH datagram, or None when MAN or ST is missing."""
+    low = data.lower()
+    man = _msearch_header(data, low, b"man", b"\r\nman:")
+    if man is None or man.strip(b'"') != b"ssdp:discover":
+        return None
+    st = _msearch_header(data, low, b"st", b"\r\nst:")
+    if st is None:
+        return None
+    try:
+        return st.decode()
+    except UnicodeError:
+        return None
 
 
 # -- search -------------------------------------------------------------------
@@ -529,16 +572,22 @@ class _Service:
             except OSError:
                 return
 
-    def _answer(self, st, to):
-        host = own_address()
-        if host is None:
-            return
+    def _answer(self, st, to, host=_UNSET):
         for entry in self.entries:
-            for t, usn in entry._targets(st):
+            targets = entry._targets(st)
+            if not targets:
+                continue
+            if host is _UNSET:
+                host = own_address()
+            if host is None:
+                return None
+            loc = entry.location(host)
+            extra = entry._extra()
+            for t, usn in targets:
                 msg = "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=%d\r\nEXT:\r\nLOCATION: %s\r\n%sSERVER: %s\r\nST: %s\r\nUSN: %s\r\n\r\n" % (
                     MAX_AGE,
-                    entry.location(host),
-                    entry._extra(),
+                    loc,
+                    extra,
                     _SERVER,
                     t,
                     usn,
@@ -546,24 +595,29 @@ class _Service:
                 try:
                     self._sock.sendto(msg.encode(), to)
                 except OSError:
-                    return
+                    return host
+        return host
 
     def _poll(self, _timer=None):
-        for _ in range(8):
+        start = _now_ms()
+        msearch = 0
+        host = _UNSET
+        for _ in range(_POLL_MAX_RX):
             try:
                 data, addr = _recv(self._sock, self._buf)
             except OSError:
                 break
-            if data[:8] != b"M-SEARCH":
-                continue  # someone's NOTIFY, or an answer to someone else
-            try:
-                _first, h = _headers(data)
-            except (UnicodeError, ValueError):
-                continue
-            if h.get("man", "").strip('"') == "ssdp:discover" and "st" in h:
-                self._answer(h["st"], addr)
+            if data[:8] == b"M-SEARCH":
+                msearch += 1
+                st = _msearch_st(data)
+                if st is not None:
+                    host = self._answer(st, addr, host)
+                if msearch >= _POLL_MAX_SEARCH:
+                    break
+            if _since(_now_ms(), start) >= _POLL_BUDGET_MS:
+                break
         now = _now_ms()
-        if _since(now, self._last_announce) >= ANNOUNCE_MS:
+        if _since(now, start) < _POLL_BUDGET_MS and _since(now, self._last_announce) >= ANNOUNCE_MS:
             self._last_announce = now
             for entry in self.entries:
                 self.notify(entry, "ssdp:alive")
