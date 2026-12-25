@@ -55,11 +55,25 @@ else:
         return end - start
 
 
+# A routed audio_out on a board with no speaker of its own raises this until
+# one is chosen under Audio out (audiodev.endpoints.NOWHERE). That's a role
+# with nothing to play on yet, not a fault, so it's recorded as skipped.
+_NOWHERE = "this board has no speaker of its own: choose one under Audio out"
+_unrouted = []
+
+
+class _NothingConnected(Exception):
+    pass
+
+
 def _run(name, fn):
     started = _ticks_ms()
     try:
         detail = fn()
         ok = True
+    except _NothingConnected as exc:
+        _unrouted.append(exc.args[0])
+        return True
     except Exception as exc:  # noqa: BLE001  (every failure is a result here)
         detail = "{}: {}".format(type(exc).__name__, exc)
         ok = False
@@ -145,7 +159,12 @@ for _role in sorted(getattr(bc, "PERIPHERALS", ()) if bc is not None else ()):
                 raise TypeError("{} is not callable".format(role))
             return "present, not called"
         if role in _factories:
-            obj = obj()
+            try:
+                obj = obj()
+            except OSError as exc:
+                if str(exc) == _NOWHERE:
+                    raise _NothingConnected(role)
+                raise
             kind = type(obj).__name__
             _close(obj)
             return kind
@@ -203,7 +222,7 @@ def _sd_writes():
 if "sdcard" in (getattr(bc, "PERIPHERALS", ()) if bc is not None else ()) and "sdcard" not in _skip:
     _run("sdcard writes", _sd_writes)
 
-_skipped = sorted(_skip & set(getattr(bc, "PERIPHERALS", ()) if bc is not None else ()))
+_skipped = sorted((_skip & set(getattr(bc, "PERIPHERALS", ()) if bc is not None else ())) | set(_unrouted))
 gc.collect()
 _result = {
     "board_ok": all(c["ok"] for c in _checks),
