@@ -65,6 +65,11 @@ permissions:
   contents: read
 
 jobs:
+  # On a release pull request: the version is well formed and above the latest
+  # tag, and CHANGELOG.md has its section.
+  release:
+    uses: PyDevices/.github/.github/workflows/reusable-release-pr-check.yml@publishing-v37
+
   build:
     runs-on: ubuntu-latest
     steps:
