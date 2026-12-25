@@ -500,9 +500,91 @@ class TestOverrunningTimers(unittest.TestCase):
         multimer.run_until(lambda: len(starts) >= 3)
         took = ticks_diff(ticks_ms(), t0)
         tim.deinit()
+        self.assertGreaterEqual(len(starts), 3, starts)
         self.assertLessEqual(len(starts), 4, starts)
-        self.assertLessEqual(max(_gaps(starts)), 45, starts)
+        idle = [ticks_diff(s, e) for e, s in zip(ends, starts[1:])]
+        self.assertLessEqual(max(idle), 15, (starts, ends))
         self.assertLess(took, 300, took)
+
+    def test_a_wake_during_arm_does_not_reenter_deliver(self):
+        # A repeating wake source (signal) can fire while deliver() is
+        # re-arming it. That wake must not start a nested delivery before the
+        # caller gets control back, and the source must still end up armed.
+        now = [1000]
+        fired = []
+        arms = []
+
+        class RepeatingSource:
+            protected = False
+
+            @staticmethod
+            def arm(ms):
+                arms.append(ms)
+                if len(arms) == 1:
+                    _dispatch.wake_from_source()
+
+            @staticmethod
+            def cancel():
+                pass
+
+        def slow(t):
+            fired.append(now[0])
+            now[0] += 40
+
+        tim = Timer(-1)
+        tim._mode = Timer.PERIODIC
+        tim._period = 33
+        tim._callback = slow
+        tim._armed = True
+        tim._due = 1000
+        saved_waits = _dispatch._idle_waits
+        _dispatch._idle_waits = 1
+        try:
+            with mock.patch.object(_dispatch, "_timers", [tim]), mock.patch.object(
+                _dispatch, "ticks_ms", lambda: now[0]
+            ), mock.patch.object(_dispatch, "_source", RepeatingSource):
+                _dispatch.deliver()
+        finally:
+            _dispatch._idle_waits = saved_waits
+        self.assertEqual(1, len(fired), "nested delivery ran inside _arm_next()")
+        self.assertGreaterEqual(len(arms), 2, "missed wake during _arm_next() must re-arm")
+
+    def test_run_until_checks_pred_after_a_source_delivered_pass(self):
+        # A pass delivered by the wake source during the sleep slice must be
+        # followed by a pred() check before another delivery runs.
+        now = [1000]
+        hits = []
+        checks = []
+
+        def tick(t):
+            hits.append(now[0])
+            now[0] += 40
+
+        tim = Timer(-1)
+        tim._mode = Timer.PERIODIC
+        tim._period = 33
+        tim._callback = tick
+        tim._armed = True
+        tim._due = 1005
+
+        def fake_sleep(ms):
+            now[0] += ms
+            _dispatch.deliver()
+
+        def pred():
+            checks.append(len(hits))
+            return len(hits) >= 1
+
+        with mock.patch.object(_dispatch, "_timers", [tim]), mock.patch.object(
+            _dispatch, "ticks_ms", lambda: now[0]
+        ), mock.patch.object(_dispatch, "_source", None), mock.patch.object(
+            _dispatch, "_host_sleep_ms", fake_sleep
+        ):
+            multimer.run_until(pred)
+
+        self.assertEqual(1, len(hits), (hits, checks))
+        self.assertIn(1, checks)
+        self.assertEqual(1085, tim._due)
 
     def test_the_program_gets_the_pause_when_a_wait_returns(self):
         # Back from run_until, the program's own code comes first: the next

@@ -59,6 +59,9 @@ _IS_MP = sys.implementation.name == "micropython"
 _timers = []
 _held = 0
 _in_deliver = False
+# A wake that arrived while _arm_next() ran inside deliver(); re-arming once
+# _in_deliver clears keeps a one-shot source from losing that fire.
+_rearm = [False]
 # defer_while()'s check, and how soon a delivery it put off is asked for again.
 _defer = None
 _DEFER_RETRY_MS = 10
@@ -282,6 +285,7 @@ def deliver():
     """
     global _in_deliver, _exit_raised
     if _in_deliver:
+        _rearm[0] = True
         return None
     if _held:
         return None
@@ -336,17 +340,30 @@ def deliver():
         # without it no timer fires again until something calls pump().
         if isinstance(exc, SystemExit):
             _exit_raised = True
-        _in_deliver = False
-        _arm_next()
+        try:
+            _rearm[0] = False
+            _arm_next()
+        finally:
+            _in_deliver = False
+        if _rearm[0]:
+            _rearm[0] = False
+            _arm_next()
         raise
-    _in_deliver = False
     try:
-        return _arm_next()
+        _rearm[0] = False
+        delay = _arm_next()
     except BaseException:
         # The same, landing inside the arm itself. An interrupted arm()
         # leaves its source as it found it, so arming again is safe.
+        _rearm[0] = False
         _arm_next()
         raise
+    finally:
+        _in_deliver = False
+    if _rearm[0]:
+        _rearm[0] = False
+        _arm_next()
+    return delay
 
 
 def next_delay_ms():
@@ -854,14 +871,30 @@ def run_until(pred, tick_ms=10):
     so the code after ``run_until`` has the thread first.
     """
     global _idle_waits
+    step = max(0, int(tick_ms))
     mark = _idle_mark()
+    _sleeping[0] += 1
     try:
         _idle_waits += mark
         while not pred():
-            sleep_ms(tick_ms)
+            _raise_stashed()
+            wait = deliver()
+            _raise_stashed()
+            chunk = step if wait is None else min(step, wait)
+            if chunk > 0:
+                if pred():
+                    break
+                _host_sleep_ms(chunk)
+    except KeyboardInterrupt:
+        # A Ctrl-C that landed in a callback is kept, and firmware that raises
+        # it again in the code the callback interrupted raises it here too: it
+        # is one press, so don't raise the kept one later as well.
+        _forget_kbd()
+        raise
     finally:
         _idle_waits -= mark
         _hand_back(mark)
+        _sleeping[0] -= 1
     _raise_stashed()
 
 
