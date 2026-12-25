@@ -24,7 +24,13 @@ automatically, or install a display's own board config when one is fitted,
 such as ``pitft_hx8357_featherwing_on_feathers3``, which replaces this
 package.
 
-Not checked yet: every role below on a board.
+Checked on a FeatherS3 with nothing on the STEMMA QT port: Home on a
+RemoteDisplay, and each role below answers. A scan of the I2C bus (hardware
+and software, at 10, 100 and 400 kHz) finds no device. An Adafruit 3.5 inch
+TFT FeatherWing was fitted but not driven; its STMPE610 touch chip answers on
+the SPI bus with CS on GPIO38 (chip ID 0x0811). Not checked yet: the Boot
+button pressed by hand, a device on the STEMMA QT port, and the battery with a
+cell attached.
 """
 
 import sys
