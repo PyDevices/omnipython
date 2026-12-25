@@ -1,3 +1,8 @@
+## v0.10.0rc58 (2026-12-25)
+
+- P4 dev kit, KeDei 5": a pixel clock its one DSI lane can carry (#1673)
+- Roadmap: LVGL apps keep their pace through a garbage collection (#1672)
+
 ## v0.10.0rc57 (2026-12-25)
 
 - boardssdp: answer M-SEARCH bursts without stalling the scheduler (#1670)
