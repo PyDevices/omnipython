@@ -136,7 +136,7 @@ class _Itertools:
 
 
 def _fill_gaps(registry, random, math, collections, system, itertools):
-    """Add the standard-library names MicroPython lacks that games call, and raise its Python version to 3.5.
+    """Add the standard-library names MicroPython lacks that games call, and raise its Python version to 3.6.
 
     A game that says ``from random import shuffle`` or ``deque(maxlen=200)`` fails
     on a board without them. Where the interpreter has the name already, nothing changes.
@@ -147,9 +147,9 @@ def _fill_gaps(registry, random, math, collections, system, itertools):
         registry["random"] = _Extended(random, shuffle=_shuffle)
     if not hasattr(math, "hypot"):
         registry["math"] = _Extended(math, hypot=_hypot)
-    if system.version_info < (3, 5):
-        # Games check for Python 3.5 and quit on MicroPython's 3.4 claim, though it runs what they use.
-        registry["sys"] = _Extended(system, version_info=(3, 5, 0, "final", 0))
+    if system.version_info < (3, 6):
+        # Games check for Python 3.5 or 3.6 and quit on MicroPython's 3.4 claim, though it runs what they use.
+        registry["sys"] = _Extended(system, version_info=(3, 6, 0, "final", 0))
     try:
         collections.deque((), maxlen=1)
     except TypeError:

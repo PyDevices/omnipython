@@ -3153,7 +3153,7 @@ for n in range(5):
     trail.append(n)
 parts = [int(s) if s.isnumeric() else s for s in pgzero.__version__.split(".")]
 print("VERSION", pgzero.__version__ == "1.2.1", "1.2.1" == pgzero.__version__, pgzero.__version__.startswith("1."), pgzero.__version__ + "!", "2.1" in pgzero.__version__, {pgzero.__version__: 1}["1.2.1"], len(pgzero.__version__))
-print("GAPS", sorted(cards) == list(range(12)), hypot(3, 4), list(trail), sys.version_info >= (3, 5), parts >= [1, 2])
+print("GAPS", sorted(cards) == list(range(12)), hypot(3, 4), list(trail), sys.version_info >= (3, 6), parts >= [1, 2])
 """
 
 
