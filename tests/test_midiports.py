@@ -27,8 +27,8 @@ import time
 import types
 import unittest
 from unittest import mock
-import urllib.request
 
+from _fetch import fetch_bytes
 from _mprun import need_micropython, run
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,8 +69,7 @@ def adafruit_dir(case):
             if target.is_file():
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
-            with urllib.request.urlopen(url, timeout=30) as response:
-                data = response.read()
+            data = fetch_bytes(url, timeout=30)
             partial = target.with_suffix(".part")
             partial.write_bytes(data)
             partial.replace(target)
