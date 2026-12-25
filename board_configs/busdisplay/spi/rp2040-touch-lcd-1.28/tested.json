@@ -1,0 +1,21 @@
+{
+  "board": "rp2040-touch-lcd-1.28",
+  "runs": [
+    {
+      "hardware": "Waveshare RP2040-Touch-LCD-1.28",
+      "firmware": "micropython 1.30.0 (Raspberry Pi Pico with RP2040), v1.30.0-preview.395.gced2dfa37c on 2026-12-25 (GNU 14.2.1 MinSizeRel)",
+      "date": "2026-12-25",
+      "smoke": "passed",
+      "checks": [
+        "board_config imports",
+        "display draws",
+        "touch reads",
+        "accelerometer answers",
+        "battery answers",
+        "gyroscope answers"
+      ],
+      "skipped": [],
+      "tool": "tools/mark_tested.py"
+    }
+  ]
+}
