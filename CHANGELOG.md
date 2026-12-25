@@ -1,3 +1,10 @@
+## v0.10.0rc55 (2026-12-25)
+
+- Locks: follow the newest releases the Release firmware run built from (#1660)
+- um_feathers3: tested on a FeatherS3 (#1659)
+- P4 dev kit: ethernet() withdraws the BOOT button role (#1655)
+- usb_hid: gamepad and other devices no longer present as a boot keyboard (#1657)
+
 ## v0.10.0rc54 (2026-12-25)
 
 - mark_tested: a speakerless board's audio_out is skipped, and --skip adds to the defaults (#1653)
