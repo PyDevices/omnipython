@@ -39,6 +39,12 @@ class PngDecoder:
     def open(self, source: _Buffer | str | BinaryIO) -> tuple[int, int]:
         """Read a PNG from bytes, a path or a stream; return `(width, height)`."""
     def decode(
-        self, target: bytearray | memoryview, x: int = 0, y: int = 0, *, stride: int | None = None
+        self,
+        target: bytearray | memoryview,
+        x: int = 0,
+        y: int = 0,
+        *,
+        stride: int | None = None,
+        alpha: bytearray | memoryview | None = None,
     ) -> None:
-        """Write native-order RGB565 into `target`."""
+        """Write native-order RGB565 into `target`, and each pixel's opacity into `alpha`."""

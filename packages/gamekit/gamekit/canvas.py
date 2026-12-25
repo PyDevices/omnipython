@@ -17,6 +17,8 @@ from .colors import rgba, to565
 
 _unpack_from = struct.unpack_from
 _pack_into = struct.pack_into
+# A newer `pygraphics` resizes a buffer by nearest pixel itself.
+_scale_buffer = getattr(pygraphics, "scale_buffer", None)
 
 
 def _drop_opaque_alpha(alpha):
@@ -120,6 +122,10 @@ class Bitmap:
         nh = max(1, int(nh))
         if nw == self.w and nh == self.h:
             return self
+        if _scale_buffer is not None:
+            pix = _scale_buffer(self.pix, self.w, self.h, nw, nh, 2)
+            alpha = None if self.alpha is None else _scale_buffer(self.alpha, self.w, self.h, nw, nh, 1)
+            return Bitmap(nw, nh, pix, _drop_opaque_alpha(alpha))
         cols = [(x * self.w) // nw for x in range(nw)]
         pix = bytearray(nw * nh * 2)
         alpha = bytearray(nw * nh) if self.alpha is not None else None
