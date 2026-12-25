@@ -22,12 +22,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import urllib.request
 
 _TESTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(_TESTS))
 sys.path.insert(0, str(_TESTS.parent / "lib"))
 
+from _fetch import fetch_bytes  # noqa: E402
 from test_bledev import _micropython  # noqa: E402
 
 SUITES = {
@@ -59,8 +59,7 @@ def adafruit_hid_dir():
         if url.startswith("github:PyDevices/omnipython/"):
             shutil.copyfile(_TESTS.parent / url[len("github:PyDevices/omnipython/"):], target)
         elif not target.is_file():
-            with urllib.request.urlopen(url, timeout=30) as r:
-                target.write_bytes(r.read())
+            target.write_bytes(fetch_bytes(url, timeout=30))
     shims = root / "shims"
     shims.mkdir(exist_ok=True)
     (shims / "micropython.py").write_text("def const(x):\n    return x\n")
