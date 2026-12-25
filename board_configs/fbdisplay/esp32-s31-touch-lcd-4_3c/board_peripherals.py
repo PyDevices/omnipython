@@ -476,15 +476,41 @@ def _slot_held(error):
     return None
 
 
+# A reset never cuts the card's power, so a card left in a bad state stays bad
+# through a soft reset, machine.reset() and a flash, and its first reads come
+# back as zeros. The first sdcard() of a session power-cycles it. Cutting
+# power with the bus pins still driven doesn't work: the host's pads feed the
+# card through its inputs, so they go to inputs first. Later calls skip the
+# cycle, which would kill a card that is still open; a soft reload resets this.
+_SD_CYCLED = False
+
+
+def _sd_power_cycle():
+    global _SD_CYCLED
+    from machine import Pin
+    from time import sleep_ms
+
+    _SD_CYCLED = True
+    Pin(_SD_POWER, Pin.OUT, value=1)
+    for pin in range(20, 26):  # D0-D3, CLK, CMD
+        Pin(pin, Pin.IN, pull=None)
+    sleep_ms(50)
+    Pin(_SD_POWER, Pin.OUT, value=0)
+    sleep_ms(20)
+
+
 def sdcard():
     """The microSD slot over 4-bit SDIO (``machine.SDCard`` slot 0).
 
-    The card's power switch is switched on first. Mount it yourself::
+    The first call in a session power-cycles the card, so a card that was
+    stuck before a reset or a flash starts clean. Mount it yourself::
 
         os.mount(board_config.sdcard, "/sd")
     """
     from machine import Pin, SDCard
 
+    if not _SD_CYCLED:
+        _sd_power_cycle()
     Pin(_SD_POWER, Pin.OUT, value=0)
     try:
         return SDCard(slot=0, width=4)
