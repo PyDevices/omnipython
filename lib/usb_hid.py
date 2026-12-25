@@ -200,6 +200,15 @@ class _HIDInterface(HIDInterface or object):
         self._tx = bytearray(in_max + 1)
         self._txv = memoryview(self._tx)
 
+    def desc_cfg(self, desc, itf_num, ep_num, strs):
+        # usb.device builds the descriptor twice, and usb-device-hid leaves
+        # `protocol` at 1 (report protocol) after each build. Built with 1,
+        # the interface reads as a boot keyboard, and a host that takes it
+        # for one switches it to boot protocol, which drops the report ID.
+        # None of these devices is a boot device, so build with 0 each time.
+        self.protocol = 0
+        return super().desc_cfg(desc, itf_num, ep_num, strs)
+
     def _send(self, report_id, report):
         # Wait for the last report to go before refilling the one buffer:
         # the transfer reads it until the host has it.

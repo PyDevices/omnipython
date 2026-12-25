@@ -43,6 +43,21 @@ class FakeHIDInterface:
     def submit_xfer(self, ep, data):
         self.sent.append(bytes(data))
 
+    def desc_cfg(self, desc, itf_num, ep_num, strs):
+        # As usb-device-hid writes it: the interface's protocol is its boot
+        # protocol until the descriptor is built, and the report protocol
+        # (1) after, which a second build then reads as a boot keyboard.
+        desc.interface(itf_num, 1, 3, 0 if self.protocol == 0 else 1, self.protocol, 0)
+        self.protocol = 1
+
+
+class FakeDescriptor:
+    def __init__(self):
+        self.interfaces = []
+
+    def interface(self, *fields):
+        self.interfaces.append(fields)
+
 
 def _load():
     micropython = types.ModuleType("micropython")
@@ -156,6 +171,19 @@ class DeviceShapeTests(unittest.TestCase):
         self.assertEqual(itf.sent[0][0], 4)
         self.assertEqual(len(itf.sent[0]), 8)
         self.assertEqual(itf.sent[1], bytes((5, 0)) + struct.pack("<HH", 100, 200))
+
+    def test_the_interface_is_not_a_boot_keyboard_however_often_the_descriptor_is_built(self):
+        usb_hid = self.usb_hid
+        itf = usb_hid.interface((usb_hid.Device.GAMEPAD,))
+        itf.protocol = 0    # as the interface starts, before any descriptor is built
+        desc = FakeDescriptor()
+        # usb.device builds the configuration twice: once to size it, once to send it.
+        itf.desc_cfg(desc, 0, 0, [])
+        itf.desc_cfg(desc, 2, 1, [])
+        for _, _, _, subclass, protocol, _ in desc.interfaces:
+            self.assertEqual((subclass, protocol), (0, 0), "no boot subclass, so no host takes it for a keyboard")
+        usb_hid.Device.GAMEPAD.send_report(bytes(7))
+        self.assertEqual(itf.sent[-1][0], 4, "the report goes out with its ID once the host is on report protocol")
 
     def test_bledevs_gamepad_helper_drives_the_usb_gamepad_too(self):
         from bledev.hid_gamepad import Gamepad
