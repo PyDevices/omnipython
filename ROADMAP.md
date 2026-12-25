@@ -65,6 +65,9 @@ with each kind of peripheral described honestly by its role.
 - One concurrency model: library code runs as asyncio tasks, stepped in the
   background by a multimer timer, so the REPL answers while they run. Library
   modules stop starting threads, `endpointkit.providers.wifi` first.
+- LVGL apps keep their pace through an automatic garbage collection. Today
+  `appdev.lvgl.event_loop` waits as long as a slow pass took, so one 54 ms
+  collection on an ESP32-S3's PSRAM heap can double the gap between passes.
 
 ## Wi-Fi
 
