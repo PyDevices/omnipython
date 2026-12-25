@@ -2,7 +2,7 @@
   "board": "um_feathers3",
   "runs": [
     {
-      "hardware": "Unexpected Maker FeatherS3 (ESP32-S3, 16 MB flash, no PSRAM), Adafruit 3.5in PiTFT FeatherWing fitted but not driven",
+      "hardware": "Unexpected Maker FeatherS3 (ESP32-S3, 16 MB flash, firmware built without PSRAM), Adafruit 3.5in TFT FeatherWing fitted but not driven",
       "firmware": "micropython 1.30.0 (Generic ESP32S3 module with ESP32-S3), v1.30.0-preview.395.gced2dfa37c on 2026-12-24",
       "date": "2026-12-24",
       "smoke": "passed",
