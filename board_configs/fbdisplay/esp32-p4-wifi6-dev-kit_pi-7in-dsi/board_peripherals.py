@@ -521,9 +521,18 @@ def ethernet():
     """The RJ45 port: an IP101 PHY at address 1 on the P4's RMII EMAC.
 
     The PHY supplies the 50 MHz reference clock on GPIO50.
+
+    GPIO35 is the BOOT button and also RMII TXD1, so this withdraws the
+    ``boot_button`` role for the rest of the run.
     """
     import network
     from machine import Pin
+
+    boarddev.withdraw_role(
+        sys.modules[__name__],
+        "boot_button",
+        "GPIO35 is the Ethernet PHY's TXD1 now, so the BOOT button can't be read",
+    )
 
     return network.LAN(
         mdc=Pin(31),
@@ -568,7 +577,7 @@ def ble():
 def boot_button():
     """The BOOT button (GPIO35, low when pressed): a strap at reset, a plain
     input once the board is running. GPIO35 is also RMII TXD1, so don't use
-    the button and ``ethernet`` together."""
+    the button and ``ethernet`` together: ``ethernet`` withdraws this role."""
     from machine import Pin
 
     return Pin(_BOOT, Pin.IN, Pin.PULL_UP)

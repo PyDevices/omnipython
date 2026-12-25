@@ -250,11 +250,11 @@ def bind_lazy(ns, peripherals_mod):
     light = getattr(peripherals_mod, "STATUS_LIGHT", None)
     if light is not None:
         status_light(light)
-    roles = peripherals_mod.PERIPHERALS
     factory_roles = frozenset(getattr(peripherals_mod, "FACTORY_ROLES", ()))
 
     def __getattr__(name):
-        if name not in roles:
+        # Read live: `withdraw_role` takes a name out of PERIPHERALS later.
+        if name not in peripherals_mod.PERIPHERALS:
             raise AttributeError("module has no attribute {!r}".format(name))
         factory = getattr(peripherals_mod, name)
         if name in factory_roles:
@@ -266,13 +266,53 @@ def bind_lazy(ns, peripherals_mod):
 
     def __dir__():
         names = list(ns.keys())
-        for role in roles:
+        for role in peripherals_mod.PERIPHERALS:
             if role not in ns:
                 names.append(role)
         return sorted(names)
 
     ns["__getattr__"] = __getattr__
     ns["__dir__"] = __dir__
+
+
+def withdraw_role(peripherals_mod, name, reason):
+    """Take role *name* away from the board, for every caller, for the rest of the run.
+
+    Call it when something a board does makes a role unsafe to use. The
+    ESP32-P4 dev kit's ``ethernet`` takes GPIO35, which is also the BOOT
+    button, so it withdraws ``boot_button``. Afterwards:
+
+    - *name* is out of ``PERIPHERALS``, so ``Board.has(name)`` is false,
+      ``Board.get(name)`` is None and ``board_config.name`` raises
+      ``AttributeError``. Code that looks for a role never finds it.
+    - A button object already handed out stops delivering interrupts.
+    - ``board_peripherals.name()`` raises ``RuntimeError`` saying *reason*,
+      so code that calls the factory directly fails instead of reading a
+      pin that now belongs to something else.
+
+    Withdrawing a role that is already gone does nothing.
+
+    Args:
+        peripherals_mod: The board's ``board_peripherals`` module.
+        name: The role to withdraw.
+        reason: Why, in a sentence, for the error a direct caller gets.
+    """
+    import sys
+
+    if name not in peripherals_mod.PERIPHERALS:
+        return
+
+    def withdrawn(*args, **kwargs):
+        raise RuntimeError(reason)
+
+    config = sys.modules.get("board_config")
+    handed_out = config.__dict__.pop(name, None) if config is not None else None
+    peripherals_mod.PERIPHERALS = frozenset(peripherals_mod.PERIPHERALS) - frozenset((name,))
+    if config is not None and hasattr(config, "PERIPHERALS"):
+        config.PERIPHERALS = frozenset(config.PERIPHERALS) - frozenset((name,))
+    setattr(peripherals_mod, name, withdrawn)
+    if handed_out is not None and hasattr(handed_out, "irq"):
+        handed_out.irq(handler=None)
 
 
 # The module constant each audio role publishes its capability as, beside

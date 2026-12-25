@@ -28,6 +28,10 @@ def bind_lazy(ns: dict[str, Any], peripherals_mod: ModuleType) -> None:
     """Install module `__getattr__` / `__dir__` on `ns` for lazy roles."""
     ...
 
+def withdraw_role(peripherals_mod: ModuleType, name: str, reason: str) -> None:
+    """Take role `name` away from the board, for every caller, for the rest of the run."""
+    ...
+
 def replace_role(peripherals_mod: ModuleType, name: str, role: Any) -> None:
     """Put `role` in place of the board's `name` role, for every caller."""
     ...
