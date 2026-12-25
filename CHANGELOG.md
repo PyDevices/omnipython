@@ -1,3 +1,8 @@
+## v0.10.0rc57 (2026-12-25)
+
+- pgzrun: claim Python 3.6 so games that check for it start (#1668)
+- CI: check a Release pull request's version and changelog (#1663)
+
 ## v0.10.0rc56 (2026-12-25)
 
 - gamekit: load and scale pictures natively where pngio and pygraphics can (#1656)
