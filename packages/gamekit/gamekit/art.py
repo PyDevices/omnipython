@@ -45,6 +45,17 @@ if sys.implementation.name == "cpython":
 from .canvas import Bitmap, _cost, _drop_opaque_alpha, _variants
 from .resources import Folder, read_bytes
 
+# A newer `pngio` writes a PNG's opacity in the pass that writes its colour. An older one refuses
+# the keyword before it looks for an open image.
+_DECODES_ALPHA = False
+if pngio is not None:
+    try:
+        pngio.PngDecoder().decode(bytearray(0), alpha=None)
+    except TypeError:
+        pass
+    except RuntimeError:
+        _DECODES_ALPHA = True
+
 # A rotated picture is made once per this many degrees and reused.
 ROTATION_STEP = 3
 
@@ -114,9 +125,9 @@ def _row_values(row, width, depth, channels):
 def png_alpha(data, width, height):
     """Read a PNG's transparency, one byte a pixel, or None if it has none.
 
-    ``pngio`` gives colour only. This walks the file's own chunks for the alpha channel of an
-    RGBA or grey-with-alpha picture, the ``tRNS`` table of a palette picture of any depth, and
-    the ``tRNS`` colour key of an RGB or grey picture.
+    For a ``pngio`` that gives colour only. This walks the file's own chunks for the alpha
+    channel of an RGBA or grey-with-alpha picture, the ``tRNS`` table of a palette picture of
+    any depth, and the ``tRNS`` colour key of an RGB or grey picture.
 
     Args:
         data (bytes): The whole PNG file.
@@ -524,8 +535,14 @@ def load_png(data):
     dec = pngio.PngDecoder()
     w, h = dec.open(data)
     pix = bytearray(w * h * 2)
-    dec.decode(pix)
-    return Bitmap(w, h, pix, _drop_opaque_alpha(png_alpha(data, w, h)))
+    if _DECODES_ALPHA and data[24] <= 8:  # 16 bits a channel only opens on a desktop
+        # A grey, RGB or palette file with no tRNS chunk is opaque: don't make a plane to fill.
+        alpha = bytearray(w * h) if data[25] in (4, 6) or b"tRNS" in data else None
+        dec.decode(pix, alpha=alpha)
+    else:
+        dec.decode(pix)
+        alpha = png_alpha(data, w, h)
+    return Bitmap(w, h, pix, _drop_opaque_alpha(alpha))
 
 
 def load_jpeg(data):

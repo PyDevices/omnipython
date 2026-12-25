@@ -2163,6 +2163,30 @@ def filtered_png(width, height, kind, rows, first):
     return out + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b"")
 
 
+def grey_key_png(depth):
+    """Two grey pixels, the first of them the file's transparent colour."""
+    key = ((1 << depth) - 1) // 3
+    size = (2 * depth + 7) // 8
+    row = ((key << depth | key + 1) << (size * 8 - 2 * depth)).to_bytes(size, "big")
+
+    def chunk(tag, data):
+        body = tag + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    out = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 1, depth, 0, 0, 0, 0))
+    return out + chunk(b"tRNS", struct.pack(">H", key)) + chunk(b"IDAT", zlib.compress(b"\x00" + row)) + chunk(b"IEND", b"")
+
+
+def nearest_pixel(buf, w, h, new_w, new_h, bytes_per_pixel):
+    """What ``pygraphics.scale_buffer`` returns, a pixel at a time."""
+    out = bytearray()
+    for y in range(new_h):
+        for x in range(new_w):
+            at = (y * h // new_h * w + x * w // new_w) * bytes_per_pixel
+            out += buf[at:at + bytes_per_pixel]
+    return out
+
+
 def alpha_cases():
     """``(png, width, height, alpha)`` for both kinds, with each filter taking a turn on the first row."""
     import random
@@ -2283,6 +2307,55 @@ class AlphaPng(unittest.TestCase):
             for case, (data, width, height, alpha) in enumerate(alpha_cases()):
                 with self.subTest(case):
                     self.assertEqual(bytes(art.png_alpha(data, width, height)), alpha)
+
+    def test_a_pngio_that_reads_alpha_gives_the_same_bitmaps(self):
+        art = gamekit.art
+        self.assertEqual(Path(art.pngio.__file__), ROOT / "utils" / "pngio.py")
+        self.assertTrue(art._DECODES_ALPHA)
+        rows = [[0, 1], [1, 0]]
+        pictures = [data for data, _w, _h, _alpha in alpha_cases()]
+        pictures += [palette_png(2, 2, depth, rows, [(1, 2, 3), (4, 5, 6)], trns)
+                     for depth in (1, 2, 4, 8) for trns in (None, [0, 200])]
+        pictures.append(rgb_key_png(2, 2, [[(10, 20, 30), (200, 0, 0)]] * 2, (10, 20, 30)))
+        pictures.append(png_bytes(2, 2, [[(200, 0, 0, 255)] * 2] * 2))  # opaque: no plane is kept
+        # A grey colour key is a raw sample, at every depth.
+        pictures += [grey_key_png(depth) for depth in (1, 2, 4, 8)]
+        for case, data in enumerate(pictures):
+            with self.subTest(case):
+                with patch.object(art, "png_alpha", side_effect=AssertionError("read the file twice")):
+                    new = art.load_png(data)
+                with patch.object(art, "_DECODES_ALPHA", False):
+                    old = art.load_png(data)
+                self.assertEqual((new.pix, new.alpha), (old.pix, old.alpha))
+        # 16 bits a channel stays with the reader that matches the whole key.
+        deep = grey_key_png(16)
+        self.assertEqual(list(art.load_png(deep).alpha), [0, 255])
+
+    def test_scaling_is_the_same_when_pygraphics_resizes(self):
+        import random
+
+        canvas = gamekit.canvas
+        rng = random.Random(7)
+        resize = getattr(pygraphics, "scale_buffer", None) or nearest_pixel
+        calls = []
+
+        def spy(buf, w, h, new_w, new_h, bytes_per_pixel):
+            calls.append(bytes_per_pixel)
+            return resize(buf, w, h, new_w, new_h, bytes_per_pixel)
+
+        for plane in (True, False):
+            pix = bytearray(rng.randrange(256) for _ in range(13 * 9 * 2))
+            alpha = bytearray(rng.choice((0, 255)) for _ in range(13 * 9)) if plane else None
+            bm = Bitmap(13, 9, pix, alpha)
+            for size in ((1, 1), (5, 4), (13, 8), (40, 27), (12.7, 30.2)):
+                with self.subTest(plane=plane, size=size):
+                    with patch.object(canvas, "_scale_buffer", None):
+                        want = bm.scaled(*size)
+                    del calls[:]
+                    with patch.object(canvas, "_scale_buffer", spy):
+                        got = bm.scaled(*size)
+                    self.assertEqual((got.w, got.h, got.pix, got.alpha), (want.w, want.h, want.pix, want.alpha))
+                    self.assertEqual(calls, [2, 1] if plane else [2])
 
     def test_a_32_bit_bmp_with_all_zero_alpha_is_opaque(self):
         bm = gamekit.art.load_bmp(bmp_bytes(3, 3, 32, lambda x, y: (200, 10, 10, 0)))

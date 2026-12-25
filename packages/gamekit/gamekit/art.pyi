@@ -12,8 +12,8 @@ ROTATION_STEP: int
 def png_alpha(data, width, height):
     """Read a PNG's transparency, one byte a pixel, or None if it has none.
 
-    ``pngio`` gives colour only. This walks the file's own chunks for the alpha channel of an
-    8-bit RGBA, grey-with-alpha or palette-with-``tRNS`` picture.
+    For a ``pngio`` that gives colour only. This walks the file's own chunks for the alpha
+    channel of an 8-bit RGBA, grey-with-alpha or palette-with-``tRNS`` picture.
 
     Args:
         data (bytes): The whole PNG file.

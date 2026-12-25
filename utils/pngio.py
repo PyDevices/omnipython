@@ -15,6 +15,7 @@ truncation, as the C module does, so a round trip is exact.
 """
 
 import io
+import sys
 
 try:
     from PIL import Image, ImageChops
@@ -92,6 +93,7 @@ class PngDecoder:
     def __init__(self):
         self._image = None
         self._size = None
+        self._depth = 8
 
     @property
     def width(self):
@@ -127,10 +129,25 @@ class PngDecoder:
             raise ValueError("pngio: not a PNG") from None
         self._image = im
         self._size = im.size
+        self._depth = data[24]
         return im.size
 
-    def decode(self, target, x=0, y=0, *, stride=None):
-        """Native-order RGB565 into ``target``, the image's top-left at (x, y)."""
+    def _opacity(self):
+        """The open image's opacity: its alpha channel, or what its tRNS chunk makes transparent."""
+        im = self._image
+        key = im.info.get("transparency")
+        if self._depth < 8 and im.mode in ("1", "L") and isinstance(key, int):
+            # Pillow widens grey samples to 8 bits but leaves the key as the file has it
+            key *= 255 // ((1 << self._depth) - 1)
+            return im.convert("L").point(lambda v: 0 if v == key else 255)
+        return im.convert("RGBA").getchannel("A")
+
+    def decode(self, target, x=0, y=0, *, stride=None, alpha=None):
+        """Native-order RGB565 into ``target``, the image's top-left at (x, y).
+
+        With ``alpha``, a byte a pixel placed the same way, each pixel's opacity
+        goes there too.
+        """
         if self._image is None:
             raise RuntimeError("decode() without open()")
         w, h = self._size
@@ -139,12 +156,24 @@ class PngDecoder:
             raise ValueError("the image doesn't fit across the target at that x and stride")
         out = memoryview(target).cast("B")
         need = ((y + h - 1) * stride + x + w) * 2
+        if need > sys.maxsize:
+            raise ValueError("y and stride put the image beyond any buffer")
         if out.nbytes < need:
             raise ValueError("target has %d bytes; %dx%d at (%d, %d) with stride %d needs %d"
                              % (out.nbytes, w, h, x, y, stride, need))
+        opacity = None
+        if alpha is not None:
+            if self._depth > 8:
+                # Pillow drops the low bytes, which a transparent colour is matched on
+                raise ValueError("pngio: alpha needs 8 bits or fewer a channel")
+            opacity = memoryview(alpha).cast("B")
+            if opacity.nbytes < need // 2:
+                raise ValueError("alpha has %d bytes; %dx%d at (%d, %d) with stride %d needs %d"
+                                 % (opacity.nbytes, w, h, x, y, stride, need // 2))
         try:
             # the pixels are read here, as the C module inflates them in decode()
             rgb = self._image.convert("RGB")
+            a = None if opacity is None else self._opacity().tobytes()
         except Exception:
             self._image = None
             raise ValueError("pngio: PNG image data is corrupt") from None
@@ -155,6 +184,8 @@ class PngDecoder:
         px = Image.merge("LA", (lo, hi)).tobytes()
         row = w * 2
         for j in range(h):
-            at = ((y + j) * stride + x) * 2
-            out[at:at + row] = px[j * row:(j + 1) * row]
+            at = (y + j) * stride + x
+            out[at * 2:at * 2 + row] = px[j * row:(j + 1) * row]
+            if opacity is not None:
+                opacity[at:at + w] = a[j * w:(j + 1) * w]
         self._image = None

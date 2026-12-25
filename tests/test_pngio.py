@@ -11,6 +11,7 @@ without Pillow gets.
 """
 
 import importlib
+import io
 import sys
 import unittest
 
@@ -54,6 +55,23 @@ class RoundTrip(unittest.TestCase):
                 on = (mono[y * 2 + (x >> 3)] >> (7 - (x & 7))) & 1
                 pixel = back[2 * (y * w + x)] | back[2 * (y * w + x) + 1] << 8
                 self.assertEqual(pixel, 0xFFFF if on else 0, (x, y))
+
+    def test_alpha_lands_where_the_pixels_do(self):
+        import pngio
+        from PIL import Image
+
+        out = io.BytesIO()
+        Image.frombytes("LA", (2, 2), bytes((9, 0, 9, 64, 9, 128, 9, 255))).save(out, "PNG")
+        d = pngio.PngDecoder()
+        d.open(out.getvalue())
+        pix, alpha = bytearray(5 * 4 * 2), bytearray(b"\x5a" * 20)
+        with self.assertRaisesRegex(ValueError, "alpha has 12 bytes"):
+            d.decode(pix, 1, 1, stride=5, alpha=bytearray(12))
+        self.assertEqual(pix, bytearray(40))  # refused before anything was written
+        d.decode(pix, 1, 1, stride=5, alpha=alpha)
+        want = bytearray(b"\x5a" * 20)
+        want[6:8], want[11:13] = bytes((0, 64)), bytes((128, 255))
+        self.assertEqual(alpha, want)
 
     def test_decode_needs_open(self):
         import pngio
