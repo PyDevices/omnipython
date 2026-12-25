@@ -1,3 +1,8 @@
+## v0.10.0rc59 (2026-12-25)
+
+- tests: retry pinned adafruit fetches on transient 5xx and 429 (#1679)
+- rp2040-touch-lcd-1.28: tested on Waveshare RP2040-Touch-LCD-1.28 (#1678)
+
 ## v0.10.0rc58 (2026-12-25)
 
 - P4 dev kit, KeDei 5": a pixel clock its one DSI lane can carry (#1673)
