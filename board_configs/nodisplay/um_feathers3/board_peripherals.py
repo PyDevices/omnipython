@@ -27,8 +27,8 @@ package.
 Checked on a FeatherS3 with nothing on the STEMMA QT port: Home on a
 RemoteDisplay, and each role below answers. A scan of the I2C bus (hardware
 and software, at 10, 100 and 400 kHz) finds no device. An Adafruit 3.5 inch
-PiTFT FeatherWing was fitted but not driven, and none of its touch chips
-answered on I2C (0x41, 0x48). Not checked yet: the Boot button pressed by
+TFT FeatherWing was fitted but not driven; its STMPE610 touch chip answers on
+the SPI bus with CS on GPIO38 (chip ID 0x0811). Not checked yet: the Boot button pressed by
 hand, a device on the STEMMA QT port, and the battery with a cell attached.
 """
 
