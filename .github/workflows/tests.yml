@@ -16,6 +16,8 @@ on:
       - 'board_configs/**'
       # The package library builder and what it reads.
       - 'tools/libbuild.py'
+      - 'tools/mark_tested.py'
+      - 'tools/smoke/**'
       - 'lib-lock.json'
       - 'mip-split.toml'
       # test_desktop_publication asserts this file lists every source under
@@ -51,6 +53,8 @@ on:
       - 'board_configs/**'
       # The package library builder and what it reads.
       - 'tools/libbuild.py'
+      - 'tools/mark_tested.py'
+      - 'tools/smoke/**'
       - 'lib-lock.json'
       - 'mip-split.toml'
       # test_desktop_publication asserts this file lists every source under
@@ -469,3 +473,15 @@ jobs:
           OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
         timeout-minutes: 5
         run: python -m unittest discover -s tests -p 'test_multimer_exit.py' -v
+
+      - name: board_smoke on MicroPython
+        working-directory: omnipython
+        env:
+          OMNIPYTHON_MICROPYTHON: >-
+            ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
+          OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
+          # One check imports audiodev on CPython, which imports endpointkit;
+          # this job installs no packages.
+          PYTHONPATH: packages/endpointkit
+        timeout-minutes: 5
+        run: python -m unittest discover -s tests -p 'test_board_smoke.py' -v
