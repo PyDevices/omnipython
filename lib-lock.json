@@ -15,7 +15,7 @@
   "pinned": {
     "pygraphics": {
       "repository": "PyDevices/pygraphics",
-      "ref": "v0.3.1rc6",
+      "ref": "v0.3.1rc7",
       "description": "Pure-Python pygraphics for MicroPython/CircuitPython/CPython (FrameBuffer, Draw, fonts); import as pygraphics",
       "deps": ["pngio"]
     },
@@ -105,7 +105,7 @@
     },
     "applibs": {
       "repository": "PyDevices/apps",
-      "ref": "v0.2.1rc39",
+      "ref": "v0.2.1rc41",
       "description": "Every library the apps share; each is a package of its own too",
       "bundle": true,
       "apps": "apps",
