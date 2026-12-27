@@ -13,6 +13,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 import unittest.mock
 import wave
@@ -3179,6 +3180,10 @@ class FileVoices(unittest.TestCase):
         self.assertEqual(self.engine._feeds, {})
 
 
+# A speaker capability that takes any rate.
+ANY_RATE = types.SimpleNamespace(rates=None)
+
+
 class SpeakerChoice(unittest.TestCase):
     """The board's own speaker is used when it can play a mixer, else the computer's (omnipython#1684)."""
 
@@ -3188,7 +3193,7 @@ class SpeakerChoice(unittest.TestCase):
         from gamekit import audio
 
         engine = audio._Engine()
-        host = unittest.mock.Mock()
+        host = unittest.mock.Mock(capability=ANY_RATE)
         fake_sys = unittest.mock.Mock()
         fake_sys.implementation.name = implementation
         with (
@@ -3200,7 +3205,10 @@ class SpeakerChoice(unittest.TestCase):
         return engine, host
 
     def board(self, roles=("audio_out",), **attrs):
-        return unittest.mock.Mock(spec=["PERIPHERALS", *roles, *attrs], PERIPHERALS=frozenset(roles), **attrs)
+        board = unittest.mock.Mock(spec=["PERIPHERALS", *roles, *attrs], PERIPHERALS=frozenset(roles), **attrs)
+        if "audio_out" in roles:
+            board.audio_out.capability = ANY_RATE
+        return board
 
     def test_a_board_speaker_is_picked(self):
         board = self.board()
@@ -3232,6 +3240,117 @@ class SpeakerChoice(unittest.TestCase):
         engine, _ = self.open_on(board)
         self.assertIsNone(engine.out)
         self.assertIs(engine.error, board.audio_out.side_effect)
+
+
+class SixteenKilohertzSpeaker(unittest.TestCase):
+    """A speaker that offers only 16 kHz still gets sound (omnipython#1688)."""
+
+    def setUp(self):
+        import audiodev
+        from gamekit import audio
+
+        self.audio = audio
+        self.opened = []
+        capability = audiodev.AudioCapability(
+            audiodev.AudioFormat(16000, 2, 16), rates=(16000,), channels=(1, 2),
+        )
+
+        def open_speaker(fmt=None):
+            # The real refusal: an unlisted rate raises, as it does on a board.
+            audiodev.negotiate(capability, fmt)
+            self.opened.append(fmt)
+            return unittest.mock.Mock(pumped=False)
+
+        self.board = types.SimpleNamespace(
+            PERIPHERALS=frozenset(["audio_out"]),
+            AUDIO_OUT=capability,
+            audio_out=audiodev.AudioFactory(open_speaker, capability),
+        )
+        self.engine = audio._Engine()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        for each in (
+            patch.dict(sys.modules, {"board_peripherals": self.board}),
+            patch.object(audio, "engine", self.engine),
+            # Notes made at one rate must not leak into a test at another.
+            patch.object(audio.tone, "_cache", {}),
+        ):
+            each.start()
+            self.addCleanup(each.stop)
+
+    def need_mixer(self):
+        try:
+            import audiocore  # noqa: F401
+            import audiomixer  # noqa: F401
+            import audiospeed  # noqa: F401
+        except ImportError as exc:
+            self.skipTest(str(exc))
+
+    def read(self):
+        import audiocore
+
+        _, block = audiocore.get_buffer(self.engine.mixer)
+        return memoryview(block).cast("B").cast("h")
+
+    def test_the_speaker_opens_at_the_rate_it_offers(self):
+        mixer = unittest.mock.Mock()
+        with patch.dict(sys.modules, {"audiomixer": mixer}):
+            self.assertTrue(self.engine.ensure(), self.engine.error)
+        self.assertIsNone(self.engine.error)
+        self.assertEqual(self.engine.rate, 16000)
+        self.assertEqual(mixer.Mixer.call_args.kwargs["sample_rate"], 16000)
+        self.assertEqual([fmt.rate for fmt in self.opened], [16000])
+
+    def test_a_speaker_with_any_rate_or_44100_keeps_44100(self):
+        for rates in (None, (16000, 44100, 48000)):
+            with self.subTest(rates=rates):
+                opener = types.SimpleNamespace(capability=types.SimpleNamespace(rates=rates))
+                self.assertEqual(self.audio._rate_offered(opener), 44100)
+        self.assertEqual(self.audio._rate_offered(object()), 44100)
+
+    def test_the_nearest_offered_rate_is_picked(self):
+        opener = types.SimpleNamespace(capability=types.SimpleNamespace(rates=(8000, 16000, 48000)))
+        self.assertEqual(self.audio._rate_offered(opener), 48000)
+
+    def test_a_wav_and_a_tone_are_made_at_that_rate(self):
+        self.need_mixer()
+        gamekit.sounds.set_base(str(make_game_dir(self.tmp.name)))
+        # 100 ms at 16 kHz is 1600 frames of two samples, even when asked before the speaker is open.
+        self.assertAlmostEqual(gamekit.sounds.beep.get_length(), 0.1, places=3)
+        self.assertEqual(self.engine.rate, 16000)
+        self.assertEqual(len(gamekit.sounds.beep._wav()), 1600 * 2)
+        note = gamekit.tone.create("A4", 0.1)
+        self.assertEqual(len(note._pcm), 1600 * 2)
+        note.play()
+        self.assertTrue(self.engine.mixer.voice[1].playing)
+        self.assertTrue(any(self.read()))
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg generates the test clips")
+    def test_compressed_files_are_converted_to_the_mixer_rate(self):
+        self.need_mixer()
+        base = make_game_dir(self.tmp.name)
+        gamekit.sounds.set_base(str(base))
+        for ext in ("ogg", "mp3"):
+            with self.subTest(format=ext):
+                path = base / "sounds" / f"tick_{ext}.{ext}"
+                subprocess.run(
+                    ["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                     "sine=frequency=440:sample_rate=44100:duration=0.3", "-ac", "2", str(path)],
+                    check=True, timeout=15,
+                )
+                getattr(gamekit.sounds, path.stem).play()
+                frames = 0
+                heard = False
+                for _ in range(200):
+                    pcm = self.read()
+                    frames += len(pcm) // 2
+                    heard |= any(pcm)
+                    if not self.engine.mixer.voice[1].playing:
+                        break
+                self.assertTrue(heard)
+                # 0.3 s is 4800 frames at 16 kHz and 13,230 at 44.1 kHz; MP3 adds some padding.
+                self.assertGreater(frames, 4000)
+                self.assertLess(frames, 6500)
 
 
 class MicroPythonGame(unittest.TestCase):

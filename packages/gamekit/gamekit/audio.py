@@ -14,6 +14,7 @@ import sys
 
 from .resources import Folder, read_bytes
 
+# The rate gamekit mixes at when the speaker offers it, and the rate Ogg and MP3 files must have.
 RATE = 44100
 CHANNELS = 2
 VOICES = 8
@@ -37,6 +38,7 @@ class _Engine:
 
     def __init__(self):
         self.enabled = True
+        self.rate = RATE  # what the mixer runs at: RATE, or the nearest rate the speaker offers
         self.error = None
         self._tried = False
         self.out = None
@@ -70,9 +72,10 @@ class _Engine:
                 and sys.implementation.name != "circuitpython"
             )
             open_out = board.audio_out if plays_mixer else audiodev.auto.audio_out
-            self.out = open_out(audiodev.AudioFormat(RATE, CHANNELS, 16))
+            self.rate = _rate_offered(open_out)
+            self.out = open_out(audiodev.AudioFormat(self.rate, CHANNELS, 16))
             self.mixer = audiomixer.Mixer(
-                voice_count=VOICES, sample_rate=RATE, channel_count=CHANNELS,
+                voice_count=VOICES, sample_rate=self.rate, channel_count=CHANNELS,
                 bits_per_sample=16, samples_signed=True,
             )
             # Register the empty mixer before a file-backed voice joins the graph.
@@ -82,8 +85,8 @@ class _Engine:
             if self._output_hold is not None:
                 self.out.pause()
         except (ImportError, OSError, ValueError) as exc:
-            # No audio library or backend, no device to open, or a speaker that can't play
-            # 44.1 kHz: play silently.
+            # No audio library or backend, no device to open, or a speaker that won't open: play
+            # silently.
             self.error = exc
             self.out = None
             self.mixer = None
@@ -155,12 +158,22 @@ class _Engine:
         self.halt(index)
         voice = self.mixer.voice[index]
         if self._pump is None or self._pump.pumpable(sample):
-            voice.play(sample, loop=loop)
+            voice.play(self._at_mixer_rate(sample), loop=loop)
             return
         feed = self._pump.Prefetch(sample, loop=loop, min_bytes=_FILE_AHEAD)
         feed.service()
-        voice.play(feed.ring)
-        self._feeds[index] = [feed, None]
+        # The ring holds the file's own rate; the mixer plays it through a converter.
+        resampler = self._at_mixer_rate(feed.ring)
+        voice.play(resampler)
+        self._feeds[index] = [feed, None, resampler if resampler is not feed.ring else None]
+
+    def _at_mixer_rate(self, sample):
+        """Return ``sample``, or a converter around it when its rate isn't the mixer's."""
+        if getattr(sample, "sample_rate", self.rate) == self.rate:
+            return sample
+        import audiospeed
+
+        return audiospeed.Resampler(sample)
 
     def halt(self, index):
         """Stop voice ``index`` and let go of what was feeding it."""
@@ -170,6 +183,8 @@ class _Engine:
     def _release(self, index):
         fed = self._feeds.pop(index, None)
         if fed is not None:
+            if fed[2] is not None:
+                fed[2].deinit()
             fed[0].deinit()
             fed[0].sample.deinit()
 
@@ -227,6 +242,17 @@ class _Engine:
             self.halt(index)
 
 
+def _rate_offered(open_out):
+    """Return the rate to mix at: ``RATE`` if the speaker takes it, else the nearest it offers.
+
+    A speaker whose capability lists no rates (``None``) takes any.
+    """
+    rates = getattr(getattr(open_out, "capability", None), "rates", None)
+    if not rates or RATE in rates:
+        return RATE
+    return min(rates, key=lambda rate: abs(rate - RATE))
+
+
 def _threaded_pump():
     """Return ``audiodev.pump`` if it pulls samples on a thread of its own, or None."""
     try:
@@ -267,8 +293,9 @@ def _zeros(count):
     return array.array("h", bytes(count * 2))
 
 
-def pcm_for_mixer(rate, channels, bits, body):
-    """Convert PCM bytes to 16-bit stereo at the mixer's rate; returns an ``array('h')``."""
+def pcm_for_mixer(rate, channels, bits, body, target=None):
+    """Convert PCM bytes to 16-bit stereo at ``target`` Hz, default the mixer's; returns an ``array('h')``."""
+    target = engine.rate if target is None else target
     if channels not in (1, 2):
         raise ValueError("only mono and stereo WAV files are supported")
     if bits == 8:
@@ -280,12 +307,12 @@ def pcm_for_mixer(rate, channels, bits, body):
     else:
         raise ValueError("only 8 and 16 bit WAV files are supported")
     frames = len(samples) // channels
-    if rate == RATE and channels == 2:
+    if rate == target and channels == 2:
         return samples[:frames * 2]
-    count = frames if rate == RATE else frames * RATE // rate
+    count = frames if rate == target else frames * target // rate
     out = _zeros(count * 2)
     for i in range(count):
-        at = i if rate == RATE else min(frames - 1, i * rate // RATE)
+        at = i if rate == target else min(frames - 1, i * rate // target)
         if channels == 1:
             out[2 * i] = out[2 * i + 1] = samples[at]
         else:
@@ -306,7 +333,7 @@ def _repeat(pcm, times):
 def _sample_from_pcm(pcm):
     import audiocore
 
-    return audiocore.RawSample(pcm, sample_rate=RATE, channel_count=CHANNELS)
+    return audiocore.RawSample(pcm, sample_rate=engine.rate, channel_count=CHANNELS)
 
 
 class Sound:
@@ -326,6 +353,7 @@ class Sound:
         self._length = None
 
     def _wav(self):
+        engine.ensure()  # the speaker decides the rate the sound is made at
         if self._pcm is None:
             rate, channels, bits, body = _parse_wav(read_bytes(self.path))
             self._pcm = pcm_for_mixer(rate, channels, bits, body)
@@ -335,7 +363,7 @@ class Sound:
         """Return the sound's length in seconds, or None for a compressed file."""
         if self._stream:
             return None
-        return len(self._wav()) / (RATE * CHANNELS)
+        return len(self._wav()) / (engine.rate * CHANNELS)
 
     def get_volume(self):
         return self._volume
@@ -478,11 +506,13 @@ class Tone:
         key = (pitch, duration)
         sound = self._cache.get(key)
         if sound is None:
+            engine.ensure()  # the speaker decides the rate the note is made at
+            rate = engine.rate
             hz = note_hz(pitch)
-            frames = max(1, int(RATE * duration))
-            fade = min(frames // 2, RATE // 200)
+            frames = max(1, int(rate * duration))
+            fade = min(frames // 2, rate // 200)
             pcm = _zeros(frames * 2)
-            two_pi_over = 2 * math.pi * hz / RATE
+            two_pi_over = 2 * math.pi * hz / rate
             for i in range(frames):
                 level = 12000
                 if i < fade:
@@ -547,7 +577,7 @@ class Music:
         pcm = self._pcm
         loop = self._loop
         if offset > 0:
-            frame = int(offset * RATE) % (len(pcm) // 2)
+            frame = int(offset * engine.rate) % (len(pcm) // 2)
             pcm = pcm[frame * 2:]
             if loop:
                 # The rest of this round plays once, then `tick` starts the whole track looping.
@@ -567,9 +597,10 @@ class Music:
         self._length = None
         self._pcm = None
         if path.lower().endswith(".wav"):
+            engine.ensure()  # the speaker decides the rate the track is made at
             rate, channels, bits, body = _parse_wav(read_bytes(path))
             self._pcm = pcm_for_mixer(rate, channels, bits, body)
-            self._length = len(self._pcm) / (RATE * CHANNELS)
+            self._length = len(self._pcm) / (engine.rate * CHANNELS)
         self._launch()
         self._started = True
 
