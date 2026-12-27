@@ -139,7 +139,8 @@ def _binding_failed(exc):
             import traceback
 
             traceback.print_exception(exc, exc, tb, file=out)
-        return out.getvalue().count("File ") <= 1
+        frames = out.getvalue().count("File ")
+        return frames == 1 if frames else None
     except Exception:  # noqa: BLE001 - any failure here means "can't tell"
         return None
 
