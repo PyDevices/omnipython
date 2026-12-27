@@ -13,12 +13,13 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "packages" / "gamekit"))
+# `hooks` imports nothing of gamekit's, so it loads on its own, without the gamekit package
+# and the pygraphics it needs: CPython here and the MicroPython script below both rely on that.
+sys.path.insert(0, str(ROOT / "packages" / "gamekit" / "gamekit"))
 
+import hooks
 from _mprun import LIB, need_micropython, run
-from gamekit import hooks
 
-# `hooks` imports nothing of gamekit's, so a stock interpreter with no pygraphics runs it.
 SCRIPT = r"""
 import hooks
 
