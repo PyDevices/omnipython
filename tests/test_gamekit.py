@@ -3179,6 +3179,61 @@ class FileVoices(unittest.TestCase):
         self.assertEqual(self.engine._feeds, {})
 
 
+class SpeakerChoice(unittest.TestCase):
+    """The board's own speaker is used when it can play a mixer, else the computer's (omnipython#1684)."""
+
+    def open_on(self, board, implementation="micropython"):
+        """Run `ensure` with ``board`` as `board_peripherals`; return the engine and the host's factory."""
+        import audiodev.auto
+        from gamekit import audio
+
+        engine = audio._Engine()
+        host = unittest.mock.Mock()
+        fake_sys = unittest.mock.Mock()
+        fake_sys.implementation.name = implementation
+        with (
+            patch.dict(sys.modules, {"board_peripherals": board, "audiomixer": unittest.mock.Mock()}),
+            patch.object(audio, "sys", fake_sys),
+            patch.object(audiodev.auto, "audio_out", host),
+        ):
+            engine.ensure()
+        return engine, host
+
+    def board(self, roles=("audio_out",), **attrs):
+        return unittest.mock.Mock(spec=["PERIPHERALS", *roles, *attrs], PERIPHERALS=frozenset(roles), **attrs)
+
+    def test_a_board_speaker_is_picked(self):
+        board = self.board()
+        engine, host = self.open_on(board)
+        self.assertIsNone(engine.error)
+        self.assertIs(engine.out, board.audio_out.return_value)
+        fmt = board.audio_out.call_args.args[0]
+        self.assertEqual((fmt.rate, fmt.channels, fmt.bits), (44100, 2, 16))
+        host.assert_not_called()
+
+    def test_a_computer_and_a_board_without_a_usable_speaker_use_the_host_backends(self):
+        tone = self.board(AUDIO_OUT=unittest.mock.Mock(kind="tone"))
+        cases = (
+            ("no board_peripherals", None, "cpython"),
+            ("no speaker", self.board(roles=()), "micropython"),
+            ("tone only", tone, "micropython"),
+            ("CircuitPython I2SOut", self.board(), "circuitpython"),
+        )
+        for label, board, implementation in cases:
+            with self.subTest(label):
+                engine, host = self.open_on(board, implementation)
+                self.assertIs(engine.out, host.return_value)
+                if board is not None and "audio_out" in board.PERIPHERALS:
+                    board.audio_out.assert_not_called()
+
+    def test_a_speaker_that_cannot_play_the_rate_is_silent(self):
+        board = self.board()
+        board.audio_out.side_effect = ValueError("this board can clock 16000 Hz; asked for 44100")
+        engine, _ = self.open_on(board)
+        self.assertIsNone(engine.out)
+        self.assertIs(engine.error, board.audio_out.side_effect)
+
+
 class MicroPythonGame(unittest.TestCase):
     """A whole Pygame Zero game run headless on the Unix MicroPython port."""
 

@@ -59,8 +59,18 @@ class _Engine:
             import audiodev
             import audiodev.auto
             import audiomixer
+            import boarddev
 
-            self.out = audiodev.auto.audio_out(audiodev.AudioFormat(RATE, CHANNELS, 16))
+            # The board's own output where it has one that can play a mixer, else the computer's
+            # or browser's. A tone-only speaker can't, nor can CircuitPython's bare I2SOut.
+            board = boarddev.audio_provider()
+            plays_mixer = (
+                "audio_out" in getattr(board, "PERIPHERALS", ())
+                and getattr(getattr(board, "AUDIO_OUT", None), "kind", "pcm") == "pcm"
+                and sys.implementation.name != "circuitpython"
+            )
+            open_out = board.audio_out if plays_mixer else audiodev.auto.audio_out
+            self.out = open_out(audiodev.AudioFormat(RATE, CHANNELS, 16))
             self.mixer = audiomixer.Mixer(
                 voice_count=VOICES, sample_rate=RATE, channel_count=CHANNELS,
                 bits_per_sample=16, samples_signed=True,
@@ -71,8 +81,9 @@ class _Engine:
             self._pump = _threaded_pump() if self.out.pumped is True else None
             if self._output_hold is not None:
                 self.out.pause()
-        except (ImportError, OSError) as exc:
-            # No audio library, no backend for this machine, or no device to open: play silently.
+        except (ImportError, OSError, ValueError) as exc:
+            # No audio library or backend, no device to open, or a speaker that can't play
+            # 44.1 kHz: play silently.
             self.error = exc
             self.out = None
             self.mixer = None
