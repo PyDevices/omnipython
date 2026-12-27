@@ -2,6 +2,9 @@
 #
 # SPDX-License-Identifier: MIT
 
+# Board code formats with %, as the other board libraries do.
+# ruff: noqa: UP031
+
 """Find out what arguments a game's hook functions take, by name.
 
 MicroPython has no ``inspect.signature``, so the names come from the script's own ``def``
@@ -76,10 +79,11 @@ def parse_defs(source):
 _learned = {}
 _takes_seconds = {}
 
-_CANT_READ = (
-    "can't read the parameters of %r; copy the script to the board and run it from there, "
-    "or define the function in a script that has a file"
-)
+def _cant_read(func):
+    return TypeError(
+        "can't read the parameters of %r; copy the script to the board and run it from there, "
+        "or define the function in a script that has a file" % (func,)
+    )
 
 
 def _known_params(func, table):
@@ -88,7 +92,7 @@ def _known_params(func, table):
     if table is not None and name in table:
         return table[name]
     code = getattr(func, "__code__", None)
-    if code is not None:
+    if code is not None and hasattr(code, "co_varnames") and hasattr(code, "co_argcount"):
         names = list(code.co_varnames[:code.co_argcount])
         return names[1:] if getattr(func, "__self__", None) is not None else names
     try:
@@ -111,7 +115,7 @@ def params_of(func, table=None):
     """
     names = _known_params(func, table)
     if names is None:
-        raise TypeError(_CANT_READ % (func,))
+        raise _cant_read(func)
     return names
 
 
@@ -120,16 +124,24 @@ def _binding_failed(exc):
 
     A call that fails to bind leaves one frame in the traceback, the caller's. An error inside
     the function's own body leaves at least one more. This reads no message, so it works on
-    a build with terse errors.
+    a build with terse errors. Returns None when the interpreter gives no way to count frames.
     """
     tb = getattr(exc, "__traceback__", None)
-    if tb is not None:
+    if tb is not None and hasattr(tb, "tb_next"):
         return tb.tb_next is None
-    import io
+    try:
+        import io
 
-    out = io.StringIO()
-    sys.print_exception(exc, out)
-    return out.getvalue().count("File ") <= 1
+        out = io.StringIO()
+        if hasattr(sys, "print_exception"):
+            sys.print_exception(exc, out)
+        else:
+            import traceback
+
+            traceback.print_exception(exc, exc, tb, file=out)
+        return out.getvalue().count("File ") <= 1
+    except Exception:  # noqa: BLE001 - any failure here means "can't tell"
+        return None
 
 
 def _try_call(func, args, kwargs):
@@ -137,7 +149,7 @@ def _try_call(func, args, kwargs):
     try:
         return True, func(*args, **kwargs)
     except TypeError as exc:
-        if _binding_failed(exc):
+        if _binding_failed(exc) is True:
             return False, None
         raise
 
@@ -163,7 +175,7 @@ def _call_learning(func, values):
         if ok:
             _learned[func] = names
             return result
-    raise TypeError(_CANT_READ % (func,))
+    raise _cant_read(func)
 
 
 def call_hook(func, values, table=None):
