@@ -296,6 +296,17 @@ jobs:
         timeout-minutes: 5
         run: python -m unittest discover -s tests -p 'test_multimer_machine_source.py' -k TestNrfInterruptRunsNoDelivery -v
 
+      # A game sent from a computer has no file on the board, so gamekit
+      # learns each hook's parameter names by calling it.
+      - name: gamekit script with no file on MicroPython
+        working-directory: omnipython
+        env:
+          OMNIPYTHON_MICROPYTHON: >-
+            ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
+          OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
+        timeout-minutes: 5
+        run: python -m unittest discover -s tests -p 'test_gamekit_no_file.py' -k NoFileOnMicroPython -v
+
       - name: omip on MicroPython
         working-directory: omnipython
         env:
