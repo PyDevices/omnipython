@@ -78,6 +78,10 @@ def parse_defs(source):
 
 _learned = {}
 _takes_seconds = {}
+# `inspect`, looked up on first use: None until then, False once it failed. MicroPython doesn't
+# cache a failed import, so trying again on every hook call searched the filesystem each time.
+_inspect = None
+
 
 def _cant_read(func):
     return TypeError(
@@ -95,11 +99,19 @@ def _known_params(func, table):
     if code is not None and hasattr(code, "co_varnames") and hasattr(code, "co_argcount"):
         names = list(code.co_varnames[:code.co_argcount])
         return names[1:] if getattr(func, "__self__", None) is not None else names
-    try:
-        import inspect
+    global _inspect
+    if _inspect is None:
+        try:
+            import inspect
 
-        return list(inspect.signature(func).parameters)
-    except (ImportError, AttributeError, ValueError):
+            _inspect = inspect
+        except ImportError:
+            _inspect = False
+    if not _inspect:
+        return None
+    try:
+        return list(_inspect.signature(func).parameters)
+    except (AttributeError, ValueError):
         return None
 
 
