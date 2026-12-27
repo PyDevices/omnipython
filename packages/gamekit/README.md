@@ -134,7 +134,9 @@ must be in Pyodide's file system, and PNG files need the `pillow` package.
 ## Limits
 
 - Use 44100 Hz mono or stereo Ogg and MP3 files for sounds and music. Mono
-  plays through both channels. WAV files can be any rate.
+  plays through both channels. WAV files can be any rate. A speaker that
+  can't run at 44100 Hz gets the nearest rate it offers, and gamekit converts
+  every sound to it.
 - Without a named font in `fonts/`, text uses the built-in 8x8 font scaled up.
 - Drawing a large, rotated picture in pure Python takes a while on a small
   board; draw it at the size you need.
