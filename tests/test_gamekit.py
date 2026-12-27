@@ -6,6 +6,7 @@
 Run ``SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python -m unittest tests.test_gamekit -v``.
 """
 
+import array
 import json
 import os
 import shutil
@@ -3351,6 +3352,44 @@ class SixteenKilohertzSpeaker(unittest.TestCase):
                 # 0.3 s is 4800 frames at 16 kHz and 13,230 at 44.1 kHz; MP3 adds some padding.
                 self.assertGreater(frames, 4000)
                 self.assertLess(frames, 6500)
+
+    def test_a_converter_on_a_plain_sample_is_released_with_its_voice(self):
+        self.need_mixer()
+        import audiocore
+        import audiospeed
+
+        made = []
+        freed = []
+
+        class Tracked(audiospeed.Resampler):
+            def __init__(self, source):
+                super().__init__(source)
+                made.append(self)
+
+            def deinit(self):
+                freed.append(self)  # a deinit'd converter refuses attribute reads
+                super().deinit()
+
+        def clip(rate):
+            return audiocore.RawSample(array.array("h", bytes(2000)), sample_rate=rate, channel_count=2)
+
+        with patch.object(audiospeed, "Resampler", Tracked):
+            self.assertTrue(self.engine.ensure(), self.engine.error)
+            self.engine.start(1, clip(8000))
+            self.assertEqual(len(made), 1)
+            self.assertEqual(freed, [])
+            self.engine.halt(1)
+            self.assertEqual(freed, [made[0]])
+            # Replacing a sound frees the converter it had, and a sample at the mixer's rate has none.
+            self.engine.start(2, clip(8000))
+            self.engine.start(2, clip(16000))
+            self.assertEqual(len(made), 2)
+            self.assertEqual(freed, [made[0], made[1]])
+            self.engine.halt(2)
+            # Closing the speaker frees the converter of a sound still playing.
+            self.engine.start(3, clip(8000))
+            self.engine.reset()
+            self.assertEqual(freed, [made[0], made[1], made[2]])
 
 
 class MicroPythonGame(unittest.TestCase):

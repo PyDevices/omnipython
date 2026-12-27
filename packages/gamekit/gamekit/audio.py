@@ -49,6 +49,7 @@ class _Engine:
         self._again = {}
         self._pump = None  # audiodev.pump, when the mixer is pulled on a thread of its own
         self._feeds = {}  # voice -> [Prefetch, its ring's underruns once it was empty]
+        self._converters = {}  # voice -> the converter around a sample the pump didn't feed
 
     def ensure(self):
         """Open the speaker the first time a sound is played; return True if there is one."""
@@ -121,7 +122,7 @@ class _Engine:
                 pass  # a speaker that won't close is dropped anyway
         self.out = None
         self.mixer = None
-        for index in list(self._feeds):
+        for index in set(self._feeds) | set(self._converters):
             self._release(index)
         self._pump = None
         self._tried = False
@@ -158,7 +159,10 @@ class _Engine:
         self.halt(index)
         voice = self.mixer.voice[index]
         if self._pump is None or self._pump.pumpable(sample):
-            voice.play(self._at_mixer_rate(sample), loop=loop)
+            playing = self._at_mixer_rate(sample)
+            voice.play(playing, loop=loop)
+            if playing is not sample:
+                self._converters[index] = playing
             return
         feed = self._pump.Prefetch(sample, loop=loop, min_bytes=_FILE_AHEAD)
         feed.service()
@@ -181,6 +185,9 @@ class _Engine:
         self._release(index)
 
     def _release(self, index):
+        converter = self._converters.pop(index, None)
+        if converter is not None:
+            converter.deinit()
         fed = self._feeds.pop(index, None)
         if fed is not None:
             if fed[2] is not None:
