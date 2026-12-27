@@ -182,6 +182,41 @@ class BoardGaps(unittest.TestCase):
         pgzrun._fill_gaps(registry, fakes["random"], fakes["math"], fakes["collections"], fakes["system"], itertools)
         return registry
 
+    def test_operator_is_only_supplied_where_needed(self):
+        import operator
+        import types
+
+        registry = {}
+        pgzrun._supply_operator(registry, operator)
+        self.assertNotIn("operator", registry)
+        for base in (None, types.SimpleNamespace(add=operator.add)):
+            pgzrun._supply_operator(registry, base)
+            supplied = registry["operator"]
+            if base:
+                self.assertEqual(supplied.add(2, 3), 5)
+            data = [("b", 2), ("c", 1)]
+            self.assertEqual(sorted(data, key=supplied.itemgetter(1)), data[::-1])
+            self.assertEqual(supplied.itemgetter(1, 0)(data[0]), (2, "b"))
+            self.assertEqual(supplied.itemgetter("name")({"name": "a"}), "a")
+            with self.assertRaises(TypeError):
+                supplied.itemgetter()
+
+    def test_random_star_import_keeps_the_board_functions_and_adds_shuffle(self):
+        import random
+        import types
+        from unittest.mock import patch
+
+        registry, fakes = self.stand_ins()
+        board = types.SimpleNamespace(random=random.random, choice=random.choice, _private=1)
+        pgzrun._fill_gaps(registry, board, fakes["math"], fakes["collections"], fakes["system"], None)
+        names = {}
+        with patch.dict(sys.modules, random=registry["random"]):
+            exec("from random import *", names)
+        self.assertIs(names["random"], random.random)
+        self.assertIs(names["choice"], random.choice)
+        self.assertIs(names["shuffle"], pgzrun._shuffle)
+        self.assertNotIn("_private", names)
+
     def test_shuffle_is_added_and_moves_every_item_once(self):
         shuffle = self.fill()["random"].shuffle
         for seed in range(20):

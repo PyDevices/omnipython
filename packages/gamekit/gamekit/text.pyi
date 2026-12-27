@@ -11,7 +11,7 @@ OUTLINE_UNIT: Incomplete
 SHADOW_UNIT: Incomplete
 
 class BitmapFont:
-    """pygraphics' built-in 8x8 font, enlarged by whole numbers to approach the size asked for."""
+    """The built-in 8x8 font with a narrower advance for Pygame Zero labels."""
     scale: Incomplete
     line_height: Incomplete
     def __init__(self, px) -> None: ...

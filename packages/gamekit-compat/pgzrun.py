@@ -135,6 +135,25 @@ class _Itertools:
     cycle = staticmethod(_cycle)
 
 
+def _itemgetter(first, *rest):
+    """Return a key function for one index or a tuple of indices."""
+    if not rest:
+        return lambda obj: obj[first]
+    indices = (first,) + rest
+    return lambda obj: tuple(obj[index] for index in indices)
+
+
+class _Operator:
+    itemgetter = staticmethod(_itemgetter)
+
+
+def _supply_operator(registry, module):
+    if module is None:
+        registry["operator"] = _Operator
+    elif not hasattr(module, "itemgetter"):
+        registry["operator"] = _Extended(module, itemgetter=_itemgetter)
+
+
 def _fill_gaps(registry, random, math, collections, system, itertools):
     """Add the standard-library names MicroPython lacks that games call, and raise its Python version to 3.6.
 
@@ -167,6 +186,12 @@ try:
 except ImportError:
     itertools = None
 
+try:
+    import operator
+except ImportError:
+    operator = None
+
+_supply_operator(sys.modules, operator)
 _fill_gaps(sys.modules, random, math, collections, sys, itertools)
 
 
