@@ -3521,6 +3521,20 @@ class FileVoices(unittest.TestCase):
         self.assertTrue(gamekit.music.tick(0.016))
         self.assertFalse(gamekit.music.is_playing())
 
+    def test_long_loop_buffer_leaves_headroom_for_a_decoder_block(self):
+        self.engine.loop_buffer_ms = 500
+        gamekit.music.play("song")
+        feed = self.engine._feeds[0][0]
+        self.assertGreaterEqual(feed.ring.level(), 44100 * feed.sample.channel_count - 8192 - feed.block)
+        self.assertGreater(feed.ring.space(), 0)
+        before = feed.wrote
+        for _ in range(32):
+            self.core.get_buffer(self.engine.mixer)
+        self.engine.service()
+        self.assertGreater(feed.wrote, before)
+        self.assertEqual(feed.ring.stats()[2:5], (0, 0, 0))
+        gamekit.music.stop()
+
     def test_a_repeating_track_keeps_going_until_stopped(self):
         size = len(self.decoded())
         gamekit.music.play("song")

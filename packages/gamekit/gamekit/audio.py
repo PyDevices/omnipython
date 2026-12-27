@@ -48,6 +48,7 @@ class _Engine:
         self._owner = [0] * VOICES
         self._again = {}
         self._pump = None  # audiodev.pump, when the mixer is pulled on a thread of its own
+        self.loop_buffer_ms = 0  # Select a longer ring on boards with slow storage and spare RAM.
         self._feeds = {}  # voice -> [Prefetch, its ring's underruns once it was empty]
         self._converters = {}  # voice -> the converter around a sample the pump didn't feed
 
@@ -164,8 +165,12 @@ class _Engine:
             if playing is not sample:
                 self._converters[index] = playing
             return
-        feed = self._pump.Prefetch(sample, loop=loop, min_bytes=_FILE_AHEAD)
-        feed.service()
+        if loop and self.loop_buffer_ms > 200:
+            ahead = sample.sample_rate * sample.channel_count * self.loop_buffer_ms // 1000
+            feed = self._pump.Prefetch(sample, loop=True, frames=1024, min_bytes=ahead)
+        else:
+            feed = self._pump.Prefetch(sample, loop=loop, min_bytes=_FILE_AHEAD)
+        self._refill(feed)
         # The ring holds the file's own rate; the mixer plays it through a converter.
         resampler = self._at_mixer_rate(feed.ring)
         voice.play(resampler)
@@ -195,6 +200,16 @@ class _Engine:
             fed[0].deinit()
             fed[0].sample.deinit()
 
+    def _refill(self, feed):
+        if feed.loop and self.loop_buffer_ms > 200:
+            # Leave room for a decoder block. Bound the work by the space
+            # available on entry, even while the mixer drains the ring.
+            room = feed.ring.space() - 8192
+            if room > 0:
+                feed.service(limit=room)
+        else:
+            feed.service()
+
     def _feed(self):
         """Top up each file's ring, and stop a voice once its file has played out.
 
@@ -205,7 +220,7 @@ class _Engine:
         for index in list(self._feeds):
             fed = self._feeds[index]
             feed = fed[0]
-            feed.service()
+            self._refill(feed)
             if feed.finished():
                 underruns = feed.ring.stats()[3]
                 if fed[1] is None:
