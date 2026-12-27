@@ -3047,6 +3047,138 @@ class EnumSource(unittest.TestCase):
         self.assertEqual(runner._enum_source(src, {}), src)
 
 
+# Play a generated MP3 of silence through `music`, on the pump's thread where the build has one.
+MP_MUSIC = r"""
+import os
+import time
+
+import audiodev.auto
+from audiodev.emulated_audio import NullPCMOutput
+from audiodev.sample_out import AudioOut
+
+try:
+    import audiomp3
+except ImportError:
+    print("SKIP")
+    raise SystemExit
+
+audiodev.auto.audio_out = lambda fmt: AudioOut(NullPCMOutput(fmt))
+
+from gamekit import audio
+
+os.mkdir("music")
+with open("music/silence.mp3", "wb") as f:
+    f.write((b"\xff\xfb\x90\x00" + bytes(413)) * 80)
+audio.music.play_once("silence")
+start = time.ticks_ms()
+ended = False
+while not ended and time.ticks_diff(time.ticks_ms(), start) < 8000:
+    audio.engine.service()
+    ended = audio.music.tick(0.016)
+    time.sleep_ms(16)
+print("MUSIC", time.ticks_diff(time.ticks_ms(), start), ended, audio.music.is_playing())
+"""
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg generates the test clips")
+class FileVoices(unittest.TestCase):
+    """A compressed file under a pump thread plays from a ring this thread fills (omnipython#1683)."""
+
+    def setUp(self):
+        try:
+            import audiocore
+            import audiomixer
+            from audiodev import pump
+        except ImportError as exc:
+            self.skipTest(str(exc))
+        if not pump.available("Ring"):
+            self.skipTest("no audiopump.Ring")
+        from gamekit import audio
+
+        self.core = audiocore
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        (root / "music").mkdir()
+        self.path = root / "music" / "song.mp3"
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=0.5",
+             "-ac", "2", str(self.path)],
+            check=True, timeout=15,
+        )
+        engine = audio._Engine()
+        engine.mixer = audiomixer.Mixer(voice_count=audio.VOICES, sample_rate=44100, channel_count=2)
+        engine._pump = pump  # as if the mixer were pulled on the pump's thread
+        self.addCleanup(engine.reset)
+        patcher = patch.object(audio, "engine", engine)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.engine = engine
+        gamekit.music.set_base(str(root))
+        self.addCleanup(gamekit.music.stop)
+
+    def decoded(self):
+        import audiomp3
+
+        source = audiomp3.MP3Decoder(str(self.path))
+        data = bytearray()
+        status = 1
+        while status == 1:
+            status, block = self.core.get_buffer(source)
+            data += bytes(block)
+        source.deinit()
+        return bytes(data)
+
+    def pull(self, more, limit=4000):
+        """Run frames while ``more()`` says so, and return what the mixer made."""
+        out = bytearray()
+        for _ in range(limit):
+            self.engine.service()
+            if not more():
+                return bytes(out)
+            out += bytes(self.core.get_buffer(self.engine.mixer)[1])
+        self.fail("the voice never finished")
+
+    def test_a_track_plays_to_its_end(self):
+        pcm = self.decoded()
+        gamekit.music.play_once("song")
+        voice = self.engine.mixer.voice[0]
+        self.assertIn(0, self.engine._feeds)
+        heard = self.pull(lambda: voice.playing)
+        # Every decoded byte, in order, then at most a few blocks of silence while it finishes.
+        self.assertEqual(heard[:len(pcm)], pcm)
+        self.assertLess(len(heard) - len(pcm), 4096)
+        self.assertFalse(any(heard[len(pcm):]))
+        self.assertEqual(self.engine._feeds, {})
+        self.assertTrue(gamekit.music.tick(0.016))
+        self.assertFalse(gamekit.music.is_playing())
+
+    def test_a_repeating_track_keeps_going_until_stopped(self):
+        size = len(self.decoded())
+        gamekit.music.play("song")
+        made = [0]
+
+        def more():
+            made[0] += 1
+            return made[0] * 512 < size * 3
+
+        self.assertGreaterEqual(len(self.pull(more)), size * 2)
+        self.assertTrue(self.engine.mixer.voice[0].playing)
+        gamekit.music.stop()
+        self.assertFalse(self.engine.mixer.voice[0].playing)
+        self.assertEqual(self.engine._feeds, {})
+
+    def test_an_effect_repeats_and_frees_its_voice(self):
+        size = len(self.decoded())
+        sound = gamekit.audio.Sound("song", str(self.path))
+        sound.play(loops=1)
+        index = sound._voice[0]
+        heard = self.pull(lambda: self.engine.mixer.voice[index].playing or bool(self.engine._again))
+        self.assertGreaterEqual(len(heard), size * 2)
+        self.assertLess(len(heard), size * 2 + 8192)
+        self.assertEqual(self.engine._feeds, {})
+
+
 class MicroPythonGame(unittest.TestCase):
     """A whole Pygame Zero game run headless on the Unix MicroPython port."""
 
@@ -3079,6 +3211,15 @@ class MicroPythonGame(unittest.TestCase):
         extra = next(ln for ln in lines if ln.startswith("EXTRA")).split()
         # The PNG's second pixel column is transparent, the WAV is 100 ms, and the Enum works unmetaclassed.
         self.assertEqual(extra[1:], ["255", "0", "100", "PLAY", "2", "True"])
+
+    def test_a_music_file_plays_to_its_end(self):
+        lines = self.run_script({"music.py": MP_MUSIC}, "music.py")
+        if "SKIP" in lines:
+            self.skipTest("this interpreter has no audiomp3")
+        line = next(ln for ln in lines if ln.startswith("MUSIC")).split()
+        # 80 MP3 frames of 1152 samples are 2.09 s. It used to end, or raise, on the second frame.
+        self.assertGreater(int(line[1]), 1800)
+        self.assertEqual(line[2:], ["True", "False"])
 
     def test_png_alpha_on_micropython(self):
         cases = alpha_cases()

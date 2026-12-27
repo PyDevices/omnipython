@@ -32,6 +32,10 @@ class _Engine:
         """Play a sample on the next sound voice; return a token for `stop`, or None with no speaker."""
     def stop(self, token) -> None:
         """Stop the sound a `play` token names, unless its voice has since been given to another sound."""
+    def start(self, index, sample, loop: bool = False) -> None:
+        """Play ``sample`` on voice ``index``."""
+    def halt(self, index) -> None:
+        """Stop voice ``index`` and let go of what was feeding it."""
 
 engine: Incomplete
 
