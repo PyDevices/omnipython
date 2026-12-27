@@ -19,6 +19,12 @@ CHANNELS = 2
 VOICES = 8
 MUSIC_VOICE = 0
 
+# How much of a compressed file is decoded ahead: 100 ms of 44.1 kHz stereo, 17,640 bytes.
+# `Prefetch` makes its ring twice that, about 200 ms. Nothing fills it while a game frame runs,
+# so it has to outlast a slow frame or a garbage collection, on top of the 90 ms the pump can
+# run ahead into the desktop's output ring.
+_FILE_AHEAD = RATE * CHANNELS * 2 // 10
+
 
 class _Engine:
     """Owns the speaker and the mixer, and makes them on first use.
@@ -39,6 +45,8 @@ class _Engine:
         self._serial = 0
         self._owner = [0] * VOICES
         self._again = {}
+        self._pump = None  # audiodev.pump, when the mixer is pulled on a thread of its own
+        self._feeds = {}  # voice -> [Prefetch, its ring's underruns once it was empty]
 
     def ensure(self):
         """Open the speaker the first time a sound is played; return True if there is one."""
@@ -59,6 +67,8 @@ class _Engine:
             )
             # Register the empty mixer before a file-backed voice joins the graph.
             self.out.play(self.mixer)
+            # Compressed files need feeding from here only if the output handed the mixer to the pump.
+            self._pump = _threaded_pump() if self.out.pumped is True else None
             if self._output_hold is not None:
                 self.out.pause()
         except (ImportError, OSError) as exc:
@@ -97,6 +107,9 @@ class _Engine:
                 pass  # a speaker that won't close is dropped anyway
         self.out = None
         self.mixer = None
+        for index in list(self._feeds):
+            self._release(index)
+        self._pump = None
         self._tried = False
         self.error = None
         self._next = 1
@@ -105,6 +118,7 @@ class _Engine:
 
     def service(self):
         """Keep the speaker fed, and start the next round of a compressed sound with loops left."""
+        self._feed()  # before the output: on a desktop, servicing it is what pulls the rings
         if self.out is not None and self._output_hold is None:
             self.out.service()
         if self._again and self.mixer is not None:
@@ -119,7 +133,52 @@ class _Engine:
                     else:
                         self._again[index] = (serial, make, left - 1, level)
                         voices[index].level = level
-                        voices[index].play(make(), loop=False)
+                        self.start(index, make())
+
+    def start(self, index, sample, loop=False):
+        """Play ``sample`` on voice ``index``.
+
+        The pump's thread can't read a file, so a compressed one is decoded here into a ring the
+        voice plays, and `service` keeps that ring full.
+        """
+        self.halt(index)
+        voice = self.mixer.voice[index]
+        if self._pump is None or self._pump.pumpable(sample):
+            voice.play(sample, loop=loop)
+            return
+        feed = self._pump.Prefetch(sample, loop=loop, min_bytes=_FILE_AHEAD)
+        feed.service()
+        voice.play(feed.ring)
+        self._feeds[index] = [feed, None]
+
+    def halt(self, index):
+        """Stop voice ``index`` and let go of what was feeding it."""
+        self.mixer.voice[index].stop()
+        self._release(index)
+
+    def _release(self, index):
+        fed = self._feeds.pop(index, None)
+        if fed is not None:
+            fed[0].deinit()
+            fed[0].sample.deinit()
+
+    def _feed(self):
+        """Top up each file's ring, and stop a voice once its file has played out.
+
+        An empty ring gives silence and never says it has ended. So a voice is done when its file
+        is read out, its ring is empty and the mixer has since asked for another block, which it
+        only does after mixing the last one.
+        """
+        for index in list(self._feeds):
+            fed = self._feeds[index]
+            feed = fed[0]
+            feed.service()
+            if feed.finished():
+                underruns = feed.ring.stats()[3]
+                if fed[1] is None:
+                    fed[1] = underruns
+                elif underruns > fed[1]:
+                    self.halt(index)
 
     def play(self, sample, loop=False, level=1.0, again=None):
         """Play a sample on the next sound voice; return a token for `stop`, or None with no speaker.
@@ -137,9 +196,8 @@ class _Engine:
         if index is None:
             index = self._next
             self._next = self._next % (VOICES - 1) + 1
-        voice = voices[index]
-        voice.level = level
-        voice.play(sample, loop=loop)
+        voices[index].level = level
+        self.start(index, sample, loop)
         self._serial += 1
         self._owner[index] = self._serial
         self._again.pop(index, None)
@@ -155,7 +213,16 @@ class _Engine:
         if self._owner[index] == serial:
             self._owner[index] = 0
             self._again.pop(index, None)
-            self.mixer.voice[index].stop()
+            self.halt(index)
+
+
+def _threaded_pump():
+    """Return ``audiodev.pump`` if it pulls samples on a thread of its own, or None."""
+    try:
+        from audiodev import pump
+    except ImportError:
+        return None
+    return pump if pump.available() and pump.threaded() else None
 
 
 engine = _Engine()
@@ -461,11 +528,10 @@ class Music:
         """Start the voice from ``offset`` seconds in. A compressed track can't seek, so it starts over."""
         if not engine.ensure():
             return
-        voice = engine.mixer.voice[MUSIC_VOICE]
-        voice.level = self._volume
+        engine.mixer.voice[MUSIC_VOICE].level = self._volume
         self._tail = False
         if self._pcm is None:
-            voice.play(open_stream(self._path), loop=self._loop)
+            engine.start(MUSIC_VOICE, open_stream(self._path), self._loop)
             return
         pcm = self._pcm
         loop = self._loop
@@ -476,7 +542,7 @@ class Music:
                 # The rest of this round plays once, then `tick` starts the whole track looping.
                 loop = False
                 self._tail = True
-        voice.play(_sample_from_pcm(pcm), loop=loop)
+        engine.start(MUSIC_VOICE, _sample_from_pcm(pcm), loop)
 
     def _start(self, name, loop):
         path = self._find(name)
@@ -507,7 +573,7 @@ class Music:
     def stop(self):
         """Stop the track."""
         if engine.mixer is not None:
-            engine.mixer.voice[MUSIC_VOICE].stop()
+            engine.halt(MUSIC_VOICE)
         self._name = None
         self._started = False
         self._paused = False
@@ -520,7 +586,7 @@ class Music:
         if self._name is not None and not self._paused:
             self._paused = True
             if engine.mixer is not None:
-                engine.mixer.voice[MUSIC_VOICE].stop()
+                engine.halt(MUSIC_VOICE)
 
     def unpause(self):
         """Carry on after `pause`. A WAV carries on from where it was; an Ogg or MP3 starts over."""
