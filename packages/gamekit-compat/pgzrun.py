@@ -163,7 +163,9 @@ def _fill_gaps(registry, random, math, collections, system, itertools):
     None on a board that has none.
     """
     if not hasattr(random, "shuffle"):
-        registry["random"] = _Extended(random, shuffle=_shuffle)
+        # A star import reads the stand-in's own names and misses those served by __getattr__.
+        functions = {name: getattr(random, name) for name in dir(random) if not name.startswith("_")}
+        registry["random"] = _Extended(random, shuffle=_shuffle, **functions)
     if not hasattr(math, "hypot"):
         registry["math"] = _Extended(math, hypot=_hypot)
     if system.version_info < (3, 6):
