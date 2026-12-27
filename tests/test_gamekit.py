@@ -3278,6 +3278,14 @@ class SixteenKilohertzSpeaker(unittest.TestCase):
             each.start()
             self.addCleanup(each.stop)
 
+    def need_mixer(self):
+        try:
+            import audiocore  # noqa: F401
+            import audiomixer  # noqa: F401
+            import audiospeed  # noqa: F401
+        except ImportError as exc:
+            self.skipTest(str(exc))
+
     def read(self):
         import audiocore
 
@@ -3285,10 +3293,12 @@ class SixteenKilohertzSpeaker(unittest.TestCase):
         return memoryview(block).cast("B").cast("h")
 
     def test_the_speaker_opens_at_the_rate_it_offers(self):
-        self.assertTrue(self.engine.ensure(), self.engine.error)
+        mixer = unittest.mock.Mock()
+        with patch.dict(sys.modules, {"audiomixer": mixer}):
+            self.assertTrue(self.engine.ensure(), self.engine.error)
         self.assertIsNone(self.engine.error)
         self.assertEqual(self.engine.rate, 16000)
-        self.assertEqual(self.engine.mixer.sample_rate, 16000)
+        self.assertEqual(mixer.Mixer.call_args.kwargs["sample_rate"], 16000)
         self.assertEqual([fmt.rate for fmt in self.opened], [16000])
 
     def test_a_speaker_with_any_rate_or_44100_keeps_44100(self):
@@ -3303,6 +3313,7 @@ class SixteenKilohertzSpeaker(unittest.TestCase):
         self.assertEqual(self.audio._rate_offered(opener), 48000)
 
     def test_a_wav_and_a_tone_are_made_at_that_rate(self):
+        self.need_mixer()
         gamekit.sounds.set_base(str(make_game_dir(self.tmp.name)))
         # 100 ms at 16 kHz is 1600 frames of two samples, even when asked before the speaker is open.
         self.assertAlmostEqual(gamekit.sounds.beep.get_length(), 0.1, places=3)
@@ -3316,11 +3327,7 @@ class SixteenKilohertzSpeaker(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg generates the test clips")
     def test_compressed_files_are_converted_to_the_mixer_rate(self):
-        try:
-            import audiocore  # noqa: F401
-            import audiospeed  # noqa: F401
-        except ImportError as exc:
-            self.skipTest(str(exc))
+        self.need_mixer()
         base = make_game_dir(self.tmp.name)
         gamekit.sounds.set_base(str(base))
         for ext in ("ogg", "mp3"):
