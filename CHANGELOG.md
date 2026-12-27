@@ -1,3 +1,7 @@
+## v0.10.0rc62 (2026-12-27)
+
+- gamekit audio: free the sample-rate converter when its voice stops (#1693)
+
 ## v0.10.0rc61 (2026-12-27)
 
 - gamekit: sound on speakers that offer only some rates (Tab5, CoreS3) (#1691)
