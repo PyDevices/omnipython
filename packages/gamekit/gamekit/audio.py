@@ -122,7 +122,7 @@ class _Engine:
                 pass  # a speaker that won't close is dropped anyway
         self.out = None
         self.mixer = None
-        for index in list(self._feeds):
+        for index in set(self._feeds) | set(self._converters):
             self._release(index)
         self._pump = None
         self._tried = False

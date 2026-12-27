@@ -3386,6 +3386,10 @@ class SixteenKilohertzSpeaker(unittest.TestCase):
             self.assertEqual(len(made), 2)
             self.assertEqual(freed, [made[0], made[1]])
             self.engine.halt(2)
+            # Closing the speaker frees the converter of a sound still playing.
+            self.engine.start(3, clip(8000))
+            self.engine.reset()
+            self.assertEqual(freed, [made[0], made[1], made[2]])
 
 
 class MicroPythonGame(unittest.TestCase):
