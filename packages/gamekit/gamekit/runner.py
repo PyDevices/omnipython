@@ -18,7 +18,7 @@ from .animation import animate
 from .art import images
 from .canvas import Canvas, _budget_variants
 from .clock import clock
-from .hooks import call_hook, params_of, parse_defs
+from .hooks import call_hook, call_with_seconds, parse_defs
 from .inputs import GamepadMap, TouchMap, keyboard, keymods, keys, mouse
 from .rect import Rect, ZRect
 from .screen import screen
@@ -436,10 +436,8 @@ class Game:
         func = self.ns.get("update")
         if func is None:
             return
-        if params_of(func, self.table):
-            # Pygame Zero passes the seconds to `update` whatever its one parameter is called.
-            func(dt)
-        else:
+        # Pygame Zero passes the seconds to `update` whatever its one parameter is called.
+        if not call_with_seconds(func, dt, self.table):
             self._accum += dt
             steps = 0
             while self._accum >= FIXED_STEP and steps < 5:

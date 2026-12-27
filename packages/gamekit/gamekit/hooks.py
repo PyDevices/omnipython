@@ -8,8 +8,12 @@
 """Find out what arguments a game's hook functions take, by name.
 
 MicroPython has no ``inspect.signature``, so the names come from the script's own ``def``
-lines. A function that isn't in the script text falls back to its code object on CPython.
+lines. A function that isn't in the script text falls back to its code object on CPython. On
+MicroPython, a script with no file behind it (one sent from a computer to the board) has no
+text to read, so `call_hook` finds a hook's names by trying the call: see `_call_learning`.
 """
+
+import sys
 
 
 def _split_params(text):
@@ -72,6 +76,33 @@ def parse_defs(source):
     return found
 
 
+_learned = {}
+_takes_seconds = {}
+
+def _cant_read(func):
+    return TypeError(
+        "can't read the parameters of %r; copy the script to the board and run it from there, "
+        "or define the function in a script that has a file" % (func,)
+    )
+
+
+def _known_params(func, table):
+    """Return a function's parameter names from the script text or its code, or None if unreadable."""
+    name = getattr(func, "__name__", None)
+    if table is not None and name in table:
+        return table[name]
+    code = getattr(func, "__code__", None)
+    if code is not None and hasattr(code, "co_varnames") and hasattr(code, "co_argcount"):
+        names = list(code.co_varnames[:code.co_argcount])
+        return names[1:] if getattr(func, "__self__", None) is not None else names
+    try:
+        import inspect
+
+        return list(inspect.signature(func).parameters)
+    except (ImportError, AttributeError, ValueError):
+        return None
+
+
 def params_of(func, table=None):
     """Return the parameter names of a hook function, in order.
 
@@ -82,20 +113,70 @@ def params_of(func, table=None):
     Raises:
         TypeError: If no way of reading its parameters works here.
     """
-    name = getattr(func, "__name__", None)
-    if table is not None and name in table:
-        return table[name]
-    code = getattr(func, "__code__", None)
-    if code is not None:
-        names = list(code.co_varnames[:code.co_argcount])
-        return names[1:] if getattr(func, "__self__", None) is not None else names
-    try:
-        import inspect
+    names = _known_params(func, table)
+    if names is None:
+        raise _cant_read(func)
+    return names
 
-        return list(inspect.signature(func).parameters)
-    except (ImportError, AttributeError, ValueError):
-        pass
-    raise TypeError("can't read the parameters of %r; define it in the script" % (func,))
+
+def _binding_failed(exc):
+    """True if a TypeError came from matching arguments to parameters, before the body ran.
+
+    A call that fails to bind leaves one frame in the traceback, the caller's. An error inside
+    the function's own body leaves at least one more. This reads no message, so it works on
+    a build with terse errors. Returns None when the interpreter gives no way to count frames.
+    """
+    tb = getattr(exc, "__traceback__", None)
+    if tb is not None and hasattr(tb, "tb_next"):
+        return tb.tb_next is None
+    try:
+        import io
+
+        out = io.StringIO()
+        if hasattr(sys, "print_exception"):
+            sys.print_exception(exc, out)
+        else:
+            import traceback
+
+            traceback.print_exception(exc, exc, tb, file=out)
+        frames = out.getvalue().count("File ")
+        return frames == 1 if frames else None
+    except Exception:  # noqa: BLE001 - any failure here means "can't tell"
+        return None
+
+
+def _try_call(func, args, kwargs):
+    """Return ``(True, result)``, or ``(False, None)`` if the arguments didn't fit the function."""
+    try:
+        return True, func(*args, **kwargs)
+    except TypeError as exc:
+        if _binding_failed(exc) is True:
+            return False, None
+        raise
+
+
+def _subsets(keys):
+    """Every subset of ``keys``, the largest first."""
+    count = len(keys)
+    for size in range(count, -1, -1):
+        for mask in range((1 << count) - 1, -1, -1):
+            if bin(mask).count("1") == size:  # noqa: FURB161 - MicroPython has no int.bit_count
+                yield [keys[i] for i in range(count) if mask & (1 << i)]
+
+
+def _call_learning(func, values):
+    """Call ``func`` with the most of ``values`` it accepts, and remember which names it took.
+
+    Used when nothing can say what the function's parameters are. A function rejects names it
+    doesn't have, and missing ones, before its body runs, so each try that doesn't fit costs
+    nothing. The first that fits is the real call.
+    """
+    for names in _subsets(list(values)):
+        ok, result = _try_call(func, (), {n: values[n] for n in names})
+        if ok:
+            _learned[func] = names
+            return result
+    raise _cant_read(func)
 
 
 def call_hook(func, values, table=None):
@@ -106,5 +187,33 @@ def call_hook(func, values, table=None):
         values (dict): Everything on offer, such as ``{"pos": ..., "button": ...}``.
         table (dict | None): `parse_defs` of the script it came from.
     """
-    names = params_of(func, table)
+    names = _known_params(func, table)
+    if names is None:
+        names = _learned.get(func)
+        if names is None:
+            return _call_learning(func, values)
     return func(**{n: values[n] for n in names if n in values})
+
+
+def call_with_seconds(func, seconds, table=None):
+    """Call ``func(seconds)`` if it takes a parameter; return False, having done nothing, if not.
+
+    Args:
+        func (callable): The hook, usually ``update``.
+        seconds (float): The time since the last frame.
+        table (dict | None): `parse_defs` of the script it came from.
+    """
+    names = _known_params(func, table)
+    if names is not None:
+        if not names:
+            return False
+        func(seconds)
+        return True
+    takes = _takes_seconds.get(func)
+    if takes is None:
+        takes, _ = _try_call(func, (seconds,), {})
+        _takes_seconds[func] = takes
+        return takes
+    if takes:
+        func(seconds)
+    return takes
