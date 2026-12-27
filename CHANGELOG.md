@@ -1,3 +1,7 @@
+## v0.10.0rc63 (2026-12-27)
+
+- gamekit: games sent with mcuctl run keep their frame rate on MicroPython (#1696)
+
 ## v0.10.0rc62 (2026-12-27)
 
 - gamekit audio: free the sample-rate converter when its voice stops (#1693)
