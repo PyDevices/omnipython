@@ -8,6 +8,7 @@ what each hook takes by calling it. The interpreter checks run in the MicroPytho
 (see ``OMNIPYTHON_MICROPYTHON``); the rest run anywhere.
 """
 
+import builtins
 import sys
 import unittest
 from pathlib import Path
@@ -81,6 +82,38 @@ class LearnTheNames(unittest.TestCase):
     def setUp(self):
         hooks._learned.clear()
         hooks._takes_seconds.clear()
+        hooks._inspect = None
+
+    def test_a_missing_inspect_is_looked_for_once(self):
+        class NoParams:
+            def __call__(self, *args, **kwargs):
+                pass
+
+        asked = []
+        real_import = builtins.__import__
+
+        def counting_import(name, *args, **kwargs):
+            if name == "inspect":
+                asked.append(name)
+            return real_import(name, *args, **kwargs)
+
+        saved = sys.modules.get("inspect")
+        sys.modules["inspect"] = None  # makes `import inspect` raise ImportError
+        builtins.__import__ = counting_import
+        try:
+            hook = NoParams()
+            for _ in range(20):
+                self.assertIsNone(hooks._known_params(hook, None))
+                hooks.call_hook(hook, {"pos": 1})
+                hooks.call_with_seconds(hook, 0.1)
+        finally:
+            builtins.__import__ = real_import
+            if saved is None:
+                del sys.modules["inspect"]
+            else:
+                sys.modules["inspect"] = saved
+            hooks._inspect = None
+        self.assertEqual(len(asked), 1)
 
     def test_calls_with_the_names_it_takes_and_remembers_them(self):
         got = []
