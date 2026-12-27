@@ -1,3 +1,8 @@
+## v0.10.0rc61 (2026-12-27)
+
+- gamekit: sound on speakers that offer only some rates (Tab5, CoreS3) (#1691)
+- gamekit: a game run from the computer works on a MicroPython board (#1690)
+
 ## v0.10.0rc60 (2026-12-27)
 
 - gamekit: sound on a board's own speaker with nothing to register (#1686)
