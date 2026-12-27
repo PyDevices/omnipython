@@ -1,3 +1,10 @@
+## v0.10.0rc60 (2026-12-27)
+
+- gamekit: sound on a board's own speaker with nothing to register (#1686)
+- gamekit: compressed music and sounds no longer stop after a few frames (#1685)
+- CI: the board smoke test runs on unix MicroPython instead of skipping (#1681)
+- Locks: follow the newest releases the Release firmware run built from (#1665)
+
 ## v0.10.0rc59 (2026-12-25)
 
 - tests: retry pinned adafruit fetches on transient 5xx and 429 (#1679)
