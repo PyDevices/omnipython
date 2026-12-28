@@ -169,6 +169,12 @@ _layouts = _Cache(256 * 1024, 32)
 _fits = _Cache(8 * 1024, 64)
 
 
+def _clear_caches():
+    _font_cache.clear()
+    _layouts.clear()
+    _fits.clear()
+
+
 def layout(font, text, limit, align, lineheight):
     """Set text into one coverage mask. Returns ``(mask, w, h)``, which the caller must not change."""
     key = (font, text, limit, align, lineheight)

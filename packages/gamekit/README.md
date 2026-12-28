@@ -116,6 +116,16 @@ that disconnection. For each pair, pass a key-up event to
 `game.handle_event(inputevents.Key(inputevents.KEYUP, "", code, 0, 0, None))`
 so the keyboard state and the game's key-up hook receive the release.
 
+## Finish a game from your own loop
+
+When you use `start_loop=False`, call `game.close()` in a `finally` block around
+your loop. It stops audio, releases the audio output and clears the game's drawing
+and resource caches so you can start another game in the same interpreter. The
+automatic loop closes the game for you. You can call `close()` again safely.
+
+A display you pass in or get from `board_config` stays open for the next game.
+A desktop window opened by gamekit closes with the game.
+
 ## What you get
 
 - `Actor`, `Rect`, `ZRect`, `screen` and `screen.draw` (line, rect,

@@ -108,19 +108,15 @@ class _Engine:
         if self.out is not None:
             self.out.resume()
 
-    def _cancel_output_hold(self, game):
-        if self._output_hold is game:
-            self._output_hold = None
-            self.reset()
-
     def reset(self):
         """Close the speaker and forget it, so the next sound opens it again."""
+        self._output_hold = None
         if self.out is not None:
-            try:
-                self.out.stop()
-                self.out.close()
-            except OSError:
-                pass  # a speaker that won't close is dropped anyway
+            for release in (self.out.stop, self.out.close):
+                try:
+                    release()
+                except OSError:
+                    pass  # The speaker is dropped even if it fails to stop or close.
         self.out = None
         self.mixer = None
         for index in set(self._feeds) | set(self._converters):
@@ -577,6 +573,12 @@ class Music:
     def set_base(self, base):
         """Look for tracks in ``base/music``."""
         self._base = base
+
+    def forget(self):
+        """Clear the last track's path and timing after it has stopped."""
+        self._path = None
+        self._length = None
+        self._elapsed = 0.0
 
     def _find(self, name):
         from .resources import exists

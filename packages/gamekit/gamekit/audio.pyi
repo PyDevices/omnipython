@@ -91,6 +91,8 @@ class Music:
     def __init__(self) -> None: ...
     def set_base(self, base) -> None:
         """Look for tracks in ``base/music``."""
+    def forget(self) -> None:
+        """Clear the last track's path and timing after it has stopped."""
     def play(self, name) -> None:
         """Play a track from the start and repeat it."""
     def play_once(self, name) -> None:
