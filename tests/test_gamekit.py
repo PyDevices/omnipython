@@ -4409,7 +4409,7 @@ class MicroPythonGame(unittest.TestCase):
         # The PNG's second pixel column is transparent, the WAV is 100 ms, and the Enum works unmetaclassed.
         self.assertEqual(extra[1:], ["255", "0", "100", "PLAY", "2", "True"])
 
-    def test_display_size_and_svg_actor_on_micropython(self):
+    def test_display_size_and_sized_actor_on_micropython(self):
         script = """
 import gamekit
 
@@ -4425,7 +4425,7 @@ game.step()
 game.close()
 """
         source = """
-actor = Actor("both", anchor=("left", "top"), width=32)
+actor = Actor("block", anchor=("left", "top"), width=32)
 assert (WIDTH, HEIGHT, actor.width, actor.height) == (128, 80, 32, 32)
 actor.height = 16
 actor.width = 32
@@ -4434,7 +4434,8 @@ def draw():
     actor.draw()
 """
         lines = self.run_script({"game.py": source, "run.py": script}, "run.py")
-        self.assertIn("FRAME 128 80 (31, 0, 0, 0)", lines)
+        # The 32-pixel red block ends at column 31: column 32 is background.
+        self.assertIn("FRAME 128 80 (0, 248, 0, 0)", lines)
 
     def test_storage_saves_on_micropython(self):
         script = (
