@@ -2,6 +2,10 @@
 #
 # SPDX-License-Identifier: MIT
 from _typeshed import Incomplete
+from collections.abc import Callable
+
+from audiodev import AudioFormat
+from audiodev.sample_out import AudioOut
 
 from .resources import Folder as Folder
 from .resources import read_bytes as read_bytes
@@ -19,7 +23,8 @@ class _Engine:
     """
     enabled: bool
     loop_buffer_ms: int
-    error: Incomplete
+    error: Exception | None
+    _factory: Callable[[AudioFormat], AudioOut] | None
     out: Incomplete
     mixer: Incomplete
     def __init__(self) -> None: ...

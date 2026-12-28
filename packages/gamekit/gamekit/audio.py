@@ -40,6 +40,7 @@ class _Engine:
         self.enabled = True
         self.rate = RATE  # what the mixer runs at: RATE, or the nearest rate the speaker offers
         self.error = None
+        self._factory = None
         self._tried = False
         self.out = None
         self.mixer = None
@@ -61,21 +62,19 @@ class _Engine:
         self._tried = True
         try:
             import audiodev
-            import audiodev.auto
             import audiomixer
-            import boarddev
 
-            # The board's own output where it has one that can play a mixer, else the computer's
-            # or browser's. A tone-only speaker can't, nor can CircuitPython's bare I2SOut.
-            board = boarddev.audio_provider()
-            plays_mixer = (
-                "audio_out" in getattr(board, "PERIPHERALS", ())
-                and getattr(getattr(board, "AUDIO_OUT", None), "kind", "pcm") == "pcm"
-                and sys.implementation.name != "circuitpython"
-            )
-            open_out = board.audio_out if plays_mixer else audiodev.auto.audio_out
+            open_out = _default_output() if self._factory is None else self._factory
             self.rate = _rate_offered(open_out)
-            self.out = open_out(audiodev.AudioFormat(self.rate, CHANNELS, 16))
+            fmt = audiodev.AudioFormat(self.rate, CHANNELS, 16)
+            if self._factory is None:
+                self.out = open_out(fmt)
+            else:
+                try:
+                    self.out = open_out(fmt)
+                except Exception as exc:
+                    self.error = exc
+                    return False
             self.mixer = audiomixer.Mixer(
                 voice_count=VOICES, sample_rate=self.rate, channel_count=CHANNELS,
                 bits_per_sample=16, samples_signed=True,
@@ -90,7 +89,7 @@ class _Engine:
             # No audio library or backend, no device to open, or a speaker that won't open: play
             # silently.
             self.error = exc
-            self.out = None
+            self._close_output()
             self.mixer = None
             return False
         return True
@@ -108,9 +107,7 @@ class _Engine:
         if self.out is not None:
             self.out.resume()
 
-    def reset(self):
-        """Close the speaker and forget it, so the next sound opens it again."""
-        self._output_hold = None
+    def _close_output(self):
         if self.out is not None:
             for release in (self.out.stop, self.out.close):
                 try:
@@ -118,12 +115,18 @@ class _Engine:
                 except OSError:
                     pass  # The speaker is dropped even if it fails to stop or close.
         self.out = None
+
+    def reset(self):
+        """Close the speaker and forget it, so the next sound opens it again."""
+        self._output_hold = None
+        self._close_output()
         self.mixer = None
         for index in set(self._feeds) | set(self._converters):
             self._release(index)
         self._pump = None
         self._tried = False
         self.error = None
+        self._factory = None
         self._next = 1
         self._owner = [0] * VOICES
         self._again = {}
@@ -258,6 +261,20 @@ class _Engine:
             self._owner[index] = 0
             self._again.pop(index, None)
             self.halt(index)
+
+
+def _default_output():
+    import audiodev.auto
+    import boarddev
+
+    # A tone-only speaker can't play a mixer, nor can CircuitPython's bare I2SOut.
+    board = boarddev.audio_provider()
+    plays_mixer = (
+        "audio_out" in getattr(board, "PERIPHERALS", ())
+        and getattr(getattr(board, "AUDIO_OUT", None), "kind", "pcm") == "pcm"
+        and sys.implementation.name != "circuitpython"
+    )
+    return board.audio_out if plays_mixer else audiodev.auto.audio_out
 
 
 def _rate_offered(open_out):

@@ -126,6 +126,32 @@ automatic loop closes the game for you. You can call `close()` again safely.
 A display you pass in or get from `board_config` stays open for the next game.
 A desktop window opened by gamekit closes with the game.
 
+## Choose the game's audio output
+
+Pass `audio_out=` to `gamekit.run()` or `Game()` to use the audio device your
+host chose. Gamekit calls your factory with an `AudioFormat` the first time the
+game needs audio, including from code at the top of the game script. Return an
+`AudioOut`. If your factory advertises `capability.rates`, gamekit chooses a
+mixer rate from those rates.
+
+```python
+from functools import partial
+
+import gamekit
+from audiodev.auto import audio_out
+
+open_speakers = partial(audio_out, device="Speakers (USB)")
+game = gamekit.run("game.py", audio_out=open_speakers)
+if game.audio_error is not None:
+    print(game.audio_error)
+```
+
+If opening fails, the game plays silently and the read-only `game.audio_error`
+holds the exception, even after the game closes. The next game tries again.
+Gamekit services the returned output each frame and stops and closes it when
+the game closes. If your host keeps the output open or services it itself, return
+a wrapper with a no-op `close()` or `service()`, respectively.
+
 ## What you get
 
 - `Actor`, `Rect`, `ZRect`, `screen` and `screen.draw` (line, rect,
