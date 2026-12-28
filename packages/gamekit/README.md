@@ -103,9 +103,9 @@ away. Pygame Zero ignores this extra global.
 
 With `frames=`, the automatic loop counts only game frames after the card.
 The card waits for input, and a quit event can close it. If your display
-has no `get_events()` method and you pass no `events` callback, play starts
-immediately. To test the card on a headless run, supply a dismissal or quit
-event.
+has no `get_events()` method, the board has no `touch_read`, and you pass no
+`events` callback, play starts immediately. To test the card on a headless
+run, supply a dismissal or quit event.
 
 With `start_loop=False`, the card appears on the first call to `game.step()`
 if an event source is available. Your host decides how many times to step
@@ -175,8 +175,10 @@ a wrapper with a no-op `close()` or `service()`, respectively.
 - `Actor`, `Rect`, `ZRect`, `screen` and `screen.draw` (line, rect,
   filled_rect, circle, filled_circle, text, textbox), `images`.
 - `keyboard`, `keys`, `mouse`, with a gamepad's buttons, hat and sticks mapped
-  to the arrows and space. Pass `touch=True` to `gamekit.run` and touches work
-  as arrows and space too.
+  to the arrows and space. When you pass no `events` callback and the display
+  has no `get_events()`, the primary touch from `board_config.touch_read` acts
+  as the left mouse button at the corresponding game position. Pass
+  `touch=True` to `gamekit.run` and touches work as arrows and space too.
 - `keymods` (`keymods.SHIFT`, `keymods.CTRL`, ...), and `on_key_down(key, mod)`
   and `on_key_up(key, mod)` receive the modifier keys held.
 - `Actor.anchor` reads or changes the point `pos` names; the picture moves

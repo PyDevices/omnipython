@@ -1064,6 +1064,19 @@ class Accelerated(unittest.TestCase):
         game = gamekit.run({"WIDTH": 16, "HEIGHT": 8}, display=DirectDisplay(16, 8), start_loop=False)
         self.assertIs(game.canvas, game._output)
 
+    def test_board_touch_and_mouse_use_the_same_enlarged_field(self):
+        pixel = (48, 46)
+        board = types.SimpleNamespace(display_drv=DirectDisplay(120, 80), touch_read=lambda: pixel)
+        hits = []
+        ns = {"WIDTH": 40, "HEIGHT": 40, "on_mouse_down": lambda pos, button: hits.append(pos)}
+        with patch.dict(sys.modules, {"board_config": board}):
+            game = gamekit.run(ns, start_loop=False)
+        self.addCleanup(game.close)
+        self.assertIsNot(game.canvas, game._output)
+        game.poll_events()
+        game.handle_event(ev.Button(ev.MOUSEBUTTONDOWN, pixel, gamekit.mouse.LEFT, False, None))
+        self.assertEqual(hits, [(14, 23), (14, 23)])
+
     def test_display_size_copies_the_frame_without_enlarging_it(self):
         display = DirectDisplay(128, 128)
         game = gamekit.run({}, display=display, size="display", start_loop=False)
@@ -2280,6 +2293,48 @@ class Input(unittest.TestCase):
         self.assertFalse(gamekit.keyboard.left)
         game.handle_event(ev.Finger(ev.FINGERDOWN, (0.9, 0.9), 2, None))
         self.assertTrue(gamekit.keyboard.space)
+
+    def test_board_touch_is_the_left_button(self):
+        read = unittest.mock.Mock(side_effect=[(10, 20), (10, 20), OSError(), (30, 40), None, None])
+        board = types.SimpleNamespace(touch_read=read)
+        got = []
+        with patch.dict(sys.modules, {"board_config": board}):
+            game = self.make(on_mouse_down=lambda pos, button: got.append(("down", pos, button)),
+                             on_mouse_move=lambda pos, buttons: got.append(("move", pos, sorted(buttons))),
+                             on_mouse_up=lambda pos, button: got.append(("up", pos, button)))
+        self.addCleanup(game.close)
+        for _ in range(6):
+            game.poll_events()
+        left = gamekit.mouse.LEFT
+        self.assertEqual(got, [("down", (10, 20), left), ("move", (30, 40), [left]), ("up", (30, 40), left)])
+
+    def test_board_touch_rotates_to_display_pixels(self):
+        display = FakeDisplay(100, 60)
+        display.rotation = 90
+        for table, expected in ((None, (20, 53)), ((0, 3, 6, 5), (79, 6))):
+            with self.subTest(table=table):
+                board = types.SimpleNamespace(display_drv=display, touch_read=lambda: (6, 20),
+                                              touch_rotation_table=table)
+                hits = []
+                with patch.dict(sys.modules, {"board_config": board}):
+                    game = gamekit.run({"on_mouse_down": lambda pos: hits.append(pos)},
+                                       size="display", start_loop=False)
+                self.addCleanup(game.close)
+                game.poll_events()
+                self.assertEqual(hits, [expected])
+
+    def test_board_touch_uses_only_the_primary_contact(self):
+        samples = iter([((10, 20, 5, 9), (70, 80, 5, 1)), [(10, 20), (75, 85)], []])
+        board = types.SimpleNamespace(touch_read=lambda: next(samples))
+        got = []
+        with patch.dict(sys.modules, {"board_config": board}):
+            game = self.make(on_mouse_down=lambda pos: got.append(("down", pos)),
+                             on_mouse_move=lambda pos: got.append(("move", pos)),
+                             on_mouse_up=lambda pos: got.append(("up", pos)))
+        self.addCleanup(game.close)
+        for _ in range(3):
+            game.poll_events()
+        self.assertEqual(got, [("down", (10, 20)), ("up", (10, 20))])
 
     def test_quit_stops(self):
         game = self.make()
