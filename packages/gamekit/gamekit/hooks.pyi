@@ -25,3 +25,11 @@ def call_hook(func, values, table=None):
         values (dict): Everything on offer, such as ``{"pos": ..., "button": ...}``.
         table (dict | None): `parse_defs` of the script it came from.
     """
+def call_with_seconds(func, seconds, table=None):
+    """Call ``func(seconds)`` if it takes a parameter; return False, having done nothing, if not.
+
+    Args:
+        func (callable): The hook, usually ``update``.
+        seconds (float): The time since the last frame.
+        table (dict | None): `parse_defs` of the script it came from.
+    """

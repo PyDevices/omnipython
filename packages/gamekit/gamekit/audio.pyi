@@ -39,8 +39,8 @@ class _Engine:
 
 engine: Incomplete
 
-def pcm_for_mixer(rate, channels, bits, body):
-    """Convert PCM bytes to 16-bit stereo at the mixer's rate; returns an ``array('h')``."""
+def pcm_for_mixer(rate, channels, bits, body, target=None):
+    """Convert PCM bytes to 16-bit stereo at ``target`` Hz, default the mixer's; returns an ``array('h')``."""
 
 class Sound:
     """One sound. Get it from ``sounds.<name>`` and call `play`.
