@@ -49,6 +49,7 @@ import boarddev
 
 import gc
 import json
+import sys
 
 import boardweb
 from multimer import every, ticks_diff, ticks_ms
@@ -929,6 +930,12 @@ def _titled(page, name):
     return page.replace(b"<title>Display</title>", b"<title>" + safe.encode() + b"</title>", 1)
 
 
+def _probe_wifi():
+    if sys.implementation.name == "circuitpython":
+        return True
+    return boarddev.has_role("wlan")
+
+
 def _own_name():
     """The host name mDNS answers to on a board, without ``.local``; None on a desktop."""
     try:
@@ -937,32 +944,49 @@ def _own_name():
         return network.hostname() or None
     except (ImportError, AttributeError, OSError):
         pass
+    if not _probe_wifi():
+        return None
     try:
         import wifi
 
         return wifi.radio.hostname or None
-    except (ImportError, AttributeError):
+    except (ImportError, AttributeError, RuntimeError):
         return None
 
 
 def _own_address():
-    try:
-        import network
+    probe_wifi = _probe_wifi()
+    if probe_wifi:
+        try:
+            import network
 
-        for interface in (network.STA_IF, network.AP_IF):
-            wlan = network.WLAN(interface)
-            if wlan.isconnected() if interface == network.STA_IF else wlan.active():
-                address = wlan.ifconfig()[0]
-                if address and address != "0.0.0.0":
-                    return address
-    except (ImportError, AttributeError, OSError):
-        pass
-    try:
-        import wifi
+            for interface in (network.STA_IF, network.AP_IF):
+                wlan = network.WLAN(interface)
+                if wlan.isconnected() if interface == network.STA_IF else wlan.active():
+                    address = wlan.ifconfig()[0]
+                    if address and address != "0.0.0.0":
+                        return address
+        except (ImportError, AttributeError, OSError):
+            pass
+        except RuntimeError:
+            probe_wifi = False
+        if probe_wifi:
+            try:
+                import wifi
 
-        return str(wifi.radio.ipv4_address)
-    except (ImportError, AttributeError):
-        pass
+                return str(wifi.radio.ipv4_address)
+            except (ImportError, AttributeError, RuntimeError):
+                pass
+    if not probe_wifi:
+        try:
+            import network
+
+            # ESP32 returns the existing LAN interface when it is already open.
+            address = network.LAN().ifconfig()[0]
+            if address and address != "0.0.0.0":
+                return address
+        except (ImportError, AttributeError, OSError, TypeError, ValueError):
+            pass
     try:
         pool = netsockets.pool()
         s = pool.socket(pool.AF_INET, pool.SOCK_DGRAM)

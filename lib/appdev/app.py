@@ -85,11 +85,50 @@ def _wifi_connected(network, wifi):
                     return True
             except (OSError, AttributeError):
                 pass
+            except RuntimeError:
+                return False
     if wifi is not None:
         address = wifi.radio.ipv4_address
         if address and str(address) != "0.0.0.0":
             return True
     return False
+
+
+def _ensure_network():
+    desktop = sys.platform in ("linux", "darwin", "win32", "webassembly", "emscripten")
+    if not desktop and sys.implementation.name == "micropython" and not boarddev.has_role("wlan"):
+        from boardssdp import own_address
+
+        if not own_address():
+            raise RuntimeError("Bring up the board's network before starting the browser display.")
+        return
+
+    try:
+        import network
+    except ImportError as exc:
+        if not _missing_module(exc, "network"):
+            raise
+        network = None
+    try:
+        import wifi
+    except ImportError as exc:
+        if not _missing_module(exc, "wifi"):
+            raise
+        wifi = None
+    except RuntimeError:
+        wifi = None
+    if network is None and wifi is None and not desktop:
+        raise RuntimeError("Connect Wi-Fi first with wifi_manager.connect() or settings.toml, or install a display board_config.")
+    if (network is not None or wifi is not None) and not _wifi_connected(network, wifi):
+        try:
+            import wifi_manager
+        except ImportError as exc:
+            if not _missing_module(exc, "wifi_manager"):
+                raise
+        else:
+            wifi_manager.connect(setup=False)
+        if not _wifi_connected(network, wifi):
+            raise RuntimeError("Connect Wi-Fi first with wifi_manager.connect() or settings.toml, or install a display board_config.")
 
 
 def load_board_config():
@@ -123,31 +162,7 @@ def load_board_config():
     if not password:
         raise RuntimeError("Set OMNIPYTHON_REMOTE_PASSWORD in settings.toml on CircuitPython, or run webrepl_setup or set OMNIPYTHON_REMOTE_PASSWORD on MicroPython.")
 
-    try:
-        import network
-    except ImportError as exc:
-        if not _missing_module(exc, "network"):
-            raise
-        network = None
-    try:
-        import wifi
-    except ImportError as exc:
-        if not _missing_module(exc, "wifi"):
-            raise
-        wifi = None
-    desktop = sys.platform in ("linux", "darwin", "win32", "webassembly", "emscripten")
-    if network is None and wifi is None and not desktop:
-        raise RuntimeError("Connect Wi-Fi first with wifi_manager.connect() or settings.toml, or install a display board_config.")
-    if (network is not None or wifi is not None) and not _wifi_connected(network, wifi):
-        try:
-            import wifi_manager
-        except ImportError as exc:
-            if not _missing_module(exc, "wifi_manager"):
-                raise
-        else:
-            wifi_manager.connect(setup=False)
-        if not _wifi_connected(network, wifi):
-            raise RuntimeError("Connect Wi-Fi first with wifi_manager.connect() or settings.toml, or install a display board_config.")
+    _ensure_network()
 
     from displaydev.remotedisplay import RemoteDisplay
 

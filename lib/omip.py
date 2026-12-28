@@ -2192,12 +2192,19 @@ def _online():
 
             radio = wifi.radio
         elif _MP:
+            # Not boarddev.has_role: omip runs before boarddev is installed.
+            try:
+                from board_peripherals import PERIPHERALS
+            except ImportError:
+                PERIPHERALS = ("wlan",)
+            if "wlan" not in PERIPHERALS:
+                return True
             import network
 
             radio = network.WLAN(network.STA_IF)
         else:
             return True
-    except (ImportError, AttributeError):
+    except (ImportError, AttributeError, RuntimeError):
         return True
     return bool(radio.ipv4_address if _CP else radio.isconnected())
 

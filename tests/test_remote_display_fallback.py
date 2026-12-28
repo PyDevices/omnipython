@@ -117,6 +117,23 @@ class FallbackTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             appdev.load_board_config()
 
+    def test_ethernet_config_skips_wifi_probes(self):
+        self.available["board_peripherals"] = types.SimpleNamespace(PERIPHERALS={"ethernet"})
+        wlan = mock.Mock(side_effect=RuntimeError("Wifi Unknown Error 0xffffffff"))
+        lan = types.SimpleNamespace(ifconfig=lambda: ("192.0.2.2",))
+        self.available["network"] = types.SimpleNamespace(STA_IF=0, AP_IF=1, WLAN=wlan, LAN=lambda: lan)
+        self.available["wifi"] = AssertionError("importing wifi would open WLAN")
+        self.available["wifi_manager"] = AssertionError("joining Wi-Fi would open WLAN")
+        with (
+            mock.patch.object(sys.implementation, "name", "micropython"),
+            mock.patch.object(sys, "platform", "esp32"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(remotedisplay._own_address(), "192.0.2.2")
+            self.assertIsNone(remotedisplay._own_name())
+            self.assertIn("ethernet", appdev.load_board_config().PERIPHERALS)
+        wlan.assert_not_called()
+
     def test_lazy_roles_with_and_without_loader(self):
         for with_loader in (False, True):
             with self.subTest(with_loader=with_loader):

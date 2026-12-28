@@ -144,17 +144,24 @@ def _routed_address():
 
 def own_address():
     """This device's IPv4 address on its network, or None when it has none."""
+    import boarddev
+
+    if boarddev.has_role("wlan"):
+        try:
+            import network
+
+            ip = network.WLAN(network.STA_IF).ifconfig()[0]
+            if ip and ip != "0.0.0.0":
+                return ip
+        except (ImportError, AttributeError, OSError, RuntimeError):
+            pass
     try:
         import network
 
-        ip = network.WLAN(network.STA_IF).ifconfig()[0]
-        if ip and ip != "0.0.0.0":
-            return ip
         lan = getattr(network, "LAN", None)
         if lan is not None:
             ip = lan().ifconfig()[0]
             return ip if ip != "0.0.0.0" else None
-        return None
     except (ImportError, AttributeError, OSError, ValueError, TypeError):
         # TypeError: an ESP32's network.LAN() can't be made without its
         # PHY settings, as on a board with Wi-Fi off and no Ethernet.

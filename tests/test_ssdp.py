@@ -5,8 +5,10 @@
 
 import os
 import sys
+import types
 import unittest
 import xml.etree.ElementTree as ET
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "lib")]
@@ -131,6 +133,13 @@ class OwnAddress(unittest.TestCase):
         boardssdp._routed_address = lambda: None
         self.assertIsNone(boardssdp.own_address())
 
+    def test_failed_wlan_probe_falls_through_to_existing_lan(self):
+        wlan = mock.Mock(side_effect=RuntimeError("Wifi Unknown Error 0xffffffff"))
+        lan = types.SimpleNamespace(ifconfig=lambda: ("192.0.2.2",))
+        network = types.SimpleNamespace(STA_IF=0, WLAN=wlan, LAN=lambda: lan)
+        with mock.patch.dict(sys.modules, {"network": network, "board_peripherals": None}):
+            self.assertEqual(boardssdp.own_address(), "192.0.2.2")
+        wlan.assert_called_once_with(0)
 
 class Answers(unittest.TestCase):
     def setUp(self):

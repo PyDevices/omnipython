@@ -361,13 +361,22 @@ _TAG = b"ML"
 
 
 def _own_address():
-    """This device's IPv4 address on its Wi-Fi, or None."""
-    try:
-        import wifi
+    """This device's IPv4 network address, or None."""
+    address = None
+    if sys.implementation.name == "circuitpython" or boarddev.has_role("wlan"):
+        try:
+            import wifi
 
-        address = wifi.radio.ipv4_address
-    except (ImportError, AttributeError):
-        address = None
+            address = wifi.radio.ipv4_address
+        except (ImportError, AttributeError, RuntimeError):
+            pass
+    elif boarddev.has_role("ethernet"):
+        try:
+            from boardssdp import own_address
+        except ImportError:
+            pass
+        else:
+            address = own_address()
     if address is None:
         try:
             import socket
