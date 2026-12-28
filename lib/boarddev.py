@@ -232,6 +232,31 @@ def _cp_status_pixel(light):
         data.deinit()
 
 
+def configure_usb_device(peripherals_mod):
+    """Save the ESP32-P4 device controller and PHY for the next boot.
+
+    A board config declares `USB_DEVICE_MODE` as `"high"`, `"full"`, or `"full-phy0"`.
+    The last mode connects the full-speed controller to GPIO24 and GPIO25.
+    Generic ESP32-P4 MicroPython firmware reads the setting at startup.
+    """
+    import sys
+
+    mode = getattr(peripherals_mod, "USB_DEVICE_MODE", None)
+    if mode is None or sys.implementation.name != "micropython" or sys.platform != "esp32":
+        return
+    import esp32
+
+    value = {"high": 0, "full": 1, "full-phy0": 2}[mode]
+    nvs = esp32.NVS(_NVS_NAMESPACE)
+    try:
+        current = nvs.get_i32("usb_mode")
+    except OSError:
+        current = None
+    if current != value:
+        nvs.set_i32("usb_mode", value)
+        nvs.commit()
+
+
 def bind_lazy(ns, peripherals_mod):
     """Install module ``__getattr__`` / ``__dir__`` on *ns* for lazy roles.
 
@@ -247,6 +272,7 @@ def bind_lazy(ns, peripherals_mod):
     first access calls the zero-arg factory, caches the object into
     ``ns[name]``, and further access hits the module dict (no ``__getattr__``).
     """
+    configure_usb_device(peripherals_mod)
     light = getattr(peripherals_mod, "STATUS_LIGHT", None)
     if light is not None:
         status_light(light)

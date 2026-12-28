@@ -38,6 +38,9 @@ Audio, the camera, DHCP and USB host on J3 are untested.
 import boarddev
 import sys
 
+# Put the full-speed device on GPIO24 and GPIO25 and leave high-speed USB for host use.
+USB_DEVICE_MODE = "full-phy0"
+
 PERIPHERALS = frozenset(
     {
         "audio_out",

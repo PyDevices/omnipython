@@ -51,7 +51,7 @@ the chip or board it talks to.
 
 ## Set up a board
 
-- [`OmniPython firmware`](https://github.com/PyDevices/omnipython-builds/blob/main/README.md): Build MicroPython-compatible and CircuitPython-compatible firmware with the C modules below compiled in, for boards, desktops and the browser.\
+- [`OmniPython firmware`](https://github.com/PyDevices/omnipython-builds/blob/main/README.md): Build MicroPython-compatible and CircuitPython-compatible firmware with native modules for boards, desktops and the browser. Generic ESP32-P4 firmware pairs a chip and radio variant with a board config.\
   Get it: from source. Runs on: Boards, Desktop, Web.
 - [`mcuctl`](https://github.com/PyDevices/mcuctl/blob/main/README.md): Move files, run code, open the REPL, install packages and flash firmware, from VS Code, a browser tab or a terminal.\
   Get it: `pip mcuctl`. Runs on: Desktop, Web.

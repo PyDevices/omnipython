@@ -269,6 +269,14 @@ path opens a lazy role. If the firmware lacks the driver, the board still
 loads and the light stays off. A declaration that can't work, such as a
 wrong pin name, prints one line naming the pin, and the board still loads.
 
+### USB device on ESP32-P4
+
+In a MicroPython P4 board config, set `USB_DEVICE_MODE` in
+`board_peripherals` to `"high"` for the high-speed controller, `"full"` for the full-speed
+controller, or `"full-phy0"` to route full-speed USB to GPIO24 and GPIO25.
+Generic OmniPython P4 firmware applies the setting on the next hardware
+reset. Choose the mode for the connector wired on your board.
+
 ## Bus ownership
 
 | Bus shared with… | Lives in |
