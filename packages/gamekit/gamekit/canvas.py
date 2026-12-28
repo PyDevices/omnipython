@@ -278,6 +278,10 @@ class Canvas:
         self._batch = None
         self._target = None
         self._batching = None
+        self._shapes = False
+        self._lines = {}
+        self._last_lines = {}
+        self._fresh = False
         self._sync_from = None
         self._barred = []
         self._spilled = False
@@ -313,20 +317,28 @@ class Canvas:
         fb.blit_batch(rows)
 
     def _probe_batch(self):
-        """Use a batch only if pygraphics has `FrameBuffer.blit_batch` and it draws what `blit_blend` does."""
+        """Return 2 if `blit_batch` draws sprites and shapes as expected, 1 for sprites only, else 0."""
         if self._blend is None:
             self._blend = self._probe_blend()
         if not self._blend or not hasattr(self._fb, "blit_batch"):
-            return False
+            return 0
         try:
             probe = pygraphics.FrameBuffer(bytearray(8), 2, 2, pygraphics.RGB565, areas=False)
             probe.fill(0)
             self._draw_batch(probe, [(bytes([0xFF, 0xFF] * 4), bytes([255, 0, 128, 255]), 0, 0, 2, 2, 255)])
             got = [probe.pixel(0, 0), probe.pixel(1, 0), probe.pixel(0, 1), probe.pixel(1, 1)]
             want = [0xFFFF, 0, _blend565(0, 0xFFFF, 128), 0xFFFF]
-            return all(abs(a - b) <= 0x0841 for a, b in zip(got, want))
+            if not all(abs(a - b) <= 0x0841 for a, b in zip(got, want)):
+                return 0
         except Exception:  # noqa: BLE001 - any failure means batches are unusable
-            return False
+            return 0
+        try:
+            # The same call takes shape records in pygraphics that has them, and refuses them otherwise.
+            probe.fill(0)
+            self._draw_batch(probe, [(4, 0, 0, 2, 1, 0xFFFF, 0, bytes([255, 0])), (2, 1, 1, 1, 1, 0x07E0, 1, None)])
+            return 2 if (probe.pixel(0, 0), probe.pixel(1, 0), probe.pixel(1, 1)) == (0xFFFF, 0, 0x07E0) else 1
+        except Exception:  # noqa: BLE001
+            return 1
 
     def _begin_draw(self):
         """Start queuing a frame's sprites, if pygraphics can draw them in one call."""
@@ -335,6 +347,15 @@ class Canvas:
         if self._batching:
             self._target = self._viewport_fb() if self.letterboxed else self._fb
             self._batch = self._rows
+            self._shapes = self._batching == 2
+            # Keep the lines of the frame just drawn and drop the ones before it, so lines that move don't pile up.
+            # A frame that found every line already cached changes nothing, so a still scene pays nothing.
+            if self._fresh:
+                self._last_lines, self._lines = self._lines, self._last_lines
+                self._lines.clear()
+                self._fresh = False
+            else:
+                self._last_lines.clear()
 
     def _flush(self):
         rows = self._rows
@@ -350,6 +371,27 @@ class Canvas:
             self._flush()
         finally:
             self._batch = self._target = None
+
+    def _queueing(self):
+        """True if a shape can join the batch: the picture on show has been copied, so the order holds."""
+        return self._shapes and self._batch is not None and self._sync_from is None
+
+    def _shape(self, kind, x, y, w, h, colour, fill=0, mask=None):
+        """Draw a shape at device pixels now, or queue it relative to the viewport."""
+        if self._queueing():
+            ox, oy = self.ox, self.oy
+            if kind == 1:  # a line ends at (w, h)
+                self._rows.append((1, x - ox, y - oy, w - ox, h - oy, colour, 0, None))
+            else:
+                self._rows.append((kind, x - ox, y - oy, w, h, colour, fill, mask))
+            return
+        fb = self.fb
+        if kind == 1:
+            fb.line(x, y, w, h, colour)
+        elif kind == 2:
+            fb.rect(x, y, w, h, colour, fill)
+        else:
+            fb.circle(x, y, w, colour, fill)
 
     def rebind(self, buf, sync_from=None):
         """Draw into ``buf`` from now on, which must hold ``screen_w * screen_h * 2`` bytes.
@@ -491,7 +533,10 @@ class Canvas:
                 self.covered()
             else:
                 self.sync()
-            self._fill(dx + sx, dy + sy, cw, ch, r, g, b)
+            if self._queueing() and not (self._accel and cw * ch >= _FILL_MIN):
+                self._shape(2, dx + sx, dy + sy, cw, ch, to565(r, g, b), 1)
+            else:
+                self._fill(dx + sx, dy + sy, cw, ch, r, g, b)
         elif a > 0:
             self.blend_mask(bytes([255]) * (cw * ch), cw, ch, dx + sx, dy + sy, (r, g, b), a)
 
@@ -520,19 +565,35 @@ class Canvas:
 
     def line(self, x0, y0, x1, y1, color, width=1):
         """Draw a line between logical points, about ``width`` logical units thick."""
+        key = None
+        if width == 1 and self._shapes and self._batch is not None and self._sync_from is None:
+            # A game that draws the same lines every frame gets their records back without the arithmetic.
+            key = (x0, y0, x1, y1, color) if type(color) in (tuple, str) else None
+            row = self._lines.get(key)
+            if row is None and key is not None:
+                row = self._last_lines.get(key)
+                if row is not None:
+                    self._lines[key] = row
+            if row is not None:
+                self._rows.append(row)
+                return
         self.sync()
         r, g, b, _ = rgba(color)
         c = to565(r, g, b)
         ax, ay, bx, by = self.dx(x0), self.dy(y0), self.dx(x1), self.dy(y1)
         thick = max(1, self.ds(width))
-        self._spill(min(ax, bx) - thick, min(ay, by) - thick, abs(bx - ax) + 2 * thick, abs(by - ay) + 2 * thick)
+        if not self._queueing():
+            self._spill(min(ax, bx) - thick, min(ay, by) - thick, abs(bx - ax) + 2 * thick, abs(by - ay) + 2 * thick)
         steep = abs(by - ay) > abs(bx - ax)
         for k in range(thick):
             off = k - thick // 2
             if steep:
-                self.fb.line(ax + off, ay, bx + off, by, c)
+                self._shape(1, ax + off, ay, bx + off, by, c)
             else:
-                self.fb.line(ax, ay + off, bx, by + off, c)
+                self._shape(1, ax, ay + off, bx, by + off, c)
+        if key is not None and thick == 1 and self._queueing():
+            self._fresh = True
+            self._lines[key] = self._rows[-1]
 
     def rect_outline(self, x, y, w, h, color, width=1):
         """Draw the edge of a logical rectangle."""
@@ -540,11 +601,12 @@ class Canvas:
         r, g, b, _ = rgba(color)
         c = to565(r, g, b)
         dx, dy, dw, dh = self.device_rect(x, y, w, h)
-        self._spill(dx, dy, dw, dh)
+        if not self._queueing():
+            self._spill(dx, dy, dw, dh)
         for k in range(max(1, self.ds(width))):
             if dw - 2 * k <= 0 or dh - 2 * k <= 0:
                 break
-            self.fb.rect(dx + k, dy + k, dw - 2 * k, dh - 2 * k, c, False)
+            self._shape(2, dx + k, dy + k, dw - 2 * k, dh - 2 * k, c)
 
     def circle(self, x, y, radius, color, width=1, filled=False):
         """Draw a circle at a logical centre."""
@@ -552,14 +614,15 @@ class Canvas:
         r, g, b, _ = rgba(color)
         c = to565(r, g, b)
         cx, cy, rad = self.dx(x), self.dy(y), self.ds(radius)
-        self._spill(cx - rad, cy - rad, 2 * rad + 1, 2 * rad + 1)
+        if not self._queueing():
+            self._spill(cx - rad, cy - rad, 2 * rad + 1, 2 * rad + 1)
         if filled:
-            self.fb.circle(cx, cy, rad, c, True)
+            self._shape(3, cx, cy, rad, 0, c, 1)
             return
         for k in range(max(1, self.ds(width))):
             if rad - k < 0:
                 break
-            self.fb.circle(cx, cy, rad - k, c, False)
+            self._shape(3, cx, cy, rad - k, 0, c)
 
     # -- blending -------------------------------------------------------------
 
@@ -576,11 +639,13 @@ class Canvas:
         if clipped is None:
             return
         sx, sy, cw, ch = clipped
-        self._spill(x + sx, y + sy, cw, ch)
+        queueing = self._queueing()
+        if not queueing:
+            self._spill(x + sx, y + sy, cw, ch)
         rows = isinstance(rgb, list)
         if not rows:
             colour = to565(*rgb[:3])
-            blit_alpha = getattr(self.fb, "blit_alpha", None)
+            blit_alpha = True if queueing else getattr(self.fb, "blit_alpha", None)
             if blit_alpha is not None:
                 if sx == 0 and sy == 0 and cw == mw and ch == mh and opacity >= 255:
                     sub = mask
@@ -591,7 +656,10 @@ class Canvas:
                         if opacity < 255:
                             row = bytes([(v * opacity) // 255 for v in row])
                         sub[j * cw:(j + 1) * cw] = row
-                blit_alpha(sub, x + sx, y + sy, cw, ch, colour)
+                if queueing:
+                    self._shape(4, x + sx, y + sy, cw, ch, colour, 0, sub)
+                else:
+                    blit_alpha(sub, x + sx, y + sy, cw, ch, colour)
                 return
         buf = self.buf
         fmt = "<%dH" % cw
