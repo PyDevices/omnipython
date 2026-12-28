@@ -438,7 +438,9 @@ class Game:
         animate.tick(dt)
         if _audio.music.tick(dt):
             self._hook("on_music_end")
-        _audio.engine.service()
+        if self._direct is None:
+            # With a split present, `present` services the audio while the frame is on its way out.
+            _audio.engine.service()
         func = self.ns.get("update")
         if func is None:
             return
@@ -510,6 +512,8 @@ class Game:
                 output.bars()
                 output._scale_from(canvas)
             display.show_nowait()
+            # The panel is busy scanning the frame out: keep the speaker fed during that wait.
+            _audio.engine.service()
             display.wait_shown()
             back, front = display.framebuffers()[:2]
             self._direct = back
