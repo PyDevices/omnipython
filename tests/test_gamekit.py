@@ -2246,6 +2246,74 @@ class BatchedSprites(unittest.TestCase):
             self.assertNotEqual(pixel(canvas._buf, 40, 10, 10), 0)
 
 
+class BatchedShapes(unittest.TestCase):
+    """Lines, rectangles, circles and masks join the batch and look as they do drawn one by one."""
+
+    SIZES = BatchedSprites.SIZES
+
+    def setUp(self):
+        if Canvas(8, 8)._probe_batch() != 2:
+            self.skipTest("this pygraphics draws no shapes in a batch")
+
+    def scene(self, canvas):
+        gamekit.screen.canvas = canvas
+        canvas.clear((8, 16, 24))
+        canvas.line(2, 3, 30, 12, "white")
+        canvas.line(5, 25, 8, 2, "red", 3)
+        canvas.fill_rect(10, 5, 12, 9, "blue")
+        canvas.fill_rect(-4, 20, 14, 30, "green")  # half off the canvas
+        canvas.rect_outline(3, 4, 20, 16, "yellow", 2)
+        canvas.circle(20, 15, 7, "white")
+        canvas.circle(30, 20, 5, "red", filled=True)
+        canvas.circle(2, 28, 9, "white", 2)
+        canvas.fill_rect(12, 8, 10, 10, (255, 255, 255, 128))
+        gamekit.screen.draw.text("Hi", (4, 10), color="white", fontsize=12)
+
+    def frame(self, size, level):
+        canvas = Canvas(*size[:2], size[2], size[3])
+        calls = []
+        real = Canvas._draw_batch
+        with patch.object(Canvas, "_draw_batch", lambda c, fb, rows: (calls.append(len(rows)), real(c, fb, rows))[1]), \
+                patch.object(Canvas, "_probe_batch", lambda c: level):
+            canvas._begin_draw()
+            self.scene(canvas)
+            canvas._end_draw()
+        canvas.bars()
+        return canvas.snapshot(), calls
+
+    def test_batched_shapes_match_immediate_ones(self):
+        for size in self.SIZES:
+            want, none = self.frame(size, 0)
+            got, calls = self.frame(size, 2)
+            self.assertEqual((got, none, len(calls)), (want, [], 1), size)
+            self.assertGreater(calls[0], 8)
+
+    def test_sprites_only_pygraphics_draws_shapes_at_once(self):
+        want, _ = self.frame(self.SIZES[1], 0)
+        got, calls = self.frame(self.SIZES[1], 1)
+        self.assertEqual((got, calls), (want, []))
+
+    def test_a_repeated_line_reuses_its_record(self):
+        canvas = gamekit.screen.canvas = Canvas(40, 30, 40, 40)
+        with patch.object(Canvas, "_probe_batch", lambda c: 2):
+            canvas._begin_draw()
+            for color in ((255, 0, 0), (255, 0, 0), [255, 0, 0]):
+                canvas.line(1, 2, 30, 20, color)
+            rows = list(canvas._rows)
+            canvas._end_draw()
+        self.assertIs(rows[0], rows[1])
+        self.assertEqual((rows[0], rows[0] is rows[2]), (rows[2], False))
+
+    def test_shapes_wait_for_the_copy_of_the_picture_on_show(self):
+        canvas = gamekit.screen.canvas = Canvas(16, 16)
+        canvas.rebind(bytearray(16 * 16 * 2), sync_from=bytearray(b"\x1f\x00" * 256))
+        with patch.object(Canvas, "_probe_batch", lambda c: 2):
+            canvas._begin_draw()
+            canvas.line(0, 0, 1, 1, "white")
+            canvas._end_draw()
+        self.assertEqual(canvas.get_pixel(9, 9), (0, 0, 248))
+
+
 class WholePixelMoves(unittest.TestCase):
     def test_whole_pixel_moves_stay_integers(self):
         actor = gamekit.Actor(gamekit.Art("moves4", (6, 6), bitmap=Bitmap(6, 6, bytearray(72), None)), pos=(10, 10))
