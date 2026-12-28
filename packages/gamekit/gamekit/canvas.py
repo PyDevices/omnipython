@@ -281,6 +281,7 @@ class Canvas:
         self._shapes = False
         self._lines = {}
         self._last_lines = {}
+        self._fresh = False
         self._sync_from = None
         self._barred = []
         self._spilled = False
@@ -348,8 +349,13 @@ class Canvas:
             self._batch = self._rows
             self._shapes = self._batching == 2
             # Keep the lines of the frame just drawn and drop the ones before it, so lines that move don't pile up.
-            self._last_lines, self._lines = self._lines, self._last_lines
-            self._lines.clear()
+            # A frame that found every line already cached changes nothing, so a still scene pays nothing.
+            if self._fresh:
+                self._last_lines, self._lines = self._lines, self._last_lines
+                self._lines.clear()
+                self._fresh = False
+            else:
+                self._last_lines.clear()
 
     def _flush(self):
         rows = self._rows
@@ -564,7 +570,7 @@ class Canvas:
             # A game that draws the same lines every frame gets their records back without the arithmetic.
             key = (x0, y0, x1, y1, color) if type(color) in (tuple, str) else None
             row = self._lines.get(key)
-            if row is None:
+            if row is None and key is not None:
                 row = self._last_lines.get(key)
                 if row is not None:
                     self._lines[key] = row
@@ -586,6 +592,7 @@ class Canvas:
             else:
                 self._shape(1, ax, ay + off, bx, by + off, c)
         if key is not None and thick == 1 and self._queueing():
+            self._fresh = True
             self._lines[key] = self._rows[-1]
 
     def rect_outline(self, x, y, w, h, color, width=1):

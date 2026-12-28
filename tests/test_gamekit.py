@@ -2319,6 +2319,22 @@ class BatchedShapes(unittest.TestCase):
             canvas._end_draw()
             self.assertIs(again, canvas._lines[(49, 0, 30, 20, "white")])
 
+    def test_a_still_scene_keeps_its_cache(self):
+        canvas = gamekit.screen.canvas = Canvas(40, 30, 40, 40)
+        with patch.object(Canvas, "_probe_batch", lambda c: 2):
+            seen = []
+            for frame in range(4):
+                canvas._begin_draw()
+                for n in range(6):
+                    canvas.line(0, n, 30, 20 + n, "white")
+                seen.append((canvas._lines, list(canvas._rows)))
+                canvas._end_draw()
+        self.assertEqual(len(canvas._lines), 6)
+        self.assertEqual(len(canvas._last_lines), 0)
+        for lines, rows in seen[1:]:
+            self.assertIs(lines, seen[1][0])
+            self.assertTrue(all(a is b for a, b in zip(rows, seen[1][1])))
+
     def test_shapes_wait_for_the_copy_of_the_picture_on_show(self):
         canvas = gamekit.screen.canvas = Canvas(16, 16)
         canvas.rebind(bytearray(16 * 16 * 2), sync_from=bytearray(b"\x1f\x00" * 256))
