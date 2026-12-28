@@ -118,40 +118,63 @@ _DEADZONE = 0.5
 
 
 class GamepadMap:
-    """Turn joystick events into arrow and space presses.
+    """Turn joystick events into key presses.
 
-    Button 0 to 3 are space, the hat and the first stick are the arrows. It reports changes
-    only, as ``(code, down)`` pairs, so a held stick makes one press and one release.
+    By default buttons 0 to 3 press Space. Pass a dict of button numbers to key codes
+    to replace those bindings. The hats and first stick press the arrow keys.
+    A key stays down until every pad control holding it has been released.
     """
 
-    def __init__(self):
+    def __init__(self, buttons=None):
+        self._buttons = dict(buttons) if buttons is not None else dict.fromkeys(range(4), keys.SPACE)
         self._state = {}
 
-    def _set(self, code, down, out):
-        if self._state.get(code, False) != down:
-            self._state[code] = down
+    def _set(self, code, source, down, out):
+        held = self._state.get(code)
+        if down:
+            if held is not None:
+                held.add(source)
+                return
+            self._state[code] = {source}
             out.append((code, down))
+        elif held is not None:
+            held.discard(source)
+            if not held:
+                del self._state[code]
+                out.append((code, down))
+
+    def drop(self, instance_id):
+        """Forget a disconnected pad and return the resulting ``(code, False)`` pairs."""
+        out = []
+        for code, held in list(self._state.items()):
+            for source in tuple(held):
+                if source[0] == instance_id:
+                    self._set(code, source, False, out)
+        return out
 
     def feed(self, event):
         """Return the ``(code, down)`` changes an event causes; empty for other events."""
         out = []
         kind = event.type
         if kind == ev.JOYBUTTONDOWN or kind == ev.JOYBUTTONUP:
-            if event.button <= 3:
-                self._set(keys.SPACE, kind == ev.JOYBUTTONDOWN, out)
+            if event.button in self._buttons:
+                source = (event.instance_id, ev.JOYBUTTONDOWN, event.button)
+                self._set(self._buttons[event.button], source, kind == ev.JOYBUTTONDOWN, out)
         elif kind == ev.JOYHATMOTION:
+            source = (event.instance_id, kind, event.hat)
             x, y = event.value
-            self._set(keys.LEFT, x < 0, out)
-            self._set(keys.RIGHT, x > 0, out)
-            self._set(keys.UP, y > 0, out)
-            self._set(keys.DOWN, y < 0, out)
+            self._set(keys.LEFT, source, x < 0, out)
+            self._set(keys.RIGHT, source, x > 0, out)
+            self._set(keys.UP, source, y > 0, out)
+            self._set(keys.DOWN, source, y < 0, out)
         elif kind == ev.JOYAXISMOTION:
+            source = (event.instance_id, kind, event.axis)
             if event.axis == 0:
-                self._set(keys.LEFT, event.value < -_DEADZONE, out)
-                self._set(keys.RIGHT, event.value > _DEADZONE, out)
+                self._set(keys.LEFT, source, event.value < -_DEADZONE, out)
+                self._set(keys.RIGHT, source, event.value > _DEADZONE, out)
             elif event.axis == 1:
-                self._set(keys.UP, event.value < -_DEADZONE, out)
-                self._set(keys.DOWN, event.value > _DEADZONE, out)
+                self._set(keys.UP, source, event.value < -_DEADZONE, out)
+                self._set(keys.DOWN, source, event.value > _DEADZONE, out)
         return out
 
 

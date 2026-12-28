@@ -48,6 +48,8 @@ class Game:
         events (callable | None): Returns a list of ``inputevents`` or None. If omitted,
             the display's ``get_events``.
         touch (bool): Treat touches as the arrows and space.
+        gamepad (GamepadMap | None): Use this map for pad input, or None to disable mapping.
+            If omitted, each game gets its own default map. Read the map in use as ``gamepad``.
         source (str | None): The script's text, to read its ``def`` lines.
         fps (int): Frames a second to aim for.
         fixed60 (bool | None): Run the game's logic in 1/60 second steps, as many as the time since
@@ -61,6 +63,7 @@ class Game:
     display: Incomplete
     events: Incomplete
     touch: Incomplete
+    gamepad: GamepadMap | None
     fps: Incomplete
     fixed60: Incomplete
     table: Incomplete
@@ -70,7 +73,9 @@ class Game:
     frames: int
     loop: bool
     limit: Incomplete
-    def __init__(self, namespace, base: str = '.', display=None, events=None, touch: bool = False, source=None, fps: int = 60, reset: bool = True, fixed60: bool | None = None) -> None: ...
+    def __init__(self, namespace, base: str = '.', display=None, events=None, touch: bool = False, source=None,
+                 fps: int = 60, reset: bool = True, fixed60: bool | None = None, *,
+                 gamepad: GamepadMap | None = ...) -> None: ...
     def start(self) -> None:
         """Read ``WIDTH``, ``HEIGHT``, ``TITLE`` and optional ``CONTROLS``, then open the display."""
     def handle_event(self, e) -> None:
@@ -106,11 +111,13 @@ class Game:
 
 def go():
     """Start the loop for the running game, or for the ``__main__`` script if none is running."""
-def run(target, display=None, events=None, touch: bool = False, base=None, fps: int = 60, frames=None, pygame=None, start_loop: bool = True, fixed60: bool | None = None):
+def run(target, display=None, events=None, touch: bool = False, base=None, fps: int = 60, frames=None,
+        pygame=None, start_loop: bool = True, fixed60: bool | None = None, *,
+        gamepad: GamepadMap | None = ...):
     """Run a Pygame Zero script.
 
     A script's optional ``CONTROLS`` list of ``(control, action)`` string pairs
-    is shown on its first frame and dismissed by a key press, click or tap.
+    is shown on its first frame and dismissed by a key or pad button press, click or tap.
     The game skips the card if neither ``events`` nor the display supplies an
     event callback. In headless tests with an event source, supply a dismissal
     or quit event to end the wait.
@@ -121,6 +128,8 @@ def run(target, display=None, events=None, touch: bool = False, base=None, fps: 
             display or a desktop window.
         events (callable | None): Returns a list of ``inputevents`` or None.
         touch (bool): Treat touches as the arrows and space.
+        gamepad (GamepadMap | None): Use this map for pad input, or None to disable mapping.
+            Omit it to use the default bindings.
         base (str | None): Folder holding ``images/`` and friends, the script's folder if omitted.
         fps (int): Frames a second to aim for.
         frames (int | None): Stop the automatic loop after this many game frames.

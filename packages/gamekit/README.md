@@ -78,7 +78,7 @@ TITLE = "Meteor Patrol"
 CONTROLS = [("Arrows", "Move"), ("Space", "Fire")]
 ```
 
-A key press, click or tap dismisses the card. The game receives input
+A key or gamepad button press, click or tap dismisses the card. The game receives input
 from the next event poll. With `touch=True`, the card also says that
 touches act as the arrows and space. Omit `CONTROLS` to start straight
 away. Pygame Zero ignores this extra global.
@@ -93,6 +93,28 @@ With `start_loop=False`, the card appears on the first call to `game.step()`
 if an event source is available. Your host decides how many times to step
 and can feed input through `game.handle_event()`. `game.frames` counts the
 game frames it presents.
+
+## Map gamepad buttons
+
+Buttons 0 to 3 press Space by default. The hats and first stick press the arrow
+keys. Pass your own button bindings to `run()` or `Game()`. For example, if
+your pad reports Back as button 6, you can send Escape to the game's key hooks.
+
+```python
+from gamekit import GamepadMap, keys, run
+
+pad = GamepadMap(buttons={0: keys.SPACE, 6: keys.ESCAPE})
+game = run("game.py", gamepad=pad, start_loop=False)
+```
+
+Pass `gamepad=None` to disable pad-to-key mapping. A pad button can still
+dismiss the controls card.
+
+When your host detects a disconnection, call `game.gamepad.drop(instance_id)`
+on the active map. It returns a `(code, False)` pair for each key released by
+that disconnection. For each pair, pass a key-up event to
+`game.handle_event(inputevents.Key(inputevents.KEYUP, "", code, 0, 0, None))`
+so the keyboard state and the game's key-up hook receive the release.
 
 ## What you get
 

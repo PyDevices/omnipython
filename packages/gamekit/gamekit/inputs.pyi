@@ -51,13 +51,16 @@ keyboard: Incomplete
 mouse: Incomplete
 
 class GamepadMap:
-    """Turn joystick events into arrow and space presses.
+    """Turn joystick events into key presses.
 
-    Button 0 to 3 are space, the hat and the first stick are the arrows. It reports changes
-    only, as ``(code, down)`` pairs, so a held stick makes one press and one release.
+    By default buttons 0 to 3 press Space. Pass a dict of button numbers to key codes
+    to replace those bindings. The hats and first stick press the arrow keys.
+    A key stays down until every pad control holding it has been released.
     """
-    def __init__(self) -> None: ...
-    def feed(self, event):
+    def __init__(self, buttons: dict[int, int] | None = None) -> None: ...
+    def drop(self, instance_id: int) -> list[tuple[int, bool]]:
+        """Forget a disconnected pad and return the resulting ``(code, False)`` pairs."""
+    def feed(self, event) -> list[tuple[int, bool]]:
         """Return the ``(code, down)`` changes an event causes; empty for other events."""
 
 class TouchMap:
