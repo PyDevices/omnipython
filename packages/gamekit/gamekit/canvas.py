@@ -15,6 +15,25 @@ import pygraphics
 
 from .colors import rgba, to565
 
+try:
+    import pixelops
+except ImportError:
+    pixelops = None
+
+try:
+    from uctypes import addressof
+except ImportError:
+    addressof = None
+
+# The ESP32-P4's pixel accelerator. Elsewhere `pixelops` runs in software, which is slower than
+# the code below, so it is not used.
+_ppa = pixelops if pixelops is not None and pixelops.HARDWARE else None
+# The accelerator writes whole 64-byte cache lines, so it needs a buffer that starts on one.
+_LINE = 64
+# Below these sizes the CPU is quicker than the accelerator's setup.
+_FILL_MIN = 4096
+_COPY_MIN = 16384
+
 _unpack_from = struct.unpack_from
 _pack_into = struct.pack_into
 # A newer `pygraphics` resizes a buffer by nearest pixel itself.
@@ -26,6 +45,12 @@ def _drop_opaque_alpha(alpha):
     if not alpha or (alpha[0] == 255 and alpha[-1] == 255 and alpha.count(b"\xff") == len(alpha)):
         return None
     return alpha
+
+
+def _ppa_writes(buf, size):
+    """Whether the accelerator can write ``size`` bytes of picture into ``buf``."""
+    return (_ppa is not None and addressof is not None
+            and addressof(buf) % _LINE == 0 and len(buf) >= -(-size // _LINE) * _LINE)
 
 
 class _Cache:
@@ -273,6 +298,32 @@ class Canvas:
         self._sync_from = sync_from
         self.fb = pygraphics.FrameBuffer(buf, self.screen_w, self.screen_h, pygraphics.RGB565, areas=False)
         self._viewport = None
+        self._accel = _ppa_writes(buf, self.screen_w * self.screen_h * 2)
+
+    def _drawing_canvas(self):
+        """Return the canvas a game draws into: one at the game's own size if the accelerator
+        can enlarge it into this one exactly, else this canvas.
+
+        The accelerator scales in sixteenths, so a ratio it can't make is found here, by trying
+        it, and the game draws at full size instead.
+        """
+        if not self._accel or self.scale <= 1:
+            return self
+        size = self.width * self.height * 2
+        padded = -(-size // _LINE) * _LINE
+        raw = bytearray(padded + _LINE - 1)
+        start = -addressof(raw) % _LINE
+        canvas = Canvas(self.width, self.height, buf=memoryview(raw)[start:start + padded])
+        try:
+            self._scale_from(canvas)
+        except OSError:
+            return self
+        return canvas
+
+    def _scale_from(self, canvas):
+        """Enlarge a logical canvas into this canvas's viewport. Raises ``OSError`` if the accelerator can't."""
+        _ppa.srm(canvas.buf, self.width, self.height, self.buf, self.screen_w, self.screen_h,
+                 x=self.ox, y=self.oy, w=self.out_w, h=self.out_h, hardware=True)
 
     # -- logical to device ----------------------------------------------------
 
@@ -304,8 +355,15 @@ class Canvas:
     def sync(self):
         """Copy the picture on show into the buffer, if it hasn't been yet, so a frame can build on it."""
         source = self._sync_from
-        if source is not None:
-            self._sync_from = None
+        if source is None:
+            return
+        self._sync_from = None
+        if self._accel and self.out_w * self.out_h >= _COPY_MIN:
+            # Each buffer keeps its own black bars, so only the viewport needs to come across.
+            _ppa.srm(source, self.screen_w, self.screen_h, self.buf, self.screen_w, self.screen_h,
+                     src_rect=(self.ox, self.oy, self.out_w, self.out_h),
+                     x=self.ox, y=self.oy, w=self.out_w, h=self.out_h, hardware=True)
+        else:
             memoryview(self.buf)[:] = memoryview(source)
 
     def covered(self):
@@ -345,11 +403,16 @@ class Canvas:
         """Fill the whole logical canvas with a colour."""
         r, g, b, _ = rgba(color)
         self._sync_from = None
-        self.fb.fill_rect(self.ox, self.oy, self.out_w, self.out_h, to565(r, g, b))
+        self._fill(self.ox, self.oy, self.out_w, self.out_h, r, g, b)
+
+    def _fill(self, x, y, w, h, r, g, b):
+        if self._accel and w * h >= _FILL_MIN:
+            _ppa.fill(self.buf, self.screen_w, self.screen_h, (r << 16) | (g << 8) | b, x=x, y=y, w=w, h=h)
+        else:
+            self.fb.fill_rect(x, y, w, h, to565(r, g, b))
 
     def fill_rect(self, x, y, w, h, color):
         """Fill a logical rectangle, blending if the colour has an alpha below 255."""
-        self.sync()
         dx, dy, dw, dh = self.device_rect(x, y, w, h)
         r, g, b, a = rgba(color)
         clipped = _clip(dx, dy, dw, dh, self.ox, self.oy, self.ox + self.out_w, self.oy + self.out_h)
@@ -357,7 +420,11 @@ class Canvas:
             return
         sx, sy, cw, ch = clipped
         if a >= 255:
-            self.fb.fill_rect(dx + sx, dy + sy, cw, ch, to565(r, g, b))
+            if cw == self.out_w and ch == self.out_h:
+                self.covered()
+            else:
+                self.sync()
+            self._fill(dx + sx, dy + sy, cw, ch, r, g, b)
         elif a > 0:
             self.blend_mask(bytes([255]) * (cw * ch), cw, ch, dx + sx, dy + sy, (r, g, b), a)
 

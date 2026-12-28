@@ -60,6 +60,13 @@ sharp whatever the screen is; if there is no SVG, a `ball.png`, `ball.jpg`
 interlaced, and BMP files can have 8, 24 or 32 bits a pixel. JPEG needs the
 `jpegio` module in your firmware.
 
+On an ESP32-P4 with the `pixelops` module, a game smaller than the screen draws at its own
+size and the finished frame is enlarged in one step, which is faster than
+drawing at the screen's size. An SVG is then drawn at the game's size, not the screen's,
+and the accelerator softens the edge between two colours a little.
+The screen clear and the copy of the shown picture into the back buffer use the
+accelerator too. Elsewhere the same game draws at the screen's size, as before.
+
 ## Show the controls before play
 
 Set `CONTROLS` at the top level of your game script to show its `TITLE` and

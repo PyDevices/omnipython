@@ -770,6 +770,136 @@ class Drawing(unittest.TestCase):
         self.assertEqual(rgba("gray50")[:3], (128, 128, 128))
 
 
+class FakeAccelerator:
+    """Stands in for `pixelops` on a P4: nearest-pixel `srm` and `fill` on RGB565 buffers."""
+
+    HARDWARE = True
+
+    def __init__(self, scalable=True):
+        self.scalable = scalable
+        self.calls = []
+
+    def srm(self, src, sw, sh, dst, dw, dh, src_rect=None, x=0, y=0, w=0, h=0, hardware=None):
+        self.calls.append(("srm", src_rect, (x, y, w, h), hardware))
+        sx, sy, cw, ch = src_rect or (0, 0, sw, sh)
+        if (cw, ch) != (w, h) and not self.scalable:
+            raise OSError("scale is not a multiple of 1/16")
+        for j in range(h):
+            for i in range(w):
+                at = ((sy + j * ch // h) * sw + sx + i * cw // w) * 2
+                to = ((y + j) * dw + x + i) * 2
+                dst[to:to + 2] = src[at:at + 2]
+        return True
+
+    def fill(self, dst, dw, dh, color, x=0, y=0, w=0, h=0):
+        self.calls.append(("fill", (x, y, w, h), color))
+        value = struct.pack("=H", ((color >> 8) & 0xF800) | ((color >> 5) & 0x07E0) | ((color >> 3) & 0x1F))
+        for j in range(h):
+            at = ((y + j) * dw + x) * 2
+            dst[at:at + w * 2] = value * w
+
+
+class Accelerated(unittest.TestCase):
+    """The P4's pixel accelerator does the clear, the copy and the enlargement."""
+
+    def setUp(self):
+        self.ppa = FakeAccelerator()
+        self.address = 0
+        for name, value in (("_ppa", self.ppa), ("addressof", lambda buf: self.address)):
+            patcher = patch.object(gamekit.canvas, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_the_buffer_decides_whether_the_accelerator_is_used(self):
+        self.assertTrue(Canvas(8, 8)._accel)
+        self.address = 16
+        self.assertFalse(Canvas(8, 8)._accel)
+        self.address = 0
+        # 9 x 7 pixels is not a whole number of cache lines, and the buffer has no room to round up.
+        self.assertFalse(Canvas(9, 7)._accel)
+        with patch.object(gamekit.canvas, "_ppa", None):
+            self.assertFalse(Canvas(8, 8)._accel)
+        with patch.object(gamekit.canvas, "addressof", None):
+            self.assertFalse(Canvas(8, 8)._accel)
+
+    def test_a_large_clear_is_filled_by_the_accelerator(self):
+        c = Canvas(64, 64, 80, 64)
+        c.clear((255, 128, 0))
+        self.assertEqual(self.ppa.calls, [("fill", (8, 0, 64, 64), 0xFF8000)])
+        self.assertEqual(pixel(c.buf, 80, 8, 0), 0xFC00)
+        self.assertEqual(pixel(c.buf, 80, 0, 0), 0)
+
+    def test_a_small_clear_stays_on_the_cpu(self):
+        c = Canvas(8, 8)
+        c.clear("red")
+        self.assertEqual(self.ppa.calls, [])
+        self.assertEqual(pixel(c.buf, 8, 3, 3), 0xF800)
+
+    def test_a_refused_fill_is_not_hidden(self):
+        c = Canvas(64, 64)
+        with patch.object(self.ppa, "fill", side_effect=OSError("not aligned")):
+            with self.assertRaises(OSError):
+                c.clear("red")
+
+    def test_the_shown_picture_is_copied_by_the_accelerator(self):
+        front = bytearray(b"\x1f\x00" * (144 * 128))
+        c = Canvas(128, 128, 144, 128)
+        c.rebind(bytearray(len(front)), sync_from=front)
+        c.fill_rect(0, 0, 4, 4, "red")
+        self.assertEqual(self.ppa.calls[0], ("srm", (8, 0, 128, 128), (8, 0, 128, 128), True))
+        self.assertEqual(pixel(c.buf, 144, 8, 0), 0xF800)
+        self.assertEqual(pixel(c.buf, 144, 40, 40), 31)
+        # The bars were not copied: each buffer keeps its own.
+        self.assertEqual(pixel(c.buf, 144, 0, 0), 0)
+
+    def test_a_small_canvas_copies_on_the_cpu(self):
+        front = bytearray(b"\x1f\x00" * 64)
+        c = Canvas(8, 8)
+        c.rebind(bytearray(128), sync_from=front)
+        c.sync()
+        self.assertEqual(self.ppa.calls, [])
+        self.assertEqual(bytes(c.buf), bytes(front))
+
+    def test_a_rectangle_covering_the_canvas_pays_for_no_copy(self):
+        c = Canvas(128, 128)
+        c.rebind(bytearray(128 * 128 * 2), sync_from=bytearray(128 * 128 * 2))
+        c.fill_rect(0, 0, 128, 128, "red")
+        self.assertEqual([call[0] for call in self.ppa.calls], ["fill"])
+        c.rebind(bytearray(128 * 128 * 2), sync_from=bytearray(128 * 128 * 2))
+        c.fill_rect(0, 0, 128, 64, "red")
+        self.assertEqual([call[0] for call in self.ppa.calls], ["fill", "srm", "fill"])
+
+    def test_a_game_smaller_than_the_screen_draws_at_its_own_size(self):
+        display = DirectDisplay(16, 8)
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 4, "draw": lambda: gamekit.screen.fill("red")},
+                           display=display, start_loop=False)
+        self.assertIsNot(game.canvas, game._output)
+        self.assertEqual((game.canvas.screen_w, game.canvas.scale), (8, 1))
+        self.assertIs(game._output.buf, display.bufs[0])
+        game.step()
+        shown = display.shown[0]
+        self.assertEqual({pixel(shown, 16, x, y) for x in range(16) for y in range(8)}, {0xF800})
+        # The next frame goes to the other buffer, and a click lands where the game drew.
+        self.assertIs(game._output.buf, display.bufs[1])
+        self.assertEqual(game._logical((8, 4)), (4, 2))
+
+    def test_a_ratio_the_accelerator_cannot_make_is_drawn_at_full_size(self):
+        self.ppa.scalable = False
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 4}, display=DirectDisplay(16, 8), start_loop=False)
+        self.assertIs(game.canvas, game._output)
+        self.assertEqual(game.canvas.scale, 2)
+
+    def test_a_game_that_fills_the_screen_has_no_second_canvas(self):
+        game = gamekit.run({"WIDTH": 16, "HEIGHT": 8}, display=DirectDisplay(16, 8), start_loop=False)
+        self.assertIs(game.canvas, game._output)
+
+    def test_without_the_accelerator_a_game_draws_at_screen_size(self):
+        with patch.object(gamekit.canvas, "_ppa", None):
+            game = gamekit.run({"WIDTH": 8, "HEIGHT": 4}, display=DirectDisplay(16, 8), start_loop=False)
+            self.assertIs(game.canvas, game._output)
+            self.assertEqual(game.canvas.scale, 2)
+
+
 class DrawCaches(unittest.TestCase):
     """Pictures and text a game draws again are built once, within a fixed memory budget."""
 

@@ -7,7 +7,9 @@
 Write ``draw()``, ``update()`` and ``on_*`` functions the way Pygame Zero describes, with
 ``Actor``, ``screen``, ``keyboard``, ``clock``, ``sounds`` and the rest supplied, then
 ``gamekit.run("game.py")``. The game's ``WIDTH`` and ``HEIGHT`` are scaled to whatever
-framebuffer screen is there, and an SVG in ``images/`` is drawn at the screen's own size.
+framebuffer screen is there, and an SVG in ``images/`` is drawn at the screen's own size. On an
+ESP32-P4 a game smaller than the screen draws at its own size and the finished frame is enlarged
+by the pixel accelerator, so an SVG is then drawn at the game's size.
 
 Example::
 
