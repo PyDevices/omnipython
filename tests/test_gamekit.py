@@ -399,6 +399,22 @@ class Hooks(unittest.TestCase):
         game._frame(0.1)
         self.assertEqual(len(calls), 6)
 
+    def test_an_update_with_an_optional_seconds_parameter_runs_once_a_frame(self):
+        calls = []
+
+        def update(dt=None):
+            calls.append(dt)
+
+        game = self._game(update)
+        game._frame(0.1)
+        self.assertEqual(calls, [0.1])
+        # Read from the script's text, as on a board, it is the same answer.
+        del calls[:]
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": update}, display=FakeDisplay(8, 8),
+                           start_loop=False, source="def update(dt=None):\n    pass\n")
+        game._frame(0.1)
+        self.assertEqual(calls, [0.1])
+
     def test_no_update_draws_without_stepping(self):
         game = gamekit.run({"WIDTH": 8, "HEIGHT": 8}, display=FakeDisplay(8, 8), start_loop=False)
         game._frame(0.1)
