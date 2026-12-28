@@ -274,6 +274,10 @@ Unset, zero or not a number leaves the display's own period. An app that
 passes `appdev.App(..., refresh_period=N)` has chosen its rate in code and keeps
 it; `refresh_period=0` still means the app presents frames itself.
 
+On a native double-buffered framebuffer (the ESP32-P4 DSI panels), `FBDisplay`
+times four flips when it starts, about 67 ms at 60 Hz, and uses the panel's
+real period, so a 60 Hz panel reports 17 ms rather than 33.
+
 ## Vertical scrolling
 
 Many drivers expose **ILI9341-style** vertical scroll: a top fixed band (TFA), a scrollable middle (VSA), and a bottom fixed band (BFA). You define regions with `set_vscroll(tfa, bfa)` or `vscrdef`, then move content with the `vscroll` property (wrapper around `vscsad`).
