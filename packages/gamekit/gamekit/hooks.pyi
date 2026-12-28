@@ -25,8 +25,12 @@ def call_hook(func, values, table=None):
         values (dict): Everything on offer, such as ``{"pos": ..., "button": ...}``.
         table (dict | None): `parse_defs` of the script it came from.
     """
-def takes_no_seconds(func, table=None) -> bool:
-    """True if ``func`` is known to take no argument; False if it takes one or can't be told."""
+def takes_no_seconds(func, table=None) -> bool | None:
+    """True if ``func`` takes no argument, False if it takes one, None if that isn't known yet.
+
+    The parameters can't be read from a ``.mpy``, a frozen module or a function without a source
+    file. The first `call_with_seconds` learns the answer then, and this returns it afterwards.
+    """
 def call_with_seconds(func, seconds, table=None):
     """Call ``func(seconds)`` if it takes a parameter; return False, having done nothing, if not.
 

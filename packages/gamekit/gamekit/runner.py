@@ -29,6 +29,7 @@ PGZERO_VERSION = "1.2.1"
 DEFAULT_WIDTH = 800
 DEFAULT_HEIGHT = 600
 FIXED_STEP = 1 / 60
+_MAX_STEPS = 15  # the most steps a frame may owe: a quarter second
 # The most a desktop game spends decoding its pictures with the speaker held.
 _PREPARE_LIMIT_MS = 4000
 
@@ -459,7 +460,14 @@ class Game:
             return self.fixed60
         func = self.ns.get("update")
         if func is not self._auto[0]:
-            self._auto = (func, func is not None and takes_no_seconds(func, self.table))
+            if func is None:
+                return False
+            # Keep only a settled answer. Where the parameters can't be read, the first update
+            # call learns them, so ask again until it has.
+            answer = takes_no_seconds(func, self.table)
+            if answer is None:
+                return False
+            self._auto = (func, answer)
         return self._auto[1]
 
     def _frame(self, dt):
@@ -469,7 +477,7 @@ class Game:
             self.draw()
             return
         # Keep the fraction between frames, and drop what a stall of over a quarter second adds.
-        self._credit += min(dt, 0.25) / FIXED_STEP
+        self._credit = min(self._credit + min(dt, 0.25) / FIXED_STEP, _MAX_STEPS)
         count = int(self._credit)
         step = FIXED_STEP
         if not self._decayed[1]:
@@ -865,7 +873,8 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
         start_loop (bool): False returns the `Game` before its first frame, so a host can step it.
         fixed60 (bool | None): True runs the logic in 1/60 second steps, catching up after a slow
             frame; False runs `update` once a frame. None, the default, chooses 60 Hz steps when
-            `update` takes no argument, as in Pygame Zero, and once a frame when it takes `dt`.
+            `update` takes no argument, so games written for Pygame Zero's 60 frames a second keep
+            their speed when the board draws fewer, and once a frame when it takes `dt`.
 
     Returns:
         (Game): The game, after its loop ends (or before it begins, with ``start_loop=False``).

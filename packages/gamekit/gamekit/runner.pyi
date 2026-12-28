@@ -129,7 +129,8 @@ def run(target, display=None, events=None, touch: bool = False, base=None, fps: 
         start_loop (bool): False returns the `Game` before its first frame, so a host can step it.
         fixed60 (bool | None): True runs the logic in 1/60 second steps, catching up after a slow
             frame; False runs `update` once a frame. None, the default, chooses 60 Hz steps when
-            `update` takes no argument, as in Pygame Zero, and once a frame when it takes `dt`.
+            `update` takes no argument, so games written for Pygame Zero's 60 frames a second keep
+            their speed when the board draws fewer, and once a frame when it takes `dt`.
 
     Returns:
         (Game): The game, after its loop ends (or before it begins, with ``start_loop=False``).

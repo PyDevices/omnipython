@@ -470,8 +470,22 @@ class Hooks(unittest.TestCase):
         game = self._game(lambda: calls.append(1))
         game._frame(0.2)
         self.assertEqual(len(calls), 1)
-        game._frame(0.05)  # the credit is kept: 12 steps from the first frame, 3 more now
-        self.assertGreaterEqual(len(calls), 12)
+        del calls[:]
+        # The credit the first frame left is capped at a quarter second, 15 steps, in all.
+        game._frame(0.2)
+        self.assertEqual(len(calls), 15)
+
+    def test_unreadable_parameters_are_learned_from_the_first_call(self):
+        calls = []
+        game = self._game(lambda: calls.append(1))
+        game._decayed = (0.001, 1)
+        with patch("gamekit.hooks._known_params", return_value=None):
+            game._frame(0.1)  # the parameters aren't known: one update, which learns them
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(game._auto, (None, False))
+            del calls[:]
+            game._frame(0.1)
+            self.assertEqual(len(calls), 6)
 
     def test_a_fast_update_is_never_capped(self):
         clock = [0]
