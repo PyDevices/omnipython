@@ -19,7 +19,7 @@
       "latest"
     ]
   ],
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "board_peripherals for a QT Py ESP32 Pico carrying an Adafruit Audio BFF",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }

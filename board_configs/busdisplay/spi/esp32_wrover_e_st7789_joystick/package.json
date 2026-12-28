@@ -31,7 +31,7 @@
       "latest"
     ]
   ],
-  "version": "0.2",
+  "version": "0.3",
   "description": "ESP32 WROVER E with ST7789 display, and joystick instead of touchscreen",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }

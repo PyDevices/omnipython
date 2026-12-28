@@ -50,7 +50,7 @@ from audiodev import (
 )
 from audiodev.i2s_audio import I2SPCMOutput
 
-PERIPHERALS = frozenset({"audio_out", "pcm_out", "audio_power", "boot_button"})
+PERIPHERALS = frozenset({"audio_out", "pcm_out", "audio_power", "boot_button", "wlan", "ble"})
 STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": 5, "power": 8})
 
 # Audio roles are factories: first attribute access must not construct, so a
@@ -230,3 +230,22 @@ def boot_button():
     from machine import Pin
 
     return Pin(0, Pin.IN, Pin.PULL_UP)
+
+
+def wlan():
+    import network
+
+    return network.WLAN(network.STA_IF)
+
+
+def ble():
+    # A bledev adapter (docs/guides/bluetooth-le.md). It also answers every bluetooth.BLE
+    # method, so code written for the raw radio keeps working. Without bledev
+    # (or aioble) installed, the raw radio, as before.
+    try:
+        import bledev.mpble
+    except ImportError:
+        import bluetooth
+
+        return bluetooth.BLE()
+    return bledev.mpble.get()
