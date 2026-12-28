@@ -1940,6 +1940,10 @@ class GameClose(unittest.TestCase):
         first_out, second_out = [unittest.mock.Mock(pumped=False) for _ in range(2)]
         with (
             tempfile.TemporaryDirectory() as folder,
+            patch.dict(sys.modules, {
+                "audiomixer": types.SimpleNamespace(Mixer=lambda **_: FakeMixer()),
+                "audiocore": types.SimpleNamespace(RawSample=lambda pcm, **_: pcm),
+            }),
             patch.object(audio, "engine", engine),
             patch.object(boarddev, "audio_provider", return_value=None),
             patch.object(audiodev.auto, "audio_out", capability=ANY_RATE,
