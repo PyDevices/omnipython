@@ -447,6 +447,20 @@ class Hooks(unittest.TestCase):
         self.assertGreaterEqual(min(steps), 1)
         self.assertLess(game._credit, 1)
 
+    def test_a_game_too_slow_for_two_steps_runs_once_a_frame_in_real_time(self):
+        clock = [0]
+        seconds = []
+        game = self._game(lambda: clock.__setitem__(0, clock[0] + 200))  # 200 ms of logic
+        real = game.update
+        game.update = lambda dt: (seconds.append(dt), real(dt))
+        with patch("gamekit.runner._ticks_ms", side_effect=lambda: clock[0]):
+            game._frame(0.1)  # the cost isn't known yet: steps of 1/60
+            del seconds[:]
+            for _ in range(3):
+                game._frame(0.3)
+        # Real elapsed seconds, up to the quarter-second stall limit, one update each.
+        self.assertEqual(seconds, [0.25, 0.25, 0.25])
+
     def test_a_fast_update_is_never_capped(self):
         clock = [0]
         calls = []

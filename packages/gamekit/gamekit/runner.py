@@ -470,19 +470,23 @@ class Game:
         # Keep the fraction between frames, and drop what a stall of over a quarter second adds.
         self._credit += min(dt, 0.25) / FIXED_STEP
         count = int(self._credit)
+        step = FIXED_STEP
         if self._cost > FIXED_STEP:
             # The updates alone take longer than a step, so catching up costs more time than it
             # earns, and every frame would then owe more steps than the last. Let the logic take
-            # no more than the rest of the frame took, and drop the credit it can't pay for: the
-            # game runs slower than real time only when the board can't do better.
+            # no more than the rest of the frame took, and drop the credit it can't pay for. When
+            # that leaves one step, run it as a game with `update(dt)` would run: once, with the
+            # seconds since the last frame, so its timers and animation keep real time.
             count = min(count, max(1, int(max(0.0, dt - self._spent) / self._cost)))
+            if count == 1:
+                step = min(dt, 0.25)
             self._credit = min(self._credit, count + self._credit % 1)
         started = _ticks_ms()
         ran = 0
         while ran < count and self.running:
             self._credit -= 1
             ran += 1
-            self.update(FIXED_STEP)
+            self.update(step)
         if ran:
             self._spent = _ticks_diff(_ticks_ms(), started) / 1000
             each = self._spent / ran
