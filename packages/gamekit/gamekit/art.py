@@ -489,7 +489,8 @@ class Art:
             flip (tuple | None): ``(horizontal, vertical)``.
         """
         step = round((degrees % 360) / ROTATION_STEP) * ROTATION_STEP % 360
-        key = (self, round(scale * 1000), step, flip)
+        # Nearby scales can still ask for different pixel sizes of a large SVG.
+        key = (self, scale if self.svg is not None else round(scale * 1000), step, flip)
         found = _variants.get(key)
         if found is None:
             found = self._make(scale, step, flip)

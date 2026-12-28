@@ -256,10 +256,27 @@ class Game:
             of spending the whole frame catching up.
         audio_out (callable | None): Open an AudioOut for the format gamekit requests.
             By default, gamekit chooses the output.
+        size (tuple | str | None): Supply initial ``WIDTH`` and ``HEIGHT`` before the script runs.
+            Pass ``(width, height)`` to set them or ``"display"`` to read them from the display.
+            The script's own dimensions take precedence. None uses the usual script sizing.
     """
 
-    def __init__(self, namespace, base=".", display=None, events=None, touch=False, source=None,
-                 fps=60, reset=True, fixed60=None, *, gamepad=_DEFAULT_GAMEPAD, audio_out=None):
+    def __init__(self, namespace, base=".", display=None, events=None, touch=False,
+                 source=None, fps=60, reset=True, fixed60=None, *,
+                 gamepad=_DEFAULT_GAMEPAD, audio_out=None, size=None):
+        owns_display = False
+        if size == "display":
+            if display is None:
+                display, owns_display = _open_display(title=namespace.get("TITLE", "gamekit"))
+            size = (display.width, display.height)
+        elif size is not None and (
+            not isinstance(size, tuple) or len(size) != 2
+            or any(type(side) is not int or side <= 0 for side in size)
+        ):
+            raise ValueError('size must be None, "display" or a tuple of two positive integers')
+        if size is not None:
+            namespace.setdefault("WIDTH", size[0])
+            namespace.setdefault("HEIGHT", size[1])
         self.ns = namespace
         self.base = base
         self.display = display
@@ -272,7 +289,7 @@ class Game:
         self.started = False
         self._closed = False
         self._audio_error = None
-        self._owns_display = False
+        self._owns_display = owns_display
         self.loop = True
         self.limit = None
         self._shared = None
@@ -737,22 +754,26 @@ def _direct_buffer(display):
     return fbs[0]
 
 
-def _open_display(width, height, title):
+def _open_display(width=None, height=None, title="gamekit"):
     """Return the display and whether gamekit owns its desktop window."""
     try:
         import board_config
     except ImportError as exc:
-        # No board_config means a desktop. One that is there but fails to import is a real fault.
-        if "'board_config'" not in str(exc):
+        # A missing config is optional. A dependency missing from it is a real fault.
+        name = getattr(exc, "name", None)
+        if name != "board_config" and (name is not None or "'board_config'" not in str(exc)):
             raise
-        board_config = None
-    if board_config is not None:
+    else:
         display = getattr(board_config, "display_drv", None)
         if display is not None:
             return display, False
     from displaydev.auto import AutoDisplay, host_kind
 
-    return AutoDisplay(width, height, title=title), host_kind() == "desktop"
+    if width is None:
+        display = AutoDisplay(title=title)
+    else:
+        display = AutoDisplay(width, height, title=title)
+    return display, host_kind() == "desktop"
 
 
 def _pygame_modules():
@@ -897,7 +918,8 @@ def go():
 
 
 def run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None,
-        pygame=None, start_loop=True, fixed60=None, *, gamepad=_DEFAULT_GAMEPAD, audio_out=None):
+        pygame=None, start_loop=True, fixed60=None, *,
+        gamepad=_DEFAULT_GAMEPAD, audio_out=None, size=None):
     """Run a Pygame Zero script.
 
     A script's optional ``CONTROLS`` list of ``(control, action)`` string pairs
@@ -926,6 +948,9 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
             their speed when the board draws fewer, and once a frame when it takes `dt`.
         audio_out (callable | None): Open an AudioOut for the format gamekit requests.
             By default, gamekit chooses the output.
+        size (tuple | str | None): Supply initial ``WIDTH`` and ``HEIGHT`` before the script runs.
+            Pass ``(width, height)`` to set them or ``"display"`` to read them from the display.
+            The script's own dimensions take precedence. None uses the usual script sizing.
 
     Returns:
         (Game): The game, after its loop ends (or before it begins, with ``start_loop=False``).
@@ -933,12 +958,13 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
     return _run(
         target, display=display, events=events, touch=touch, base=base, fps=fps,
         frames=frames, pygame=pygame, start_loop=start_loop, reset=True, fixed60=fixed60, gamepad=gamepad,
-        audio_out=audio_out,
+        audio_out=audio_out, size=size,
     )
 
 
 def _run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None,
-         pygame=None, start_loop=True, reset=True, fixed60=None, *, gamepad=_DEFAULT_GAMEPAD, audio_out=None):
+         pygame=None, start_loop=True, reset=True, fixed60=None, *,
+         gamepad=_DEFAULT_GAMEPAD, audio_out=None, size=None):
     global _current
     source = None
     if isinstance(target, str):
@@ -963,7 +989,7 @@ def _run(target, display=None, events=None, touch=False, base=None, fps=60, fram
             source = None
     game = Game(
         namespace, base or folder, display, events, touch, source, fps,
-        reset=reset, fixed60=fixed60, gamepad=gamepad, audio_out=audio_out,
+        reset=reset, fixed60=fixed60, gamepad=gamepad, audio_out=audio_out, size=size,
     )
     previous = _current
     _current = game
