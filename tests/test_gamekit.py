@@ -569,6 +569,18 @@ class DirectDrawing(unittest.TestCase):
         self.assertEqual(display.blits, 0)
         self.assertEqual(non_black(display.bufs[0]) + non_black(display.bufs[1]) > 0, True)
 
+    def test_audio_is_serviced_while_the_present_is_pending(self):
+        display = DirectDisplay()
+        log = []
+        display.show_nowait = lambda f=display.show_nowait: (log.append("show"), f())[1]
+        display.wait_shown = lambda f=display.wait_shown: (log.append("wait"), f())[1]
+        game = gamekit.run({"WIDTH": 16, "HEIGHT": 8}, display=display, start_loop=False)
+        game.start()
+        with patch.object(gamekit.audio.engine, "service", lambda *a, **k: log.append("service")):
+            game.step()
+            game.step()
+        self.assertEqual(log, ["show", "service", "wait"] * 2)
+
     def test_each_frame_shows_what_it_drew(self):
         display = DirectDisplay()
         colours = ["red", "lime", "blue"]
