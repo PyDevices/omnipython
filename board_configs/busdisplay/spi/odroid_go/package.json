@@ -47,7 +47,7 @@
       "latest"
     ]
   ],
-  "version": "0.2",
+  "version": "0.3",
   "description": "ODROID GO with ILI9341 2.4\" display",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }

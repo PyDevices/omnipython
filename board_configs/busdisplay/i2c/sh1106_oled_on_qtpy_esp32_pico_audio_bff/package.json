@@ -31,7 +31,7 @@
       "latest"
     ]
   ],
-  "version": "0.2",
+  "version": "0.3",
   "description": "SH1106 128x64 OLED on the STEMMA QT port of a QT Py ESP32 Pico carrying an Adafruit Audio BFF - MicroPython",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }

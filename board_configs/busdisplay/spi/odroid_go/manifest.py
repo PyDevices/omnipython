@@ -5,7 +5,7 @@
 # The odroid_go board package: what mip.install("odroid_go") brings.
 metadata(
     description="ODROID GO with ILI9341 2.4\" display",
-    version="0.2",
+    version="0.3",
 )
 
 require("omnipython")

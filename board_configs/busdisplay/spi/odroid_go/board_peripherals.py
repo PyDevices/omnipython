@@ -9,7 +9,7 @@ import sys
 from audiodev import AudioCapability
 from audiodev.pwm_tone import PWMToneOutput
 
-PERIPHERALS = frozenset({"battery", "sdcard", "audio_out", "wlan"})
+PERIPHERALS = frozenset({"battery", "sdcard", "audio_out", "wlan", "ble"})
 STATUS_LIGHT = boarddev.status_light({"kind": "led", "pin": 2})
 
 # A PWM buzzer, not a PCM path: no sample rate, no channels, nothing to
@@ -49,3 +49,16 @@ def wlan():
     import network
 
     return network.WLAN(network.STA_IF)
+
+
+def ble():
+    # A bledev adapter (docs/guides/bluetooth-le.md). It also answers every bluetooth.BLE
+    # method, so code written for the raw radio keeps working. Without bledev
+    # (or aioble) installed, the raw radio, as before.
+    try:
+        import bledev.mpble
+    except ImportError:
+        import bluetooth
+
+        return bluetooth.BLE()
+    return bledev.mpble.get()
