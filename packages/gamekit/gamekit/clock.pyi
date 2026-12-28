@@ -6,7 +6,7 @@ from _typeshed import Incomplete
 class Clock:
     """Runs callbacks after a delay. A game uses the ready-made ``clock``.
 
-    The game loop calls `tick` once a frame with the seconds that passed.
+    The game loop calls `tick` on every update with the seconds that passed.
     """
     each_tick: Incomplete
     def __init__(self) -> None: ...

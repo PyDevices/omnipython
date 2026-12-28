@@ -486,7 +486,7 @@ class Game:
         if ran:
             self._spent = _ticks_diff(_ticks_ms(), started) / 1000
             each = self._spent / ran
-            self._cost = each if not self._cost else 0.75 * self._cost + 0.25 * each
+            self._cost = each if not self._cost else 0.875 * self._cost + 0.125 * each
         else:
             self._spent = 0.0
         self.draw()
