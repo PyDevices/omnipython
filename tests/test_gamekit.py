@@ -410,8 +410,10 @@ class Hooks(unittest.TestCase):
         self.assertEqual(calls, [0.1])
         # Read from the script's text, as on a board, it is the same answer.
         del calls[:]
-        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": update}, display=FakeDisplay(8, 8),
-                           start_loop=False, source="def update(dt=None):\n    pass\n")
+        from gamekit.runner import Game
+        game = Game({"WIDTH": 8, "HEIGHT": 8, "update": update}, display=FakeDisplay(8, 8),
+                    source="def update(dt=None):\n    pass\n")
+        game.start()
         game._frame(0.1)
         self.assertEqual(calls, [0.1])
 
