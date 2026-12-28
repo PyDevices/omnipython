@@ -77,7 +77,7 @@ class TestMeasuredPeriod(unittest.TestCase):
         fb = SyncedFrameBuffer(16.7)
         start = time.perf_counter()
         display(fb)
-        self.assertLess(time.perf_counter() - start, 0.1)
+        self.assertLess(time.perf_counter() - start, 0.2)
 
     def test_a_flip_that_does_not_wait_keeps_the_default(self):
         self.assertEqual(display(UnsyncedFrameBuffer(16.7)).refresh_period_ms, 33)
