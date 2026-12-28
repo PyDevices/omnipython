@@ -18,7 +18,7 @@ from .animation import animate
 from .art import images
 from .canvas import Canvas, _budget_variants
 from .clock import clock
-from .hooks import call_hook, call_with_seconds, parse_defs
+from .hooks import call_hook, call_with_seconds, parse_defs, takes_no_seconds
 from .inputs import GamepadMap, TouchMap, keyboard, keymods, keys, mouse
 from .rect import Rect, ZRect
 from .screen import screen
@@ -29,6 +29,7 @@ PGZERO_VERSION = "1.2.1"
 DEFAULT_WIDTH = 800
 DEFAULT_HEIGHT = 600
 FIXED_STEP = 1 / 60
+_MAX_STEPS = 15  # the most steps a frame may owe: a quarter second
 # The most a desktop game spends decoding its pictures with the speaker held.
 _PREPARE_LIMIT_MS = 4000
 
@@ -244,11 +245,14 @@ class Game:
         touch (bool): Treat touches as the arrows and space.
         source (str | None): The script's text, to read its ``def`` lines.
         fps (int): Frames a second to aim for.
-        fixed60 (bool): Run the game's logic in 1/60 second steps, as many as the time since
-            the last frame allows (at most 15 after a stall), and draw once.
+        fixed60 (bool | None): Run the game's logic in 1/60 second steps, as many as the time since
+            the last frame allows (at most 15 after a stall), and draw once. None, the default,
+            does so when the script's ``update`` takes no argument, so it counts its motion in
+            60 Hz steps. A slow ``update`` gets fewer steps, so the game slows down instead
+            of spending the whole frame catching up.
     """
 
-    def __init__(self, namespace, base=".", display=None, events=None, touch=False, source=None, fps=60, reset=True, fixed60=False):
+    def __init__(self, namespace, base=".", display=None, events=None, touch=False, source=None, fps=60, reset=True, fixed60=None):
         self.ns = namespace
         self.base = base
         self.display = display
@@ -271,6 +275,10 @@ class Game:
         self._touchmap = None
         self._buttons = set()
         self._credit = 0.0
+        self._cost = 0.0
+        self._spent = 0.0
+        self._decayed = (0.0, 0)
+        self._auto = (None, False)
         self._last_pos = (0, 0)
         self._timer = None
         self._last = 0
@@ -446,16 +454,63 @@ class Game:
         if not call_with_seconds(func, dt, self.table):
             func()
 
+    def _steps60(self):
+        """True if frames run 1/60 second steps: ``fixed60``, or automatically for a no-argument ``update``."""
+        if self.fixed60 is not None:
+            return self.fixed60
+        func = self.ns.get("update")
+        if func is not self._auto[0]:
+            if func is None:
+                return False
+            # Keep only a settled answer. Where the parameters can't be read, the first update
+            # call learns them, so ask again until it has.
+            answer = takes_no_seconds(func, self.table)
+            if answer is None:
+                return False
+            self._auto = (func, answer)
+        return self._auto[1]
+
     def _frame(self, dt):
-        """Run one displayed frame: one update, or with ``fixed60`` as many 1/60 second updates as fit."""
-        if self.fixed60:
-            # Keep the fraction between frames, and drop what a stall of over a quarter second adds.
-            self._credit += min(dt, 0.25) / FIXED_STEP
-            while self._credit >= 1 and self.running:
-                self._credit -= 1
-                self.update(FIXED_STEP)
-        else:
+        """Run one displayed frame: one update, or in 60 Hz mode as many 1/60 second updates as fit."""
+        if not self._steps60():
             self.update(dt)
+            self.draw()
+            return
+        # Keep the fraction between frames, and drop what a stall of over a quarter second adds.
+        self._credit = min(self._credit + min(dt, 0.25) / FIXED_STEP, _MAX_STEPS)
+        count = int(self._credit)
+        step = FIXED_STEP
+        if not self._decayed[1]:
+            # Until a step has been timed, take one, so a slow game doesn't spend a whole
+            # stall's worth of catch-up finding out it was slow.
+            count = min(count, 1)
+        if self._cost > FIXED_STEP:
+            # The updates alone take longer than a step, so catching up costs more time than it
+            # earns, and every frame would then owe more steps than the last. Let the logic take
+            # no more than the rest of the frame took, and drop the credit it can't pay for. When
+            # that leaves one step, run it as a game with `update(dt)` would run: once, with the
+            # seconds since the last frame, so its timers and animation keep real time.
+            count = min(count, max(1, int(max(0.0, dt - self._spent) / self._cost)))
+            if count == 1:
+                step = min(dt, 0.25)
+            self._credit = min(self._credit, count + self._credit % 1)
+        started = _ticks_ms()
+        ran = 0
+        while ran < count and self.running:
+            self._credit -= 1
+            ran += 1
+            self.update(step)
+        if ran:
+            self._spent = _ticks_diff(_ticks_ms(), started) / 1000
+            # The cost of a step is the recent time spent over the recent steps, so a frame
+            # that ran many steps counts for more than one that ran a single costly step.
+            seconds, steps = self._decayed
+            seconds = seconds * 0.875 + self._spent
+            steps = steps * 0.875 + ran
+            self._decayed = (seconds, steps)
+            self._cost = seconds / steps
+        else:
+            self._spent = 0.0
         self.draw()
 
     def draw(self):
@@ -795,7 +850,7 @@ def go():
     return _run(main, reset=False)
 
 
-def run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None, pygame=None, start_loop=True, fixed60=False):
+def run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None, pygame=None, start_loop=True, fixed60=None):
     """Run a Pygame Zero script.
 
     A script's optional ``CONTROLS`` list of ``(control, action)`` string pairs
@@ -816,8 +871,10 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
         pygame (module | None): A module to offer scripts as ``import pygame``. On desktop CPython,
             the default supplies gamekit's pygame stand-in.
         start_loop (bool): False returns the `Game` before its first frame, so a host can step it.
-        fixed60 (bool): Run the logic in 1/60 second steps, catching up after a slow frame,
-            for a game that counts its motion in 60 Hz updates. Off, `update` runs once a frame.
+        fixed60 (bool | None): True runs the logic in 1/60 second steps, catching up after a slow
+            frame; False runs `update` once a frame. None, the default, chooses 60 Hz steps when
+            `update` takes no argument, so games written for Pygame Zero's 60 frames a second keep
+            their speed when the board draws fewer, and once a frame when it takes `dt`.
 
     Returns:
         (Game): The game, after its loop ends (or before it begins, with ``start_loop=False``).
@@ -828,7 +885,7 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
     )
 
 
-def _run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None, pygame=None, start_loop=True, reset=True, fixed60=False):
+def _run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None, pygame=None, start_loop=True, reset=True, fixed60=None):
     global _current
     source = None
     if isinstance(target, str):

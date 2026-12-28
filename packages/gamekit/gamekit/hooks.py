@@ -207,6 +207,19 @@ def call_hook(func, values, table=None):
     return func(**{n: values[n] for n in names if n in values})
 
 
+def takes_no_seconds(func, table=None):
+    """True if ``func`` takes no argument, False if it takes one, None if that isn't known yet.
+
+    The parameters can't be read from a ``.mpy``, a frozen module or a function without a source
+    file. The first `call_with_seconds` learns the answer then, and this returns it afterwards.
+    """
+    names = _known_params(func, table)
+    if names is None:
+        takes = _takes_seconds.get(func)
+        return None if takes is None else not takes
+    return not names
+
+
 def call_with_seconds(func, seconds, table=None):
     """Call ``func(seconds)`` if it takes a parameter; return False, having done nothing, if not.
 

@@ -354,6 +354,7 @@ class Hooks(unittest.TestCase):
         calls = []
         game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": lambda dt: calls.append(dt)},
                            display=FakeDisplay(8, 8), start_loop=False, fixed60=True)
+        game._decayed = (0.001, 1)  # a step has been timed
         game._frame(0.05)
         self.assertEqual(len(calls), 3)
         self.assertEqual(set(calls), {1 / 60})
@@ -369,8 +370,136 @@ class Hooks(unittest.TestCase):
         calls = []
         game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": lambda: calls.append(1)},
                            display=FakeDisplay(8, 8), start_loop=False, fixed60=True)
+        game._decayed = (0.001, 1)
         game._frame(10.0)
         self.assertEqual(len(calls), 15)
+
+    def _game(self, update, **kwargs):
+        return gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": update},
+                           display=FakeDisplay(8, 8), start_loop=False, **kwargs)
+
+    def test_a_no_argument_update_steps_at_60_hz_by_default(self):
+        calls = []
+        game = self._game(lambda: calls.append(1))
+        game._decayed = (0.001, 1)
+        game._frame(0.1)
+        self.assertEqual(len(calls), 6)
+
+    def test_an_update_taking_seconds_runs_once_a_frame_by_default(self):
+        calls = []
+        game = self._game(lambda dt: calls.append(dt))
+        game._frame(0.1)
+        game._frame(0.1)
+        self.assertEqual(calls, [0.1, 0.1])
+
+    def test_fixed60_true_and_false_override_the_choice(self):
+        calls = []
+        game = self._game(lambda: calls.append(1), fixed60=False)
+        game._frame(0.1)
+        self.assertEqual(len(calls), 1)
+        del calls[:]
+        game = self._game(lambda dt: calls.append(dt), fixed60=True)
+        game._decayed = (0.001, 1)
+        game._frame(0.1)
+        self.assertEqual(len(calls), 6)
+
+    def test_an_update_with_an_optional_seconds_parameter_runs_once_a_frame(self):
+        calls = []
+
+        def update(dt=None):
+            calls.append(dt)
+
+        game = self._game(update)
+        game._frame(0.1)
+        self.assertEqual(calls, [0.1])
+        # Read from the script's text, as on a board, it is the same answer.
+        del calls[:]
+        from gamekit.runner import Game
+        game = Game({"WIDTH": 8, "HEIGHT": 8, "update": update}, display=FakeDisplay(8, 8),
+                    source="def update(dt=None):\n    pass\n")
+        game.start()
+        game._frame(0.1)
+        self.assertEqual(calls, [0.1])
+
+    def test_no_update_draws_without_stepping(self):
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8}, display=FakeDisplay(8, 8), start_loop=False)
+        game._frame(0.1)
+        self.assertEqual(game.frames, 1)
+
+    def test_a_slow_update_gets_fewer_steps_instead_of_spiralling(self):
+        clock = [0]
+        calls = []
+
+        def update():
+            clock[0] += 40  # 40 ms of logic, far over a 16.7 ms step
+            calls.append(1)
+
+        game = self._game(update)
+        steps = []
+        with patch("gamekit.runner._ticks_ms", side_effect=lambda: clock[0]):
+            dt = 0.1
+            for _ in range(10):
+                del calls[:]
+                game._frame(dt)
+                steps.append(len(calls))
+                # The next frame lasts as long as this one's logic plus 0.1 s of drawing.
+                dt = len(calls) * 0.04 + 0.1
+        # One step is taken to time it; after that the logic takes no more than the rest of
+        # the frame took (0.1 s, so two steps), not a growing share.
+        self.assertEqual(steps[0], 1)
+        self.assertLessEqual(max(steps[1:]), 2)
+        self.assertGreaterEqual(min(steps), 1)
+        self.assertLess(game._credit, 1)
+
+    def test_a_game_too_slow_for_two_steps_runs_once_a_frame_in_real_time(self):
+        clock = [0]
+        seconds = []
+        game = self._game(lambda: clock.__setitem__(0, clock[0] + 200))  # 200 ms of logic
+        real = game.update
+        game.update = lambda dt: (seconds.append(dt), real(dt))
+        with patch("gamekit.runner._ticks_ms", side_effect=lambda: clock[0]):
+            game._frame(0.1)  # the cost isn't known yet: steps of 1/60
+            del seconds[:]
+            for _ in range(3):
+                game._frame(0.3)
+        # Real elapsed seconds, up to the quarter-second stall limit, one update each.
+        self.assertEqual(seconds, [0.25, 0.25, 0.25])
+
+    def test_the_first_frame_takes_one_step_to_time_it(self):
+        calls = []
+        game = self._game(lambda: calls.append(1))
+        game._frame(0.2)
+        self.assertEqual(len(calls), 1)
+        del calls[:]
+        # The credit the first frame left is capped at a quarter second, 15 steps, in all.
+        game._frame(0.2)
+        self.assertEqual(len(calls), 15)
+
+    def test_unreadable_parameters_are_learned_from_the_first_call(self):
+        calls = []
+        game = self._game(lambda: calls.append(1))
+        game._decayed = (0.001, 1)
+        with patch("gamekit.hooks._known_params", return_value=None):
+            game._frame(0.1)  # the parameters aren't known: one update, which learns them
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(game._auto, (None, False))
+            del calls[:]
+            game._frame(0.1)
+            self.assertEqual(len(calls), 6)
+
+    def test_a_fast_update_is_never_capped(self):
+        clock = [0]
+        calls = []
+
+        def update():
+            clock[0] += 2
+            calls.append(1)
+
+        game = self._game(update)
+        with patch("gamekit.runner._ticks_ms", side_effect=lambda: clock[0]):
+            for _ in range(5):
+                game._frame(0.1)
+        self.assertEqual(len(calls), 30)
 
     def test_bound_method_drops_self(self):
         class Handler:
