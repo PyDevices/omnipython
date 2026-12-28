@@ -3553,6 +3553,18 @@ class MicroPythonGame(unittest.TestCase):
         # The PNG's second pixel column is transparent, the WAV is 100 ms, and the Enum works unmetaclassed.
         self.assertEqual(extra[1:], ["255", "0", "100", "PLAY", "2", "True"])
 
+    def test_storage_saves_on_micropython(self):
+        script = (
+            "import json, gamekit\n"
+            "st = gamekit.Storage()\n"
+            "st.path = 'best.json'\n"
+            "st['best'] = 7\n"
+            "st.save()\n"
+            "print('SAVED', json.load(open('best.json'))['best'])\n"
+        )
+        lines = self.run_script({"save.py": script}, "save.py")
+        self.assertIn("SAVED 7", lines)
+
     def test_a_music_file_plays_to_its_end(self):
         lines = self.run_script({"music.py": MP_MUSIC}, "music.py")
         if "SKIP" in lines:

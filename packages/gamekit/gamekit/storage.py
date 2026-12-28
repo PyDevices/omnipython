@@ -43,7 +43,8 @@ class Storage(dict):
         if self.path is None:
             return
         with open(self.path, "w") as f:
-            json.dump(dict(self), f)
+            # MicroPython can't build a dict straight from a dict subclass.
+            json.dump(dict(self.items()), f)
 
     def clear(self):
         """Empty it and delete the file."""
