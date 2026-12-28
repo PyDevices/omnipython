@@ -271,14 +271,85 @@ class Canvas:
         self.out_h = max(1, round(height * self.scale))
         self.ox = (self.screen_w - self.out_w) // 2
         self.oy = (self.screen_h - self.out_h) // 2
-        self.buf = None
-        self.fb = None
+        self._buf = None
+        self._fb = None
+        self._rows = []
+        self._drawn = 0
+        self._batch = None
+        self._target = None
+        self._batching = None
         self._sync_from = None
         self._barred = []
         self._spilled = False
         self.rebind(buf if buf is not None else bytearray(self.screen_w * self.screen_h * 2))
         self.letterboxed = self.out_w != self.screen_w or self.out_h != self.screen_h
         self._blend = None
+
+    @property
+    def fb(self):
+        if self._rows:
+            self._flush()
+        return self._fb
+
+    @fb.setter
+    def fb(self, value):
+        self._flush()
+        self._fb = value
+
+    @property
+    def buf(self):
+        if self._rows:
+            self._flush()
+        return self._buf
+
+    @buf.setter
+    def buf(self, value):
+        self._flush()
+        self._buf = value
+
+    # A frame's sprites are queued and drawn in one call. Reading `fb` or `buf` draws the queue first.
+    def _draw_batch(self, fb, rows):
+        """Draw ``(buf, alpha, x, y, w, h[, opacity])`` records in order. Every use of the call is here."""
+        fb.blit_batch(rows)
+
+    def _probe_batch(self):
+        """Use a batch only if pygraphics has `FrameBuffer.blit_batch` and it draws what `blit_blend` does."""
+        if self._blend is None:
+            self._blend = self._probe_blend()
+        if not self._blend or not hasattr(self._fb, "blit_batch"):
+            return False
+        try:
+            probe = pygraphics.FrameBuffer(bytearray(8), 2, 2, pygraphics.RGB565, areas=False)
+            probe.fill(0)
+            self._draw_batch(probe, [(bytes([0xFF, 0xFF] * 4), bytes([255, 0, 128, 255]), 0, 0, 2, 2, 255)])
+            got = [probe.pixel(0, 0), probe.pixel(1, 0), probe.pixel(0, 1), probe.pixel(1, 1)]
+            want = [0xFFFF, 0, _blend565(0, 0xFFFF, 128), 0xFFFF]
+            return all(abs(a - b) <= 0x0841 for a, b in zip(got, want))
+        except Exception:  # noqa: BLE001 - any failure means batches are unusable
+            return False
+
+    def _begin_draw(self):
+        """Start queuing a frame's sprites, if pygraphics can draw them in one call."""
+        if self._batching is None:
+            self._batching = self._probe_batch()
+        if self._batching:
+            self._target = self._viewport_fb() if self.letterboxed else self._fb
+            self._batch = self._rows
+
+    def _flush(self):
+        rows = self._rows
+        if rows:
+            self._drawn += 1  # records queued before this are drawn, so their owners may rewrite them
+            try:
+                self._draw_batch(self._target, rows)
+            finally:
+                rows.clear()
+
+    def _end_draw(self):
+        try:
+            self._flush()
+        finally:
+            self._batch = self._target = None
 
     def rebind(self, buf, sync_from=None):
         """Draw into ``buf`` from now on, which must hold ``screen_w * screen_h * 2`` bytes.
@@ -352,6 +423,7 @@ class Canvas:
         source = self._sync_from
         if source is None:
             return
+        self._flush()
         self._sync_from = None
         if self._accel and self.out_w * self.out_h >= _COPY_MIN:
             # Each buffer keeps its own black bars, so only the viewport needs to come across.
@@ -546,6 +618,9 @@ class Canvas:
     def blit(self, bitmap, x, y, opacity=255):
         """Draw a bitmap with its top-left at device ``(x, y)``, through its alpha and ``opacity``."""
         w, h = bitmap.w, bitmap.h
+        if self._batch is not None and self._sync_from is None:
+            self._batch.append((bitmap.pix, bitmap.alpha, x - self.ox, y - self.oy, w, h, opacity))
+            return
         clipped = _clip(x, y, w, h, self.ox, self.oy, self.ox + self.out_w, self.oy + self.out_h)
         if clipped is None:
             return
@@ -614,6 +689,35 @@ class Canvas:
         if covers:
             self.covered()
 
+    def _scaled_actor(self, source, cx, cy, scale, opacity):
+        """Queue a picture scaled about device ``(cx, cy)`` from a kept copy; False if it is too big to keep."""
+        key = (source, scale)
+        found = _variants.get(key)
+        if found is None:
+            # The blender truncates the scale to 16.16 before it rounds the box up.
+            q = int(scale * 65536)
+            w = (source.w * q + 65535) >> 16
+            h = (source.h * q + 65535) >> 16
+            if not w or not h or w * h * 3 > _variants.max_bytes // 3:
+                return False
+            try:
+                pix = bytearray(w * h * 2)
+                mask = bytearray(w * h)
+                pygraphics.FrameBuffer(pix, w, h, pygraphics.RGB565, areas=False).blit_blend(
+                    source.pix, None, 0, 0, source.w, source.h, scale)
+                # Even an opaque picture can leave an empty edge at a fractional scale.
+                plane = source.alpha if source.alpha is not None else b"\xff" * (source.w * source.h)
+                pygraphics.FrameBuffer(mask, w, h, pygraphics.GS8, areas=False).blit_blend(
+                    plane, None, 0, 0, source.w, source.h, scale)
+            except MemoryError:
+                return False
+            bitmap = Bitmap(w, h, pix, _drop_opaque_alpha(mask))
+            found = (bitmap, math.ceil(source.w * scale - 1e-6) // 2, math.ceil(source.h * scale - 1e-6) // 2)
+            _variants.put(key, found, _cost(bitmap))
+        bitmap, ax, ay = found
+        self.blit(bitmap, cx - ax, cy - ay, opacity)
+        return True
+
     def blit_turned(self, bitmap, cx, cy, scale, degrees, opacity=255, flip=None):
         """Draw a bitmap scaled and turned about device ``(cx, cy)`` with pygraphics, if it can.
 
@@ -654,7 +758,7 @@ class Canvas:
             start = (self.oy * self.screen_w + self.ox) * 2
             size = ((self.out_h - 1) * self.screen_w + self.out_w) * 2
             self._viewport = pygraphics.FrameBuffer(
-                memoryview(self.buf)[start:start + size],
+                memoryview(self._buf)[start:start + size],
                 self.out_w, self.out_h, pygraphics.RGB565, self.screen_w, areas=False,
             )
         return self._viewport

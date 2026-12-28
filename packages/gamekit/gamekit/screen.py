@@ -129,8 +129,8 @@ def _surface_bitmap(canvas, source):
     raw = Bitmap(inner.screen_w, inner.screen_h, pix, plane)
     bm = raw.scaled(inner.screen_w * canvas.scale, inner.screen_h * canvas.scale)
     cost = _cost(raw) + (0 if bm is raw else _cost(bm))
-    if cost <= _variants.max_bytes // 4:
-        _variants.put(key, (pix, plane, bm), cost)
+    # The shared cache enforces its byte limit, and a full-screen surface can use most of it.
+    _variants.put(key, (pix, plane, bm), cost)
     return bm
 
 

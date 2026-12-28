@@ -461,7 +461,11 @@ class Game:
             self._card_presented = True
             self._prepare_step()
             return
-        self._hook("draw")
+        self.canvas._begin_draw()
+        try:
+            self._hook("draw")
+        finally:
+            self.canvas._end_draw()
         self.canvas.bars()
         self.present()
         self.frames += 1

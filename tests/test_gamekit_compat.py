@@ -11,6 +11,7 @@ import importlib.util
 import os
 import sys
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import _env  # noqa: F401
@@ -534,6 +535,16 @@ class Submodules(unittest.TestCase):
         self.assertIs(pygame.transform.scale(small, (6, 6), dest), dest)
         self.assertGreater(dest.get_at((5, 5))[0], 200)
         self.assertEqual(pygame.transform.scale(small, (4, 4)).canvas.width, 4)
+
+    def test_scale_into_another_surface_reads_the_source_in_place(self):
+        small = pygame.Surface((2, 2))
+        small.fill((255, 0, 0))
+        dest = pygame.Surface((6, 6))
+        seen = []
+        real = Canvas.blit_turned
+        with unittest.mock.patch.object(Canvas, "blit_turned", lambda c, bm, *a: (seen.append(bm.pix), real(c, bm, *a))[1]):
+            pygame.transform.scale(small, (6, 6), dest)
+        self.assertIs(seen[0], small.canvas.buf)
 
 
 class VectorMethods(unittest.TestCase):
