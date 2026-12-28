@@ -261,6 +261,7 @@ class Game:
         self._shared = None
         self._host_pygame = None
         self.canvas = None
+        self._output = None
         self._direct = None
         self.frames = 0
         self._gamepad = GamepadMap()
@@ -322,7 +323,9 @@ class Game:
             if callable(set_source_size):
                 set_source_size(width, height)
         self._direct = _direct_buffer(self.display)
-        self.canvas = Canvas(width, height, self.display.width, self.display.height, self._direct)
+        self._output = Canvas(width, height, self.display.width, self.display.height, self._direct)
+        # Where the display can enlarge a finished frame, the game draws at its own size.
+        self.canvas = self._output._drawing_canvas() if self._direct is not None else self._output
         self.canvas.fb.fill(0)
         _budget_variants(self.canvas.screen_w, self.canvas.screen_h)
         screen.canvas = self.canvas
@@ -340,7 +343,7 @@ class Game:
             storage.path = self.base + "/" + stem + ".json"
         storage.load()
         if self.touch:
-            self._touchmap = TouchMap(self.canvas.screen_w, self.canvas.screen_h)
+            self._touchmap = TouchMap(self._output.screen_w, self._output.screen_h)
         self.running = True
         self.started = True
 
@@ -353,7 +356,7 @@ class Game:
         return call_hook(func, values, self.table)
 
     def _logical(self, pos):
-        x, y = self.canvas.logical(pos[0], pos[1])
+        x, y = self._output.logical(pos[0], pos[1])
         return (round(x), round(y))
 
     def _key(self, code, down, mod=0, name=""):
@@ -380,7 +383,7 @@ class Game:
         elif kind == ev.MOUSEMOTION:
             pos = self._logical(e.pos)
             self._last_pos = pos
-            rel = (round(e.rel[0] / self.canvas.scale), round(e.rel[1] / self.canvas.scale))
+            rel = (round(e.rel[0] / self._output.scale), round(e.rel[1] / self._output.scale))
             buttons = set()
             for index, held in enumerate(e.buttons):
                 if held:
@@ -486,14 +489,19 @@ class Game:
         canvas = self.canvas
         display = self.display
         if self._direct is not None:
-            # The canvas is the display's back buffer: flip it, then draw into the new one.
-            # A frame that draws nothing still shows the last picture, not the one from two flips ago.
+            # The canvas is the display's back buffer, or a smaller one enlarged into it: flip it,
+            # then draw into the new one. A frame that draws nothing still shows the last picture,
+            # not the one from two flips ago.
             canvas.sync()
+            output = self._output
+            if canvas is not output:
+                output.bars()
+                output._scale_from(canvas)
             display.show_nowait()
             display.wait_shown()
             back, front = display.framebuffers()[:2]
             self._direct = back
-            canvas.rebind(back, sync_from=front)
+            output.rebind(back, sync_from=front if canvas is output else None)
             return
         display.blit_rect(canvas.buf, 0, 0, canvas.screen_w, canvas.screen_h)
         show = getattr(display, "show", None)
