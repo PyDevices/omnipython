@@ -38,6 +38,7 @@ from gamekit import hooks
 from gamekit.art import Art as Picture
 from gamekit.canvas import Bitmap, Canvas, _blend565, _budget_variants, _Cache, _variants
 from gamekit.colors import rgba
+from gamekit.screen import _surface_bitmap
 from gamekit.text import KEYWORDS, layout, _measure
 
 
@@ -2165,6 +2166,101 @@ class BlitBlend(unittest.TestCase):
                 self.assertLessEqual(abs(got - want), 2, (native, baked))
         finally:
             tmp.cleanup()
+
+
+class BatchedSprites(unittest.TestCase):
+    """A frame's sprites reach ``blit_batch`` in one call and look as they do when drawn one by one."""
+
+    SIZES = ((40, 30, 40, 30), (40, 30, 40, 40), (40, 30, 70, 45))
+
+    def setUp(self):
+        if not hasattr(pygraphics.FrameBuffer, "blit_batch"):
+            self.skipTest("this pygraphics has no blit_batch")
+        self.even = gamekit.Art("even4", (6, 6), bitmap=Bitmap(6, 6, bytearray(range(40, 112)), bytearray([0, 40, 128, 255] * 9)))
+        self.odd = gamekit.Art("odd4", (5, 5), bitmap=Bitmap(5, 5, bytearray(range(100, 150)), None))
+
+    def scene(self, canvas):
+        gamekit.screen.canvas = canvas
+        canvas.clear((8, 16, 24))
+        for pos in ((8, 6), (15, 10), (-1, 8), (14.5, 21.25)):
+            gamekit.Actor(self.even, pos=pos).draw()  # whole pixels, a fraction, and half off the edge
+        gamekit.Actor(self.odd, pos=(9, 20)).draw()
+        gamekit.Actor(self.even, pos=(30, 22), opacity=0.5).draw()
+        gamekit.Actor(self.odd, pos=(22, 14), scale=2.5).draw()
+        canvas.blit(self.even.source, canvas.ox + 2, canvas.oy + 2, 90)
+
+    def frame(self, size, batched):
+        canvas = Canvas(*size[:2], size[2], size[3])
+        calls = []
+        real = Canvas._draw_batch
+        with patch.object(Canvas, "_draw_batch", lambda c, fb, rows: (calls.append(len(rows)), real(c, fb, rows))[1]), \
+                patch.object(Canvas, "_probe_batch", lambda c: batched):
+            canvas._begin_draw()
+            self.scene(canvas)
+            canvas._end_draw()
+        canvas.bars()
+        return canvas.snapshot(), calls
+
+    def test_batched_pixels_match_immediate_ones(self):
+        _variants.clear()
+        for size in self.SIZES:
+            want, none = self.frame(size, False)
+            got, calls = self.frame(size, True)
+            self.assertEqual((got, none, calls), (want, [], [8]), size)
+        kept = len(_variants.items)
+        self.frame(self.SIZES[0], True)
+        self.assertEqual((kept > 0, len(_variants.items)), (True, kept))  # scaled pixels are made once
+
+    def test_reading_a_pixel_draws_what_is_queued_first(self):
+        canvas = gamekit.screen.canvas = Canvas(40, 30)
+        canvas._begin_draw()
+        canvas.blit(Bitmap(2, 2, bytearray(b"\xff\xff" * 4), None), 5, 5)
+        self.assertEqual(canvas.get_pixel(5, 5), (248, 252, 248))
+        canvas.blit(Bitmap(1, 1, bytearray(b"\x1f\x00"), None), 5, 5)
+        canvas._end_draw()
+        self.assertEqual(canvas.get_pixel(5, 5), (0, 0, 248))
+
+    def test_an_actor_keeps_its_record_between_frames_but_not_within_one(self):
+        canvas = gamekit.screen.canvas = Canvas(40, 30)
+        seen = []
+        actor = gamekit.Actor(self.even, pos=(10, 10))
+        canvas._begin_draw()  # the first one tries the capability
+        canvas._end_draw()
+        with patch.object(Canvas, "_draw_batch", lambda c, fb, rows: seen.append([(id(r), r[2]) for r in rows])):
+            for step in range(2):
+                canvas._begin_draw()
+                for x in (10, 20):
+                    actor.x = x + step
+                    actor.draw()
+                canvas._end_draw()
+        first, second = seen
+        self.assertEqual([x for _, x in first + second], [7, 17, 8, 18])
+        self.assertEqual((first[0][0] == first[1][0], first[1][0] == second[0][0]), (False, True))
+
+    def test_without_a_batch_every_draw_is_immediate(self):
+        canvas = gamekit.screen.canvas = Canvas(40, 30)
+        with patch.object(Canvas, "_probe_batch", lambda c: False):
+            canvas._begin_draw()
+            self.assertIsNone(canvas._batch)
+            gamekit.Actor(self.even, pos=(10, 10)).draw()
+            self.assertNotEqual(pixel(canvas._buf, 40, 10, 10), 0)
+
+
+class WholePixelMoves(unittest.TestCase):
+    def test_whole_pixel_moves_stay_integers(self):
+        actor = gamekit.Actor(gamekit.Art("moves4", (6, 6), bitmap=Bitmap(6, 6, bytearray(72), None)), pos=(10, 10))
+        actor.x += 1
+        actor.y -= 2
+        self.assertEqual(actor.pos, (11, 8))
+        self.assertTrue(all(type(v) is int for v in (actor.x, actor.y, actor.rect.x, actor.rect.y)))
+        actor.x += 0.5
+        self.assertEqual(actor.x, 11.5)
+
+    def test_a_full_screen_surface_keeps_its_scaled_copy(self):
+        _variants.clear()
+        with patch.object(_variants, "max_bytes", 4096):
+            _surface_bitmap(Canvas(16, 16, 32, 32), gamekit.Surface((16, 16)))
+        self.assertEqual(len(_variants.items), 1)
 
 
 class SvgAngle(unittest.TestCase):

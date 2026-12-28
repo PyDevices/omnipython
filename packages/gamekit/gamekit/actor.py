@@ -21,6 +21,11 @@ _X_ANCHORS = {"left": 0.0, "center": 0.5, "middle": 0.5, "right": 1.0}
 _Y_ANCHORS = {"top": 0.0, "center": 0.5, "middle": 0.5, "bottom": 1.0}
 
 
+def _number(value):
+    """Keep an int and make anything else a float."""
+    return value if type(value) is int else float(value)
+
+
 def _target_pos(target):
     pos = getattr(target, "pos", None)
     return pos if pos is not None else target
@@ -47,7 +52,7 @@ class Actor:
 
     def __init__(self, image, pos=None, anchor=None, **kwargs):
         self._rect = ZRect(0, 0, 1, 1)
-        self._pos = (0.0, 0.0)
+        self._pos = [0.0, 0.0]
         self._image = None
         self._art = None
         self._angle = 0.0
@@ -55,6 +60,8 @@ class Actor:
         self._anchor_spec = anchor if anchor is not None else ("center", "center")
         self._anchor = (0.0, 0.0)
         self._flip = None
+        self._command = None
+        self._queued = -1
         self.opacity = 1.0
         self.image = image
         if pos is not None:
@@ -136,29 +143,34 @@ class Actor:
         vy = py - h / 2.0
         ax = vx * cos_a + vy * sin_a + nw / 2.0
         ay = -vx * sin_a + vy * cos_a + nh / 2.0
+        if not self._angle and self._scale == 1:  # whole-pixel anchors stay ints, so moves allocate no floats
+            ax = int(ax) if ax % 1 == 0 else ax
+            ay = int(ay) if ay % 1 == 0 else ay
         self._anchor = (ax, ay)
         rect = self._rect
         rect.w = nw
         rect.h = nh
         rect.x = keep[0] - ax
         rect.y = keep[1] - ay
-        self._pos = (keep[0], keep[1])
 
     # -- position names -----------------------------------------------------
 
     def _sync_pos(self):
         rect = self._rect
-        self._pos = (rect.x + self._anchor[0], rect.y + self._anchor[1])
+        self._pos[0] = rect.x + self._anchor[0]
+        self._pos[1] = rect.y + self._anchor[1]
 
     @property
     def pos(self):
-        return self._pos
+        return tuple(self._pos)
 
     @pos.setter
     def pos(self, value):
-        self._rect.x = float(value[0]) - self._anchor[0]
-        self._rect.y = float(value[1]) - self._anchor[1]
-        self._pos = (float(value[0]), float(value[1]))
+        x, y = _number(value[0]), _number(value[1])
+        self._rect.x = x - self._anchor[0]
+        self._rect.y = y - self._anchor[1]
+        self._pos[0] = x
+        self._pos[1] = y
 
     @property
     def x(self):
@@ -166,7 +178,9 @@ class Actor:
 
     @x.setter
     def x(self, value):
-        self.pos = (value, self._pos[1])
+        value = _number(value)
+        self._pos[0] = value
+        self._rect.x = value - self._anchor[0]
 
     @property
     def y(self):
@@ -174,7 +188,9 @@ class Actor:
 
     @y.setter
     def y(self, value):
-        self.pos = (self._pos[0], value)
+        value = _number(value)
+        self._pos[1] = value
+        self._rect.y = value - self._anchor[1]
 
     @property
     def width(self):
@@ -233,8 +249,12 @@ class Actor:
         canvas = screen.canvas
         if canvas is None:
             raise RuntimeError("Actor.draw() needs a running game or a screen")
-        scale = canvas.scale * self._scale
         rect = self._rect
+        if (canvas._batch is not None and canvas._sync_from is None and canvas.scale == 1
+                and self._scale == 1 and not self._angle and not self._flip and self.opacity == 1
+                and self._queue(canvas, rect)):
+            return
+        scale = canvas.scale * self._scale
         # Centre the picture on the logical rectangle so rounding never drifts it.
         cx = canvas.dx(rect.x + rect.w / 2.0)
         cy = canvas.dy(rect.y + rect.h / 2.0)
@@ -243,10 +263,32 @@ class Actor:
             return
         source = self._art.source
         turned = source is not None and (self._angle % 360 or scale != 1)
+        if (turned and canvas._batch is not None and not self._angle and not self._flip
+                and scale > 0 and canvas._scaled_actor(source, cx, cy, scale, opacity)):
+            return
         if turned and canvas.blit_turned(source, cx, cy, scale, self._angle, opacity, self._flip):
             return
         bm = self._art.bitmap(scale, self._angle, self._flip)
         canvas.blit(bm, cx - bm.w // 2, cy - bm.h // 2, opacity)
+
+    def _queue(self, canvas, rect):
+        """Queue the plain picture, reusing last frame's record unless it is still queued. False if it can't."""
+        bitmap = self._art.source
+        if bitmap is None or self._art.svg is not None:
+            return False
+        x, y = rect.x, rect.y
+        # A whole-pixel position of an even-sized picture needs no rounding.
+        if type(x) is not int or bitmap.w & 1 or rect.w != bitmap.w:
+            x = round(x + rect.w / 2.0) - bitmap.w // 2
+        if type(y) is not int or bitmap.h & 1 or rect.h != bitmap.h:
+            y = round(y + rect.h / 2.0) - bitmap.h // 2
+        row = self._command
+        if row is None or self._queued == canvas._drawn:
+            self._command = row = [None] * 6
+        row[0], row[1], row[2], row[3], row[4], row[5] = bitmap.pix, bitmap.alpha, x, y, bitmap.w, bitmap.h
+        self._queued = canvas._drawn
+        canvas._batch.append(row)
+        return True
 
 
 def _rect_property(name):
