@@ -18,6 +18,7 @@ class _Engine:
     playing, the volume) and makes no sound. ``error`` says why a speaker wasn't opened.
     """
     enabled: bool
+    loop_buffer_ms: int
     error: Incomplete
     out: Incomplete
     mixer: Incomplete

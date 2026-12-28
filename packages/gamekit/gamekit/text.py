@@ -27,23 +27,40 @@ SHADOW_UNIT = 1 / 18
 
 
 class BitmapFont:
-    """pygraphics' built-in 8x8 font, enlarged by whole numbers to approach the size asked for."""
+    """The built-in 8x8 font with a narrower advance for Pygame Zero labels."""
 
     def __init__(self, px):
-        self.scale = max(1, round(px / 10.0))
-        self.line_height = 8 * self.scale
+        # Pygame's default font has narrower letters than a square bitmap.
+        # Keep all eight source rows and columns even for very small sizes.
+        self.scale = max(1, round(px * 0.6 / 8))
+        self.line_height = max(8, round(px * 0.6))
+        self._advance = max(8, round(px * 0.375))
 
     def width(self, text):
-        return len(text) * 8 * self.scale
+        return len(text) * self._advance
 
     def line(self, text):
         """Return ``(mask, w, h)`` for one line."""
         w = max(1, self.width(text))
         h = self.line_height
-        buf = bytearray(w * h)
-        if text:
+        if not text:
+            return bytearray(h), 1, h
+        if w == len(text) * h and h == self.scale * 8:
+            buf = bytearray(w * h)
             fb = pygraphics.FrameBuffer(buf, w, h, pygraphics.GS8, areas=False)
             fb.text8(text, 0, 0, 255, self.scale)
+            return buf, w, h
+        raw = bytearray(len(text) * 64)
+        fb = pygraphics.FrameBuffer(raw, len(text) * 8, 8, pygraphics.GS8, areas=False)
+        fb.text8(text, 0, 0, 255)
+        stride = len(text) * 8
+        if hasattr(pygraphics, "scale_buffer") and max(w, h) <= 32767:
+            return pygraphics.scale_buffer(raw, stride, 8, w, h, 1), w, h
+        buf = bytearray(w * h)
+        for y in range(h):
+            start = (y * 8 // h) * stride
+            for x in range(w):
+                buf[y * w + x] = raw[start + x * stride // w]
         return buf, w, h
 
 

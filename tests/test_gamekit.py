@@ -1059,6 +1059,18 @@ class DrawCaches(unittest.TestCase):
         self.assertEqual(made.call_count, 1)
         self.assertGreater(self.canvas.get_pixel(3, 3)[2] + self.canvas.get_pixel(4, 4)[2], 0)
 
+    def test_default_font_fits_two_scores_and_fifteen_pixel_rows(self):
+        screen = gamekit.screen
+        for size in ((800, 600), (1280, 720)):
+            c = screen.canvas = Canvas(800, 600, *size)
+            left, top, w, h = screen.draw.text("Computer: 11", center=(180, 20), fontsize=48)
+            self.assertGreaterEqual(left, c.ox)
+            self.assertGreaterEqual(top, c.oy)
+            self.assertLessEqual(left + w, c.dx(400))
+            left, top, w, h = screen.draw.text("HORIZONTAL SPEED: -12.34", (570, 10))
+            self.assertLessEqual(left + w, c.ox + c.out_w)
+            self.assertLessEqual(top + h, c.dy(25))
+
     def test_measuring_agrees_with_setting_text(self):
         for size in (8, 16, 27, 40):
             font = gamekit.text.get_font(".", None, size)
@@ -3508,6 +3520,20 @@ class FileVoices(unittest.TestCase):
         self.assertEqual(self.engine._feeds, {})
         self.assertTrue(gamekit.music.tick(0.016))
         self.assertFalse(gamekit.music.is_playing())
+
+    def test_long_loop_buffer_leaves_headroom_for_a_decoder_block(self):
+        self.engine.loop_buffer_ms = 500
+        gamekit.music.play("song")
+        feed = self.engine._feeds[0][0]
+        self.assertGreaterEqual(feed.ring.level(), 44100 * feed.sample.channel_count - 8192 - feed.block)
+        self.assertGreater(feed.ring.space(), 0)
+        before = feed.wrote
+        for _ in range(32):
+            self.core.get_buffer(self.engine.mixer)
+        self.engine.service()
+        self.assertGreater(feed.wrote, before)
+        self.assertEqual(feed.ring.stats()[2:5], (0, 0, 0))
+        gamekit.music.stop()
 
     def test_a_repeating_track_keeps_going_until_stopped(self):
         size = len(self.decoded())
