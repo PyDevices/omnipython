@@ -51,7 +51,8 @@ class Game:
         display (displaydev.DisplayDriver | None): Where to show it. If omitted, the board's
             ``board_config.display_drv``, or a desktop window of the game's own size.
         events (callable | None): Returns a list of ``inputevents`` or None. If omitted,
-            the display's ``get_events``.
+            the display's ``get_events``, or else the board's ``touch_read`` as the left
+            mouse button.
         touch (bool): Treat touches as the arrows and space.
         gamepad (GamepadMap | None): Use this map for pad input, or None to disable mapping.
             If omitted, each game gets its own default map. Read the map in use as ``gamepad``.
@@ -148,7 +149,9 @@ def run(target, display=None, events=None, touch: bool = False, base=None, fps: 
         target (str | module | dict): A path to the script, a module, or a namespace dict.
         display (displaydev.DisplayDriver | None): Where to show it. If omitted, the board's
             display or a desktop window.
-        events (callable | None): Returns a list of ``inputevents`` or None.
+        events (callable | None): Returns a list of ``inputevents`` or None. If omitted,
+            the display's ``get_events``, or else the board's ``touch_read`` as the left
+            mouse button.
         touch (bool): Treat touches as the arrows and space.
         gamepad (GamepadMap | None): Use this map for pad input, or None to disable mapping.
             Omit it to use the default bindings.

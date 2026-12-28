@@ -20,7 +20,7 @@ from .canvas import Canvas, _budget_variants, _variants
 from .clock import clock
 from .hooks import call_hook, call_with_seconds, parse_defs, takes_no_seconds
 from .hooks import forget as _forget_hooks
-from .inputs import GamepadMap, TouchMap, keyboard, keymods, keys, mouse
+from .inputs import GamepadMap, TouchMap, _PanelTouch, keyboard, keymods, keys, mouse
 from .rect import Rect, ZRect
 from .screen import screen
 from .storage import storage
@@ -244,7 +244,8 @@ class Game:
         display (displaydev.DisplayDriver | None): Where to show it. If omitted, the board's
             ``board_config.display_drv``, or a desktop window of the game's own size.
         events (callable | None): Returns a list of ``inputevents`` or None. If omitted,
-            the display's ``get_events``.
+            the display's ``get_events``, or else the board's ``touch_read`` as the left
+            mouse button.
         touch (bool): Treat touches as the arrows and space.
         gamepad (GamepadMap | None): Use this map for pad input, or None to disable mapping.
             If omitted, each game gets its own default map. Read the map in use as ``gamepad``.
@@ -361,6 +362,12 @@ class Game:
                     _restore_pygame_modules(game_pygame)
         if self.events is None:
             self.events = getattr(self.display, "get_events", None)
+        if self.events is None:
+            # A board's framebuffer has no events, but its touch panel can be the mouse.
+            board = _board_config()
+            touch_read = getattr(board, "touch_read", None)
+            if touch_read is not None:
+                self.events = _PanelTouch(touch_read, self.display, getattr(board, "touch_rotation_table", None))
         if self.events is None:
             self._controls = None
         if sys.implementation.name == "cpython" and sys.platform in ("linux", "darwin", "win32"):
@@ -756,8 +763,7 @@ def _direct_buffer(display):
     return fbs[0]
 
 
-def _open_display(width=None, height=None, title="gamekit"):
-    """Return the display and whether gamekit owns its desktop window."""
+def _board_config():
     try:
         import board_config
     except ImportError as exc:
@@ -765,7 +771,14 @@ def _open_display(width=None, height=None, title="gamekit"):
         name = getattr(exc, "name", None)
         if name != "board_config" and (name is not None or "'board_config'" not in str(exc)):
             raise
-    else:
+        return None
+    return board_config
+
+
+def _open_display(width=None, height=None, title="gamekit"):
+    """Return the display and whether gamekit owns its desktop window."""
+    board_config = _board_config()
+    if board_config is not None:
         display = getattr(board_config, "display_drv", None)
         if display is not None:
             return display, False
@@ -934,7 +947,9 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
         target (str | module | dict): A path to the script, a module, or a namespace dict.
         display (displaydev.DisplayDriver | None): Where to show it. If omitted, the board's
             display or a desktop window.
-        events (callable | None): Returns a list of ``inputevents`` or None.
+        events (callable | None): Returns a list of ``inputevents`` or None. If omitted,
+            the display's ``get_events``, or else the board's ``touch_read`` as the left
+            mouse button.
         touch (bool): Treat touches as the arrows and space.
         gamepad (GamepadMap | None): Use this map for pad input, or None to disable mapping.
             Omit it to use the default bindings.
