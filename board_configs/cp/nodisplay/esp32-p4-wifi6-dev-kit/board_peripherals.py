@@ -15,6 +15,11 @@ the board I2C and the speaker amplifier (GPIO53) is switched on. I2SOut
 clocks MCLK at 256 times the sample rate, the tree the ES8311 driver
 programs, so any rate plays. The speaker header and the 3.5 mm jack carry
 the same DAC; headphones in the jack cut the speaker in hardware.
+The jack's left and right contacts carry the codec's two differential
+outputs, the same signal in opposite polarity. Headphones play it, but a
+speaker or mixer that sums its input to mono cancels it almost to silence, and
+no software setting changes that. Use one channel of the jack (a mono input),
+or the onboard speaker.
 
 ``camera()`` is the OV5647 (or another MIPI-CSI sensor) on the CSI connector,
 through cameraio, when the firmware has it.

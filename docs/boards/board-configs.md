@@ -195,6 +195,14 @@ and `omnipython`; its `manifest.py` lists them.
 | Adafruit Qualia S3 + TL040HDS20 | `fbdisplay/qualia_tl040hds20` | yes | 720×720, RGB-666→565 DotClock; touch FT6x36 @ `0x48`; PCA9554 @ `0x3f` | `touch`, `keypad`, `io_expander` | `wlan`, `ble` |
 | LILYGO T-RGB 2.1″ | `fbdisplay/t-rgb_480` |  | 480×480, ST7701 RGB DotClock; touch CST820 (`cst8xx`); XL9535 | `touch` | `sdcard`, `battery`, `wlan`, `ble` |
 
+The ESP32-P4-WIFI6-DEV-KIT's 3.5 mm earphone jack is differential: one
+channel carries the ES8311's OUTP and the other OUTN, so the two
+channels are the same signal in opposite polarity. Headphones play it
+normally, as does the onboard speaker. A powered speaker or mixer that sums
+the jack to mono cancels it almost to silence, and no setting changes that.
+Feed it one channel only, with a single-channel adapter or a mono switch on
+the mixer channel, or use the onboard speaker.
+
 ### HUB75 LED matrix panels
 
 The config names below are for MicroPython. Add `cp-` when installing on
