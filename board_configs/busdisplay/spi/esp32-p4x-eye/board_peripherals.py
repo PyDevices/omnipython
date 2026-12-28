@@ -27,6 +27,9 @@ Nothing here has run on the board yet.
 import boarddev
 import sys
 
+# Keep the serial console on its own PHY when USB uses the high-speed controller.
+USB_DEVICE_MODE = "high"
+
 PERIPHERALS = frozenset(
     {
         "pcm_in",

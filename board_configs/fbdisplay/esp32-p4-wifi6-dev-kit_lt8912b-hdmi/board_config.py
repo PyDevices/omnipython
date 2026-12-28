@@ -23,10 +23,11 @@ argument it refuses. The bridge's own test pattern needs no DSI video:
 ``lt8912b.Bridge`` shows it.
 """
 
-from machine import I2C, Pin
-
+import board_peripherals
+import boarddev
 from displaydev.fbdisplay import FBDisplay
 from lt8912b import LT8912B, MODES, best_mode, check, fit, parse_edid, read_edid
+from machine import I2C, Pin
 
 try:
     from mipidsi import Bus
@@ -90,3 +91,5 @@ fb = LT8912B(
 )
 
 display_drv = FBDisplay(fb)
+
+boarddev.configure_usb_device(board_peripherals)

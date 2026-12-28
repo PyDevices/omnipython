@@ -21,6 +21,23 @@ class TestBindLazy(unittest.TestCase):
             setattr(mod, name, factory)
         return mod
 
+    def test_config_saves_usb_device_mode_only_when_changed(self):
+        import sys
+        from types import SimpleNamespace
+        from unittest import mock
+
+        nvs = mock.Mock()
+        nvs.get_i32.side_effect = [OSError(), 2]
+        esp32 = SimpleNamespace(NVS=mock.Mock(return_value=nvs))
+        mod = self._make_devices_mod()
+        mod.USB_DEVICE_MODE = "full-phy0"
+        with mock.patch.object(sys.implementation, "name", "micropython"), \
+                mock.patch.object(sys, "platform", "esp32"), mock.patch.dict(sys.modules, {"esp32": esp32}):
+            boarddev.bind_lazy({}, mod)
+            boarddev.bind_lazy({}, mod)
+        nvs.set_i32.assert_called_once_with("usb_mode", 2)
+        nvs.commit.assert_called_once_with()
+
     def test_constructs_once_and_caches(self):
         calls = {"n": 0}
 
