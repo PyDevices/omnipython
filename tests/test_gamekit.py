@@ -354,6 +354,7 @@ class Hooks(unittest.TestCase):
         calls = []
         game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": lambda dt: calls.append(dt)},
                            display=FakeDisplay(8, 8), start_loop=False, fixed60=True)
+        game._decayed = (0.001, 1)  # a step has been timed
         game._frame(0.05)
         self.assertEqual(len(calls), 3)
         self.assertEqual(set(calls), {1 / 60})
@@ -369,6 +370,7 @@ class Hooks(unittest.TestCase):
         calls = []
         game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": lambda: calls.append(1)},
                            display=FakeDisplay(8, 8), start_loop=False, fixed60=True)
+        game._decayed = (0.001, 1)
         game._frame(10.0)
         self.assertEqual(len(calls), 15)
 
@@ -379,6 +381,7 @@ class Hooks(unittest.TestCase):
     def test_a_no_argument_update_steps_at_60_hz_by_default(self):
         calls = []
         game = self._game(lambda: calls.append(1))
+        game._decayed = (0.001, 1)
         game._frame(0.1)
         self.assertEqual(len(calls), 6)
 
@@ -396,6 +399,7 @@ class Hooks(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         del calls[:]
         game = self._game(lambda dt: calls.append(dt), fixed60=True)
+        game._decayed = (0.001, 1)
         game._frame(0.1)
         self.assertEqual(len(calls), 6)
 
@@ -440,9 +444,9 @@ class Hooks(unittest.TestCase):
                 steps.append(len(calls))
                 # The next frame lasts as long as this one's logic plus 0.1 s of drawing.
                 dt = len(calls) * 0.04 + 0.1
-        # Six steps are due the first time, before the cost is known; after that the logic
-        # takes no more than the rest of the frame took (0.1 s, so two steps), not a growing share.
-        self.assertEqual(steps[0], 6)
+        # One step is taken to time it; after that the logic takes no more than the rest of
+        # the frame took (0.1 s, so two steps), not a growing share.
+        self.assertEqual(steps[0], 1)
         self.assertLessEqual(max(steps[1:]), 2)
         self.assertGreaterEqual(min(steps), 1)
         self.assertLess(game._credit, 1)
@@ -460,6 +464,14 @@ class Hooks(unittest.TestCase):
                 game._frame(0.3)
         # Real elapsed seconds, up to the quarter-second stall limit, one update each.
         self.assertEqual(seconds, [0.25, 0.25, 0.25])
+
+    def test_the_first_frame_takes_one_step_to_time_it(self):
+        calls = []
+        game = self._game(lambda: calls.append(1))
+        game._frame(0.2)
+        self.assertEqual(len(calls), 1)
+        game._frame(0.05)  # the credit is kept: 12 steps from the first frame, 3 more now
+        self.assertGreaterEqual(len(calls), 12)
 
     def test_a_fast_update_is_never_capped(self):
         clock = [0]

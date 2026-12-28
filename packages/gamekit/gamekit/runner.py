@@ -276,6 +276,7 @@ class Game:
         self._credit = 0.0
         self._cost = 0.0
         self._spent = 0.0
+        self._decayed = (0.0, 0)
         self._auto = (None, False)
         self._last_pos = (0, 0)
         self._timer = None
@@ -471,6 +472,10 @@ class Game:
         self._credit += min(dt, 0.25) / FIXED_STEP
         count = int(self._credit)
         step = FIXED_STEP
+        if not self._decayed[1]:
+            # Until a step has been timed, take one, so a slow game doesn't spend a whole
+            # stall's worth of catch-up finding out it was slow.
+            count = min(count, 1)
         if self._cost > FIXED_STEP:
             # The updates alone take longer than a step, so catching up costs more time than it
             # earns, and every frame would then owe more steps than the last. Let the logic take
@@ -489,8 +494,13 @@ class Game:
             self.update(step)
         if ran:
             self._spent = _ticks_diff(_ticks_ms(), started) / 1000
-            each = self._spent / ran
-            self._cost = each if not self._cost else 0.875 * self._cost + 0.125 * each
+            # The cost of a step is the recent time spent over the recent steps, so a frame
+            # that ran many steps counts for more than one that ran a single costly step.
+            seconds, steps = self._decayed
+            seconds = seconds * 0.875 + self._spent
+            steps = steps * 0.875 + ran
+            self._decayed = (seconds, steps)
+            self._cost = seconds / steps
         else:
             self._spent = 0.0
         self.draw()
