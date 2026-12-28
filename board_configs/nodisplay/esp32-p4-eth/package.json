@@ -1,0 +1,37 @@
+{
+  "urls": [
+    [
+      "board_peripherals.py",
+      "github:PyDevices/omnipython/board_configs/nodisplay/esp32-p4-eth/board_peripherals.py"
+    ],
+    [
+      "es8311.py",
+      "github:PyDevices/omnipython/drivers/codec/es8311.py"
+    ],
+    [
+      "camera_sensors.py",
+      "github:PyDevices/omnipython/drivers/camera/camera_sensors.py"
+    ],
+    [
+      "imx219.py",
+      "github:PyDevices/omnipython/drivers/camera/imx219.py"
+    ]
+  ],
+  "deps": [
+    [
+      "omnipython",
+      "latest"
+    ],
+    [
+      "audiodev",
+      "latest"
+    ],
+    [
+      "boarddev",
+      "latest"
+    ]
+  ],
+  "version": "0.1.0",
+  "description": "Board peripherals for the Waveshare ESP32-P4-ETH on MicroPython",
+  "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
+}

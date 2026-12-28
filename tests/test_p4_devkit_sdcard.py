@@ -30,6 +30,7 @@ _PATHS = (
     "board_configs/fbdisplay/esp32-p4-wifi6-dev-kit_lt8912b-hdmi",
     "board_configs/fbdisplay/esp32-p4-wifi6-dev-kit_pi-7in-dsi",
     "board_configs/nodisplay/esp32-p4-wifi6-dev-kit",
+    "board_configs/nodisplay/esp32-p4-eth",
     "board_configs/busdisplay/spi/esp32-p4-wifi6_pico-lcd-1.8_pico-audio",
     "board_configs/busdisplay/spi/esp32-p4-wifi6_pico-restouch-lcd-3.5",
     "board_configs/busdisplay/spi/esp32-p4x-eye",

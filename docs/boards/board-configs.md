@@ -242,6 +242,7 @@ install the optional `nodisplay/remote-display` package. See the
 | `nodisplay/adafruit_qualia_s3_rgb666` | Adafruit Qualia ESP32-S3 RGB666 with no panel (MicroPython; `boot_button`, `i2c` on STEMMA QT, `io_expander` (PCA9554 at `0x3f`), `wlan`, `ble`; Boot, Up and Down as `keypad()`) |
 | `nodisplay/esp32_audio_kit` | Ai-Thinker ESP32-Audio-Kit V2.2, ES8388 (MicroPython; `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `led`, `sdcard`, `wlan`, `bt`, `ble`; KEY1-KEY6 as `keypad()`) |
 | `nodisplay/esp32-p4-wifi6-dev-kit` | Waveshare ESP32-P4-WIFI6-DEV-KIT (MicroPython; `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `i2c`, `sdcard`, `camera`, `ethernet`, `radio`, `wlan`, `ble`, `boot_button`, `usb_device`) |
+| `nodisplay/esp32-p4-eth` | Waveshare ESP32-P4-ETH (MicroPython; `ethernet`, `sdcard`, `i2c`; untested on this board: `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `camera`) |
 | `nodisplay/qtpy_esp32_pico` | Adafruit QT Py ESP32 Pico with nothing fitted (MicroPython; `pixels`, `boot_button`, `i2c` on STEMMA QT, `wlan`, `ble`; Boot as `keypad()`) |
 | `nodisplay/qtpy_esp32_pico_audio_bff` | QT Py ESP32 Pico + Adafruit Audio BFF (MicroPython; `audio_out` on I2S, `boot_button`) |
 | `nodisplay/esp32-s31-zero` | Waveshare ESP32-S31-Zero (MicroPython; `pixels`, `boot_button`, `wlan`, `ble`) |
