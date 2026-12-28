@@ -115,8 +115,12 @@ until you call `stop()` for `-1`. Stopping one sound never silences another.
 `music.pause()` stops the track where it is and `music.unpause()` carries on
 from there; an Ogg or MP3 can't seek, so it starts over.
 
-`update()` with no argument is called in fixed 1/60 second steps; `update(dt)`
-gets the seconds since the last frame.
+The loop calls `update()` once per frame, as Pygame Zero does. Motion counted
+in pixels per frame slows down when the frame rate drops; `update(dt)` gets the
+seconds since the previous frame, to move by elapsed time instead. A game that
+needs its logic at a steady 60 steps a second can pass `fixed60=True` to `run()`.
+It then runs as many 1/60 second updates as the time since the last frame
+allows, and draws once.
 
 ## In a browser
 
