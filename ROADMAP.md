@@ -25,6 +25,9 @@ with each kind of peripheral described honestly by its role.
 - Buttons and battery on the LILYGO S3 boards: the T-HMI's battery reading and
   buttons, and the T-Display-S3's two buttons, get roles, so apps can show
   charge and take presses.
+- Swapping the display on a board with a display connector: the board's config
+  takes one file per display it fits, and where the display can say what it is,
+  as Raspberry Pi DSI displays can over I2C, the right one loads by itself.
 
 ## Packages
 
