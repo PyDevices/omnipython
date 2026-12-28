@@ -15,7 +15,7 @@
   "pinned": {
     "pygraphics": {
       "repository": "PyDevices/pygraphics",
-      "ref": "v0.3.1rc7",
+      "ref": "v0.4.0",
       "description": "Pure-Python pygraphics for MicroPython/CircuitPython/CPython (FrameBuffer, Draw, fonts); import as pygraphics",
       "deps": ["pngio"]
     },
@@ -81,7 +81,7 @@
     },
     "audiocomponent": {
       "repository": "PyDevices/audiodsp",
-      "ref": "v0.6.21rc14",
+      "ref": "v0.7.0",
       "description": "Shared controls for audio effects and instruments"
     },
     "audioinstruments": {
@@ -92,13 +92,13 @@
     },
     "audioeffects": {
       "repository": "PyDevices/audioeffects",
-      "ref": "v0.5.4rc6",
+      "ref": "v0.6.0",
       "description": "Studio and guitar-pedal effects on audiodsp (reverbs, delays, compressors, overdrive, EQs); import as audioeffects",
       "deps": ["audiocomponent", "audiocore"]
     },
     "audiovorbis": {
       "repository": "PyDevices/audiodsp",
-      "ref": "v0.6.21rc14",
+      "ref": "v0.7.0",
       "description": "Ogg Vorbis decoding for MicroPython firmware that has audiocore, as a native module; import as audiovorbis",
       "native": "natmod/audiovorbis",
       "native_siblings": true
