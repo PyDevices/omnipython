@@ -105,7 +105,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libsdl2-2.0-0 ffmpeg
 
       - name: Install zeroconf, for mdns.py's network test, resvg-py and Pillow for svgio.py, freetype-py for ttfio.py, and pygraphics and pyte for vtterm
-        run: python -m pip install zeroconf resvg-py pillow freetype-py "omnipython-pygraphics>=0.3.1rc4" pyte
+        run: python -m pip install zeroconf resvg-py pillow freetype-py "omnipython-pygraphics>=0.4.0" pyte
 
       - name: Run stdlib unittest suite
         env:
@@ -131,7 +131,7 @@ jobs:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: |
-          python -m pip install "omnipython-audiodsp>=0.6.20"
+          python -m pip install "omnipython-audiodsp>=0.7.0"
           python -m unittest discover -s tests -p 'test_gamekit.py' -k test_mono_compressed_sounds_mix_to_stereo -k FileVoices -v
 
   wasm-ble:
@@ -367,7 +367,7 @@ jobs:
           OMNIPYTHON_GAMEKIT_PYGRAPHICS: ${{ github.workspace }}/pygraphics/lib
         timeout-minutes: 5
         run: |
-          python -m pip install "omnipython-pygraphics>=0.1.7.dev0"
+          python -m pip install "omnipython-pygraphics>=0.4.0"
           git clone --depth 1 https://github.com/PyDevices/pygraphics.git "${{ github.workspace }}/pygraphics"
           curl -fsSL https://github.com/PyDevices/omnipython-builds/releases/download/pngio-v0.1.0/pngio-x64.mpy \
             -o "${{ github.workspace }}/pygraphics/lib/pngio.mpy"
