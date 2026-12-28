@@ -1,3 +1,9 @@
+## v0.10.0 (2026-12-28)
+
+- Roadmap: swapping the display on a board with a display connector (#1713)
+- Floors and lock: the pygraphics, audiodsp and audioeffects finals (#1703)
+- gamekit: stubs match pcm_for_mixer and call_with_seconds (#1707)
+
 ## v0.10.0rc63 (2026-12-27)
 
 - gamekit: games sent with mcuctl run keep their frame rate on MicroPython (#1696)
