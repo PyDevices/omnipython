@@ -6,7 +6,18 @@
 displaydev.fbdisplay
 """
 
+import time
+
 from displaydev import DisplayDriver
+
+# A panel's own frame period is measured from a few flips; a result outside
+# these bounds (in ms) means the flip doesn't wait for the panel, so it
+# says nothing about the panel.
+_MIN_PERIOD_MS = 5
+_MAX_PERIOD_MS = 50
+# Flips timed after one that lines the clock up with the panel. The total is
+# even, so the panel ends on the buffer it started on.
+_TIMED_FLIPS = 3
 
 
 def _as_u16_pixels(buf):
@@ -161,7 +172,46 @@ class FBDisplay(DisplayDriver):
         self._fbs_key1 = self._fbs_out1 = None
         self._fbs_plain = None
 
+        # Before the base class runs, so OMNIPYTHON_REFRESH_MS still wins.
+        period = self._measure_period_ms()
+        if period:
+            self.refresh_period_ms = period
+
         super().__init__(quiet=quiet)
+
+    def _measure_period_ms(self):
+        """The panel's frame period in ms, or 0 when it has no fixed rate to measure.
+
+        A native double-buffered framebuffer (``present()`` and ``wait()``,
+        ``auto_refresh`` off) flips on the panel's vertical sync, so timing
+        flips gives the period the panel really runs at, porches and the
+        pixel clock's rounding included. The native framebuffer reports its
+        pixel clock but not its porches, so the total frame size isn't known
+        here. Four flips take about four frames: 67 ms at 60 Hz. Anything else
+        (CircuitPython's auto-refreshing framebuffers, a
+        ``framebufferio.FramebufferDisplay``) keeps `DisplayDriver`'s default.
+        """
+        raw = self._raw_buffer
+        present = getattr(raw, "present", None)
+        wait = getattr(raw, "wait", None)
+        if self._display is not None or present is None or wait is None or getattr(raw, "auto_refresh", False):
+            return 0
+        ticks_us = getattr(time, "ticks_us", None)
+        if ticks_us is not None:
+            ticks_diff = time.ticks_diff
+        else:
+            ticks_us = lambda: time.perf_counter_ns() // 1000
+            ticks_diff = lambda a, b: a - b
+        present()
+        wait()
+        start = ticks_us()
+        for _ in range(_TIMED_FLIPS):
+            present()
+            wait()
+        period = round(ticks_diff(ticks_us(), start) / (1000 * _TIMED_FLIPS))
+        if _MIN_PERIOD_MS <= period <= _MAX_PERIOD_MS:
+            return period
+        return 0
 
     def framebuffers(self):
         """Panel scanout buffer(s) for direct GUI rendering.
