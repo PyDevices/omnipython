@@ -2,6 +2,10 @@
 #
 # SPDX-License-Identifier: MIT
 from _typeshed import Incomplete
+from collections.abc import Callable
+
+from audiodev import AudioFormat
+from audiodev.sample_out import AudioOut
 
 from .actor import Actor as Actor
 from .animation import animate as animate
@@ -57,6 +61,8 @@ class Game:
             does so when the script's ``update`` takes no argument, so it counts its motion in
             60 Hz steps. A slow ``update`` gets fewer steps, so the game slows down instead
             of spending the whole frame catching up.
+        audio_out (callable | None): Open an AudioOut for the format gamekit requests.
+            By default, gamekit chooses the output.
     """
     ns: Incomplete
     base: Incomplete
@@ -75,7 +81,11 @@ class Game:
     limit: Incomplete
     def __init__(self, namespace, base: str = '.', display=None, events=None, touch: bool = False, source=None,
                  fps: int = 60, reset: bool = True, fixed60: bool | None = None, *,
-                 gamepad: GamepadMap | None = ...) -> None: ...
+                 gamepad: GamepadMap | None = ...,
+                 audio_out: Callable[[AudioFormat], AudioOut] | None = None) -> None: ...
+    @property
+    def audio_error(self) -> Exception | None:
+        """The exception that kept audio from opening, or None."""
     def start(self) -> None:
         """Read ``WIDTH``, ``HEIGHT``, ``TITLE`` and optional ``CONTROLS``, then open the display."""
     def handle_event(self, e) -> None:
@@ -118,7 +128,8 @@ def go():
     """Start the loop for the running game, or for the ``__main__`` script if none is running."""
 def run(target, display=None, events=None, touch: bool = False, base=None, fps: int = 60, frames=None,
         pygame=None, start_loop: bool = True, fixed60: bool | None = None, *,
-        gamepad: GamepadMap | None = ...):
+        gamepad: GamepadMap | None = ...,
+        audio_out: Callable[[AudioFormat], AudioOut] | None = None):
     """Run a Pygame Zero script.
 
     A script's optional ``CONTROLS`` list of ``(control, action)`` string pairs
@@ -145,6 +156,8 @@ def run(target, display=None, events=None, touch: bool = False, base=None, fps: 
             frame; False runs `update` once a frame. None, the default, chooses 60 Hz steps when
             `update` takes no argument, so games written for Pygame Zero's 60 frames a second keep
             their speed when the board draws fewer, and once a frame when it takes `dt`.
+        audio_out (callable | None): Open an AudioOut for the format gamekit requests.
+            By default, gamekit chooses the output.
 
     Returns:
         (Game): The game, after its loop ends (or before it begins, with ``start_loop=False``).

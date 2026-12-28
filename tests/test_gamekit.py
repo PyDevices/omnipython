@@ -3981,6 +3981,118 @@ class SpeakerChoice(unittest.TestCase):
         self.assertIs(engine.error, board.audio_out.side_effect)
 
 
+class HostAudioOutput(unittest.TestCase):
+    def setUp(self):
+        import audiodev.auto
+        import boarddev
+        from gamekit import audio
+
+        self.engine = audio._Engine()
+        self.enterContext(patch.object(audio, "engine", self.engine))
+        # Bring a mixer of our own, so these tests run where audiodsp isn't installed.
+        self.enterContext(patch.dict(sys.modules, {
+            "audiomixer": types.SimpleNamespace(Mixer=lambda **kw: types.SimpleNamespace(
+                sample_rate=kw["sample_rate"], voice=[FakeVoice() for _ in range(kw["voice_count"])],
+            )),
+            "audiocore": types.SimpleNamespace(RawSample=lambda pcm, **_: pcm),
+        }))
+        self.output = unittest.mock.Mock(pumped=False)
+        self.factory = unittest.mock.Mock(
+            return_value=self.output, capability=types.SimpleNamespace(rates=(48000,)),
+        )
+        self.board = types.SimpleNamespace(
+            PERIPHERALS={"audio_out"},
+            audio_out=unittest.mock.Mock(
+                capability=ANY_RATE, return_value=unittest.mock.Mock(pumped=False),
+            ),
+        )
+        self.enterContext(patch.object(boarddev, "audio_provider", return_value=self.board))
+        self.auto = self.enterContext(patch.object(audiodev.auto, "audio_out", capability=ANY_RATE))
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (folder / "sounds").mkdir()
+        write_wav(folder / "sounds" / "beep.wav")
+        self.path = folder / "game.py"
+        self.path.write_text("sounds.beep.play()\n")
+        self.display = FakeDisplay(48, 32)
+
+    def run_game(self, **kwargs):
+        game = gamekit.run(str(self.path), display=self.display, **kwargs)
+        self.addCleanup(game.close)
+        return game
+
+    def test_host_factory_opens_before_the_first_frame_with_the_mixer_format(self):
+        game = self.run_game(audio_out=self.factory, start_loop=False)
+        self.factory.assert_called_once()
+        self.board.audio_out.assert_not_called()
+        self.auto.assert_not_called()
+        fmt = self.factory.call_args.args[0]
+        self.assertEqual((fmt.rate, fmt.channels, fmt.bits), (48000, 2, 16))
+        self.assertEqual(self.engine.mixer.sample_rate, fmt.rate)
+        self.output.play.assert_called_once_with(self.engine.mixer)
+        self.output.pause.assert_called_once_with()
+        self.output.resume.assert_not_called()
+        game.step()
+        self.output.resume.assert_called_once_with()
+        game.step()
+        self.output.service.assert_called_once_with()
+        self.assertIsNone(game.audio_error)
+
+    def test_close_releases_host_output_and_restores_board_choice(self):
+        game = self.run_game(audio_out=self.factory, start_loop=False)
+        game.close()
+        game.close()
+        self.assertEqual(self.output.method_calls[-2:], [
+            unittest.mock.call.stop(), unittest.mock.call.close(),
+        ])
+        self.output.close.assert_called_once_with()
+        self.assertIsNone(self.engine._factory)
+        self.run_game(start_loop=False)
+        self.board.audio_out.assert_called_once()
+        self.factory.assert_called_once()
+
+    def test_open_failure_keeps_the_game_running_and_silent(self):
+        error = RuntimeError("Selected output is unavailable")
+        self.factory.side_effect = error
+        game = self.run_game(audio_out=self.factory, start_loop=False)
+        game.step()
+        game.ns["sounds"].beep.play()
+        self.assertEqual(game.frames, 1)
+        self.assertTrue(game.running)
+        self.factory.assert_called_once()
+        self.board.audio_out.assert_not_called()
+        self.auto.assert_not_called()
+        self.assertIsNone(self.engine.out)
+        self.assertIsNone(self.engine.mixer)
+        self.assertIs(game.audio_error, error)
+        with self.assertRaises(AttributeError):
+            game.audio_error = None
+
+    def test_next_game_retries_and_starts_without_the_old_error(self):
+        error = RuntimeError("Selected output is unavailable")
+        self.factory.side_effect = [error, self.output]
+        first = self.run_game(audio_out=self.factory, frames=1)
+        self.assertIs(first.audio_error, error)
+        second = self.run_game(audio_out=self.factory, start_loop=False)
+        self.assertEqual(self.factory.call_count, 2)
+        self.assertIs(self.engine.out, self.output)
+        self.assertIsNone(second.audio_error)
+        self.assertIs(first.audio_error, error)
+
+    def test_game_constructor_uses_the_factory_and_closes_a_failed_setup(self):
+        game = gamekit.Game({}, base=str(self.path.parent), display=self.display, audio_out=self.factory)
+        self.addCleanup(game.close)
+        error = OSError("Could not start the mixer")
+        self.output.play.side_effect = error
+        self.factory.assert_not_called()
+        game.ns["sounds"].beep.play()
+        self.factory.assert_called_once()
+        self.assertIs(game.audio_error, error)
+        self.assertIsNone(self.engine.out)
+        self.output.stop.assert_called_once_with()
+        game.close()
+        self.output.close.assert_called_once_with()
+
+
 class SixteenKilohertzSpeaker(unittest.TestCase):
     """A speaker that offers only 16 kHz still gets sound (omnipython#1688)."""
 

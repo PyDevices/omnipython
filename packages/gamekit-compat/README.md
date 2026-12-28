@@ -52,6 +52,8 @@ gamekit.run("game.py")
 
 On desktop CPython, [install gamekit with pip](../gamekit/README.md).
 `gamekit.run` supplies `pgzrun`, `pgzero` and the small `pygame` itself.
+The `audio_out=` option for `gamekit.run()` selects the output for gamekit's
+`sounds`, `music` and `tone`. Use those names to play audio with gamekit-compat.
 Keep this folder off the desktop's `sys.path` so Python can find its own
 `enum`.
 

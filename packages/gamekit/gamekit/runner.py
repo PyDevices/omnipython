@@ -254,10 +254,12 @@ class Game:
             does so when the script's ``update`` takes no argument, so it counts its motion in
             60 Hz steps. A slow ``update`` gets fewer steps, so the game slows down instead
             of spending the whole frame catching up.
+        audio_out (callable | None): Open an AudioOut for the format gamekit requests.
+            By default, gamekit chooses the output.
     """
 
     def __init__(self, namespace, base=".", display=None, events=None, touch=False, source=None,
-                 fps=60, reset=True, fixed60=None, *, gamepad=_DEFAULT_GAMEPAD):
+                 fps=60, reset=True, fixed60=None, *, gamepad=_DEFAULT_GAMEPAD, audio_out=None):
         self.ns = namespace
         self.base = base
         self.display = display
@@ -269,6 +271,7 @@ class Game:
         self.running = False
         self.started = False
         self._closed = False
+        self._audio_error = None
         self._owns_display = False
         self.loop = True
         self.limit = None
@@ -301,6 +304,7 @@ class Game:
         images.set_base(base)
         _audio.sounds.set_base(base)
         _audio.music.set_base(base)
+        _audio.engine._factory = audio_out
         if reset:
             # A script schedules timers at the top level too, so forget the last game's now, not in start().
             clock.clear()
@@ -310,6 +314,11 @@ class Game:
             for key in list(storage):
                 del storage[key]
             storage.path = None
+
+    @property
+    def audio_error(self):
+        """The exception that kept audio from opening, or None."""
+        return self._audio_error if self._closed else _audio.engine.error
 
     # -- setup -----------------------------------------------------------------
 
@@ -623,6 +632,7 @@ class Game:
         """
         if self._closed:
             return
+        self._audio_error = _audio.engine.error
         self._closed = True
         self.running = False
         timer = self._timer
@@ -887,7 +897,7 @@ def go():
 
 
 def run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None,
-        pygame=None, start_loop=True, fixed60=None, *, gamepad=_DEFAULT_GAMEPAD):
+        pygame=None, start_loop=True, fixed60=None, *, gamepad=_DEFAULT_GAMEPAD, audio_out=None):
     """Run a Pygame Zero script.
 
     A script's optional ``CONTROLS`` list of ``(control, action)`` string pairs
@@ -914,6 +924,8 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
             frame; False runs `update` once a frame. None, the default, chooses 60 Hz steps when
             `update` takes no argument, so games written for Pygame Zero's 60 frames a second keep
             their speed when the board draws fewer, and once a frame when it takes `dt`.
+        audio_out (callable | None): Open an AudioOut for the format gamekit requests.
+            By default, gamekit chooses the output.
 
     Returns:
         (Game): The game, after its loop ends (or before it begins, with ``start_loop=False``).
@@ -921,11 +933,12 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
     return _run(
         target, display=display, events=events, touch=touch, base=base, fps=fps,
         frames=frames, pygame=pygame, start_loop=start_loop, reset=True, fixed60=fixed60, gamepad=gamepad,
+        audio_out=audio_out,
     )
 
 
 def _run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None,
-         pygame=None, start_loop=True, reset=True, fixed60=None, *, gamepad=_DEFAULT_GAMEPAD):
+         pygame=None, start_loop=True, reset=True, fixed60=None, *, gamepad=_DEFAULT_GAMEPAD, audio_out=None):
     global _current
     source = None
     if isinstance(target, str):
@@ -948,8 +961,10 @@ def _run(target, display=None, events=None, touch=False, base=None, fps=60, fram
                 source = f.read()
         except OSError:
             source = None
-    game = Game(namespace, base or folder, display, events, touch, source, fps,
-                reset=reset, fixed60=fixed60, gamepad=gamepad)
+    game = Game(
+        namespace, base or folder, display, events, touch, source, fps,
+        reset=reset, fixed60=fixed60, gamepad=gamepad, audio_out=audio_out,
+    )
     previous = _current
     _current = game
     game.loop = start_loop
