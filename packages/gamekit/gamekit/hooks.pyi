@@ -39,3 +39,5 @@ def call_with_seconds(func, seconds, table=None):
         seconds (float): The time since the last frame.
         table (dict | None): `parse_defs` of the script it came from.
     """
+def forget() -> None:
+    """Drop what was learned about each hook, so a finished game's functions can be collected."""

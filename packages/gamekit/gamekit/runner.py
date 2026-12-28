@@ -19,6 +19,7 @@ from .art import images
 from .canvas import Canvas, _budget_variants, _variants
 from .clock import clock
 from .hooks import call_hook, call_with_seconds, parse_defs, takes_no_seconds
+from .hooks import forget as _forget_hooks
 from .inputs import GamepadMap, TouchMap, keyboard, keymods, keys, mouse
 from .rect import Rect, ZRect
 from .screen import screen
@@ -663,6 +664,7 @@ class Game:
         _audio.engine.reset()
         _variants.clear()
         _clear_text_caches()
+        _forget_hooks()
         images.forget()
         _audio.sounds.forget()
         _audio.music.forget()
