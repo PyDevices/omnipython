@@ -287,7 +287,8 @@ class Canvas:
 
     @property
     def fb(self):
-        self._flush()
+        if self._rows:
+            self._flush()
         return self._fb
 
     @fb.setter
@@ -297,7 +298,8 @@ class Canvas:
 
     @property
     def buf(self):
-        self._flush()
+        if self._rows:
+            self._flush()
         return self._buf
 
     @buf.setter
@@ -418,10 +420,10 @@ class Canvas:
 
     def sync(self):
         """Copy the picture on show into the buffer, if it hasn't been yet, so a frame can build on it."""
-        self._flush()
         source = self._sync_from
         if source is None:
             return
+        self._flush()
         self._sync_from = None
         if self._accel and self.out_w * self.out_h >= _COPY_MIN:
             # Each buffer keeps its own black bars, so only the viewport needs to come across.
