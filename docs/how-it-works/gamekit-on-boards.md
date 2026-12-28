@@ -1,12 +1,71 @@
 # gamekit on ESP32 boards
 
 The same `gamekit` script runs on a desktop, in a browser, and on a
-microcontroller with a framebuffer screen. These numbers come from one matched
-test run on three Waveshare boards with double-buffered displays, each running
-MicroPython with OmniPython and `pygraphics` 0.3.1rc3, and `gamekit` plus
-`gamekit-compat` installed as `.mpy` files. Times are the median over every
-frame, including `update()`, `draw()`, and the buffer flip, and change with the
-firmware.
+microcontroller with a framebuffer screen. Frame rates change with the
+firmware, the screen and the game, so each number here says where it was
+measured.
+
+## ESP32-P4 at 1280x720
+
+These were measured on an ESP32-P4 (Waveshare ESP32-P4-Pico) driving an LT8912B
+HDMI adapter at 1280x720, 60 Hz, with a double-buffered display. You get the
+changes below with `gamekit` newer than OmniPython 0.10.0. A game swaps frames
+with the panel's refresh, so its frame rate tends to step through 60, 30 and 20.
+
+### Moving sprites
+
+A game of 32x32 see-through sprites with a score label, all moving. The first
+column is `gamekit` from OmniPython 0.10.0, which draws and enlarges on the CPU.
+
+| Game size | Sprites | 0.10.0 | With the accelerator | Accelerator and newer `pygraphics` |
+|---|---|---|---|---|
+| 1280x720 | 20 | 20 fps | 30 fps | 59 fps |
+| 1280x720 | 100 | 10 fps | 14 fps | 30 fps |
+| 400x240 | 20 | 9 fps | 30 fps | 41 fps |
+| 400x240 | 100 | 3 fps | 14 fps | 30 fps |
+
+- **The accelerator** (`pixelops`) clears the screen, copies the picture on
+  show into the next frame (40.6 ms on the CPU, 22.9 ms on the accelerator at
+  1280x720), and enlarges a game that is smaller than the screen. A 400x240
+  game draws 96,000 pixels a frame instead of 864,000.
+- **Batched drawing** hands a frame's sprites, lines, rectangles, circles and
+  text to `pygraphics` in one call. It needs `FrameBuffer.blit_batch`, which
+  `pygraphics` 0.4.0 and earlier don't have, so you build `pygraphics` from
+  source to get it. Without it, `gamekit` draws one shape at a time. The last
+  column has that build's faster sprite drawing as well as the batching.
+
+With batched drawing, shape-heavy games gain too. At 800x600, a lunar-lander
+scene of 59 terrain lines, 8 ship lines, 40 circles and 2 rectangles ran at
+29 fps (20 fps one at a time), and 24 fps with the ship turning. A grid of 1,271
+lines with 20 sprites ran at 6.5 fps (2.3 fps one at a time). Forty text
+labels stayed near 6 fps either way: their cost is mostly the Python work for
+each call.
+
+### Game speed
+
+`gamekit` calls `update()` once for each frame it draws. An `update()` with no
+arguments counts its motion in 60 Hz steps, so `gamekit` runs as many steps as
+the time since the last frame allows (`fixed60`), then draws once. In Boing,
+from Code the Classics, one step takes about 17 ms: the automatic setting gave
+48 to 51 updates a second at 7 frames a second, and `fixed60=False` gave 14 of
+each. A slower `update()` gets fewer steps, so the game slows down instead of
+falling further behind. `update(dt)` always runs once a frame.
+
+### Sound
+
+The speaker is fed while the panel shows the finished frame, so feeding it adds
+less to the frame. In Boing with sound and one update a frame, this took the
+rate from 13.8 to 14.8 fps, and frames that took five or more refreshes fell from
+15% to 4%. Ogg files need [a decoder in your
+firmware](https://github.com/PyDevices/omnipython/blob/main/packages/gamekit/README.md#ogg-on-an-esp32).
+
+## Three boards, one matched run
+
+These come from one matched test run on three Waveshare boards with
+double-buffered displays, each running MicroPython with OmniPython and
+`pygraphics` 0.3.1rc3, and `gamekit` plus `gamekit-compat` installed as `.mpy`
+files. They predate the ESP32-P4 changes above. Times are the median over every
+frame, including `update()`, `draw()`, and the buffer flip.
 
 | | ESP32-P4 | ESP32-S31 | ESP32-S3 |
 |---|---|---|---|
