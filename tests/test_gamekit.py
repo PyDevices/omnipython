@@ -2304,6 +2304,21 @@ class BatchedShapes(unittest.TestCase):
         self.assertIs(rows[0], rows[1])
         self.assertEqual((rows[0], rows[0] is rows[2]), (rows[2], False))
 
+    def test_moving_lines_do_not_pile_up(self):
+        canvas = gamekit.screen.canvas = Canvas(40, 30, 40, 40)
+        with patch.object(Canvas, "_probe_batch", lambda c: 2):
+            for frame in range(50):
+                canvas._begin_draw()
+                for n in range(6):
+                    canvas.line(frame, n, 30, 20 + n, "white")  # six lines, all new every frame
+                canvas._end_draw()
+                self.assertLessEqual(len(canvas._lines) + len(canvas._last_lines), 12)
+            canvas._begin_draw()
+            canvas.line(49, 0, 30, 20, "white")  # drawn last frame: its record comes back
+            again = canvas._rows[0]
+            canvas._end_draw()
+            self.assertIs(again, canvas._lines[(49, 0, 30, 20, "white")])
+
     def test_shapes_wait_for_the_copy_of_the_picture_on_show(self):
         canvas = gamekit.screen.canvas = Canvas(16, 16)
         canvas.rebind(bytearray(16 * 16 * 2), sync_from=bytearray(b"\x1f\x00" * 256))

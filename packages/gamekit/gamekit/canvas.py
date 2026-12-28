@@ -29,7 +29,6 @@ _LINE = 64
 # Below these sizes the CPU is quicker than the accelerator's setup.
 _FILL_MIN = 4096
 _COPY_MIN = 16384
-_LINES_MAX = 2048
 
 _unpack_from = struct.unpack_from
 _pack_into = struct.pack_into
@@ -281,6 +280,7 @@ class Canvas:
         self._batching = None
         self._shapes = False
         self._lines = {}
+        self._last_lines = {}
         self._sync_from = None
         self._barred = []
         self._spilled = False
@@ -347,6 +347,9 @@ class Canvas:
             self._target = self._viewport_fb() if self.letterboxed else self._fb
             self._batch = self._rows
             self._shapes = self._batching == 2
+            # Keep the lines of the frame just drawn and drop the ones before it, so lines that move don't pile up.
+            self._last_lines, self._lines = self._lines, self._last_lines
+            self._lines.clear()
 
     def _flush(self):
         rows = self._rows
@@ -561,6 +564,10 @@ class Canvas:
             # A game that draws the same lines every frame gets their records back without the arithmetic.
             key = (x0, y0, x1, y1, color) if type(color) in (tuple, str) else None
             row = self._lines.get(key)
+            if row is None:
+                row = self._last_lines.get(key)
+                if row is not None:
+                    self._lines[key] = row
             if row is not None:
                 self._rows.append(row)
                 return
@@ -579,8 +586,6 @@ class Canvas:
             else:
                 self._shape(1, ax, ay + off, bx, by + off, c)
         if key is not None and thick == 1 and self._queueing():
-            if len(self._lines) >= _LINES_MAX:
-                self._lines.clear()
             self._lines[key] = self._rows[-1]
 
     def rect_outline(self, x, y, w, h, color, width=1):
