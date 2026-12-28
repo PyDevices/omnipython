@@ -22,7 +22,7 @@ datasheet) and wiki:
   outputs, OUTP and OUTN: the same signal in opposite polarity. Headphones
   play it, but a speaker that mixes its input to mono cancels it almost to
   silence. The codec has no single-ended mode, so no software setting
-  changes that; use one channel of the jack, or the onboard speaker.
+  changes that; use one channel of the jack (a mono input), or the onboard speaker.
 - MicroSD on SDMMC slot 0 (CLK 43, CMD 44, D0-D3 39-42), powered from the
   P4's LDO channel 4 through a P-FET whose gate is GPIO45 (pulled low, so
   the card is powered unless GPIO45 is driven high).
