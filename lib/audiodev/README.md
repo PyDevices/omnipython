@@ -217,7 +217,8 @@ direct pulls, such as a USB speaker converting rates, selects them at
 construction with `pump=False`. A pump fault never selects this path.
 `pump.available()` checks for the playback loop. Some builds still have
 individual features such as `pump.Ring`. Use `pump.available("Ring")`
-to check before creating one.
+to check before creating one. `pump.available("Decode")` checks for
+Vorbis decoding on the pump's second core.
 
 The proof it changes nothing audible is a digest. The same graph through the
 same `AudioOut` into `emulated_audio`'s recording transport, old path against
@@ -268,6 +269,9 @@ ring the pump drains. A WAV through it is byte-identical to the same file
 pulled directly (768 000 bytes), and `Prefetch` pads the last block, because a
 ring hands out whole blocks and a file that is not a whole number of them
 would otherwise lose its tail in silence.
+
+When `pump.available("Decode")` is true, `Prefetch` feeds compressed bytes
+from a seekable `VorbisDecoder` file to the worker, which fills the PCM ring.
 
 A file source **deep inside** a graph is still caught at the first block as a
 fault rather than at `play()`. The pull protocol has no way to walk backwards.

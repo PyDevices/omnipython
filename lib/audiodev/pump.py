@@ -344,7 +344,7 @@ def _native_renderer():
 
 
 def available(feature=None):
-    """True for a usable pump, or for one named feature such as ``"Ring"``."""
+    """True for a usable pump, or for a feature such as ``"Ring"`` or ``"Decode"``."""
     if feature is None:
         return module() is not None
     if feature == "FixedI2SDriver":
@@ -753,7 +753,7 @@ def pumpable(sample):
 
 
 class Prefetch:
-    """A file-backed sample, pulled on the interpreter thread into a ring.
+    """Make a file-backed sample playable on the pump.
 
     ``WaveFile``, ``MP3Decoder``, ``VorbisDecoder`` and anything else that
     reads through the VFS re-enter the interpreter inside ``get_buffer``, so
@@ -763,9 +763,10 @@ class Prefetch:
     PCM. Signed and unsigned 8-bit and 16-bit sources keep their sample
     rate and channel count. ``wrote`` counts converted bytes without padding.
 
-    It lives here, next to the thing that owns the pump, because the alternative
-    is every caller inventing it again. Call `service` from the same tick
-    that services the player.
+    With ``audiopump.Decode``, a seekable `VorbisDecoder` file is borrowed until
+    `deinit`. Keep it open and leave it to the worker sample during playback.
+    The worker sample is exposed as ``ring`` and sets its own PCM ring size.
+    Call `service` from the tick that services the player.
     """
 
     def __init__(self, sample, *, frames=256, capacity=6, loop=False,
@@ -773,6 +774,25 @@ class Prefetch:
         mod = module()
         if mod is None or not hasattr(mod, "Ring"):
             raise RuntimeError("this firmware has no audiopump.Ring")
+        self.sample = sample
+        self.loop = bool(loop)
+        self._feeding = False      # see service(): a tick lands inside it
+        self._decode_file = None
+        if hasattr(mod, "Decode") and type(sample).__name__ == "VorbisDecoder":
+            file = getattr(sample, "file", None)
+            if all(hasattr(file, name) for name in ("readinto", "seek", "tell")):
+                seekable = getattr(file, "seekable", None)
+                if seekable is None or seekable():
+                    offset = file.tell()
+                    file.seek(0)
+                    try:
+                        self.ring = mod.Decode(file, codec="vorbis", loop=self.loop, ahead=64 * 1024)
+                    except BaseException:
+                        file.seek(offset)
+                        raise
+                    self._decode_file = (file, offset)
+                    self.block = 1024   # the worker's fixed PCM block size
+                    return
         try:
             from audioutility import GET_BUFFER_DONE as done, GET_BUFFER_MORE_DATA as more
             import audioutility as reader
@@ -792,8 +812,6 @@ class Prefetch:
             raise ValueError("Prefetch needs to know whether the PCM is signed")
         self._done_status = done
         self._more_status = more
-        self.sample = sample
-        self.loop = bool(loop)
         self.done = False
         # A starved ring emits silence and holds the real frames. Count
         # only the signed 16-bit bytes accepted, excluding final padding.
@@ -801,7 +819,6 @@ class Prefetch:
         self._held = None          # signed 16-bit PCM not yet accepted
         self._unit = 1             # bytes per element of the held view
         self._at = 0
-        self._feeding = False      # see service(): a tick lands inside it
         # The ring has to outlast one of the player's drain windows. Nothing
         # tops it up while the interpreter is inside produce(), so a ring
         # shallower than that window is emptied by the pump every tick and
@@ -833,7 +850,10 @@ class Prefetch:
         self._reset_buffer(sample)
 
     def service(self, limit=None):
-        """Top the ring up. Returns bytes written this call.
+        """Top the ring up and return the bytes moved.
+
+        On the worker path, this calls `Decode.feed` once and returns compressed
+        bytes read. The worker sizes its own refill, independently of ``limit``.
 
         **Not re-entrant, and a tick can land inside it.** The block pulled
         from the file lives in ``self._held`` until the ring has taken all of
@@ -852,9 +872,26 @@ class Prefetch:
             return 0
         self._feeding = True
         try:
+            if self._decode_file is not None:
+                return self.ring.feed()
             return self._service(limit)
         finally:
             self._feeding = False
+
+    def _decode_stats(self):
+        stats = self.ring.stats()
+        if stats[7]:
+            raise OSError("Vorbis decode failed (%d)" % stats[7])
+        return stats
+
+    def __getattr__(self, name):
+        # On the worker path these counters live in the native sample.
+        if self._decode_file is not None:
+            if name == "done":
+                return self._decode_stats()[4] >= 2  # ending or done
+            if name == "wrote":
+                return self._decode_stats()[0]
+        raise AttributeError(name)
 
     def _read(self):
         if self.done:
@@ -989,14 +1026,26 @@ class Prefetch:
         ``wrote`` has not counted it yet. Treating the two as one ended the
         WAV 22 kB early, which is a clean fade-out and looks like nothing.
         """
+        if self._decode_file is not None:
+            return self._decode_stats()[4] == 3  # done, including PCM tail padding
         return self.done and self._held is None and self._source is None
 
     def finished(self):
         """True when the file has been read out *and* the ring has drained."""
+        if self._decode_file is not None:
+            stats = self._decode_stats()
+            return stats[4] == 3 and stats[5] == 0
         return self.fed() and self.ring.level() == 0
 
     def deinit(self):
         ring = self.ring
+        if self._decode_file is not None:
+            ring.deinit()
+            file, offset = self._decode_file
+            self._decode_file = None
+            self.ring = None
+            file.seek(offset)
+            return
         self.ring = None
         if ring is not None:
             ring.deinit()

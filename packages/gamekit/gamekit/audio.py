@@ -50,7 +50,7 @@ class _Engine:
         self._again = {}
         self._pump = None  # audiodev.pump, when the mixer is pulled on a thread of its own
         self.loop_buffer_ms = 0  # Select a longer ring on boards with slow storage and spare RAM.
-        self._feeds = {}  # voice -> [Prefetch, its ring's underruns once it was empty]
+        self._feeds = {}  # voice -> [Prefetch, underruns once empty, resampler]
         self._converters = {}  # voice -> the converter around a sample the pump didn't feed
 
     def ensure(self):
@@ -153,8 +153,7 @@ class _Engine:
     def start(self, index, sample, loop=False):
         """Play ``sample`` on voice ``index``.
 
-        The pump's thread can't read a file, so a compressed one is decoded here into a ring the
-        voice plays, and `service` keeps that ring full.
+        `Prefetch` feeds compressed files for the mixer. `service` keeps each voice supplied.
         """
         self.halt(index)
         voice = self.mixer.voice[index]
@@ -169,11 +168,18 @@ class _Engine:
             feed = self._pump.Prefetch(sample, loop=True, frames=1024, min_bytes=ahead)
         else:
             feed = self._pump.Prefetch(sample, loop=loop, min_bytes=_FILE_AHEAD)
-        self._refill(feed)
-        # The ring holds the file's own rate; the mixer plays it through a converter.
-        resampler = self._at_mixer_rate(feed.ring)
-        voice.play(resampler)
-        self._feeds[index] = [feed, None, resampler if resampler is not feed.ring else None]
+        playing = feed.ring
+        try:
+            self._refill(feed)
+            playing = self._at_mixer_rate(feed.ring)
+            voice.play(playing)
+        except Exception:
+            if hasattr(feed.ring, "feed"):
+                if playing is not feed.ring:
+                    playing.deinit()
+                feed.deinit()
+            raise
+        self._feeds[index] = [feed, None, playing if playing is not feed.ring else None]
 
     def _at_mixer_rate(self, sample):
         """Return ``sample``, or a converter around it when its rate isn't the mixer's."""
@@ -200,7 +206,7 @@ class _Engine:
             fed[0].sample.deinit()
 
     def _refill(self, feed):
-        if feed.loop and self.loop_buffer_ms > 200:
+        if feed.loop and self.loop_buffer_ms > 200 and not hasattr(feed.ring, "feed"):
             # Leave room for a decoder block. Bound the work by the space
             # available on entry, even while the mixer drains the ring.
             room = feed.ring.space() - 8192
@@ -212,15 +218,19 @@ class _Engine:
     def _feed(self):
         """Top up each file's ring, and stop a voice once its file has played out.
 
-        An empty ring gives silence and never says it has ended. So a voice is done when its file
-        is read out, its ring is empty and the mixer has since asked for another block, which it
-        only does after mixing the last one.
+        A Decode sample tells the mixer when it ends. An ordinary ring gives
+        silence, so wait for an underrun after the file is read and the ring is
+        empty. In either case the mixer has used the last block before release.
         """
         for index in list(self._feeds):
             fed = self._feeds[index]
             feed = fed[0]
             self._refill(feed)
             if feed.finished():
+                if hasattr(feed.ring, "feed"):
+                    if not self.mixer.voice[index].playing:
+                        self._release(index)
+                    continue
                 underruns = feed.ring.stats()[3]
                 if fed[1] is None:
                     fed[1] = underruns

@@ -21,7 +21,7 @@ a real interpreter, and they are ``tests/pump_probes/`` run by
 """
 
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 import io
 import struct
 import sys
@@ -197,6 +197,61 @@ class FakeRing:
 
     def deinit(self):
         pass
+
+
+class FakeDecode:
+    """The native sample API. A test advances the worker separately from feed()."""
+
+    sample_rate = 44100
+    bits_per_sample = 16
+    channel_count = 2
+
+    def __init__(self, file, *, codec="vorbis", loop=False, ahead=16384):
+        self.file, self.codec, self.loop, self.ahead = file, codec, loop, ahead
+        self.state = 1
+        self.decoded = 0
+        self.pcm = bytearray()
+        self.input = bytearray(1)
+        self.pending = file.readinto(self.input)
+        self.rewind = False
+        self.feeds = 0
+        self.stops = 0
+
+    def feed(self):
+        self.feeds += 1
+        if self.pending or self.state == 3:
+            return 0
+        if self.rewind:
+            self.file.seek(0)
+            self.rewind = False
+        self.pending = self.file.readinto(self.input)
+        if not self.pending:
+            if self.loop:
+                self.rewind = True
+            else:
+                self.state = 2
+        return self.pending
+
+    def step(self):
+        if self.pending:
+            self.pcm.extend(self.input * 1024)
+            self.decoded += 1024
+            self.pending = 0
+        elif self.state == 2:
+            self.state = 3
+
+    def next_block(self):
+        if self.pcm:
+            block = bytes(self.pcm[:1024])
+            del self.pcm[:1024]
+            return block
+        return None if self.state == 3 else bytes(1024)
+
+    def stats(self):
+        return (self.decoded, 0, 0, 0, self.state, len(self.pcm), self.pending, 0)
+
+    def deinit(self):
+        self.stops += 1
 
 
 class FakeEngine:
@@ -2648,6 +2703,89 @@ class AFileGoesThroughPrefetch(PumpFixture):
         with self.assertRaises(RuntimeError) as caught:
             pump_mod.Prefetch(self.wave())
         self.assertIn("audiopump.Ring", str(caught.exception))
+
+
+class VorbisWorker(PumpFixture):
+    def source(self, name="VorbisDecoder", file=None):
+        sample = FakeSample(name=name, sample_rate=44100)
+        sample.file = file
+        return sample
+
+    def test_decode_borrows_the_vorbis_file_and_service_only_feeds(self):
+        self.engine.Decode = FakeDecode
+        self.assertTrue(pump_mod.available("Decode"))
+        file = io.BytesIO(b"ab")
+        file.seek(1)
+        sample = self.source(file=file)
+        with (mock.patch.object(self.audiocore, "get_buffer") as pull,
+              mock.patch.object(self.audiocore, "reset_buffer") as reset):
+            feed = pump_mod.Prefetch(sample)
+            self.addCleanup(feed.deinit)
+            decode = feed.ring
+            self.assertIsInstance(decode, FakeDecode)
+            self.assertIs(decode.file, file)
+            self.assertEqual((decode.codec, decode.ahead), ("vorbis", 65536))
+            decode.step()
+            self.assertEqual(decode.next_block(), b"a" * 1024)
+            self.assertEqual(feed.service(limit=0), 1)
+            self.assertEqual(decode.feeds, 1)
+            pull.assert_not_called()
+            reset.assert_not_called()
+
+    def test_ineligible_sources_use_the_existing_pcm_ring(self):
+        worker = mock.Mock()
+        self.assertFalse(pump_mod.available("Decode"))
+        for name, file, supported in (
+            ("VorbisDecoder", io.BytesIO(b"ab"), False),
+            ("MP3Decoder", io.BytesIO(b"ab"), True),
+            ("VorbisDecoder", None, True),
+            ("VorbisDecoder", SimpleNamespace(readinto=lambda buf: 0), True),
+        ):
+            with self.subTest(name=name, file=file, supported=supported):
+                if supported:
+                    self.engine.Decode = worker
+                feed = pump_mod.Prefetch(self.source(name, file))
+                self.addCleanup(feed.deinit)
+                self.assertIsInstance(feed.ring, FakeRing)
+                self.assertGreater(feed.service(), 0)
+        worker.assert_not_called()
+
+    def test_decode_construction_failure_surfaces_and_restores_the_file(self):
+        file = io.BytesIO(b"abc")
+        file.seek(2)
+
+        def failed(stream, **kwargs):
+            self.assertEqual(stream.read(1), b"a")
+            raise OSError("the driver has no decode worker")
+
+        self.engine.Decode = failed
+        with self.assertRaisesRegex(OSError, "the driver has no decode worker"):
+            pump_mod.Prefetch(self.source(file=file))
+        self.assertEqual(file.tell(), 2)
+
+    def test_decode_is_finished_only_when_done_and_drained(self):
+        self.engine.Decode = FakeDecode
+        file = io.BytesIO(b"a")
+        file.seek(1)
+        feed = pump_mod.Prefetch(self.source(file=file))
+        self.addCleanup(feed.deinit)
+        decode = feed.ring
+        decode.step()
+        feed.service()
+        self.assertTrue(feed.done)
+        self.assertFalse(feed.fed())
+        self.assertFalse(feed.finished())
+        decode.step()
+        self.assertTrue(feed.fed())
+        self.assertFalse(feed.finished())
+        self.assertEqual(feed.wrote, 1024)
+        self.assertEqual(decode.next_block(), b"a" * 1024)
+        self.assertTrue(feed.finished())
+        feed.deinit()
+        feed.deinit()
+        self.assertEqual(decode.stops, 1)
+        self.assertEqual(file.tell(), 1)
+        self.assertFalse(file.closed)
 
 
 # --- the clock -------------------------------------------------------------

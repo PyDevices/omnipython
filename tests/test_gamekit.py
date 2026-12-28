@@ -3382,8 +3382,7 @@ class SoundControl(unittest.TestCase):
     def test_a_compressed_sound_is_started_again_for_each_loop(self):
         a = self.audio
         made = []
-        a.open_stream = lambda path: made.append(path) or bytearray(8)
-        try:
+        with patch.object(a, "open_stream", side_effect=lambda path: made.append(path) or bytearray(8)):
             s = a.Sound("tune", path="x/tune.ogg")
             s.play(2)
             index = s._voice[0]
@@ -3391,8 +3390,6 @@ class SoundControl(unittest.TestCase):
             for _ in range(5):
                 voice.playing = False
                 a.engine.service()
-        finally:
-            del a.open_stream
         self.assertEqual(len(made), 3)  # the first play and two more
 
     def test_pcm_for_mixer_converts_every_layout_without_slices_or_frombytes(self):
@@ -4127,6 +4124,68 @@ class FileVoices(unittest.TestCase):
         self.assertGreaterEqual(len(heard), size * 2)
         self.assertLess(len(heard), size * 2 + 8192)
         self.assertEqual(self.engine._feeds, {})
+
+
+class WorkerMusic(unittest.TestCase):
+    def setUp(self):
+        from audiodev import pump
+        from gamekit import audio
+        from test_pump import FakeAudiocore, FakeDecode, FakeEngine, FakeSample
+
+        native = FakeEngine()
+        native.Decode = FakeDecode
+        self.enterContext(patch.multiple(pump, _audiopump=native, _looked=True))
+        self.enterContext(patch.dict(sys.modules, audioutility=object(), audiocore=FakeAudiocore()))
+        self.engine = audio._Engine()
+        self.engine.mixer = FakeMixer()
+        self.engine._pump = pump
+        self.engine.loop_buffer_ms = 500
+        self.enterContext(patch.object(audio, "engine", self.engine))
+        self.music = audio.Music()
+        self.addCleanup(self.music.stop)
+        self.voice = self.engine.mixer.voice[0]
+        self.source = FakeSample(name="VorbisDecoder", sample_rate=audio.RATE)
+        self.source.file = self.enterContext(tempfile.TemporaryFile())
+        self.source.file.write(b"ab")
+        self.source.deinit = unittest.mock.Mock()
+        self.enterContext(patch.dict(sys.modules, audiovorbis=types.SimpleNamespace(
+            VorbisDecoder=lambda path: self.source)))
+        self.enterContext(patch.object(self.music, "_find", return_value="song.ogg"))
+
+    def test_looping_music_keeps_playing_until_stopped(self):
+        self.music.set_volume(0.4)
+        self.music.play("song")
+        decode = self.voice.sample
+        self.assertTrue(decode.loop)
+        self.assertFalse(self.voice.loop)
+        self.assertEqual(self.voice.level, 0.4)
+        for expected in b"ababab":
+            decode.step()
+            self.assertEqual(decode.next_block(), bytes([expected]) * 1024)
+            self.engine.service()
+            self.engine.service()  # enough ticks for the worker's next lap
+            self.assertTrue(self.voice.playing)
+        self.music.stop()
+        self.assertEqual(decode.stops, 1)
+        self.source.deinit.assert_called_once()
+
+    def test_one_shot_releases_only_after_the_mixer_consumes_the_tail(self):
+        self.music.play_once("song")
+        decode = self.voice.sample
+        for expected in b"ab":
+            decode.step()
+            self.assertEqual(decode.next_block(), bytes([expected]) * 1024)
+            self.engine.service()
+        decode.step()
+        self.engine.service()
+        self.assertEqual(decode.stops, 0, "the voice still holds its last block")
+        self.assertIsNone(decode.next_block())
+        self.voice.stop()  # the mixer saw native GET_BUFFER_DONE
+        self.engine.service()
+        self.assertEqual(self.engine._feeds, {})
+        self.assertEqual(decode.stops, 1)
+        self.source.deinit.assert_called_once()
+        self.assertTrue(self.music.tick(0.016))
 
 
 # A speaker capability that takes any rate.
