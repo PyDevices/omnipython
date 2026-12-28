@@ -819,8 +819,6 @@ class Accelerated(unittest.TestCase):
         self.assertFalse(Canvas(9, 7)._accel)
         with patch.object(gamekit.canvas, "_ppa", None):
             self.assertFalse(Canvas(8, 8)._accel)
-        with patch.object(gamekit.canvas, "addressof", None):
-            self.assertFalse(Canvas(8, 8)._accel)
 
     def test_a_large_clear_is_filled_by_the_accelerator(self):
         c = Canvas(64, 64, 80, 64)

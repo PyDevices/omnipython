@@ -17,16 +17,12 @@ from .colors import rgba, to565
 
 try:
     import pixelops
-except ImportError:
-    pixelops = None
-
-try:
     from uctypes import addressof
 except ImportError:
-    addressof = None
+    pixelops = addressof = None
 
-# The ESP32-P4's pixel accelerator. Elsewhere `pixelops` runs in software, which is slower than
-# the code below, so it is not used.
+# The ESP32-P4's pixel accelerator, which also needs `addressof` to check a buffer's alignment.
+# Elsewhere `pixelops` runs in software, which is slower than the code below, so it is not used.
 _ppa = pixelops if pixelops is not None and pixelops.HARDWARE else None
 # The accelerator writes whole 64-byte cache lines, so it needs a buffer that starts on one.
 _LINE = 64
@@ -49,8 +45,7 @@ def _drop_opaque_alpha(alpha):
 
 def _ppa_writes(buf, size):
     """Whether the accelerator can write ``size`` bytes of picture into ``buf``."""
-    return (_ppa is not None and addressof is not None
-            and addressof(buf) % _LINE == 0 and len(buf) >= -(-size // _LINE) * _LINE)
+    return _ppa is not None and addressof(buf) % _LINE == 0 and len(buf) >= -(-size // _LINE) * _LINE
 
 
 class _Cache:
