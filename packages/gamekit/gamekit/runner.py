@@ -16,13 +16,14 @@ from . import audio as _audio
 from .actor import Actor
 from .animation import animate
 from .art import images
-from .canvas import Canvas, _budget_variants
+from .canvas import Canvas, _budget_variants, _variants
 from .clock import clock
 from .hooks import call_hook, call_with_seconds, parse_defs, takes_no_seconds
 from .inputs import GamepadMap, TouchMap, keyboard, keymods, keys, mouse
 from .rect import Rect, ZRect
 from .screen import screen
 from .storage import storage
+from .text import _clear_caches as _clear_text_caches
 from .text import get_font, wrap
 
 PGZERO_VERSION = "1.2.1"
@@ -267,6 +268,8 @@ class Game:
         self.table = parse_defs(source) if source else None
         self.running = False
         self.started = False
+        self._closed = False
+        self._owns_display = False
         self.loop = True
         self.limit = None
         self._shared = None
@@ -312,7 +315,7 @@ class Game:
 
     def start(self):
         """Read ``WIDTH``, ``HEIGHT``, ``TITLE`` and optional ``CONTROLS``, then open the display."""
-        if self.started:
+        if self.started or self._closed:
             return
         width = int(self.ns.get("WIDTH", DEFAULT_WIDTH))
         height = int(self.ns.get("HEIGHT", DEFAULT_HEIGHT))
@@ -320,13 +323,13 @@ class Game:
         self._controls = _read_controls(self.ns)
         if self.display is None:
             if self._host_pygame is None:
-                self.display = _open_display(width, height, title)
+                self.display, self._owns_display = _open_display(width, height, title)
             else:
                 # The display backend may use pygame-ce even if the game uses our stand-in.
                 game_pygame = _pygame_modules()
                 _restore_pygame_modules(self._host_pygame)
                 try:
-                    self.display = _open_display(width, height, title)
+                    self.display, self._owns_display = _open_display(width, height, title)
                 finally:
                     _restore_pygame_modules(game_pygame)
         if self.events is None:
@@ -481,7 +484,8 @@ class Game:
         """Run one displayed frame: one update, or in 60 Hz mode as many 1/60 second updates as fit."""
         if not self._steps60():
             self.update(dt)
-            self.draw()
+            if self.running:
+                self.draw()
             return
         # Keep the fraction between frames, and drop what a stall of over a quarter second adds.
         self._credit = min(self._credit + min(dt, 0.25) / FIXED_STEP, _MAX_STEPS)
@@ -518,7 +522,8 @@ class Game:
             self._cost = seconds / steps
         else:
             self._spent = 0.0
-        self.draw()
+        if self.running:
+            self.draw()
 
     def draw(self):
         """Present the controls card once, or draw and count one game frame."""
@@ -591,21 +596,35 @@ class Game:
         The dismissal step draws the first game frame, and game logic starts on the next step.
         The host decides when to stop stepping, regardless of the automatic loop's frame limit.
         """
+        if self._closed:
+            return
         hold = self.frames == 0 and _desktop()
-        if hold:
-            _audio.engine._hold_output(self)
         try:
+            if hold:
+                _audio.engine._hold_output(self)
             self.start()
-            self.update(dt)
-            self.draw()
+            if self.running:
+                self.update(dt)
+            if self.running:
+                self.draw()
+        except BaseException:
+            self.close()
+            raise
         finally:
             if hold and _audio.engine.out is None:
                 _audio.engine._release_output(self)
 
     def close(self):
-        """Take the game names back out of ``builtins`` and stop any browser timer."""
-        if _desktop():
-            _audio.engine._cancel_output_hold(self)
+        """Finish the game, release its audio and clear its drawing and resource caches.
+
+        You can call this before starting the game or after it has already ended.
+        Any display supplied by the caller or board stays open. A desktop window
+        opened by gamekit closes.
+        """
+        if self._closed:
+            return
+        self._closed = True
+        self.running = False
         timer = self._timer
         self._timer = None
         if timer is not None:
@@ -613,6 +632,16 @@ class Game:
         shared = self._shared
         self._shared = None
         _unshare_builtins(shared)
+        _audio.music.stop()
+        _audio.engine.reset()
+        _variants.clear()
+        _clear_text_caches()
+        images.forget()
+        _audio.sounds.forget()
+        _audio.music.forget()
+        screen.canvas = None
+        if self._owns_display:
+            self.display.deinit()
 
     def go(self):
         """What ``pgzrun.go()`` does: run the loop, or just open the display if ``run`` was told not to loop."""
@@ -629,17 +658,19 @@ class Game:
         In a browser page this returns at once: the page keeps the thread, and the game draws one
         frame at a time from its timer until it ends. Check ``running`` to see whether it has.
         """
-        if self.frames == 0 and _desktop():
-            _audio.engine._hold_output(self)
+        if self._closed:
+            return self
         try:
+            if self.frames == 0 and _desktop():
+                _audio.engine._hold_output(self)
             self.start()
+            if _browser():
+                return self._detach(frames)
+            period = 1000 // self.fps
+            last = _ticks_ms()
         except BaseException:
-            _audio.engine._cancel_output_hold(self)
+            self.close()
             raise
-        if _browser():
-            return self._detach(frames)
-        period = 1000 // self.fps
-        last = _ticks_ms()
         try:
             while self.running and (frames is None or self.frames < frames):
                 now = _ticks_ms()
@@ -651,7 +682,7 @@ class Game:
         except (Quit, SystemExit):
             pass
         finally:
-            self._finish()
+            self.close()
         return self
 
     def _detach(self, frames):
@@ -666,7 +697,7 @@ class Game:
     def _tick(self, frames):
         """Draw one frame from the host's timer; stop the timer when the game ends."""
         if not self.running or (frames is not None and self.frames >= frames):
-            self._finish()
+            self.close()
             return
         now = _ticks_ms()
         dt = max(0.0, _ticks_diff(now, self._last) / 1000)
@@ -674,18 +705,13 @@ class Game:
         try:
             self._frame(dt)
         except (Quit, SystemExit):
-            self._finish()
+            self.close()
         except BaseException:
-            self._finish()
+            self.close()
             raise
         else:
             if not self.running or (frames is not None and self.frames >= frames):
-                self._finish()
-
-    def _finish(self):
-        self.running = False
-        _audio.music.stop()
-        self.close()
+                self.close()
 
 
 def _direct_buffer(display):
@@ -702,6 +728,7 @@ def _direct_buffer(display):
 
 
 def _open_display(width, height, title):
+    """Return the display and whether gamekit owns its desktop window."""
     try:
         import board_config
     except ImportError as exc:
@@ -712,10 +739,10 @@ def _open_display(width, height, title):
     if board_config is not None:
         display = getattr(board_config, "display_drv", None)
         if display is not None:
-            return display
-    from displaydev.auto import AutoDisplay
+            return display, False
+    from displaydev.auto import AutoDisplay, host_kind
 
-    return AutoDisplay(width, height, title=title)
+    return AutoDisplay(width, height, title=title), host_kind() == "desktop"
 
 
 def _pygame_modules():
@@ -950,7 +977,10 @@ def _run(target, display=None, events=None, touch=False, base=None, fps=60, fram
         elif start_loop is False:
             game.start()
     except (Quit, SystemExit):
-        pass
+        game.close()
+    except BaseException:
+        game.close()
+        raise
     finally:
         if (start_loop and not game._detached) or not game.started:
             game.close()

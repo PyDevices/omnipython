@@ -96,7 +96,12 @@ class Game:
         The host decides when to stop stepping, regardless of the automatic loop's frame limit.
         """
     def close(self) -> None:
-        """Take the game names back out of ``builtins`` and stop any browser timer."""
+        """Finish the game, release its audio and clear its drawing and resource caches.
+
+        You can call this before starting the game or after it has already ended.
+        Any display supplied by the caller or board stays open. A desktop window
+        opened by gamekit closes.
+        """
     def go(self):
         """What ``pgzrun.go()`` does: run the loop, or just open the display if ``run`` was told not to loop."""
     def mainloop(self, frames=None):

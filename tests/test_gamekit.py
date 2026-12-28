@@ -1722,10 +1722,12 @@ class ControlsCard(unittest.TestCase):
                     self.assertGreaterEqual(game.frames, 1)
 
                 output.resume.side_effect = check_output_start
+                mixer = unittest.mock.Mock()
+                mixer.Mixer.return_value.voice = [unittest.mock.Mock() for _ in range(audio.VOICES)]
                 with (
                     patch.object(audio, "engine", engine),
                     patch("audiodev.auto.audio_out", return_value=output),
-                    patch.dict(sys.modules, {"audiomixer": unittest.mock.Mock()}),
+                    patch.dict(sys.modules, {"audiomixer": mixer}),
                     patch.object(art, "load_art", wraps=art.load_art) as load_art,
                 ):
                     game = gamekit.run(str(script), display=display, events=events, start_loop=False)
@@ -1881,6 +1883,145 @@ class ControlsCard(unittest.TestCase):
                 with self.assertRaisesRegex(TypeError, "CONTROLS.*\\(control, action\\)"):
                     gamekit.run({"CONTROLS": controls}, start_loop=False)
                 open_display.assert_not_called()
+
+
+class GameClose(unittest.TestCase):
+    def test_close_before_start(self):
+        game = gamekit.Game({}, display=FakeDisplay())
+        game.close()
+        game.step()
+        self.assertFalse(game.started)
+        self.assertFalse(game.running)
+        self.assertIsNone(gamekit.screen.canvas)
+
+    def test_close_twice_leaves_the_next_game_running(self):
+        display = FakeDisplay(32, 24)
+        first = gamekit.run({}, display=display, start_loop=False)
+        first.close()
+        second = gamekit.run({}, display=display, start_loop=False)
+        self.addCleanup(second.close)
+        first.close()
+        self.assertFalse(first.running)
+        self.assertTrue(second.running)
+        self.assertIs(gamekit.screen.canvas, second.canvas)
+        second.step()
+        self.assertEqual(second.frames, 1)
+
+    def test_display_ownership(self):
+        from displaydev import auto
+
+        for source in ("caller", "board", "desktop"):
+            with self.subTest(source=source):
+                display = FakeDisplay(32, 24)
+                display.deinit = unittest.mock.Mock()
+                board = types.SimpleNamespace(display_drv=display if source == "board" else None)
+                passed = display if source == "caller" else None
+                with (
+                    patch.dict(sys.modules, {"board_config": board}),
+                    patch.object(auto, "AutoDisplay", return_value=display) as open_display,
+                ):
+                    game = gamekit.run({}, display=passed, frames=1)
+                    game.close()
+                self.assertIs(game.display, display)
+                self.assertIsNone(gamekit.screen.canvas)
+                if source == "desktop":
+                    open_display.assert_called_once()
+                    display.deinit.assert_called_once()
+                else:
+                    open_display.assert_not_called()
+                    display.deinit.assert_not_called()
+
+    def test_close_releases_audio_and_caches_before_the_next_game(self):
+        import audiodev.auto
+        import boarddev
+        from gamekit import audio, text
+
+        engine = audio._Engine()
+        first_out, second_out = [unittest.mock.Mock(pumped=False) for _ in range(2)]
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(audio, "engine", engine),
+            patch.object(boarddev, "audio_provider", return_value=None),
+            patch.object(audiodev.auto, "audio_out", capability=ANY_RATE,
+                         side_effect=[first_out, second_out]) as open_out,
+            patch.object(gamekit.runner, "_desktop", return_value=False),
+        ):
+            base = make_game_dir(folder)
+            (base / "music").mkdir()
+            (base / "music" / "beep.wav").write_bytes((base / "sounds" / "beep.wav").read_bytes())
+            display = FakeDisplay(48, 32)
+            game = gamekit.run({}, base=folder, display=display, start_loop=False)
+            try:
+                audio.music.play("beep")
+                audio.sounds.beep.play(loops=-1)
+                self.assertTrue(audio.music.is_playing())
+                self.assertIs(engine.out, first_out)
+                gamekit.images.block.bitmap(2, 0)
+                gamekit.screen.draw.textbox("Play", (0, 0, 48, 32))
+                caches = {
+                    "scaled pictures": _variants.items,
+                    "fonts": text._font_cache,
+                    "text layouts": text._layouts.items,
+                    "textbox sizes": text._fits.items,
+                    "images": gamekit.images._items,
+                    "sounds": audio.sounds._items,
+                }
+                for name, cache in caches.items():
+                    self.assertTrue(cache, name)
+                self.assertIsNotNone(audio.music._path)
+            finally:
+                game.close()
+            for name, cache in caches.items():
+                self.assertFalse(cache, name)
+            self.assertIsNone(audio.music._path)
+            self.assertFalse(audio.music.is_playing())
+            self.assertIsNone(gamekit.screen.canvas)
+            self.assertEqual(first_out.method_calls[-2:], [
+                unittest.mock.call.stop(), unittest.mock.call.close(),
+            ])
+            second = gamekit.run({}, base=folder, display=display, start_loop=False)
+            try:
+                audio.sounds.beep.play()
+                game.close()
+                self.assertEqual(open_out.call_count, 2)
+                self.assertIs(engine.out, second_out)
+                second_out.play.assert_called_once_with(engine.mixer)
+                second_out.stop.assert_not_called()
+            finally:
+                second.close()
+
+    def test_quit_skips_draw_in_host_and_automatic_frames(self):
+        for mode in ("step", "automatic", "fixed60"):
+            with self.subTest(mode=mode):
+                draw = unittest.mock.Mock()
+                display = FakeDisplay(32, 24)
+                with patch.object(gamekit.runner, "_ticks_ms", side_effect=range(0, 1000, 20)):
+                    game = gamekit.run(
+                        {"draw": draw}, display=display, events=lambda: [ev.Quit(ev.QUIT)],
+                        start_loop=mode != "step", fixed60=mode == "fixed60", frames=1,
+                    )
+                try:
+                    if mode == "step":
+                        game.step()
+                    draw.assert_not_called()
+                    self.assertFalse(game.running)
+                    self.assertEqual(display.shows, 0)
+                finally:
+                    game.close()
+
+    def test_step_closes_when_update_or_draw_raises(self):
+        for hook in ("update", "draw"):
+            with self.subTest(hook=hook):
+                def fail():
+                    raise RuntimeError("broken hook")
+
+                game = gamekit.run({hook: fail}, display=FakeDisplay(32, 24), start_loop=False)
+                self.addCleanup(game.close)
+                with self.assertRaisesRegex(RuntimeError, "broken hook"):
+                    game.step()
+                self.assertFalse(game.running)
+                self.assertIsNone(gamekit.screen.canvas)
+                self.assertIsNone(gamekit.audio.engine._output_hold)
 
 
 class Input(unittest.TestCase):
@@ -3252,7 +3393,7 @@ class RunnerFixes(unittest.TestCase):
         old_ticks = runner._ticks_ms
         old_sleep = runner._sleep_ms
         saved_attrs = {k: getattr(__main__, k) for k in ("WIDTH", "HEIGHT", "draw", "update") if hasattr(__main__, k)}
-        runner._open_display = lambda w, h, title: FakeDisplay(w, h)
+        runner._open_display = lambda w, h, title: (FakeDisplay(w, h), False)
         runner._ticks_ms = fake_ticks
         runner._sleep_ms = lambda ms: None
         try:
@@ -3550,7 +3691,7 @@ class Disp:
 
 
 disp = Disp()
-runner._open_display = lambda w, h, title: disp
+runner._open_display = lambda w, h, title: (disp, False)
 
 WIDTH = 32
 HEIGHT = 24
