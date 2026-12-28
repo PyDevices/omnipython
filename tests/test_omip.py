@@ -1549,6 +1549,16 @@ class MicroPythonRun(Indexes):
                 self.assertIn("RESULT True", out, out)
                 self.assertEqual(self.landed(), ["aioble/__init__.py", "aioble/core.py", "bledev/__init__.py"])
 
+    def test_an_ethernet_only_board_installs_without_probing_wlan(self):
+        (self.home / "board_peripherals.py").write_text('PERIPHERALS = ("ethernet",)\n', encoding="utf-8")
+        (self.home / "network.py").write_text(
+            'STA_IF = 0\ndef WLAN(interface):\n    raise AssertionError("WLAN probed")\n',
+            encoding="utf-8",
+        )
+        out = self.run_mp(self.script(MP_INSTALL))
+        self.assertIn("RESULT True", out, out)
+        self.assertEqual(self.landed(), ["aioble/__init__.py", "aioble/core.py", "bledev/__init__.py"])
+
     def test_an_older_wifi_manager_joins_what_it_knows_and_a_failure_stops_nothing(self):
         # Older firmware freezes in a wifi_manager with no connect_repl().
         (self.home / "network.py").write_text(FAKE_NETWORK.format(connected=False, joins=[]), encoding="utf-8")

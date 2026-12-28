@@ -233,6 +233,7 @@ class _WLAN:
 def test_esp32_mac():
     """A C6, H2 or S31 reads an EUI-64 cut to six bytes from unique_id(): the name comes from the station's MAC."""
     _fake("esp32", NVS=_NVS)
+    _fake("board_peripherals", PERIPHERALS=("wlan",))
     _fake("network", WLAN=_WLAN, STA_IF=0)
     try:
         for mac, eui in ((b"\x1c\x29\x04\xd0\xa2\x3a", b"\x1c\x29\x04\xff\xfe\xd0"), (b"\x1c\x29\x04\xd0\x1d\x00", b"\x1c\x29\x04\xff\xfe\xd0")):
@@ -244,7 +245,27 @@ def test_esp32_mac():
         _unfake("network")
         check(boarddev._name_default("micropython", "esp32") == "omnipython-fffed0", "without Wi-Fi, the unique ID")
     finally:
-        _unfake("esp32", "machine", "network")
+        _unfake("esp32", "machine", "network", "board_peripherals")
+
+
+def test_esp32_without_radio():
+    probes = []
+
+    def wlan(interface):
+        probes.append(interface)
+        raise RuntimeError("Wifi Unknown Error 0xffffffff")
+
+    _fake("machine", unique_id=lambda: b"\x24\x6f\x28\xa1\xb2\xc3")
+    _fake("network", WLAN=wlan, STA_IF=0)
+    _fake("board_peripherals", PERIPHERALS=("ethernet",))
+    try:
+        check(boarddev._name_default("micropython", "esp32") == "omnipython-a1b2c3", "an Ethernet board names itself before Wi-Fi")
+        check(not probes, "an Ethernet board never probes WLAN")
+        _fake("board_peripherals", PERIPHERALS=("wlan",))
+        check(boarddev._name_default("micropython", "esp32") == "omnipython-a1b2c3", "a failed Wi-Fi probe uses the unique ID")
+        check(probes == [0], "the failed WLAN probe runs once")
+    finally:
+        _unfake("machine", "network", "board_peripherals")
 
 
 def test_other_ports():
@@ -379,6 +400,7 @@ def main():
     test_android_keeps_a_name()
     test_esp32()
     test_esp32_mac()
+    test_esp32_without_radio()
     test_other_ports()
     test_circuitpython()
     test_settings_name()

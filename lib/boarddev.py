@@ -275,6 +275,22 @@ def bind_lazy(ns, peripherals_mod):
     ns["__dir__"] = __dir__
 
 
+def has_role(name):
+    """Whether this board's ``board_peripherals`` lists the role *name*.
+
+    True when there is no ``board_peripherals``, so a board that doesn't
+    describe itself keeps trying everything. On MicroPython a firmware with
+    Wi-Fi support raises after a long wait on a board without the radio, so
+    network code asks ``has_role("wlan")`` before it calls ``network.WLAN()``.
+    CircuitPython configs don't list ``wlan``; ask only on MicroPython.
+    """
+    try:
+        from board_peripherals import PERIPHERALS
+    except ImportError:
+        return True
+    return name in PERIPHERALS
+
+
 def withdraw_role(peripherals_mod, name, reason):
     """Take role *name* away from the board, for every caller, for the rest of the run.
 
@@ -938,12 +954,13 @@ def _name_default(impl, platform):
         # 8-byte EUI-64 cut to six bytes, ending ff:fe and one byte of the
         # MAC, so boards from one batch would share a name. The station's MAC
         # is the base MAC, which is unique_id() on every other ESP32.
-        try:
-            import network
+        if has_role("wlan"):
+            try:
+                import network
 
-            return _name_from_id(network.WLAN(network.STA_IF).config("mac"))
-        except (ImportError, AttributeError):
-            pass  # firmware without Wi-Fi: the H2, or a build with network left out
+                return _name_from_id(network.WLAN(network.STA_IF).config("mac"))
+            except (ImportError, AttributeError, OSError, RuntimeError):
+                pass  # the firmware may support a radio this board doesn't have
     import machine
 
     return _name_from_id(machine.unique_id())
