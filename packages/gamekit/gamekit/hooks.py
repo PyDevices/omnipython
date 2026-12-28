@@ -83,6 +83,12 @@ _takes_seconds = {}
 _inspect = None
 
 
+def forget():
+    """Drop what was learned about each hook, so a finished game's functions can be collected."""
+    _learned.clear()
+    _takes_seconds.clear()
+
+
 def _cant_read(func):
     return TypeError(
         "can't read the parameters of %r; copy the script to the board and run it from there, "

@@ -1994,6 +1994,27 @@ class GameClose(unittest.TestCase):
             finally:
                 second.close()
 
+    def test_close_forgets_the_game_hooks(self):
+        from gamekit import hooks
+
+        def update(dt):
+            pass
+
+        def draw():
+            pass
+
+        # As on a board running a .mpy: nothing can read the parameters, so gamekit learns them.
+        with patch.object(hooks, "_known_params", return_value=None):
+            game = gamekit.run({"update": update, "draw": draw}, display=FakeDisplay(32, 24),
+                               start_loop=False)
+            try:
+                game.step()
+                self.assertIn(update, hooks._takes_seconds)
+            finally:
+                game.close()
+        self.assertFalse(hooks._learned)
+        self.assertFalse(hooks._takes_seconds)
+
     def test_quit_skips_draw_in_host_and_automatic_frames(self):
         for mode in ("step", "automatic", "fixed60"):
             with self.subTest(mode=mode):
