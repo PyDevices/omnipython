@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 from _typeshed import Incomplete
 from collections.abc import Callable
+from typing import Literal
 
 from audiodev import AudioFormat
 from audiodev.sample_out import AudioOut
@@ -63,6 +64,9 @@ class Game:
             of spending the whole frame catching up.
         audio_out (callable | None): Open an AudioOut for the format gamekit requests.
             By default, gamekit chooses the output.
+        size (tuple | str | None): Supply initial ``WIDTH`` and ``HEIGHT`` before the script runs.
+            Pass ``(width, height)`` to set them or ``"display"`` to read them from the display.
+            The script's own dimensions take precedence. None uses the usual script sizing.
     """
     ns: Incomplete
     base: Incomplete
@@ -79,10 +83,11 @@ class Game:
     frames: int
     loop: bool
     limit: Incomplete
-    def __init__(self, namespace, base: str = '.', display=None, events=None, touch: bool = False, source=None,
-                 fps: int = 60, reset: bool = True, fixed60: bool | None = None, *,
+    def __init__(self, namespace, base: str = '.', display=None, events=None, touch: bool = False,
+                 source=None, fps: int = 60, reset: bool = True, fixed60: bool | None = None, *,
                  gamepad: GamepadMap | None = ...,
-                 audio_out: Callable[[AudioFormat], AudioOut] | None = None) -> None: ...
+                 audio_out: Callable[[AudioFormat], AudioOut] | None = None,
+                 size: tuple[int, int] | Literal["display"] | None = None) -> None: ...
     @property
     def audio_error(self) -> Exception | None:
         """The exception that kept audio from opening, or None."""
@@ -129,7 +134,8 @@ def go():
 def run(target, display=None, events=None, touch: bool = False, base=None, fps: int = 60, frames=None,
         pygame=None, start_loop: bool = True, fixed60: bool | None = None, *,
         gamepad: GamepadMap | None = ...,
-        audio_out: Callable[[AudioFormat], AudioOut] | None = None):
+        audio_out: Callable[[AudioFormat], AudioOut] | None = None,
+        size: tuple[int, int] | Literal["display"] | None = None):
     """Run a Pygame Zero script.
 
     A script's optional ``CONTROLS`` list of ``(control, action)`` string pairs
@@ -158,6 +164,9 @@ def run(target, display=None, events=None, touch: bool = False, base=None, fps: 
             their speed when the board draws fewer, and once a frame when it takes `dt`.
         audio_out (callable | None): Open an AudioOut for the format gamekit requests.
             By default, gamekit chooses the output.
+        size (tuple | str | None): Supply initial ``WIDTH`` and ``HEIGHT`` before the script runs.
+            Pass ``(width, height)`` to set them or ``"display"`` to read them from the display.
+            The script's own dimensions take precedence. None uses the usual script sizing.
 
     Returns:
         (Game): The game, after its loop ends (or before it begins, with ``start_loop=False``).

@@ -57,6 +57,10 @@ The `audio_out=` option for `gamekit.run()` selects the output for gamekit's
 Keep this folder off the desktop's `sys.path` so Python can find its own
 `enum`.
 
+Setting an actor's `width` or `height` in gamekit resizes the picture and
+its hit box together, keeping the picture's proportions. In Pygame Zero
+these assignments resize only the hit box.
+
 ## Enum on a board
 
 MicroPython and CircuitPython can't build a class from a metaclass, so the

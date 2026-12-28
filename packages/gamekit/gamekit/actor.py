@@ -48,6 +48,8 @@ class Actor:
         angle (float): Degrees turned counter-clockwise.
         opacity (float): 0.0 to 1.0.
         scale (float): Size multiplier.
+        width (float): Width of the bounding box in game pixels. Setting it scales the picture.
+        height (float): Height of the bounding box in game pixels. Setting it scales the picture.
     """
 
     def __init__(self, image, pos=None, anchor=None, **kwargs):
@@ -196,9 +198,25 @@ class Actor:
     def width(self):
         return self._rect.w
 
+    @width.setter
+    def width(self, value):
+        self._scale_to(value, self._art.w, self._art.h)
+
     @property
     def height(self):
         return self._rect.h
+
+    @height.setter
+    def height(self, value):
+        self._scale_to(value, self._art.h, self._art.w)
+
+    def _scale_to(self, value, along, across):
+        """Set one axis of the turned bounds while keeping the picture's proportions."""
+        size = float(value)
+        if not 0 < size < float("inf"):
+            raise ValueError("actor dimensions must be positive and finite")
+        rad = math.radians(self._angle)
+        self.scale = size / (abs(along * math.cos(rad)) + abs(across * math.sin(rad)))
 
     @property
     def size(self):

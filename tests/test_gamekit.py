@@ -1064,6 +1064,18 @@ class Accelerated(unittest.TestCase):
         game = gamekit.run({"WIDTH": 16, "HEIGHT": 8}, display=DirectDisplay(16, 8), start_loop=False)
         self.assertIs(game.canvas, game._output)
 
+    def test_display_size_copies_the_frame_without_enlarging_it(self):
+        display = DirectDisplay(128, 128)
+        game = gamekit.run({}, display=display, size="display", start_loop=False)
+        self.addCleanup(game.close)
+        self.assertIs(game.canvas, game._output)
+        game.canvas.fill_rect(0, 0, 4, 4, "red")
+        game.step()
+        game.step()
+        self.assertEqual(display.shown[0], display.shown[1])
+        self.assertEqual(pixel(display.shown[1], 128, 0, 0), 0xF800)
+        self.assertEqual(self.ppa.calls, [("srm", (0, 0, 128, 128), (0, 0, 128, 128), True)])
+
     def test_without_the_accelerator_a_game_draws_at_screen_size(self):
         with patch.object(gamekit.canvas, "_ppa", None):
             game = gamekit.run({"WIDTH": 8, "HEIGHT": 4}, display=DirectDisplay(16, 8), start_loop=False)
@@ -1307,6 +1319,78 @@ class Letterbox(unittest.TestCase):
         self.assertEqual(got[1], (0.0, 0.0))
 
 
+class GameSize(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = make_game_dir(tmp.name) / "game.py"
+
+    def run_game(self, source, **kwargs):
+        self.path.write_text(source)
+        game = gamekit.run(str(self.path), start_loop=False, **kwargs)
+        self.addCleanup(game.close)
+        return game
+
+    def test_passed_display_size_is_available_to_top_level_actors(self):
+        display = FakeDisplay(96, 64)
+        with patch.dict(sys.modules, {"board_config": types.SimpleNamespace(display_drv=FakeDisplay(64, 96))}):
+            game = self.run_game('ball = Actor("block", pos=(WIDTH // 2, HEIGHT // 2))',
+                                 display=display, size="display")
+        self.assertIs(game.display, display)
+        self.assertEqual(game.ns["ball"].pos, (48, 32))
+        self.assertEqual((game.canvas.scale, game.canvas.letterboxed), (1, False))
+
+    def test_display_size_uses_the_board_config_display(self):
+        display = FakeDisplay(123, 67)
+        with patch.dict(sys.modules, {"board_config": types.SimpleNamespace(display_drv=display)}):
+            game = self.run_game("measured = WIDTH, HEIGHT", size="display")
+        self.assertIs(game.display, display)
+        self.assertEqual(game.ns["measured"], (123, 67))
+        self.assertEqual(game.canvas.scale, 1)
+
+    def test_script_can_override_one_seeded_dimension(self):
+        game = self.run_game("WIDTH = 40\nmeasured = WIDTH, HEIGHT",
+                             display=FakeDisplay(80, 60), size="display")
+        self.assertEqual(game.ns["measured"], (40, 60))
+        self.assertEqual((game.canvas.width, game.canvas.height), (40, 60))
+        self.assertTrue(game.canvas.letterboxed)
+
+    def test_tuple_seeds_dimensions_and_keeps_scaling(self):
+        game = self.run_game("measured = WIDTH, HEIGHT", display=FakeDisplay(100, 60), size=(40, 30))
+        self.assertEqual(game.ns["measured"], (40, 30))
+        self.assertEqual((game.canvas.scale, game.canvas.letterboxed), (2, True))
+
+    def test_display_size_uses_and_closes_the_automatic_desktop_display(self):
+        display = FakeDisplay(110, 70)
+        display.deinit = unittest.mock.Mock()
+        with patch.dict(sys.modules, {"board_config": None}), patch(
+            "displaydev.auto.AutoDisplay", return_value=display
+        ) as auto, patch("displaydev.auto.host_kind", return_value="desktop"):
+            game = self.run_game("measured = WIDTH, HEIGHT", size="display")
+            auto.assert_called_once_with(title="gamekit")
+        self.assertEqual(game.ns["measured"], (110, 70))
+        game.close()
+        display.deinit.assert_called_once_with()
+
+    def test_display_size_surfaces_automatic_display_failure(self):
+        with patch.dict(sys.modules, {"board_config": None}), patch(
+            "displaydev.auto.AutoDisplay", side_effect=RuntimeError("no display backend")
+        ):
+            with self.assertRaisesRegex(RuntimeError, "no display backend"):
+                self.run_game("raise AssertionError('the script ran')", size="display")
+
+    def test_invalid_size_is_rejected_before_running_the_script(self):
+        for size in ("desktop", (40,), (40, 0), (40, 30.5)):
+            with self.subTest(size=size), self.assertRaisesRegex(ValueError, "size must be"):
+                self.run_game("raise AssertionError('the script ran')", size=size)
+
+    def test_game_constructor_keeps_existing_dimensions(self):
+        ns = {"WIDTH": 20}
+        game = gamekit.Game(ns, base=str(self.path.parent), size=(40, 30))
+        self.addCleanup(game.close)
+        self.assertEqual((ns["WIDTH"], ns["HEIGHT"]), (20, 30))
+
+
 class Art(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -1361,6 +1445,48 @@ class Art(unittest.TestCase):
         frame = canvas.snapshot()
         self.assertEqual(pixel(frame, 80, 15, 15), 0x001F)  # pure blue, inside the 16 px square
         self.assertEqual(pixel(frame, 80, 17, 17), 0)
+
+    def test_actor_width_and_height_scale_the_picture_and_keep_the_anchor(self):
+        art = Picture("wide", (16, 8))
+        actor = gamekit.Actor(art, pos=(20, 30), width=64)
+        self.assertEqual((actor.size, actor.scale), ((64, 32), 4))
+        actor.width = 40
+        self.assertEqual((actor.size, actor.scale), ((40, 20), 2.5))
+        actor.height = 8
+        self.assertEqual((actor.size, actor.scale, actor.pos), ((16, 8), 1, (20, 30)))
+        actor.angle = 90
+        actor.width = 16
+        self.assertAlmostEqual(actor.width, 16)
+        self.assertAlmostEqual(actor.height, 32)
+
+    def test_actor_rejects_invalid_dimensions(self):
+        actor = gamekit.Actor(Picture("wide", (16, 8)))
+        for width in (0, -1, float("inf"), float("nan")):
+            with self.subTest(width=width), self.assertRaisesRegex(ValueError, "positive and finite"):
+                actor.width = width
+        self.assertEqual(actor.size, (16, 8))
+
+    def test_actor_width_and_height_still_read_the_turned_bounds(self):
+        actor = gamekit.Actor(Picture("wide", (16, 8)), scale=2, angle=90)
+        self.assertAlmostEqual(actor.width, 16)
+        self.assertAlmostEqual(actor.height, 32)
+
+    def test_svg_actor_draws_at_the_requested_pixel_width(self):
+        (self.dir / "images" / "wide.svg").write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="4096" height="256">'
+            '<rect width="4096" height="256" fill="blue"/></svg>'
+        )
+        actor = gamekit.Actor("wide", anchor=("left", "top"), width=64)
+        for screen_size in ((320, 240), (1280, 800)):
+            canvas = Canvas(*screen_size)
+            gamekit.screen.canvas = canvas
+            for width in (64, 65):
+                with self.subTest(screen_size=screen_size, width=width):
+                    actor.width = width
+                    canvas.clear("black")
+                    actor.draw()
+                    self.assertEqual(pixel(canvas.buf, canvas.screen_w, width - 1, 1), 0x001F)
+                    self.assertEqual(pixel(canvas.buf, canvas.screen_w, width, 1), 0)
 
     def test_actor_positions(self):
         a = gamekit.Actor("block", pos=(10, 10))
@@ -2814,6 +2940,14 @@ class SvgAngle(unittest.TestCase):
         bm, seen = self.with_decoder(False)
         self.assertEqual((bm.w, bm.h), (4, 8))
         self.assertEqual(seen[-1], {"scale": 1, "angle": None, "wrapped": True})
+
+    def test_actor_width_is_passed_to_the_svg_decoder_as_scale(self):
+        seen = []
+        gamekit.screen.canvas = Canvas(80, 60)
+        actor = gamekit.Actor(self.art, width=64)
+        with patch.object(gamekit.art.svgio, "SvgDecoder", self.decoder_class(True, seen)):
+            actor.draw()
+        self.assertEqual(seen, [{"scale": 8, "angle": None, "wrapped": False}])
 
     def test_unturned_svg_never_asks_for_an_angle(self):
         seen = []
@@ -4274,6 +4408,34 @@ class MicroPythonGame(unittest.TestCase):
         extra = next(ln for ln in lines if ln.startswith("EXTRA")).split()
         # The PNG's second pixel column is transparent, the WAV is 100 ms, and the Enum works unmetaclassed.
         self.assertEqual(extra[1:], ["255", "0", "100", "PLAY", "2", "True"])
+
+    def test_display_size_and_sized_actor_on_micropython(self):
+        script = """
+import gamekit
+
+class Display:
+    width, height = 128, 80
+
+    def blit_rect(self, buf, x, y, w, h):
+        offset = (31 + w * 2) * 2
+        print("FRAME", w, h, tuple(buf[offset:offset + 4]))
+
+game = gamekit.run("game.py", display=Display(), size="display", start_loop=False)
+game.step()
+game.close()
+"""
+        source = """
+actor = Actor("block", anchor=("left", "top"), width=32)
+assert (WIDTH, HEIGHT, actor.width, actor.height) == (128, 80, 32, 32)
+actor.height = 16
+actor.width = 32
+
+def draw():
+    actor.draw()
+"""
+        lines = self.run_script({"game.py": source, "run.py": script}, "run.py")
+        # The 32-pixel red block ends at column 31: column 32 is background.
+        self.assertIn("FRAME 128 80 (0, 248, 0, 0)", lines)
 
     def test_storage_saves_on_micropython(self):
         script = (

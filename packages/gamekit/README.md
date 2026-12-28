@@ -53,9 +53,27 @@ import gamekit
 gamekit.run("game.py")
 ```
 
+## Choose the game size
+
+Pass `size="display"` to `gamekit.run()` or `Game()` to use the dimensions
+of the display you pass in, the display from `board_config`, or the display
+that `displaydev.auto` opens. The desktop board config reads
+`OMNIPYTHON_WIDTH` and `OMNIPYTHON_HEIGHT`. When gamekit opens a window
+to read its size, it opens before the script can set `TITLE`.
+
+Pass `size=(width, height)` to choose the game's dimensions. Both forms
+make `WIDTH` and `HEIGHT` available before the script runs, so you can place
+top-level actors using those names. Any dimensions the script assigns take
+precedence. Omit `size` to use the script's dimensions or the Pygame Zero
+defaults of 800 by 600.
+
+## Size a picture
+
 Put pictures in `images/`, sounds in `sounds/` and tracks in `music/` beside
-the script. An `images/ball.svg` is drawn at the screen's own size, so it stays
-sharp whatever the screen is; if there is no SVG, a `ball.png`, `ball.jpg`
+the script. Use `Actor("ball", width=64)` to draw it 64 game pixels wide.
+Set `ball.width` or `ball.height` later to resize it while keeping its
+proportions. SVGs are rasterized at the drawing size so their edges stay
+sharp. If there is no `ball.svg`, a `ball.png`, `ball.jpg`
 (or `.jpeg`) or `ball.bmp` is used instead. PNG files can be plain or
 interlaced, and BMP files can have 8, 24 or 32 bits a pixel. JPEG needs the
 `jpegio` module in your firmware.
