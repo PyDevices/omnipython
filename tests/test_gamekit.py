@@ -1766,7 +1766,7 @@ class ControlsCard(unittest.TestCase):
             labels = [call.args[0] for call in draw.call_args_list]
             self.assertEqual(labels, [
                 "Asteroids", "Arrows", "move", "Space", "fire",
-                "Touches act as the arrows and space", "Press any key or tap to start",
+                "Touches act as the arrows and space", "Key, tap or pad button to start",
             ])
 
     def test_waiting_leaves_the_full_frame_limit_for_play(self):
@@ -1816,14 +1816,19 @@ class ControlsCard(unittest.TestCase):
         key = ev.Key(ev.KEYDOWN, "space", gamekit.keys.SPACE, 0, 0, None)
         click = ev.Button(ev.MOUSEBUTTONDOWN, (20, 20), 1, False, None)
         tap = ev.Finger(ev.FINGERDOWN, (0.9, 0.9), 1, None)
-        for event in (key, click, tap):
+        pad = ev.JoyButtonDown(ev.JOYBUTTONDOWN, 0, 0)
+        for event in (key, click, tap, pad):
             with self.subTest(event=event):
                 seen.clear()
-                batches = iter(([event, click], [key]))
+                if event is pad:
+                    batches = iter(([pad, pad], [ev.JoyButtonUp(ev.JOYBUTTONUP, 0, 0), pad]))
+                else:
+                    batches = iter(([event, click], [key]))
                 display = FakeDisplay()
                 game = gamekit.run({
                     "WIDTH": 320, "HEIGHT": 240, "CONTROLS": [],
                     "on_key_down": lambda key: seen.append(key),
+                    "on_key_up": lambda key: seen.append(("up", key)),
                     "on_mouse_down": lambda button: seen.append(button),
                     "update": lambda dt: seen.append("update"),
                     "draw": lambda: seen.append("draw"),
@@ -1841,6 +1846,20 @@ class ControlsCard(unittest.TestCase):
                 game.step()
                 self.assertEqual(seen, ["draw", gamekit.keys.SPACE, "update", "draw"])
                 self.assertEqual(game.frames, 2)
+
+    def test_unmapped_pad_button_dismisses_card_but_axis_and_hat_wait(self):
+        batches = iter((
+            [ev.JoyAxisMotion(ev.JOYAXISMOTION, 0, 0, 1.0), ev.JoyHatMotion(ev.JOYHATMOTION, 0, 0, (1, 0))],
+            [ev.JoyButtonDown(ev.JOYBUTTONDOWN, 0, 6)],
+        ))
+        game = gamekit.run({"CONTROLS": []}, display=FakeDisplay(), events=lambda: next(batches),
+                           start_loop=False, gamepad=None)
+        self.addCleanup(game.close)
+        game.step()
+        game.step()
+        self.assertEqual(game.frames, 0)
+        game.step()
+        self.assertEqual(game.frames, 1)
 
     def test_malformed_controls_raise_before_opening_the_display(self):
         for controls in (None, "Arrows", [("Arrows",)], [("Arrows", 1)], ["ab"]):
@@ -1895,6 +1914,59 @@ class Input(unittest.TestCase):
         self.assertTrue(gamekit.keyboard.right)
         game.handle_event(ev.JoyAxisMotion(ev.JOYAXISMOTION, 0, 0, 0.1))
         self.assertFalse(gamekit.keyboard.right)
+
+    def test_gamepad_holds_key_until_every_button_releases(self):
+        pad = gamekit.GamepadMap()
+        space = gamekit.keys.SPACE
+        self.assertEqual(pad.feed(ev.JoyButtonDown(ev.JOYBUTTONDOWN, 1, 0)), [(space, True)])
+        self.assertEqual(pad.feed(ev.JoyButtonDown(ev.JOYBUTTONDOWN, 1, 1)), [])
+        self.assertEqual(pad.feed(ev.JoyButtonUp(ev.JOYBUTTONUP, 1, 0)), [])
+        self.assertEqual(pad.feed(ev.JoyButtonDown(ev.JOYBUTTONDOWN, 2, 1)), [])
+        self.assertEqual(pad.feed(ev.JoyButtonUp(ev.JOYBUTTONUP, 1, 1)), [])
+        self.assertEqual(pad.feed(ev.JoyButtonUp(ev.JOYBUTTONUP, 2, 1)), [(space, False)])
+
+    def test_gamepad_keeps_hat_and_stick_holds_separate(self):
+        pad = gamekit.GamepadMap()
+        right = gamekit.keys.RIGHT
+        self.assertEqual(pad.feed(ev.JoyHatMotion(ev.JOYHATMOTION, 1, 0, (1, 0))), [(right, True)])
+        self.assertEqual(pad.feed(ev.JoyAxisMotion(ev.JOYAXISMOTION, 1, 0, 1.0)), [])
+        self.assertEqual(pad.feed(ev.JoyHatMotion(ev.JOYHATMOTION, 1, 0, (0, 0))), [])
+        self.assertEqual(pad.feed(ev.JoyAxisMotion(ev.JOYAXISMOTION, 1, 0, 0.0)), [(right, False)])
+
+    def test_gamepad_uses_custom_button_map(self):
+        seen = []
+        escape = gamekit.keys.ESCAPE
+        pad = gamekit.GamepadMap(buttons={6: escape})
+        game = gamekit.run({"on_key_down": lambda key: seen.append(key)}, display=FakeDisplay(),
+                           start_loop=False, gamepad=pad)
+        self.addCleanup(game.close)
+        self.assertIs(game.gamepad, pad)
+        game.handle_event(ev.JoyButtonDown(ev.JOYBUTTONDOWN, 0, 0))
+        game.handle_event(ev.JoyButtonDown(ev.JOYBUTTONDOWN, 0, 6))
+        self.assertEqual(seen, [escape])
+        self.assertEqual(gamekit.GamepadMap(buttons={}).feed(ev.JoyButtonDown(ev.JOYBUTTONDOWN, 0, 0)), [])
+
+    def test_gamepad_none_emits_no_keys(self):
+        seen = []
+        game = gamekit.run({"on_key_down": lambda key: seen.append(key)}, display=FakeDisplay(),
+                           start_loop=False, gamepad=None)
+        self.addCleanup(game.close)
+        game.handle_event(ev.JoyButtonDown(ev.JOYBUTTONDOWN, 0, 0))
+        game.handle_event(ev.JoyHatMotion(ev.JOYHATMOTION, 0, 0, (-1, 0)))
+        game.handle_event(ev.JoyAxisMotion(ev.JOYAXISMOTION, 0, 1, -1.0))
+        self.assertEqual(seen, [])
+        self.assertIsNone(game.gamepad)
+
+    def test_gamepad_drop_releases_only_keys_owed(self):
+        pad = gamekit.GamepadMap()
+        pad.feed(ev.JoyButtonDown(ev.JOYBUTTONDOWN, 1, 0))
+        pad.feed(ev.JoyButtonDown(ev.JOYBUTTONDOWN, 2, 0))
+        pad.feed(ev.JoyHatMotion(ev.JOYHATMOTION, 1, 0, (-1, 0)))
+        pad.feed(ev.JoyAxisMotion(ev.JOYAXISMOTION, 1, 1, 1.0))
+        self.assertCountEqual(pad.drop(1), [(gamekit.keys.LEFT, False), (gamekit.keys.DOWN, False)])
+        self.assertEqual(pad.drop(1), [])
+        self.assertEqual(pad.drop(2), [(gamekit.keys.SPACE, False)])
+        self.assertEqual(pad.feed(ev.JoyButtonDown(ev.JOYBUTTONDOWN, 1, 0)), [(gamekit.keys.SPACE, True)])
 
     def test_touch_maps_to_keys(self):
         game = self.make(touch=True)

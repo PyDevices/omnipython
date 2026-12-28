@@ -32,6 +32,7 @@ FIXED_STEP = 1 / 60
 _MAX_STEPS = 15  # the most steps a frame may owe: a quarter second
 # The most a desktop game spends decoding its pictures with the speaker held.
 _PREPARE_LIMIT_MS = 4000
+_DEFAULT_GAMEPAD = object()
 
 _current = None
 
@@ -188,7 +189,7 @@ def _draw_controls(title, rows, touch):
     action_x = left + (right - left) * 2 // 5
     draw = screen.draw
 
-    footer = [("Press any key or tap to start", (133, 223, 241))]
+    footer = [("Key, tap or pad button to start", (133, 223, 241))]
     if touch:
         footer.insert(0, ("Touches act as the arrows and space", (181, 199, 219)))
     footer_width = width - 2 * margin - 4
@@ -243,6 +244,8 @@ class Game:
         events (callable | None): Returns a list of ``inputevents`` or None. If omitted,
             the display's ``get_events``.
         touch (bool): Treat touches as the arrows and space.
+        gamepad (GamepadMap | None): Use this map for pad input, or None to disable mapping.
+            If omitted, each game gets its own default map. Read the map in use as ``gamepad``.
         source (str | None): The script's text, to read its ``def`` lines.
         fps (int): Frames a second to aim for.
         fixed60 (bool | None): Run the game's logic in 1/60 second steps, as many as the time since
@@ -252,7 +255,8 @@ class Game:
             of spending the whole frame catching up.
     """
 
-    def __init__(self, namespace, base=".", display=None, events=None, touch=False, source=None, fps=60, reset=True, fixed60=None):
+    def __init__(self, namespace, base=".", display=None, events=None, touch=False, source=None,
+                 fps=60, reset=True, fixed60=None, *, gamepad=_DEFAULT_GAMEPAD):
         self.ns = namespace
         self.base = base
         self.display = display
@@ -271,7 +275,7 @@ class Game:
         self._output = None
         self._direct = None
         self.frames = 0
-        self._gamepad = GamepadMap()
+        self.gamepad = GamepadMap() if gamepad is _DEFAULT_GAMEPAD else gamepad
         self._touchmap = None
         self._buttons = set()
         self._credit = 0.0
@@ -384,7 +388,7 @@ class Game:
         if kind == ev.QUIT:
             self.running = False
         elif self._controls is not None:
-            if kind in (ev.KEYDOWN, ev.MOUSEBUTTONDOWN, ev.FINGERDOWN):
+            if kind in (ev.KEYDOWN, ev.MOUSEBUTTONDOWN, ev.FINGERDOWN, ev.JOYBUTTONDOWN):
                 self._start_requested = True
             return
         elif kind == ev.KEYDOWN:
@@ -414,8 +418,9 @@ class Game:
             if e.y:
                 self._hook("on_mouse_down", pos=self._last_pos, button=button)
                 self._hook("on_mouse_up", pos=self._last_pos, button=button)
-        for code, down in self._gamepad.feed(e):
-            self._key(code, down)
+        if self.gamepad is not None:
+            for code, down in self.gamepad.feed(e):
+                self._key(code, down)
         if self._touchmap is not None:
             for code, down in self._touchmap.feed(e):
                 self._key(code, down)
@@ -850,11 +855,12 @@ def go():
     return _run(main, reset=False)
 
 
-def run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None, pygame=None, start_loop=True, fixed60=None):
+def run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None,
+        pygame=None, start_loop=True, fixed60=None, *, gamepad=_DEFAULT_GAMEPAD):
     """Run a Pygame Zero script.
 
     A script's optional ``CONTROLS`` list of ``(control, action)`` string pairs
-    is shown on its first frame and dismissed by a key press, click or tap.
+    is shown on its first frame and dismissed by a key or pad button press, click or tap.
     The game skips the card if neither ``events`` nor the display supplies an
     event callback. In headless tests with an event source, supply a dismissal
     or quit event to end the wait.
@@ -865,6 +871,8 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
             display or a desktop window.
         events (callable | None): Returns a list of ``inputevents`` or None.
         touch (bool): Treat touches as the arrows and space.
+        gamepad (GamepadMap | None): Use this map for pad input, or None to disable mapping.
+            Omit it to use the default bindings.
         base (str | None): Folder holding ``images/`` and friends, the script's folder if omitted.
         fps (int): Frames a second to aim for.
         frames (int | None): Stop the automatic loop after this many game frames.
@@ -881,11 +889,12 @@ def run(target, display=None, events=None, touch=False, base=None, fps=60, frame
     """
     return _run(
         target, display=display, events=events, touch=touch, base=base, fps=fps,
-        frames=frames, pygame=pygame, start_loop=start_loop, reset=True, fixed60=fixed60,
+        frames=frames, pygame=pygame, start_loop=start_loop, reset=True, fixed60=fixed60, gamepad=gamepad,
     )
 
 
-def _run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None, pygame=None, start_loop=True, reset=True, fixed60=None):
+def _run(target, display=None, events=None, touch=False, base=None, fps=60, frames=None,
+         pygame=None, start_loop=True, reset=True, fixed60=None, *, gamepad=_DEFAULT_GAMEPAD):
     global _current
     source = None
     if isinstance(target, str):
@@ -908,7 +917,8 @@ def _run(target, display=None, events=None, touch=False, base=None, fps=60, fram
                 source = f.read()
         except OSError:
             source = None
-    game = Game(namespace, base or folder, display, events, touch, source, fps, reset=reset, fixed60=fixed60)
+    game = Game(namespace, base or folder, display, events, touch, source, fps,
+                reset=reset, fixed60=fixed60, gamepad=gamepad)
     previous = _current
     _current = game
     game.loop = start_loop
