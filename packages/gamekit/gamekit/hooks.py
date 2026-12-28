@@ -207,6 +207,14 @@ def call_hook(func, values, table=None):
     return func(**{n: values[n] for n in names if n in values})
 
 
+def takes_no_seconds(func, table=None):
+    """True if ``func`` is known to take no argument; False if it takes one or can't be told."""
+    names = _known_params(func, table)
+    if names is None:
+        return _takes_seconds.get(func) is False
+    return not names
+
+
 def call_with_seconds(func, seconds, table=None):
     """Call ``func(seconds)`` if it takes a parameter; return False, having done nothing, if not.
 

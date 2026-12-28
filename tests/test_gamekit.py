@@ -372,6 +372,77 @@ class Hooks(unittest.TestCase):
         game._frame(10.0)
         self.assertEqual(len(calls), 15)
 
+    def _game(self, update, **kwargs):
+        return gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": update},
+                           display=FakeDisplay(8, 8), start_loop=False, **kwargs)
+
+    def test_a_no_argument_update_steps_at_60_hz_by_default(self):
+        calls = []
+        game = self._game(lambda: calls.append(1))
+        game._frame(0.1)
+        self.assertEqual(len(calls), 6)
+
+    def test_an_update_taking_seconds_runs_once_a_frame_by_default(self):
+        calls = []
+        game = self._game(lambda dt: calls.append(dt))
+        game._frame(0.1)
+        game._frame(0.1)
+        self.assertEqual(calls, [0.1, 0.1])
+
+    def test_fixed60_true_and_false_override_the_choice(self):
+        calls = []
+        game = self._game(lambda: calls.append(1), fixed60=False)
+        game._frame(0.1)
+        self.assertEqual(len(calls), 1)
+        del calls[:]
+        game = self._game(lambda dt: calls.append(dt), fixed60=True)
+        game._frame(0.1)
+        self.assertEqual(len(calls), 6)
+
+    def test_no_update_draws_without_stepping(self):
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8}, display=FakeDisplay(8, 8), start_loop=False)
+        game._frame(0.1)
+        self.assertEqual(game.frames, 1)
+
+    def test_a_slow_update_gets_fewer_steps_instead_of_spiralling(self):
+        clock = [0]
+        calls = []
+
+        def update():
+            clock[0] += 40  # 40 ms of logic, far over a 16.7 ms step
+            calls.append(1)
+
+        game = self._game(update)
+        steps = []
+        with patch("gamekit.runner._ticks_ms", side_effect=lambda: clock[0]):
+            dt = 0.1
+            for _ in range(10):
+                del calls[:]
+                game._frame(dt)
+                steps.append(len(calls))
+                # The next frame lasts as long as this one's logic plus 0.1 s of drawing.
+                dt = len(calls) * 0.04 + 0.1
+        # Six steps are due the first time, before the cost is known; after that the logic
+        # takes no more than the rest of the frame took (0.1 s, so two steps), not a growing share.
+        self.assertEqual(steps[0], 6)
+        self.assertLessEqual(max(steps[1:]), 2)
+        self.assertGreaterEqual(min(steps), 1)
+        self.assertLess(game._credit, 1)
+
+    def test_a_fast_update_is_never_capped(self):
+        clock = [0]
+        calls = []
+
+        def update():
+            clock[0] += 2
+            calls.append(1)
+
+        game = self._game(update)
+        with patch("gamekit.runner._ticks_ms", side_effect=lambda: clock[0]):
+            for _ in range(5):
+                game._frame(0.1)
+        self.assertEqual(len(calls), 30)
+
     def test_bound_method_drops_self(self):
         class Handler:
             def on_mouse_down(self, pos):

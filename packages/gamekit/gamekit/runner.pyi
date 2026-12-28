@@ -50,8 +50,11 @@ class Game:
         touch (bool): Treat touches as the arrows and space.
         source (str | None): The script's text, to read its ``def`` lines.
         fps (int): Frames a second to aim for.
-        fixed60 (bool): Run the game's logic in 1/60 second steps, as many as the time since
-            the last frame allows (at most 15 after a stall), and draw once.
+        fixed60 (bool | None): Run the game's logic in 1/60 second steps, as many as the time since
+            the last frame allows (at most 15 after a stall), and draw once. None, the default,
+            does so when the script's ``update`` takes no argument, so it counts its motion in
+            60 Hz steps. A slow ``update`` gets fewer steps, so the game slows down instead
+            of spending the whole frame catching up.
     """
     ns: Incomplete
     base: Incomplete
@@ -67,7 +70,7 @@ class Game:
     frames: int
     loop: bool
     limit: Incomplete
-    def __init__(self, namespace, base: str = '.', display=None, events=None, touch: bool = False, source=None, fps: int = 60, reset: bool = True, fixed60: bool = False) -> None: ...
+    def __init__(self, namespace, base: str = '.', display=None, events=None, touch: bool = False, source=None, fps: int = 60, reset: bool = True, fixed60: bool | None = None) -> None: ...
     def start(self) -> None:
         """Read ``WIDTH``, ``HEIGHT``, ``TITLE`` and optional ``CONTROLS``, then open the display."""
     def handle_event(self, e) -> None:
@@ -103,7 +106,7 @@ class Game:
 
 def go():
     """Start the loop for the running game, or for the ``__main__`` script if none is running."""
-def run(target, display=None, events=None, touch: bool = False, base=None, fps: int = 60, frames=None, pygame=None, start_loop: bool = True, fixed60: bool = False):
+def run(target, display=None, events=None, touch: bool = False, base=None, fps: int = 60, frames=None, pygame=None, start_loop: bool = True, fixed60: bool | None = None):
     """Run a Pygame Zero script.
 
     A script's optional ``CONTROLS`` list of ``(control, action)`` string pairs
@@ -124,8 +127,9 @@ def run(target, display=None, events=None, touch: bool = False, base=None, fps: 
         pygame (module | None): A module to offer scripts as ``import pygame``, for a desktop
             where the real pygame would get in the way.
         start_loop (bool): False returns the `Game` before its first frame, so a host can step it.
-        fixed60 (bool): Run the logic in 1/60 second steps, catching up after a slow frame,
-            for a game that counts its motion in 60 Hz updates. Off, `update` runs once a frame.
+        fixed60 (bool | None): True runs the logic in 1/60 second steps, catching up after a slow
+            frame; False runs `update` once a frame. None, the default, chooses 60 Hz steps when
+            `update` takes no argument, as in Pygame Zero, and once a frame when it takes `dt`.
 
     Returns:
         (Game): The game, after its loop ends (or before it begins, with ``start_loop=False``).

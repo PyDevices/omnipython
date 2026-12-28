@@ -25,6 +25,8 @@ def call_hook(func, values, table=None):
         values (dict): Everything on offer, such as ``{"pos": ..., "button": ...}``.
         table (dict | None): `parse_defs` of the script it came from.
     """
+def takes_no_seconds(func, table=None) -> bool:
+    """True if ``func`` is known to take no argument; False if it takes one or can't be told."""
 def call_with_seconds(func, seconds, table=None):
     """Call ``func(seconds)`` if it takes a parameter; return False, having done nothing, if not.
 
