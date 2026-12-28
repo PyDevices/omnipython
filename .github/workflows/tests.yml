@@ -113,6 +113,19 @@ jobs:
           SDL_AUDIODRIVER: dummy
         run: python -m unittest discover -s tests -v
 
+      # The released pygraphics may not have blit_batch yet, and the batch
+      # tests skip without it, so run them against pygraphics' main branch too.
+      - name: Check gamekit's batched drawing against pygraphics main
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        timeout-minutes: 5
+        run: |
+          git clone --depth 1 https://github.com/PyDevices/pygraphics.git "$RUNNER_TEMP/pygraphics"
+          PYTHONPATH="$RUNNER_TEMP/pygraphics/lib" python -m unittest discover -s tests -p 'test_gamekit.py' -k Batched -v 2>&1 | tee "$RUNNER_TEMP/batched.log"
+          test "${PIPESTATUS[0]}" -eq 0
+          if grep -q "skipped" "$RUNNER_TEMP/batched.log"; then echo "a batch test skipped"; exit 1; fi
+
       - name: Check pygame display blits
         env:
           SDL_VIDEODRIVER: dummy
