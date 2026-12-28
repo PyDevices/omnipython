@@ -331,15 +331,46 @@ class Hooks(unittest.TestCase):
             game = gamekit.run(namespace, display=FakeDisplay(8, 8), start_loop=False)
             game.update(0.05)
         self.assertIn(("dt", 0.05), calls)
-        # With no dt argument the game is stepped in fixed 1/60 steps: 0.05 s is three of them.
-        self.assertEqual(calls.count("fixed"), 3)
+        self.assertEqual(calls.count("fixed"), 1)
 
-    def test_step_cap(self):
+    def test_one_update_per_frame_even_when_early_or_late(self):
         calls = []
         game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": lambda: calls.append(1)},
                            display=FakeDisplay(8, 8), start_loop=False)
-        game.update(10.0)
-        self.assertEqual(len(calls), 5)
+        for count, dt in enumerate((0, 0.001, 0.017, 0.1, 10.0), 1):
+            game.update(dt)
+            self.assertEqual(len(calls), count)
+
+    def test_timer_delivers_full_elapsed_seconds_after_a_stall(self):
+        calls = []
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": lambda dt: calls.append(dt)},
+                           display=FakeDisplay(8, 8), start_loop=False)
+        game._last = 100
+        with patch("gamekit.runner._ticks_ms", return_value=850):
+            game._tick(None)
+        self.assertEqual(calls, [0.75])
+
+    def test_fixed60_runs_sixtieths_and_keeps_the_remainder(self):
+        calls = []
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": lambda dt: calls.append(dt)},
+                           display=FakeDisplay(8, 8), start_loop=False, fixed60=True)
+        game._frame(0.05)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(set(calls), {1 / 60})
+        # 0.01 s is 0.6 of a step: nothing runs the first time, one step the second.
+        del calls[:]
+        game._credit = 0.0
+        game._frame(0.01)
+        self.assertEqual(len(calls), 0)
+        game._frame(0.01)
+        self.assertEqual(len(calls), 1)
+
+    def test_fixed60_caps_a_stall_at_a_quarter_second(self):
+        calls = []
+        game = gamekit.run({"WIDTH": 8, "HEIGHT": 8, "update": lambda: calls.append(1)},
+                           display=FakeDisplay(8, 8), start_loop=False, fixed60=True)
+        game._frame(10.0)
+        self.assertEqual(len(calls), 15)
 
     def test_bound_method_drops_self(self):
         class Handler:
