@@ -72,8 +72,8 @@ defaults of 800 by 600.
 Put pictures in `images/`, sounds in `sounds/` and tracks in `music/` beside
 the script. Use `Actor("ball", width=64)` to draw it 64 game pixels wide.
 Set `ball.width` or `ball.height` later to resize it while keeping its
-proportions. SVGs are rasterized at the drawing size so their edges stay
-sharp. If there is no `ball.svg`, a `ball.png`, `ball.jpg`
+proportions. An SVG is rasterized at the size it has in the game's canvas, so
+resizing it doesn't blur it. If there is no `ball.svg`, a `ball.png`, `ball.jpg`
 (or `.jpeg`) or `ball.bmp` is used instead. PNG files can be plain or
 interlaced, and BMP files can have 8, 24 or 32 bits a pixel. JPEG needs the
 `jpegio` module in your firmware.
@@ -238,6 +238,39 @@ On a board, install [gamekit-compat](../gamekit-compat/README.md) to run
 Pygame Zero scripts that import `pgzrun` or `pygame`. Measured frame times
 and free memory on ESP32-P4, ESP32-S31, and ESP32-S3 boards are in
 [gamekit on ESP32 boards](../../docs/how-it-works/gamekit-on-boards.md).
+
+## Ogg on an ESP32
+
+ESP32 firmware leaves out `audiovorbis`, the Ogg Vorbis decoder, unless you ask
+for it. Build your firmware with `--modules all,audiovorbis`, or add it to a
+running board ([choose modules](https://github.com/PyDevices/omnipython-builds/blob/main/docs/guides/choose-modules.md)):
+
+```python
+import omip as mip
+
+mip.install("audiovorbis")
+```
+
+Without it, the first `.ogg` you play on a board with a speaker raises
+`ImportError`, which ends the game unless your script catches it. A sound looks
+for `.wav` before `.ogg`, but music looks for `.ogg` first, so remove the Ogg
+file if you ship a WAV or MP3 track instead.
+
+## Longer music buffers
+
+On a board whose audio plays on its own thread, a looping Ogg or MP3 is decoded
+about 200 ms ahead. If slow frames or storage break up your music, and the board
+has RAM to spare, ask for more before you start it:
+
+```python
+from gamekit.audio import engine
+
+engine.loop_buffer_ms = 2000
+music.play("theme")
+```
+
+Each second of 44.1 kHz stereo takes about 176 KB. Values of 200 or less keep
+the usual buffer, and the setting lasts for later games in the same session.
 
 ## Test
 
