@@ -1,3 +1,7 @@
+## v0.10.1.dev2 (2026-12-28)
+
+- Select P4 USB device routing from the board config (#1741)
+
 ## v0.10.1.dev1 (2026-12-28)
 
 - Pin audiodsp libraries to 0.7.1.dev1 (#1739)
