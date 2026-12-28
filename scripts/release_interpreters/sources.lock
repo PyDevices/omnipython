@@ -13,5 +13,5 @@
 # To move them to the current tips of their default branches, run
 #   python3 scripts/release_interpreters/sources.py bump
 # and commit the result. docs/publishing.md has the rest.
-omnipython-builds   https://github.com/PyDevices/omnipython-builds.git   e89cdfbfb3218f08149cc6c4d4828d75fe84ed6e
-omnipython-lvgl         https://github.com/PyDevices/omnipython-lvgl.git         ef29286efe50574f507f956ad7ac39fafe3a5bcd
+omnipython-builds   https://github.com/PyDevices/omnipython-builds.git   b3d4e7d6be5633653ddc7b3ae1d0dc0bae8c5046
+omnipython-lvgl         https://github.com/PyDevices/omnipython-lvgl.git         4e54885ecf36e2f57c8dfd17ad0c477841842aff
