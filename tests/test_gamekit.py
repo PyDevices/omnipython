@@ -3989,6 +3989,13 @@ class HostAudioOutput(unittest.TestCase):
 
         self.engine = audio._Engine()
         self.enterContext(patch.object(audio, "engine", self.engine))
+        # Bring a mixer of our own, so these tests run where audiodsp isn't installed.
+        self.enterContext(patch.dict(sys.modules, {
+            "audiomixer": types.SimpleNamespace(Mixer=lambda **kw: types.SimpleNamespace(
+                sample_rate=kw["sample_rate"], voice=[FakeVoice() for _ in range(kw["voice_count"])],
+            )),
+            "audiocore": types.SimpleNamespace(RawSample=lambda pcm, **_: pcm),
+        }))
         self.output = unittest.mock.Mock(pumped=False)
         self.factory = unittest.mock.Mock(
             return_value=self.output, capability=types.SimpleNamespace(rates=(48000,)),
