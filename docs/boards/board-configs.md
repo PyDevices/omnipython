@@ -124,6 +124,7 @@ and `omnipython`; its `manifest.py` lists them.
 | ESP32-WROVER-E ST7789 + joystick | `busdisplay/spi/esp32_wrover_e_st7789_joystick` |  |  | `joystick` | `wlan` |
 | Adafruit FunHouse (no BLE on ESP32-S2) | `busdisplay/spi/funhouse` | yes |  | `touch`, `keypad` | `temperature`, `humidity`, `pressure`, `light`, `motion`, `pixels`, `audio_out`, `wlan` |
 | Adafruit HalloWing M4 | `busdisplay/spi/hallowing_m4` | yes |  | — | `pixels`, `accelerometer`, `audio_out`, `i2c` |
+| Hosyond ESP32-S3 2.8" touch display | `busdisplay/spi/hosyond_esp32s3_2_8_ili9341_ft6336` |  | 240×320 ILI9341 SPI (`spibus`); touch FT6336 (`ft6x36`) | `touch` | `pixels`, `sdcard`, `battery`, `boot_button`, `i2c`, `wlan`, `ble` |
 | Ai-Thinker ESP32-Audio-Kit V2.2 + 2.8" ILI9341 IPS touch module | `busdisplay/spi/ili9341_esp32_audio_kit` |  | 240×320 ILI9341; touch FT6336G (`ft6x36`) | `touch` | `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `sdcard`, `wlan`, `bt`, `ble` |
 | Adafruit QT Py ESP32 Pico + EyeSPI ILI9341 | `busdisplay/spi/ili9341_eyespi_qtpy_esp32` |  |  |  |  |
 | Adafruit ESP32-S3 QT Py + EyeSPI ILI9341 | `busdisplay/spi/ili9341_eyespi_qtpy_esp32s3` |  |  |  |  |
