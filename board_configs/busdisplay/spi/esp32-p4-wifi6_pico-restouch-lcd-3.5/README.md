@@ -6,10 +6,14 @@ resistive touch and a microSD slot. The board itself brings a MIPI-CSI
 camera connector, an ES8311 codec with a microphone and speaker connector,
 a microSD slot and an ESP32-C6 for Wi-Fi and Bluetooth.
 
-It runs on OmniPython firmware, the `WIFI6_DEV_KIT_H2` variant with
-`--flash 32MB` from
-[omnipython-builds' boards table](https://github.com/PyDevices/omnipython-builds/blob/main/docs/reference/boards.md),
-and on micropython.org's own `ESP32_GENERIC_P4` firmware, the `C6_WIFI` variant, with
+Use the `ESP32_GENERIC_P4-WIFI6_DEV_KIT_H2` compatibility image for
+this Pico-sized board with revision 3 silicon and an ESP32-C6 companion.
+The release image uses the 16 MB build layout and keeps the filesystem at
+`0x9c0000` on this board's 32 MB flash. For a local build, you can also
+use `--variant WIFI6_DEV_KIT_H2 --flash 32MB`. Copy out your files before
+upgrading from firmware that put the filesystem at `0x930000`.
+
+It also runs on micropython.org's own `ESP32_GENERIC_P4` firmware, the `C6_WIFI` variant, with
 [omnipython-stock](../../../../packages/omnipython-stock). On stock firmware
 the screen, Wi-Fi, the microSD slot, the microphone and `pcm_out` work;
 the camera and `audio_out` need OmniPython firmware.
