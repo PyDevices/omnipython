@@ -43,7 +43,7 @@
       "latest"
     ]
   ],
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Waveshare ESP32-P4-WIFI6-DEV-KIT with an LT8912B DSI to HDMI board, 720p60 - MicroPython",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }
