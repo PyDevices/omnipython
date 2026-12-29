@@ -17,6 +17,10 @@
     [
       "boarddev",
       "latest"
+    ],
+    [
+      "bledev",
+      "latest"
     ]
   ],
   "version": "0.1.0",

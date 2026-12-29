@@ -10,6 +10,7 @@ metadata(
 
 require("omnipython")
 require("boarddev")
+require("bledev")
 require("keypad_gpio")
 
 module("board_peripherals.py")
