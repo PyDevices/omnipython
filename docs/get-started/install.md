@@ -275,10 +275,9 @@ it replaced.
 
 ## Desktop with MicroPython MIP
 
-This route covers Linux (x86-64 and Arm64), macOS on Apple silicon and
-Windows x86_64, the platforms the release has interpreter binaries for. On
-Intel Macs, or another system, use [Desktop with pip](#desktop-with-pip)
-instead.
+This route covers Linux (x86-64 and Arm64), macOS 26 or later on Apple
+silicon, and Windows x86-64. For Intel Macs, earlier macOS versions, and
+other systems, see [Desktop with pip](#desktop-with-pip).
 
 Download the file for your system from the
 [OmniPython releases page](https://github.com/PyDevices/omnipython/releases),
@@ -290,7 +289,7 @@ into `bin/` (it downloads those assets and checks them):
 | --- | --- | --- |
 | Linux, x86-64 (and WSL) | `micropython` | `circuitpython` |
 | Linux, Arm64 (a Raspberry Pi on 64-bit Raspberry Pi OS, for example) | `micropython-linux-aarch64` | none yet |
-| macOS, Apple silicon | `micropython-macos-arm64` | none yet |
+| macOS 26 or later, Apple silicon | `micropython-macos-arm64` | none yet |
 | Windows, x86-64 | `micropython.exe` | `circuitpython.exe` |
 
 The commands below run the interpreter as `micropython`, so give it that name
