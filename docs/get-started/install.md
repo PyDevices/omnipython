@@ -294,9 +294,9 @@ into `bin/` (it downloads those assets and checks them):
 | Windows, x86-64 | `micropython.exe` | `circuitpython.exe` |
 
 The commands below run the interpreter as `micropython`, so give it that name
-and put it on your `PATH`. On Linux and macOS, run
-`chmod +x micropython-linux-aarch64` (or the file you downloaded), rename it
-to `micropython` and move it to a folder on `PATH`, such as `~/.local/bin`; on
+and put it on your `PATH`. On Linux and macOS, rename the downloaded file
+to `micropython`, run `chmod +x micropython` and move it to a folder on
+`PATH`, such as `~/.local/bin`; on
 a checkout, `bin/` on `PATH` does it for the Linux x86-64 file. On Windows, put
 `micropython.exe` in a folder on `PATH`. The Linux and macOS binaries load
 SDL2 at run time: install it as

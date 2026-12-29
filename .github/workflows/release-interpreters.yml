@@ -146,16 +146,16 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           case "${{ matrix.target }}" in
-            mp-unix)    pkgs="libsdl2-dev libffi-dev pkg-config" ;;
-            mp-linux-aarch64) pkgs="libsdl2-dev libffi-dev pkg-config" ;;
-            mp-windows) pkgs="gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 libtool libltdl-dev autoconf automake" ;;
-            mp-wasm)    pkgs="" ;;
-            cp-unix)    pkgs="libsdl2-dev libffi-dev pkg-config" ;;
-            cp-windows) pkgs="gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 libtool libltdl-dev autoconf automake" ;;
+            mp-unix)    pkgs=(libsdl2-dev libffi-dev pkg-config) ;;
+            mp-linux-aarch64) pkgs=(libsdl2-dev libffi-dev pkg-config) ;;
+            mp-windows) pkgs=(gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 libtool libltdl-dev autoconf automake) ;;
+            mp-wasm)    pkgs=() ;;
+            cp-unix)    pkgs=(libsdl2-dev libffi-dev pkg-config) ;;
+            cp-windows) pkgs=(gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 libtool libltdl-dev autoconf automake) ;;
           esac
-          if [[ -n "$pkgs" ]]; then
+          if (( ${#pkgs[@]} )); then
             sudo apt-get update
-            sudo apt-get install -y $pkgs
+            sudo apt-get install -y "${pkgs[@]}"
           fi
 
       - name: Packages the ${{ matrix.target }} build needs (Homebrew)
@@ -274,7 +274,11 @@ jobs:
           mkdir -p "$HOME/.local/bin"
           cp dl/micropython-macos-arm64 "$HOME/.local/bin/micropython"
           chmod +x "$HOME/.local/bin/micropython"
+          # Actions downloads do not carry the quarantine attribute a browser can add.
+          xattr -w com.apple.quarantine "0081;0;GitHub Actions;" "$HOME/.local/bin/micropython"
+          xattr -d com.apple.quarantine "$HOME/.local/bin/micropython"
           export PATH="$HOME/.local/bin:$PATH"
+          test "$(command -v micropython)" = "$HOME/.local/bin/micropython"
           mkdir -p ~/.micropython && cd ~/.micropython
           micropython -m mip install --target lib \
             --index https://lib.omnipython.org \
