@@ -6,9 +6,13 @@ on its header: the Pico-LCD-1.8 (a 160x128 ST7735S screen) and the Pico-Audio
 camera connector, an ES8311 codec with a microphone, a microSD slot and an
 ESP32-C6 for Wi-Fi and Bluetooth.
 
-It needs MicroPython firmware with the C6's Wi-Fi: the `WIFI6_DEV_KIT_H2`
-variant with `--flash 32MB`, from
-[omnipython-builds' boards table](https://github.com/PyDevices/omnipython-builds/blob/main/docs/reference/boards.md).
+Use the `ESP32_GENERIC_P4-WIFI6_DEV_KIT_H2` compatibility image for
+this Pico-sized board with revision 3 silicon and an ESP32-C6 companion.
+The release image uses the 16 MB build layout and keeps the filesystem at
+`0x9c0000` on this board's 32 MB flash. For a local build, you can also
+use `--variant WIFI6_DEV_KIT_H2 --flash 32MB`. Copy out your files before
+upgrading from firmware that put the filesystem at `0x930000`.
+
 That firmware has the camera drivers in and finds the sensors it knows, such
 as the OV5647; `camera_sensors` also tries the IMX219.
 
