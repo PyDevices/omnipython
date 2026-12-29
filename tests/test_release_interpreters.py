@@ -279,7 +279,7 @@ class TheManifest(Scratch):
             (bindir / name).write_text("#!/bin/sh\necho 3.4.0\n")
             (bindir / name).chmod(0o755)
         for name in ("micropython.exe", "circuitpython.exe", "micropython.mjs", "micropython.wasm",
-                     "micropython-linux-aarch64"):
+                     "micropython-linux-aarch64", "micropython-macos-arm64"):
             (bindir / name).write_text("x")
         record = {"pinned": True, "omnipython-builds": {"commit": "a" * 40}, "modules": {"m": "b" * 40}}
         (self.dir / "sources.json").write_text(json.dumps(record, indent=2))
@@ -291,6 +291,7 @@ class TheManifest(Scratch):
         self.assertIn("micropython.wasm", manifest["files"])
         self.assertEqual(manifest["files"]["circuitpython.exe"]["platform"], "windows-amd64")
         self.assertEqual(manifest["files"]["micropython-linux-aarch64"]["platform"], "linux-aarch64")
+        self.assertEqual(manifest["files"]["micropython-macos-arm64"]["platform"], "macos-arm64")
 
     def test_without_a_record_the_manifest_is_as_before(self):
         text = (ROOT / "bin" / "upload_interpreters.sh").read_text()
@@ -372,7 +373,7 @@ class TheLineFromARealManifest(Scratch):
         for name in ("micropython", "circuitpython"):
             (bindir / name).chmod(0o755)
         for name in ("micropython.exe", "circuitpython.exe", "micropython.mjs", "micropython.wasm",
-                     "micropython-linux-aarch64"):
+                     "micropython-linux-aarch64", "micropython-macos-arm64"):
             (bindir / name).write_text("x")
         subprocess.run(["bash", str(bindir / "upload_interpreters.sh"), "v1.2.3"], check=True,
                        capture_output=True, env=dict(os.environ, DRY_RUN="1"))
