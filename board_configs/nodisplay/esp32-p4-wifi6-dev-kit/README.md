@@ -1,8 +1,16 @@
 # Waveshare ESP32-P4-WIFI6-DEV-KIT without a display
 
-Use `ESP32_GENERIC_P4-C6_WIFI` in the 16 MB layout for a Dev Kit with
-revision 3 or later silicon and an ESP32-C6 companion. Install
-`esp32-p4-wifi6-dev-kit` version 0.2.0 or later from
+For a Dev Kit with revision 3 or later silicon and an ESP32-C6 companion,
+download the 16 MB `ESP32_GENERIC_P4-C6_WIFI` image from
+[OmniPython firmware 2026.12.29.2](https://github.com/PyDevices/omnipython-builds/releases/tag/firmware-2026.12.29.2).
+This OmniPython build supports the board package's SDMMC drive and power settings.
+
+```bash
+mcuctl firmware download --source omnipython --interpreter micropython \
+  --version firmware-2026.12.29.2 --board ESP32_GENERIC_P4 --variant C6_WIFI
+```
+
+Install `esp32-p4-wifi6-dev-kit` version 0.2.0 or later from
 `https://lib.omnipython.org/untested` for a headless setup.
 
 The generic image needs the board package to set SDMMC drive strength 1

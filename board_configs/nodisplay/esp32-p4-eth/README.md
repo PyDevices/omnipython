@@ -1,7 +1,14 @@
 # Waveshare ESP32-P4-ETH without a display
 
-Use the base `ESP32_GENERIC_P4` firmware in the 16 MB layout for an ETH
-board with revision 3 or later silicon and no companion radio.
+For an ETH board with revision 3 or later silicon and no companion radio,
+download the 16 MB `ESP32_GENERIC_P4` image from
+[OmniPython firmware 2026.12.29.2](https://github.com/PyDevices/omnipython-builds/releases/tag/firmware-2026.12.29.2).
+
+```bash
+mcuctl firmware download --source omnipython --interpreter micropython \
+  --version firmware-2026.12.29.2 --board ESP32_GENERIC_P4
+```
+
 Install the headless board package from the untested index.
 
 ```python
