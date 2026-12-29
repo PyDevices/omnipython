@@ -266,6 +266,11 @@ install the optional `nodisplay/remote-display` package. See the
 | `nodisplay/seeed_xiao_esp32s3` | Seeed Studio XIAO ESP32S3 (MicroPython; `led`, `boot_button`, `i2c`, `wlan`, `ble`; BOOT as `keypad()`) |
 | `cp/nodisplay/qtpy_esp32_pico_audio_bff` | the same, on CircuitPython (`audio_out` is `audiobusio.I2SOut`) |
 
+
+For the XIAO ESP32S3, choose the firmware file ending in
+`esp32_generic_s3-spiram_oct-8mb.bin` from the [OmniPython firmware release](https://github.com/PyDevices/omnipython-builds/releases/tag/firmware-2026.12.28).
+This image enables octal PSRAM and fits the board's 8 MB flash.
+
 ### Desktop and browser
 
 | Directory | Platform |

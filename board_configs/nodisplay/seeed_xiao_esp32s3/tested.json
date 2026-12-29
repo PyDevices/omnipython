@@ -16,6 +16,28 @@
       ],
       "skipped": [],
       "tool": "tools/mark_tested.py"
+    },
+    {
+      "hardware": "Seeed Studio XIAO ESP32S3 #1 (8 MB flash, 8 MB octal PSRAM), nothing attached",
+      "firmware": "OmniPython firmware-0.10.0rc17 mp-s3-octal-8mb, MicroPython v1.30.0-preview.395.gced2dfa37c on 2026-12-25",
+      "date": "2026-12-29",
+      "smoke": "passed",
+      "checks": [
+        "board_peripherals imports from /lib",
+        "LED signal switches on and off",
+        "BOOT reads high at rest and its keypad opens",
+        "I2C scans an empty bus",
+        "Wi-Fi is connected",
+        "Bluetooth LE adapter opens",
+        "Home serves the browser display (HTTP 200)"
+      ],
+      "skipped": [
+        "visible LED output",
+        "BOOT press and Enter event",
+        "I2C transfer with an attached device",
+        "Bluetooth LE connection"
+      ],
+      "tool": "mcuctl, curl"
     }
   ]
 }
