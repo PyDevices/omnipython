@@ -113,6 +113,34 @@ class P4SdcardTests(unittest.TestCase):
             bp.sdcard().deinit()
             self.assertIsNotNone(bp.sdcard())
 
+    def test_devkit_configs_pass_sd_electrical_settings(self):
+        for path in _PATHS:
+            if "esp32-p4-wifi6-dev-kit" not in path:
+                continue
+            for supports_options in (True, False):
+                with self.subTest(path=path, supports_options=supports_options):
+                    slot = Slot()
+                    modules = slot.modules()
+                    calls = []
+
+                    def sdcard(**kwargs):
+                        calls.append(kwargs)
+                        if not supports_options and "drive_strength" in kwargs:
+                            raise TypeError("unexpected keyword argument")
+                        return slot.SDCard(**kwargs)
+
+                    modules["machine"].SDCard = sdcard
+                    bp = _load(path, modules)
+                    with mock.patch.dict(sys.modules, modules):
+                        self.assertIs(bp.sdcard(), slot.holder)
+                    self.assertEqual(calls[0].get("drive_strength"), 1)
+                    self.assertEqual(calls[0].get("power_pin"), 45)
+                    self.assertEqual(calls[0]["width"], 4)
+                    self.assertEqual(len(calls), 1 if supports_options else 2)
+                    if not supports_options:
+                        self.assertNotIn("drive_strength", calls[1])
+                        self.assertNotIn("power_pin", calls[1])
+
     def test_a_missing_card_gives_its_own_error(self):
         for bp, slot in self.each(card_present=False):
             with self.assertRaises(OSError) as raised:

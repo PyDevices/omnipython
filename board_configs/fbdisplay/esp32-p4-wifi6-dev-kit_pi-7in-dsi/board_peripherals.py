@@ -483,7 +483,12 @@ def sdcard(width=4):
     from machine import SDCard
 
     try:
-        return SDCard(slot=0, width=width, sck=43, cmd=44, data=(39, 40, 41, 42)[:width])
+        pins = dict(slot=0, width=width, sck=43, cmd=44, data=(39, 40, 41, 42)[:width])
+        try:
+            return SDCard(**pins, drive_strength=1, power_pin=45)
+        except TypeError:
+            # The dedicated H2 firmware has these settings compiled in.
+            return SDCard(**pins)
     except OSError as e:
         held = _slot_held(e)
         if held is None:

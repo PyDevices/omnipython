@@ -31,7 +31,7 @@
       "latest"
     ]
   ],
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "board_peripherals for the Waveshare ESP32-P4-WIFI6-DEV-KIT, on MicroPython",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }
