@@ -59,6 +59,31 @@ Both come with omnipython-builds' `build.py`.
 Which classes each package drives, which boards run them and what a board
 can't do are in two tables: [USB support](../reference/usb-support.md), one section for the host and one for the device.
 
+## Choose the USB device port on a generic ESP32-P4
+
+Use a generic ESP32-P4 MicroPython image from
+[OmniPython firmware 2026.12.29.2](https://github.com/PyDevices/omnipython-builds/releases/tag/firmware-2026.12.29.2)
+or later with runtime USB routing. The dedicated `WIFI6_DEV_KIT_H2` and
+`P4X_EYE` compatibility images use their own USB routing.
+
+Check your board's USB wiring before choosing a mode. In your
+`board_peripherals.py`, set `USB_DEVICE_MODE` to one of these values.
+
+| Value | Device route |
+|---|---|
+| `"high"` | High-speed controller |
+| `"full"` | Full-speed controller on its default PHY |
+| `"full-phy0"` | Full-speed controller routed to GPIO24 and GPIO25 |
+
+Import `board_config` to save the choice, then reset the board. Firmware
+reads the saved choice at boot. A custom board config that does its own
+peripheral setup can call `boarddev.configure_usb_device(board_peripherals)`
+to save it during import.
+
+A board with no saved choice starts in high-speed mode. Omitting
+`USB_DEVICE_MODE` leaves any saved choice in place. Set it to `"high"`,
+load the config and reset to return to high-speed mode.
+
 ## The board as a USB device
 
 ```python
