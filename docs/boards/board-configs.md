@@ -263,7 +263,18 @@ install the optional `nodisplay/remote-display` package. See the
 | `nodisplay/esp32_generic` | a generic ESP32 DevKitC-style board (MicroPython; `boot_button`, `wlan`, `ble`; Boot as `keypad()`) |
 | `nodisplay/pimoroni_pico_plus2_w` | Pimoroni Pico Plus 2 W (MicroPython; `led`, `i2c`, `wlan`, `ble`; the BOOT switch as `keypad()`) |
 | `nodisplay/seeed_xiao_esp32c5` | Seeed Studio XIAO ESP32C5 (MicroPython; `led`, `boot_button`, `battery`, `i2c`, `wlan`, `ble`; BOOT as `keypad()`) |
+| `nodisplay/seeed_xiao_esp32s3` | Seeed Studio XIAO ESP32S3 (MicroPython; `led`, `boot_button`, `i2c`, `wlan`, `ble`; BOOT as `keypad()`) |
 | `cp/nodisplay/qtpy_esp32_pico_audio_bff` | the same, on CircuitPython (`audio_out` is `audiobusio.I2SOut`) |
+
+
+For the XIAO ESP32S3, choose the firmware file ending in
+`esp32_generic_s3-spiram_oct-8mb.bin` from the [OmniPython firmware release](https://github.com/PyDevices/omnipython-builds/releases/tag/firmware-2026.12.28).
+This image enables octal PSRAM and fits the board's 8 MB flash.
+
+The XIAO ESP32S3 board package depends on `bledev`. If your firmware lacks
+`aioble`, `omip` installs it automatically. With stock `mip`, run
+`mip.install("aioble")` before installing the board package from the OmniPython
+index. See [Installing Bluetooth LE](../guides/bluetooth-le.md#installing-it).
 
 ### Desktop and browser
 
