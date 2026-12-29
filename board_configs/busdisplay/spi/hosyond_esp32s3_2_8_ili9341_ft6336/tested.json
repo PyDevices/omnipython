@@ -21,6 +21,30 @@
         "sdcard"
       ],
       "tool": "tools/mark_tested.py"
+    },
+    {
+      "hardware": "Hosyond ESP32-S3 2.8 inch 240x320 capacitive touch display (ESP32-S3R8, 16 MB flash)",
+      "firmware": "OmniPython firmware-0.10.0rc13 LCD-4.3 cell (Generic ESP32S3 with Octal-SPIRAM), MicroPython v1.30.0-preview.395.gced2dfa37c on 2026-12-23",
+      "date": "2026-12-29",
+      "smoke": "passed",
+      "checks": [
+        "Home renders at 240x320 in an LVGL capture",
+        "FT6336 answers at 0x38 with panel ID 0x11 and no idle points",
+        "RGB pixel write completes",
+        "battery ADC returns a sample",
+        "BOOT reads high at rest",
+        "Wi-Fi is connected",
+        "Bluetooth LE adapter opens"
+      ],
+      "skipped": [
+        "finger touch and coordinate mapping",
+        "microSD (SDMMC timed out with no known inserted card)",
+        "RGB LED light output",
+        "voltage on a connected battery",
+        "BOOT press",
+        "Bluetooth LE connection"
+      ],
+      "tool": "mcuctl, lv_shot.py"
     }
   ]
 }
