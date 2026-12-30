@@ -800,9 +800,6 @@ class Server:
             handler(req)
         except Exception as e:  # a service's bug mustn't stop the board's server
             print("webserver: %s on %s: %r" % (route.path if route else "captive", req.path, e))
-            if not req.answered:
-                req.reply(b"", 500, None)
-            return
         if not req.answered:
             req.reply(b"", 500, None)
 
@@ -821,12 +818,14 @@ class Server:
 
     def _index(self):
         name = _esc(_board_name())
-        items = "".join('<li><a href="%s/">%s</a></li>' % (r.path, _esc(r.title)) for r in sorted(self.routes, key=lambda r: r.path) if r.title)
+        # The browser supplies optional HTML tags. Omit them to save ROMFS space.
+        items = "".join('<li><a href="%s/">%s</a>' % (r.path, _esc(r.title)) for r in sorted(self.routes, key=lambda r: r.path) if r.title)
         return (
-            '<!DOCTYPE html><html><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            "<title>%s</title></head><body><h1>%s</h1><ul>%s</ul></body></html>"
-            % (name, name, items or "<li>Nothing is served yet.</li>")
+            "<!DOCTYPE html><meta charset=utf-8>"
+            '<meta name=viewport content="width=device-width,initial-scale=1">'
+            "<title>%s</title><style>body{font-family:sans-serif;margin:2em}"
+            "li{margin:.6em 0;font-size:1.2em}</style><h1>%s</h1><ul>%s</ul>"
+            % (name, name, items or "<li>Nothing is served yet.")
         )
 
     def close(self):
