@@ -792,9 +792,17 @@ else:
             return _windows_sdl2()
         # Desktop SONAME first; p4a / Android APKs typically expose libSDL2.so.
         names = ("libSDL2-2.0.so.0", "libSDL2.so")
+        hint = ""
         if sys.platform == "android":
             names = ("libSDL2.so", "libSDL2-2.0.so.0")
-        hint = ""
+        elif sys.platform == "darwin":
+            # Homebrew's opt paths are stable across SDL2 upgrades.
+            names = (
+                "/opt/homebrew/opt/sdl2/lib/libSDL2.dylib",
+                "/usr/local/opt/sdl2/lib/libSDL2.dylib",
+                "libSDL2.dylib",
+            )
+            hint = ". Run brew install sdl2."
         if sys.platform == "linux":
             hint = ". Run pip install pysdl2-dll or install your system SDL2 package."
             try:
