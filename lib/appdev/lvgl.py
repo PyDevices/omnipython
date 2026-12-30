@@ -660,6 +660,73 @@ def _deinit_lvgl():
         pass
 
 
+def _shutdown_lvgl():
+    """Stop the bridge and tear down LVGL so no timer touches released buffers."""
+    global _host_pump_timer, _refresh_claim, _polling_claim, _driver_ref
+    if _host_pump_timer is not None:
+        try:
+            _host_pump_timer.deinit()
+        except Exception:
+            pass
+        _host_pump_timer = None
+    for drv in _drivers:
+        drv.release_frame_clock()
+        drv._fb_share = None
+    _drivers[:] = []
+    _driver_ref = None
+    if _refresh_claim is not None:
+        try:
+            _refresh_claim.release()
+        except Exception:
+            pass
+        _refresh_claim = None
+    if _polling_claim is not None:
+        try:
+            _polling_claim.release()
+        except Exception:
+            pass
+        _polling_claim = None
+    inst = event_loop.current_instance()
+    if inst is not None:
+        inst.deinit()
+    _deinit_lvgl()
+
+
+def _retire_released_direct():
+    """Drop any DIRECT display whose backing framebuffer was released.
+
+    In DIRECT mode LVGL paints straight into the panel's own scanout buffers
+    inside ``lv.timer_handler()``, before any flush callback runs. Checking
+    before the pass prevents LVGL from writing into freed framebuffer memory
+    after the panel or its native framebuffer is deinited or replaced.
+
+    Returns True when LVGL may run its pass (including a standalone
+    ``event_loop`` with no registered drivers), False once the last display is
+    gone and LVGL has been shut down.
+    """
+    global _driver_ref
+    if not _drivers:
+        return True
+    stale = [d for d in _drivers if getattr(d, "_share_fb", False) and _driver_released(d)]
+    if not stale:
+        return True
+    remaining = [d for d in _drivers if d not in stale]
+    if not remaining:
+        _shutdown_lvgl()
+        return False
+    for drv in stale:
+        drv.release_frame_clock()
+        try:
+            drv.lv_display.delete()
+        except Exception:
+            pass
+        drv._fb_share = None
+    _drivers[:] = remaining
+    if _driver_ref in stale:
+        _driver_ref = remaining[0]
+    return True
+
+
 class event_loop:
     """The LVGL loop: one ``multimer`` timer that runs ``lv.timer_handler``.
 
@@ -777,6 +844,8 @@ class event_loop:
         """
         global _lv_pass_depth
         if self._in_task or self._pause > 0:
+            return None
+        if not _retire_released_direct():
             return None
         self._in_task = True
         _lv_pass_depth += 1
@@ -938,36 +1007,7 @@ def _wire():
         if loop_inst is not None:
             loop_inst.enable()
 
-    def _lvgl_shutdown_before_quit():
-        # Stop the bridge before releasing the display so no callback can touch
-        # LVGL state during interpreter finalization.
-        global _host_pump_timer, _refresh_claim, _polling_claim
-        if _host_pump_timer is not None:
-            try:
-                _host_pump_timer.deinit()
-            except Exception:
-                pass
-            _host_pump_timer = None
-        for drv in _drivers:
-            drv.release_frame_clock()
-        if _refresh_claim is not None:
-            try:
-                _refresh_claim.release()
-            except Exception:
-                pass
-            _refresh_claim = None
-        if _polling_claim is not None:
-            try:
-                _polling_claim.release()
-            except Exception:
-                pass
-            _polling_claim = None
-        inst = event_loop.current_instance()
-        if inst is not None:
-            inst.deinit()
-        _deinit_lvgl()
-
-    app.before_quit = _lvgl_shutdown_before_quit
+    app.before_quit = _shutdown_lvgl
 
 
 def _ensure_host_pump():
@@ -1891,6 +1931,26 @@ def _released(panel):
     return active is not None and not active()
 
 
+def _driver_released(drv):
+    """True once *drv*'s panel or any shared DIRECT framebuffer view is gone.
+
+    Checks ``_released(panel)`` for explicit ``deinit()`` / closed windows,
+    zero-length views in ``_fb_share`` for native ``displayif`` framebuffers
+    deinited or replaced underneath ``FBDisplay``, and ``_panel_lost`` for
+    older firmware that reports a deinited native display via ``RuntimeError``.
+    """
+    if getattr(drv, "_panel_lost", False):
+        return True
+    if _released(drv.display_drv):
+        return True
+    share = getattr(drv, "_fb_share", None)
+    if share:
+        for buf in share:
+            if buf is not None and len(buf) == 0:
+                return True
+    return False
+
+
 class DisplayDriver:
     """Bridge a displaydev driver to an LVGL display + input devices.
 
@@ -1909,6 +1969,8 @@ class DisplayDriver:
     _async_present = False
     _present_pending = False  # a present started and not yet waited for
     _started_present = False  # this flush started one (skip flush_ready)
+    _fb_share = None
+    _panel_lost = False
     _rotation = 0  # lvgl_rotation: 0, 90, 180 or 270
     _rot_buf = None
     _rot_area = None
@@ -2127,15 +2189,19 @@ class DisplayDriver:
         if not self._present_pending:
             return
         self._present_pending = False
+        if _driver_released(self):
+            return
         try:
             self.display_drv.wait_shown()
+        except RuntimeError:
+            self._panel_lost = True
         except Exception:
             pass
 
     def _present_direct(self, area):
         """The DIRECT flush's work. True once it has finished normally."""
         panel = self.display_drv
-        if _released(panel):
+        if _driver_released(self):
             return False
         try:
             last = self.lv_display.flush_is_last()
@@ -2172,6 +2238,8 @@ class DisplayDriver:
                 else:
                     panel.show()
                 self.presents += 1
+            except RuntimeError:
+                self._panel_lost = True
             except Exception:
                 pass
         return True
