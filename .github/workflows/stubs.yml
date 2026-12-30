@@ -1,6 +1,5 @@
-# The type stubs under lib/, utils/ and the palettes and pdwidgets packages: mypy reads every .pyi, and stubtest imports each
-# module under CPython and fails when its stub and the code disagree about a
-# name or a signature. Runs when a stub, the code it describes or this file changes.
+# Check stubs when code changes under lib/, utils/ or any package. Mypy
+# reads every .pyi, and stubtest compares imports under CPython.
 name: Stubs
 
 on:
@@ -9,11 +8,7 @@ on:
     paths:
       - 'lib/**'
       - 'utils/**'
-      - 'packages/palettes/lib/**'
-      - 'packages/pdwidgets/lib/**'
-      - 'packages/midiports/**'
-      - 'packages/endpointkit/**'
-      - 'packages/icons/**'
+      - 'packages/**'
       - 'tools/check_stubs.py'
       - 'tools/stubs/**'
       - '.github/workflows/stubs.yml'
@@ -21,11 +16,7 @@ on:
     paths:
       - 'lib/**'
       - 'utils/**'
-      - 'packages/palettes/lib/**'
-      - 'packages/pdwidgets/lib/**'
-      - 'packages/midiports/**'
-      - 'packages/endpointkit/**'
-      - 'packages/icons/**'
+      - 'packages/**'
       - 'tools/check_stubs.py'
       - 'tools/stubs/**'
       - '.github/workflows/stubs.yml'
