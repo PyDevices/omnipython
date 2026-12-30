@@ -11,6 +11,6 @@ metadata(
 
 require("omnipython")
 require("boarddev")
-require("displaydev", version=">=0.11.0")
+require("displaydev")
 
 module("board_config.py")

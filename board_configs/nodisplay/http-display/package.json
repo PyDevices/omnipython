@@ -16,7 +16,7 @@
     ],
     [
       "displaydev",
-      ">=0.11.0"
+      "latest"
     ]
   ],
   "version": "0.1.1",
