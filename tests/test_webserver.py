@@ -373,6 +373,12 @@ class Descriptions(unittest.TestCase):
             time.sleep(0.01)
         return got[0]
 
+    def test_route_url_works_without_discovery(self):
+        from unittest.mock import patch
+
+        with patch.dict(sys.modules, {"boardssdp": None}):
+            self.assertEqual(self.route.url, "http://localhost:%d/ssdp/" % self.port)
+
     def test_one_service_opens_from_the_board_page(self):
         route = boardweb.route("/only", lambda req: req.reply("only"), title="Only")
         try:

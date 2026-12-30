@@ -8,6 +8,10 @@ Use {py:meth}`boardweb.Server.captive` to answer requests that match no route.
 Use {py:meth}`boardweb.Request.authorize` to check a password before handling a
 request.
 
+On CircuitPython builds without native SHA-1, WebSocket upgrades use
+`adafruit_hashlib` from the CircuitPython Library Bundle. If you copy the
+server files by hand, include that library to serve WebSockets.
+
 ```{eval-rst}
 .. automodule:: avmp4mux
 

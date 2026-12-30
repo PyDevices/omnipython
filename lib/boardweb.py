@@ -181,10 +181,16 @@ def mjpeg_part(n):
 
 
 def _sha1(data):
+    sha1 = getattr(hashlib, "sha1", None)
+    if sha1 is not None:
+        return sha1(data).digest()
     try:
-        return hashlib.sha1(data).digest()
-    except AttributeError:
         return hashlib.new("sha1", data).digest()
+    except (AttributeError, ValueError):
+        # Some CircuitPython builds only expose SHA-256 in hashlib.
+        from adafruit_hashlib import new
+
+        return new("sha1", data).digest()
 
 
 def ws_accept(key):
@@ -606,9 +612,13 @@ class Server:
 
     def url(self, path="/"):
         """``http://<address>[:port]<path>`` on this board, as best it knows its own address."""
-        from boardssdp import own_address
+        try:
+            from boardssdp import own_address
 
-        return "http://%s%s%s" % (own_address() or "localhost", "" if self.port == 80 else ":%d" % self.port, path)
+            address = own_address()
+        except ImportError:
+            address = None
+        return "http://%s%s%s" % (address or "localhost", "" if self.port == 80 else ":%d" % self.port, path)
 
     def add(self, path, handler, title=None, max_body=MAX_BODY):
         path = "/" + path.strip("/")
