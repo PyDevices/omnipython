@@ -45,7 +45,7 @@ bledev.runningspeed
 bledev.security
 bledev.webble
 boarddev
-boardweb
+httpserver
 displaydev
 displaydev.androidsdl
 displaydev.auto

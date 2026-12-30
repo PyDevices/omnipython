@@ -33,7 +33,7 @@ import time
 
 import hmilink
 from hmilink import tcp
-import boardweb
+import httpserver
 
 # The page a browser gets: a slider that speaks hmilink over a WebSocket.
 PAGE = b"""<!doctype html><meta name=viewport content="width=device-width">
@@ -71,7 +71,7 @@ pool = None
 try:
     import wifi
 except ImportError:
-    boardweb.start(8080)
+    httpserver.start(8080)
     print("Serving on this computer's address, port 8080")
 else:
     if not wifi.radio.connected:

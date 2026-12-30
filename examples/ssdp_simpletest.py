@@ -49,10 +49,10 @@ for found in devices:
 
 # CircuitPython can search but cannot join the multicast group to advertise.
 if sys.implementation.name != "circuitpython":
-    import boardweb
+    import httpserver
 
     # Start the shared server before SSDP adds its description page.
-    boardweb.start(port=PORT)
+    httpserver.start(port=PORT)
     entry = boardssdp.advertise(NAME, url=URL)
     try:
         print("Listed as %r for %d seconds" % (NAME, SECONDS))

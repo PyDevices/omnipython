@@ -13,7 +13,7 @@ require("boarddev")
 require("endpointkit")
 require("multimer")
 require("omnipython-core")
-require("omnipython-web")
+require("omnipython-web", version=">=0.11.0")
 
 # Host backends ship in omnipython-desktop. Local hardware comes from your board config.
 

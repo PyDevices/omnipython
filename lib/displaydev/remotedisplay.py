@@ -24,7 +24,7 @@ shows, and its clicks and keys reach the app beside the panel's own touch::
 
 Then open ``http://<the board's address>/display/``, or the list of what
 the board serves at ``http://<the board's address>/``: the display shares
-the board's one web server (`boardweb`, on port 80) with every
+the board's one web server (`httpserver`, on port 80) with every
 other service. One browser at a time: a second one takes over, and the
 first page says so. Computers on the network also list the display in
 their Network folder (Windows' File Explorer), named after the board, and a
@@ -51,7 +51,7 @@ import gc
 import json
 import sys
 
-import boardweb
+import httpserver
 from multimer import every, ticks_diff, ticks_ms
 import inputevents
 import netsockets
@@ -85,7 +85,7 @@ _BUF = 32768  # bytes of pixels packed per message, at least
 _SEND_RETRY_MS = 8
 
 _MAX_HEADER = 4096
-_again = boardweb.again
+_again = httpserver.again
 
 
 if not _VIPER:
@@ -172,7 +172,7 @@ class RemoteServer:
         display: The display whose frame is shown. Its ``framebuffers()``
             must name the whole frame in memory.
         port (int): The board's web server port, if it isn't running yet.
-            Default `boardweb.PORT` (80).
+            Default `httpserver.PORT` (80).
         path (str): Where the display lives on the board's web server.
             Default ``/display``.
         period_ms (int): How often to poll the browser and look for changes
@@ -187,7 +187,7 @@ class RemoteServer:
             video player gets the stream (as an HTTP password, any user
             name). Default None: anyone on the network can use it.
         advertise (bool): List the board in computers' Network folder
-            (`boardweb.announce`), where a double click opens the
+            (`httpserver.announce`), where a double click opens the
             board's page and so the display. Default True. Where that can't
             start (a port that can't join a multicast group, or UDP port 1900
             taken), it says why and the display works without it.
@@ -251,8 +251,8 @@ class RemoteServer:
         self._route = None
         self._timer = None
         try:
-            self._route = boardweb.start(port).add(path, self._request, "Display")
-            self.port = boardweb.server().port
+            self._route = httpserver.start(port).add(path, self._request, "Display")
+            self.port = httpserver.server().port
             self.path = self._route.path
             at = ("" if self.port == 80 else ":%d" % self.port) + self.path + "/"
             self.url = "http://%s%s" % (_own_address(), at)
@@ -261,7 +261,7 @@ class RemoteServer:
             self._page = _titled(PAGE, _board_name())
             self._retry_ms = min(period_ms, _SEND_RETRY_MS)
             self._timer = every(period_ms, self.poll, name="remotedisplay")
-            self.entry = boardweb.announce() if advertise else None
+            self.entry = httpserver.announce() if advertise else None
             if not quiet and self.name_url:
                 boarddev.log("displaydev.remotedisplay", "Display at %s and %s" % (self.url, self.name_url))
             elif not quiet:
@@ -514,7 +514,7 @@ class RemoteServer:
     def _send_frame(self, n):
         buf = self._buf
         # Write the WebSocket header just in front of the payload.
-        head = boardweb.ws_header(n)
+        head = httpserver.ws_header(n)
         start = _WS_ROOM - len(head)
         buf[start:_WS_ROOM] = head
         self._out = memoryview(buf)[start : _WS_ROOM + n]
@@ -704,7 +704,7 @@ class RemoteServer:
         self._let_go()
         taken = req.take()
         conn = _Conn(taken.sock, taken.inbuf)
-        conn.out = boardweb.MJPEG_HEAD
+        conn.out = httpserver.MJPEG_HEAD
         self._view = conn
         self._mjpeg = True
         self._full = True
@@ -738,7 +738,7 @@ class RemoteServer:
         # half a second for 800x480 on an ESP32-S3), so wait four times that
         # before the next: the app keeps most of the board.
         self._jpeg_gap = 4 * ticks_diff(ticks_ms(), now)
-        self._out = memoryview(boardweb.mjpeg_part(len(jpeg)))
+        self._out = memoryview(httpserver.mjpeg_part(len(jpeg)))
         self._next = [jpeg]
         self.sent += len(jpeg)
         self.frames += 1
@@ -756,7 +756,7 @@ class RemoteServer:
             view.close()
 
     def _send_ws(self, payload, opcode):
-        self._view.out += boardweb.ws_header(len(payload), opcode) + payload
+        self._view.out += httpserver.ws_header(len(payload), opcode) + payload
 
     def _read_view(self):
         view = self._view
@@ -886,7 +886,7 @@ class RemoteServer:
 
 def _ws_text(payload):
     # A short text message from the server.
-    return boardweb.ws_header(len(payload), boardweb.TEXT) + payload
+    return httpserver.ws_header(len(payload), httpserver.TEXT) + payload
 
 
 def _ws_frame(conn):
@@ -894,7 +894,7 @@ def _ws_frame(conn):
 
     None while it is incomplete; False for one too big to be the page's.
     """
-    got = boardweb.ws_parse(conn.inbuf, 65535)
+    got = httpserver.ws_parse(conn.inbuf, 65535)
     if not got:
         return got
     opcode, payload, used = got

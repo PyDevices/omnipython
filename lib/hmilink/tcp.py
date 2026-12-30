@@ -14,7 +14,7 @@ A panel in Python::
     panel = hmilink.Panel(tcp.connect("192.168.1.42"))
 
 The device answers at ``/hmi`` on the board's web server
-(`boardweb`, port 80), beside the board's other services. A
+(`httpserver`, port 80), beside the board's other services. A
 panel in a browser opens ``http://192.168.1.42/hmi/`` and gets the page,
 and the page opens the WebSocket ``ws`` next to it, one text frame per
 message::
@@ -65,7 +65,7 @@ import boarddev
 
 import sys
 
-import boardweb
+import httpserver
 import netsockets
 
 try:
@@ -73,7 +73,7 @@ try:
 except ImportError:
     _socket = None
 
-_again = boardweb.again
+_again = httpserver.again
 
 #: The DNS-SD service a device announces, over ``_tcp``.
 SERVICE_TYPE = "_hmilink"
@@ -96,13 +96,13 @@ _UPGRADE = b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: hmilink\r\nConnection:
 
 def ws_frame(payload, opcode=1):
     """A server-to-client WebSocket frame (unmasked) around ``payload``."""
-    return boardweb.ws_header(len(payload), opcode) + payload
+    return httpserver.ws_header(len(payload), opcode) + payload
 
 
 def _ws_accepted(key):
     return (
         b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
-        b"Connection: Upgrade\r\nSec-WebSocket-Accept: " + boardweb.ws_accept(key) + b"\r\n\r\n"
+        b"Connection: Upgrade\r\nSec-WebSocket-Accept: " + httpserver.ws_accept(key) + b"\r\n\r\n"
     )
 
 
@@ -282,7 +282,7 @@ class Link:
         return None
 
     def _ws_parse(self):
-        got = boardweb.ws_parse(self._in, 1 << 20)
+        got = httpserver.ws_parse(self._in, 1 << 20)
         if got is None:
             return None
         if got is False:
@@ -290,15 +290,15 @@ class Link:
             return None
         opcode, payload, used = got
         self._in = self._in[used:]
-        if opcode in (boardweb.TEXT, boardweb.BINARY):
+        if opcode in (httpserver.TEXT, httpserver.BINARY):
             return payload
-        if opcode == boardweb.CLOSE:
-            self._out += ws_frame(b"", boardweb.CLOSE)
+        if opcode == httpserver.CLOSE:
+            self._out += ws_frame(b"", httpserver.CLOSE)
             self._close_after_flush = True
             self.flush()
             return None
-        if opcode == boardweb.PING:
-            self._out += ws_frame(payload, boardweb.PONG)
+        if opcode == httpserver.PING:
+            self._out += ws_frame(payload, httpserver.PONG)
             self.flush()
         return b""
 
@@ -365,7 +365,7 @@ class _Announced:
             # its page, which lists this one. This entry is for `find`.
             headers[PATH_HEADER] = self.path
             if self.page is not None:
-                self._board = boardweb.announce()
+                self._board = httpserver.announce()
             return boardssdp.advertise(name, kind=SSDP_KIND, listed=False, headers=headers)
         page = self.page is not None
         # With a page it shows in the Network folder, and opens the page.
@@ -398,7 +398,7 @@ class Service(_Announced):
         self.page = page
         self.path = path
         self._links = []
-        srv = boardweb.start()
+        srv = httpserver.start()
         self._route = srv.add(path, self._request, title if page is not None else None)
         self.port = srv.port
         self.url = self._route.url
@@ -484,7 +484,7 @@ def serve(port=None, bind="0.0.0.0", page=None, pool=None, announce=False, path=
     """Answer panels. ``page`` (bytes, a path or a callable) is what a browser gets.
 
     With no ``port``, the device answers at ``path`` (``/hmi``) on the
-    board's web server, `boardweb`, on port 80 beside the
+    board's web server, `httpserver`, on port 80 beside the
     board's other services: the page at ``/hmi/``. With a ``port``, it
     listens on that port of its own (``bind`` and ``pool`` are for that),
     the page at ``/``.
@@ -596,7 +596,7 @@ def find(name=None, timeout=2):
     return found
 
 
-def connect(host, port=boardweb.PORT, pool=None, path=PATH):
+def connect(host, port=httpserver.PORT, pool=None, path=PATH):
     """A link to a device, as a panel. Blocks while connecting.
 
     It asks *path* on *port* to switch to hmilink's frames (an HTTP

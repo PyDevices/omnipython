@@ -13,5 +13,5 @@ require("multimer")
 require("omnipython-core")
 
 # A standalone SSDP install uses the server from omnipython to serve descriptions.
-module("boardweb.py", base_path="../../lib")
+module("httpserver.py", base_path="../../lib")
 module("boardssdp.py", base_path="../../lib")

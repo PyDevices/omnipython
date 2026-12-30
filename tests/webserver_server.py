@@ -14,7 +14,7 @@ it out. Prints ``ready`` once it listens.
 import sys
 import time
 
-import boardweb
+import httpserver
 import netsockets
 
 try:
@@ -59,13 +59,13 @@ def captive(req):
     req.reply("captive " + req.path, type="text/plain")
     if req.path == "/clear":
         # Reply first: clearing the last handler stops the server.
-        boardweb.server().captive(None)
+        httpserver.server().captive(None)
 
 
 def portal_control(req):
     import wifi_manager as wm
 
-    srv = boardweb.server()
+    srv = httpserver.server()
     if req.subpath == "/stop":
         portal._close_sockets()
         req.reply(str(portal.pending))
@@ -149,7 +149,7 @@ radio = _Radio()
 
 
 def captive_control(req):
-    srv = boardweb.server()
+    srv = httpserver.server()
     srv.captive(None if req.subpath == "/off" else captive)
     if req.subpath == "/alone":
         for route in list(srv.routes):
@@ -193,21 +193,21 @@ def check_fallback(port):
     netsockets.pool = Ports
     try:
         try:
-            boardweb.start(80, bind="127.0.0.1")
+            httpserver.start(80, bind="127.0.0.1")
         except OSError as e:
             assert e.args[0] == errno.EADDRINUSE, e
         else:
             raise AssertionError("an explicit port must fail if busy")
         assert tried == [80], tried
-        assert boardweb.server() is None
+        assert httpserver.server() is None
 
-        srv = boardweb.start(bind="127.0.0.1")
+        srv = httpserver.start(bind="127.0.0.1")
         assert tried == [80, 80, 8080], tried
         assert srv.port == 8080 and srv.url().endswith(":8080/")
-        assert boardweb.start() is srv
+        assert httpserver.start() is srv
     finally:
-        if boardweb.server() is not None:
-            boardweb.server().close()
+        if httpserver.server() is not None:
+            httpserver.server().close()
         netsockets.pool = pool
     say("port fallback checks passed")
 
@@ -231,16 +231,16 @@ def check_default_port_permission_error():
     netsockets.pool = Ports
     try:
         try:
-            boardweb.start(bind="127.0.0.1")
+            httpserver.start(bind="127.0.0.1")
         except OSError as e:
             assert e.args[0] == errno.EACCES, e
         else:
             raise AssertionError("a permission error must propagate")
         assert tried == [80], tried
-        assert boardweb.server() is None
+        assert httpserver.server() is None
     finally:
-        if boardweb.server() is not None:
-            boardweb.server().close()
+        if httpserver.server() is not None:
+            httpserver.server().close()
         netsockets.pool = pool
 
 
@@ -257,12 +257,12 @@ def check_accept(port):
     import socket
 
     # Drive the same poll callback in both interpreters without a timer.
-    on_connect = boardweb._on_connect
-    boardweb._on_connect = lambda *args: True
+    on_connect = httpserver._on_connect
+    httpserver._on_connect = lambda *args: True
     try:
-        srv = boardweb.Server(port, "127.0.0.1")
+        srv = httpserver.Server(port, "127.0.0.1")
     finally:
-        boardweb._on_connect = on_connect
+        httpserver._on_connect = on_connect
     listener = srv._listener
     client = socket.socket()
     try:
@@ -283,7 +283,7 @@ def check_accept(port):
             try:
                 chunk = client.recv(1024)
             except OSError as e:
-                if not boardweb.again(e):
+                if not httpserver.again(e):
                     raise
                 time.sleep(0.005)
                 continue
@@ -315,17 +315,17 @@ def main():
         check_fallback(port)
         return
     secs = int(sys.argv[2])
-    boardweb.start(port)
-    boardweb.route("/echo", echo, title="Echo <one>")
-    boardweb.route("/also", quiet, title="Also")
-    boardweb.route("/quiet", quiet)
-    boardweb.route("/captive", captive_control)
-    boardweb.route("/guard", guarded)
+    httpserver.start(port)
+    httpserver.route("/echo", echo, title="Echo <one>")
+    httpserver.route("/also", quiet, title="Also")
+    httpserver.route("/quiet", quiet)
+    httpserver.route("/captive", captive_control)
+    httpserver.route("/guard", guarded)
     from wifi_manager import _Setup
 
     global portal
     portal = _Setup(None, None, 5, False)
-    boardweb.route("/portal", portal_control)
+    httpserver.route("/portal", portal_control)
     say("ready")
     t0 = ticks_ms()
     while ticks_diff(ticks_ms(), t0) < secs * 1000:
@@ -338,7 +338,7 @@ def main():
                 sockets.remove(ws)
                 say("ws closed")
         time.sleep(0.005)
-    boardweb.server().close()
+    httpserver.server().close()
 
 
 main()

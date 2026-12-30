@@ -129,7 +129,7 @@ on its own Wi-Fi network. It returns the board's address, usually
 `192.168.4.1`. Use `wifi_manager.hotspot()` to get the name and password.
 
 To offer your own setup page to phones as they join, register `/setup` on
-`boardweb` before calling `wifi_manager.start_hotspot(captive=True)`.
+`httpserver` before calling `wifi_manager.start_hotspot(captive=True)`.
 Captive DNS and HTTP redirects direct phones to the page. On ESP32 the
 setup hotspot uses `192.0.2.1`, and stopping it restores the previous
 subnet. Captive mode raises if the route is missing or an access point is

@@ -96,7 +96,7 @@ import omip
 omip.install("wifi_manager")
 ```
 
-Install `omnipython` to use `boardweb`, `backends`, `inputevents`, `keycodes`,
+Install `omnipython` to use `httpserver`, `backends`, `inputevents`, `keycodes`,
 `avmp4mux`, `orientation`, `netsockets` and `boardssdp` as top-level imports.
 OmniPython 0.10.0rc33 is the first release that provides all eight.
 

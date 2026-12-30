@@ -27,7 +27,7 @@ if sys.implementation.name == "cpython":
     expected.sort()
 
 new_modules = ("backends", "inputevents", "keycodes", "avmp4mux", "orientation",
-               "netsockets", "boardssdp", "boardweb")
+               "netsockets", "boardssdp", "httpserver")
 assert omnipython.__file__.startswith(target), omnipython.__file__
 assert omnipython.__version__ == {version!r}
 assert dir(omnipython) == expected, dir(omnipython)

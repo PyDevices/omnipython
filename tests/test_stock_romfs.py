@@ -105,9 +105,9 @@ sys.path[:] = ["", ".frozen", "/rom", "/rom/lib", {str(target)!r}]
 import omnipython, omip
 from audiodev import auto, bytequeue, emulated_audio, endpoints, pump
 from displaydev import auto as display_auto, endpoints as display_endpoints
-import avmp4mux, backends, boardssdp, boardweb, inputevents, keycodes, netsockets, orientation
+import avmp4mux, backends, boardssdp, httpserver, inputevents, keycodes, netsockets, orientation
 for mod in (omnipython, omip, auto, bytequeue, emulated_audio, endpoints, pump,
-            display_auto, display_endpoints, avmp4mux, backends, boardssdp, boardweb,
+            display_auto, display_endpoints, avmp4mux, backends, boardssdp, httpserver,
             inputevents, keycodes, netsockets, orientation):
     assert mod.__file__.startswith("/rom/lib/"), mod.__file__
 assert dir(omnipython) == ["__class__", "__name__", "__dict__", "__file__", "__path__", "__version__"]

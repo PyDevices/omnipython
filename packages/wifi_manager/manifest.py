@@ -11,7 +11,7 @@ metadata(
 
 require("boarddev")
 require("multimer")
-require("omnipython-web")
+require("omnipython-web", version=">=0.11.0")
 
 # The optional LVGL setup screen uses appdev and lvgl.
 

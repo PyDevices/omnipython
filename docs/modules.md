@@ -4,8 +4,8 @@ The modules that are a single file rather than a package. `appdev.lvgl`
 sets up LVGL as it is imported, so it is described in [LVGL](guides/lvgl.md)
 instead.
 
-Use {py:meth}`boardweb.Server.captive` to answer requests that match no route.
-Use {py:meth}`boardweb.Request.authorize` to check a password before handling a
+Use {py:meth}`httpserver.Server.captive` to answer requests that match no route.
+Use {py:meth}`httpserver.Request.authorize` to check a password before handling a
 request.
 
 On CircuitPython builds without native SHA-1, WebSocket upgrades use
@@ -19,7 +19,7 @@ server files by hand, include that library to serve WebSockets.
 
 .. automodule:: boarddev
 
-.. automodule:: boardweb
+.. automodule:: httpserver
 
 .. autoclass:: endpointkit.Registry
    :members: device_setting, set_device_setting, discover, pair_device

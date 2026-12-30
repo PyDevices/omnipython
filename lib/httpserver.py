@@ -7,12 +7,12 @@
 A board runs one web server, on port 80 by default. Each service registers the
 path it answers under, and a browser needs only the board's address::
 
-    import boardweb
+    import httpserver
 
     def hello(req):
         req.reply("<h1>Hello</h1>")
 
-    boardweb.route("/hello", hello, title="Hello")
+    httpserver.route("/hello", hello, title="Hello")
 
 Now ``http://<the board's address>/hello/`` says hello, and
 ``http://<the board's address>/`` lists every service that gave a title
