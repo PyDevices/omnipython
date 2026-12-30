@@ -257,6 +257,66 @@ def configure_usb_device(peripherals_mod):
         nvs.commit()
 
 
+def configure_hosted_sdio(peripherals_mod):
+    """Save ESP-Hosted SDIO wiring before the coprocessor starts.
+
+    If Wi-Fi or Bluetooth has already started, reset to apply the change.
+
+    Args:
+        peripherals_mod: A board module whose optional `HOSTED_SDIO` is a
+            mapping of the slot and seven GPIOs, or ``"default"`` to clear the
+            override and use the firmware defaults.
+
+    Raises:
+        ValueError: The mapping's keys, slot, or GPIOs are invalid.
+    """
+    import sys
+
+    cfg = getattr(peripherals_mod, "HOSTED_SDIO", None)
+    if cfg is None or sys.implementation.name != "micropython" or sys.platform != "esp32":
+        return
+    import esp32
+
+    key = "hosted_sdio"
+    if cfg == "default":
+        nvs = esp32.NVS(_NVS_NAMESPACE)
+        try:
+            nvs.erase_key(key)
+        except OSError:  # no saved override
+            return
+        nvs.commit()
+        return
+
+    keys = ("slot", "clk", "cmd", "d0", "d1", "d2", "d3", "reset")
+    key_error = "HOSTED_SDIO requires exactly these keys: " + ", ".join(keys)
+    try:
+        if set(cfg.keys()) != set(keys):
+            raise ValueError(key_error)
+        fields = tuple(cfg[name] for name in keys)
+    except (AttributeError, KeyError, TypeError):
+        raise ValueError(key_error)
+    slot = fields[0]
+    if not isinstance(slot, int) or isinstance(slot, bool) or slot not in (0, 1):
+        raise ValueError("HOSTED_SDIO slot must be an integer, 0 or 1")
+    pins = fields[1:]
+    for name, pin in zip(keys[1:], pins):
+        if not isinstance(pin, int) or isinstance(pin, bool) or not 0 <= pin <= 54:
+            raise ValueError("HOSTED_SDIO " + name + " must be an integer GPIO in 0..54")
+    if len(set(pins)) != len(pins):
+        raise ValueError("HOSTED_SDIO GPIOs must be distinct")
+
+    value = bytes(fields)
+    nvs = esp32.NVS(_NVS_NAMESPACE)
+    buf = bytearray(8)
+    try:
+        if nvs.get_blob(key, buf) == len(buf) and bytes(buf) == value:
+            return
+    except OSError:  # missing or too large for the buffer
+        pass
+    nvs.set_blob(key, value)
+    nvs.commit()
+
+
 def bind_lazy(ns, peripherals_mod):
     """Install module ``__getattr__`` / ``__dir__`` on *ns* for lazy roles.
 
@@ -273,6 +333,7 @@ def bind_lazy(ns, peripherals_mod):
     ``ns[name]``, and further access hits the module dict (no ``__getattr__``).
     """
     configure_usb_device(peripherals_mod)
+    configure_hosted_sdio(peripherals_mod)
     light = getattr(peripherals_mod, "STATUS_LIGHT", None)
     if light is not None:
         status_light(light)

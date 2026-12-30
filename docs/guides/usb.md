@@ -63,8 +63,10 @@ can't do are in two tables: [USB support](../reference/usb-support.md), one sect
 
 Use a generic ESP32-P4 MicroPython image from
 [OmniPython firmware 2026.12.29.2](https://github.com/PyDevices/omnipython-builds/releases/tag/firmware-2026.12.29.2)
-or later with runtime USB routing. The dedicated `WIFI6_DEV_KIT_H2` and
-`P4X_EYE` compatibility images use their own USB routing.
+or later with runtime USB routing. The dedicated `WIFI6_DEV_KIT_H2` image
+and the `P4X_EYE` image supplied with older firmware use fixed USB routing.
+On an ESP32-P4X-EYE running a compatible generic `C6_WIFI` image, the board
+config selects high-speed mode.
 
 Check your board's USB wiring before choosing a mode. In your
 `board_peripherals.py`, set `USB_DEVICE_MODE` to one of these values.

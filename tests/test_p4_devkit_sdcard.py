@@ -25,6 +25,7 @@ if str(_TESTS) not in sys.path:
     sys.path.insert(0, str(_TESTS))
 import _env  # noqa: E402
 
+_EYE_PATH = "board_configs/busdisplay/spi/esp32-p4x-eye"
 _PATHS = (
     "board_configs/fbdisplay/esp32-p4-wifi6-dev-kit_kedei-5in-dsi",
     "board_configs/fbdisplay/esp32-p4-wifi6-dev-kit_lt8912b-hdmi",
@@ -34,7 +35,7 @@ _PATHS = (
     "board_configs/nodisplay/esp32-p4-eth",
     "board_configs/busdisplay/spi/esp32-p4-wifi6_pico-lcd-1.8_pico-audio",
     "board_configs/busdisplay/spi/esp32-p4-wifi6_pico-restouch-lcd-3.5",
-    "board_configs/busdisplay/spi/esp32-p4x-eye",
+    _EYE_PATH,
     "board_configs/fbdisplay/esp32-p4-wifi6-touch-lcd-4b",
     "board_configs/fbdisplay/esp32-p4-wifi6_lt8912b-hdmi",
 )
@@ -147,6 +148,27 @@ class P4SdcardTests(unittest.TestCase):
                 bp.sdcard()
             self.assertNotEqual(raised.exception.args[0], errno.EBUSY)
             self.assertEqual(raised.exception.args[0], 263)
+
+    def test_eye_passes_sd_electrical_settings_and_retries_legacy_constructor(self):
+        card = object()
+        base = {"slot": 0, "width": 4, "freq": 40_000_000}
+        modern = dict(base, drive_strength=2, power_pin=46)
+
+        def legacy_sdcard(*, slot, width, freq):
+            return card
+
+        for supports_options in (True, False):
+            with self.subTest(supports_options=supports_options):
+                modules = Slot().modules()
+                constructor = mock.Mock(return_value=card, side_effect=None if supports_options else legacy_sdcard)
+                modules["machine"].SDCard = constructor
+                bp = _load(_EYE_PATH, modules)
+                with mock.patch.dict(sys.modules, modules), mock.patch.object(time, "sleep_ms", lambda ms: None, create=True):
+                    self.assertIs(bp.sdcard(), card)
+                expected = [mock.call(**modern)]
+                if not supports_options:
+                    expected.append(mock.call(**base))
+                self.assertEqual(constructor.call_args_list, expected)
 
 
 if __name__ == "__main__":

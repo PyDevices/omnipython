@@ -5,7 +5,7 @@
 # The esp32-p4x-eye board package: what mip.install("esp32-p4x-eye") brings.
 metadata(
     description="Espressif ESP32-P4X-EYE: ST7789 240x240 SPI, rotary knob and three buttons (MicroPython)",
-    version="0.1.0",
+    version="0.1.1",
 )
 
 require("omnipython")

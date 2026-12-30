@@ -151,6 +151,7 @@ def load_board_config():
         bp = None
 
     boarddev.configure_usb_device(bp)
+    boarddev.configure_hosted_sdio(bp)
 
     password = boarddev.env_get("OMNIPYTHON_REMOTE_PASSWORD")
     if not password:
