@@ -825,8 +825,7 @@ class Server:
         return (
             '<!DOCTYPE html><html><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            "<title>%s</title><style>body{font-family:sans-serif;margin:2em}"
-            "li{margin:.6em 0;font-size:1.2em}</style></head><body><h1>%s</h1><ul>%s</ul></body></html>"
+            "<title>%s</title></head><body><h1>%s</h1><ul>%s</ul></body></html>"
             % (name, name, items or "<li>Nothing is served yet.</li>")
         )
 
