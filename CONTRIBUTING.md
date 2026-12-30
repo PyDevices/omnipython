@@ -210,6 +210,21 @@ One published GitHub Release named `vX.Y.Z` publishes every artifact generated
 from this repository with version `X.Y.Z`. `VERSION` must already contain that
 same version.
 
+### Dependency floors
+
+Edit [the dependency floors](requirements/dependency-floors.json), then run
+`python tools/dependency_floors.py` to refresh desktop requirements, CI
+requirements, pdwidgets metadata and the install commands. Include those
+changes in your pull request. Run `python tools/dependency_floors.py --check`
+to check that each copy agrees.
+
+In **Prepare release**, you can pass a JSON object such as
+`{"omnipython-pygraphics": "0.4.1"}` in the optional **floors** field. The
+release pull request includes the new floors and their generated copies for
+review. The `omnipython` key covers the core install examples, while
+`pdwidgets-core` sets the minimum OmniPython version in the pdwidgets wheel.
+The package versions still follow their own release workflows.
+
 ### Generated products
 
 Exactly two PyPI distributions build from this repository, both assembled
