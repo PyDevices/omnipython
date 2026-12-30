@@ -21,6 +21,7 @@ import _env  # noqa: E402  (lib/ and drivers/ on the path)
 if str(_env.ROOT / "drivers" / "display") not in sys.path:
     sys.path.insert(0, str(_env.ROOT / "drivers" / "display"))
 
+import appdev  # noqa: E402
 import lt8912b  # noqa: E402
 
 CONFIG = _env.ROOT / "board_configs" / "fbdisplay" / "esp32-p4-wifi6_lt8912b-hdmi" / "board_config.py"
@@ -74,6 +75,30 @@ class HdmiConfigBrowserTests(unittest.TestCase):
         with mock.patch.dict(sys.modules, modules), contextlib.redirect_stdout(out):
             exec(compile(source, str(CONFIG), "exec"), config.__dict__)
         return config, out.getvalue()
+
+    def test_devkit_import_saves_an_explicit_usb_route_once(self):
+        devkit = CONFIG.parent.with_name("esp32-p4-wifi6-dev-kit_lt8912b-hdmi")
+        peripherals = self.modules["board_peripherals"]
+        peripherals.USB_DEVICE_MODE = "full-phy0"
+        peripherals.load_peripherals = mock.Mock()
+        self.modules["machine"].I2C = mock.Mock()
+        nvs = mock.Mock()
+        nvs.get_i32.side_effect = OSError()
+        self.modules["esp32"] = types.SimpleNamespace(NVS=mock.Mock(return_value=nvs))
+
+        with (
+            mock.patch.dict(sys.modules, self.modules),
+            mock.patch.object(sys, "path", [str(devkit), *sys.path]),
+            mock.patch.object(sys.implementation, "name", "micropython"),
+            mock.patch.object(sys, "platform", "esp32"),
+        ):
+            sys.modules.pop("board_config", None)
+            config = appdev.load_board_config()
+
+        self.assertEqual(Path(config.__file__), devkit / "board_config.py")
+        nvs.set_i32.assert_called_once_with("usb_mode", 2)
+        nvs.commit.assert_called_once_with()
+        peripherals.load_peripherals.assert_not_called()
 
     def test_default_is_unplugged(self):
         self.assertIn('\nBROWSER = "unplugged"\n', CONFIG.read_text())

@@ -24,6 +24,10 @@ def status_light(light: dict[str, Any]) -> dict[str, Any]:
     """Set the board's light once and return its wiring for `STATUS_LIGHT`."""
     ...
 
+def configure_usb_device(peripherals_mod: ModuleType | None) -> None:
+    """Save the ESP32-P4 USB device route for the next boot."""
+    ...
+
 def bind_lazy(ns: dict[str, Any], peripherals_mod: ModuleType) -> None:
     """Install module `__getattr__` / `__dir__` on `ns` for lazy roles."""
     ...

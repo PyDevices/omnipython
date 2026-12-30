@@ -5,11 +5,12 @@ A board config for Espressif's ESP32-P4X-EYE camera board: an ESP32-P4 with a
 microSD slot, a PDM microphone, a QMA6100P accelerometer, a flash LED and an
 ESP32-C6 for Wi-Fi.
 
-It needs MicroPython firmware built for this board, so that ESP-Hosted uses
-the C6's own pins and the OV2710's driver is in: the `P4X_EYE` variant in
-[omnipython-builds' boards table](https://github.com/PyDevices/omnipython-builds/blob/main/docs/reference/boards.md),
-with `--modules all,vision` for the camera, the H.264 encoder and the
-detectors.
+Use the dedicated `ESP32_GENERIC_P4-P4X_EYE` firmware in the 16 MB
+layout. It brings up the ESP32-C6 on the EYE's SDIO and reset pins.
+For a local build, use `--variant P4X_EYE` and `--modules all,vision`
+for the OV2710 camera, H.264 encoder and detectors. The released
+filesystem starts at `0x9c0000`. Copy out your files before upgrading
+from firmware that put it at `0x930000`.
 
 ## Install
 
