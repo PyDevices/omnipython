@@ -39,7 +39,7 @@
       "latest"
     ]
   ],
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Espressif ESP32-P4X-EYE: ST7789 240x240 SPI, rotary knob and three buttons (MicroPython)",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }

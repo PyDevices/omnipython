@@ -57,7 +57,12 @@ def log(source, message, exc=None, quiet=False, trace=False):
     """
     hook = _log_hook
     if hook is not None:
-        me = _thread_id()
+        try:
+            import _thread
+
+            me = _thread.get_ident()
+        except (ImportError, AttributeError):  # an interpreter without threads
+            me = 0
         if me not in _hook_threads:
             _hook_threads.append(me)
             try:
@@ -77,15 +82,6 @@ def log(source, message, exc=None, quiet=False, trace=False):
     if trace:
         _print_trace(exc)
     print("%s: %s %r" % (source, message, exc))
-
-
-def _thread_id():
-    try:
-        import _thread
-
-        return _thread.get_ident()
-    except (ImportError, AttributeError):  # an interpreter without threads
-        return 0
 
 
 def _print_trace(exc):
@@ -131,29 +127,32 @@ def pin(ident):
             return ident
         if isinstance(ident, (int, str)):
             return machine.Pin(ident)
-        raise TypeError("a pin is a number, a name or a machine.Pin, not %r" % (ident,))
-    import board
-    import microcontroller
+        kind = "machine"
+    else:
+        import board
+        import microcontroller
 
-    if isinstance(ident, microcontroller.Pin):
-        return ident
-    if isinstance(ident, int):
-        # CircuitPython names a GPIO "GPIO11"; Blinka's RP2040 bridges name it "GP11".
-        for name in ("GPIO%d" % ident, "GP%d" % ident):
-            found = getattr(microcontroller.pin, name, None)
-            if found is not None:
-                return found
-        raise ValueError("no pin GPIO%d on this board; pass a name from board or microcontroller.pin" % ident)
-    if isinstance(ident, str):
-        found = getattr(board, ident, None) or getattr(microcontroller.pin, ident, None)
-        if found is None:
-            raise ValueError("no pin named %s in board or microcontroller.pin" % ident)
-        return found
-    # machine.Pin from the CircuitPython shim carries its own pin as .id.
-    inner = getattr(ident, "id", None)
-    if isinstance(inner, microcontroller.Pin):
-        return inner
-    raise TypeError("a pin is a number, a name or a microcontroller.Pin, not %r" % (ident,))
+        if isinstance(ident, microcontroller.Pin):
+            return ident
+        tail = "board or microcontroller.pin"
+        if isinstance(ident, int):
+            # CircuitPython names a GPIO "GPIO11"; Blinka's RP2040 bridges name it "GP11".
+            for name in ("GPIO%d" % ident, "GP%d" % ident):
+                found = getattr(microcontroller.pin, name, None)
+                if found is not None:
+                    return found
+            raise ValueError("no pin GPIO%d on this board; pass a name from " % ident + tail)
+        if isinstance(ident, str):
+            found = getattr(board, ident, None) or getattr(microcontroller.pin, ident, None)
+            if found is None:
+                raise ValueError("no pin named %s in " % ident + tail)
+            return found
+        # machine.Pin from the CircuitPython shim carries its own pin as .id.
+        inner = getattr(ident, "id", None)
+        if isinstance(inner, microcontroller.Pin):
+            return inner
+        kind = "microcontroller"
+    raise TypeError("a pin is a number, a name or a %s.Pin, not %r" % (kind, ident))
 
 
 def status_light(light):
@@ -180,56 +179,48 @@ def status_light(light):
         if sys.platform in _BROWSERS or sys.platform.startswith(_DESKTOPS):
             return light
         if sys.implementation.name == "micropython":
-            _mp_status_light(light)
+            from machine import Pin
+
+            pin_id = light["pin"]
+            power = light.get("power")
+            kind = light["kind"]
+            if kind == "neopixel":
+                from neopixel import NeoPixel
+
+                if power is not None:
+                    Pin(power, Pin.OUT, value=1)
+                pixel = NeoPixel(Pin(pin_id, Pin.OUT), 1)
+                pixel[0] = (6, 0, 10)
+                pixel.write()
+            elif kind == "led":
+                from machine import PWM
+
+                if power is not None:
+                    Pin(power, Pin.OUT, value=1)
+                if hasattr(PWM, "duty_u16"):
+                    PWM(Pin(pin_id), freq=1000, duty_u16=32768)
+                else:
+                    PWM(Pin(pin_id), freq=1000, duty=512)
         elif sys.implementation.name == "circuitpython" and light["kind"] == "neopixel":
-            _cp_status_pixel(light)
+            # Releasing a power pin would switch the pixel off again, and keeping it
+            # would block user code, so a pixel behind a power pin stays dark here.
+            if light.get("power") is None:
+                import board
+                from digitalio import DigitalInOut
+                from neopixel_write import neopixel_write
+
+                data = DigitalInOut(getattr(board, light["pin"]))
+                try:
+                    data.switch_to_output(value=False)
+                    neopixel_write(data, bytearray((0, 6, 10)))  # green, red, blue
+                finally:
+                    data.deinit()
     except ImportError as exc:
         # The firmware may omit the driver; the board still loads.
         log("boarddev", "No driver for the status light.", exc, quiet=True)
     except Exception as exc:
         log("boarddev", "Could not set the status light on pin %r." % (light.get("pin"),), exc)
     return light
-
-
-def _mp_status_light(light):
-    from machine import Pin
-
-    pin = light["pin"]
-    power = light.get("power")
-    if light["kind"] == "neopixel":
-        from neopixel import NeoPixel
-
-        if power is not None:
-            Pin(power, Pin.OUT, value=1)
-        pixel = NeoPixel(Pin(pin, Pin.OUT), 1)
-        pixel[0] = (6, 0, 10)
-        pixel.write()
-    elif light["kind"] == "led":
-        from machine import PWM
-
-        if power is not None:
-            Pin(power, Pin.OUT, value=1)
-        if hasattr(PWM, "duty_u16"):
-            PWM(Pin(pin), freq=1000, duty_u16=32768)
-        else:
-            PWM(Pin(pin), freq=1000, duty=512)
-
-
-def _cp_status_pixel(light):
-    import board
-    from digitalio import DigitalInOut
-    from neopixel_write import neopixel_write
-
-    # Releasing a power pin would switch the pixel off again, and keeping it
-    # would block user code, so a pixel behind a power pin stays dark here.
-    if light.get("power") is not None:
-        return
-    data = DigitalInOut(getattr(board, light["pin"]))
-    try:
-        data.switch_to_output(value=False)
-        neopixel_write(data, bytearray((0, 6, 10)))  # green, red, blue
-    finally:
-        data.deinit()
 
 
 def configure_usb_device(peripherals_mod):
@@ -257,6 +248,62 @@ def configure_usb_device(peripherals_mod):
         nvs.commit()
 
 
+def configure_hosted_sdio(peripherals_mod):
+    """Save ESP-Hosted SDIO wiring before the coprocessor starts.
+
+    If Wi-Fi or Bluetooth has already started, reset to apply the change.
+
+    Args:
+        peripherals_mod: A board module whose optional `HOSTED_SDIO` is a
+            mapping of the slot and seven GPIOs, or ``"default"`` to clear the
+            override and use the firmware defaults.
+
+    Raises:
+        ValueError: The mapping's keys, slot, or GPIOs are invalid.
+    """
+    import sys
+
+    cfg = getattr(peripherals_mod, "HOSTED_SDIO", None)
+    if cfg is None or sys.implementation.name != "micropython" or sys.platform != "esp32":
+        return
+    vals = None
+    if cfg != "default":
+        vals = bytearray(8)
+        try:
+            if len(cfg) != 8:
+                raise ValueError
+            for i, name in enumerate("slot clk cmd d0 d1 d2 d3 reset".split()):
+                v = cfg[name]
+                if type(v) is not int or v < 0 or v > (1 if i == 0 else 54):
+                    raise ValueError
+                vals[i] = v
+            if len(set(vals[1:])) != 7:
+                raise ValueError
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("invalid HOSTED_SDIO")
+    import esp32
+
+    key = "hosted_sdio"
+    nvs = esp32.NVS(_NVS_NAMESPACE)
+    if vals is None:
+        try:
+            nvs.erase_key(key)
+        except OSError as exc:
+            if exc.args and exc.args[0] == -0x1102:  # ESP_ERR_NVS_NOT_FOUND
+                return
+            raise
+    else:
+        buf = bytearray(8)
+        try:
+            if nvs.get_blob(key, buf) == 8 and buf == vals:
+                return
+        except OSError as exc:
+            if not exc.args or exc.args[0] not in (-0x1102, -0x110c):
+                raise
+        nvs.set_blob(key, bytes(vals))
+    nvs.commit()
+
+
 def bind_lazy(ns, peripherals_mod):
     """Install module ``__getattr__`` / ``__dir__`` on *ns* for lazy roles.
 
@@ -273,6 +320,7 @@ def bind_lazy(ns, peripherals_mod):
     ``ns[name]``, and further access hits the module dict (no ``__getattr__``).
     """
     configure_usb_device(peripherals_mod)
+    configure_hosted_sdio(peripherals_mod)
     light = getattr(peripherals_mod, "STATUS_LIGHT", None)
     if light is not None:
         status_light(light)
@@ -349,9 +397,9 @@ def withdraw_role(peripherals_mod, name, reason):
 
     config = sys.modules.get("board_config")
     handed_out = config.__dict__.pop(name, None) if config is not None else None
-    peripherals_mod.PERIPHERALS = frozenset(peripherals_mod.PERIPHERALS) - frozenset((name,))
+    peripherals_mod.PERIPHERALS = frozenset(peripherals_mod.PERIPHERALS) - {name}
     if config is not None and hasattr(config, "PERIPHERALS"):
-        config.PERIPHERALS = frozenset(config.PERIPHERALS) - frozenset((name,))
+        config.PERIPHERALS = frozenset(config.PERIPHERALS) - {name}
     setattr(peripherals_mod, name, withdrawn)
     if handed_out is not None and hasattr(handed_out, "irq"):
         handed_out.irq(handler=None)
@@ -420,12 +468,12 @@ def replace_role(peripherals_mod, name, role):
         targets.append(config)
     for mod in targets:
         setattr(mod, name, role)
-        for listing in ("PERIPHERALS", "FACTORY_ROLES"):
+        for listing in "PERIPHERALS FACTORY_ROLES".split():
             names = getattr(mod, listing, None)
             if names is None and listing == "FACTORY_ROLES" and mod is peripherals_mod:
                 names = frozenset()
             if names is not None and name not in names:
-                setattr(mod, listing, frozenset(names) | frozenset((name,)))
+                setattr(mod, listing, frozenset(names) | {name})
         if cap_name is not None:
             setattr(mod, cap_name, cap)
 
@@ -549,9 +597,9 @@ def env_bool(name, default=False):
     if raw is None:
         return bool(default)
     text = str(raw).strip().lower()
-    if text in ("1", "true", "yes", "on"):
+    if text in "1 true yes on".split():
         return True
-    if text in ("0", "false", "no", "off"):
+    if text in "0 false no off".split():
         return False
     return bool(default)
 
@@ -566,31 +614,27 @@ def env_get(name, default=None):
     ``[table]``. A line it can't read is logged by number and skipped.
     """
     raw = _env_raw(name)
-    if raw is None:
-        return default
-    return raw
+    return default if raw is None else raw
+
+
+def _env_num(name, default, cast):
+    raw = _env_raw(name)
+    if raw is not None:
+        try:
+            return cast(str(raw).strip())
+        except (TypeError, ValueError):
+            pass
+    return cast(default)
 
 
 def env_int(name, default=0):
     """Read an integer environment variable portably (honors ``env_set`` overrides)."""
-    raw = _env_raw(name)
-    if raw is None:
-        return int(default)
-    try:
-        return int(str(raw).strip())
-    except (TypeError, ValueError):
-        return int(default)
+    return _env_num(name, default, int)
 
 
 def env_float(name, default=0.0):
     """Read a floating-point environment variable portably."""
-    raw = _env_raw(name)
-    if raw is None:
-        return float(default)
-    try:
-        return float(str(raw).strip())
-    except (TypeError, ValueError):
-        return float(default)
+    return _env_num(name, default, float)
 
 
 def _env_raw(name):
@@ -629,7 +673,7 @@ _SPACE = " \t\r\v\f"
 _SPACE_BYTES = b" \t\r\v\f"
 _HEX = "0123456789abcdefABCDEF"
 # sys.platform on the ports that mount the flash drive at /flash and leave / empty.
-_FLASH_PORTS = ("pyboard", "mimxrt", "nrf", "alif", "renesas-ra", "zephyr", "WiPy")
+_FLASH_PORTS = "pyboard mimxrt nrf alif renesas-ra zephyr WiPy".split()
 _bad_lines = set()  # (path, line number) already logged this boot
 
 
@@ -642,13 +686,6 @@ def _drive(platform=None):
 
 def _settings_path(platform=None):
     return _drive(platform) + "/settings.toml"
-
-
-def _settings_bad(path, number, message):
-    # A password may be on the line, so the log gets the number and no text.
-    if (path, number) not in _bad_lines:
-        _bad_lines.add((path, number))
-        log("boarddev", message % (path, number))
 
 
 def _settings_get(key):
@@ -671,11 +708,14 @@ def _settings_get(key):
                             value = _toml_value(rest[1:].decode())
                         except UnicodeError:
                             value = None
-                        if value is None:
-                            _settings_bad(path, number, "%s line %d has a value that can't be read.")
+                        if value is None and (path, number) not in _bad_lines:
+                            # A password may be on the line, so the log gets the number and no text.
+                            _bad_lines.add((path, number))
+                            log("boarddev", "%s line %d has a value that can't be read." % (path, number))
                         return value
-                if b"=" not in text:
-                    _settings_bad(path, number, "%s line %d isn't a KEY = value line.")
+                if b"=" not in text and (path, number) not in _bad_lines:
+                    _bad_lines.add((path, number))
+                    log("boarddev", "%s line %d isn't a KEY = value line." % (path, number))
     except Exception as exc:
         if (not exc.args or exc.args[0] not in _ENOENT) and (path, 0) not in _bad_lines:  # no file: nothing set
             _bad_lines.add((path, 0))
@@ -716,12 +756,16 @@ def _toml_value(text):
             elif c in "uU":
                 count = 4 if c == "u" else 8
                 digits = text[i:i + count]
-                if len(digits) < count or [d for d in digits if d not in _HEX]:
+                if len(digits) < count:
                     return None
+                for d in digits:
+                    if d not in _HEX:
+                        return None
                 i += count
-                if int(digits, 16) >= 0x110000:
+                code = int(digits, 16)
+                if code >= 0x110000:
                     return None
-                c = chr(int(digits, 16))
+                c = chr(code)
         out.append(c)
     return None  # the closing quote is missing
 
@@ -744,7 +788,7 @@ NAME_MAX = 20
 _NVS_NAMESPACE = "omnipython"
 _NVS_KEY = "board_name"
 _NAME_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"
-_DESKTOPS = ("linux", "darwin", "win32", "cygwin", "freebsd", "openbsd", "netbsd")
+_DESKTOPS = tuple("linux darwin win32 cygwin freebsd openbsd netbsd".split())
 _BROWSERS = ("webassembly", "emscripten")
 _GET = object()  # name() with no argument
 _random_name = None  # a browser's, made once per page load
@@ -814,17 +858,18 @@ def name(new=_GET):
 
 def check_name(text):
     """Raise `ValueError` unless ``text`` can be a board's name (see `name`)."""
+    p = "a board name "
     if not isinstance(text, str):
-        raise ValueError("a board name is a string, not %r" % (text,))
+        raise ValueError(p + "is a string, not %r" % (text,))
     if not text:
-        raise ValueError("a board name can't be empty")
+        raise ValueError(p + "can't be empty")
     if len(text) > NAME_MAX:
-        raise ValueError("a board name is at most %d characters: %r has %d" % (NAME_MAX, text, len(text)))
+        raise ValueError(p + "is at most %d characters: %r has %d" % (NAME_MAX, text, len(text)))
     for c in text:
         if c not in _NAME_CHARS:
-            raise ValueError("a board name holds only letters, digits and hyphens: %r has %r" % (text, c))
+            raise ValueError(p + "holds only letters, digits and hyphens: %r has %r" % (text, c))
     if text[0] == "-" or text[-1] == "-":
-        raise ValueError("a board name can't start or end with a hyphen: %r" % (text,))
+        raise ValueError(p + "can't start or end with a hyphen: %r" % (text,))
 
 
 def _name_store(impl, platform):
@@ -879,7 +924,7 @@ def _name_read(store):
 
     try:
         with open(_name_file()) as f:
-            return json.load(f).get("board_name") or None
+            return json.load(f).get(_NVS_KEY) or None
     except OSError as exc:
         if not exc.args or exc.args[0] not in _ENOENT:  # no saved name yet
             log("boarddev", "Reading the saved board name failed.", exc, quiet=True)
@@ -927,7 +972,7 @@ def _name_write(store, new):
                 log("boarddev", "Removing the saved board name failed.", exc, quiet=True)
         return
     with open(path, "w") as f:
-        json.dump({"board_name": new}, f)
+        json.dump({_NVS_KEY: new}, f)
 
 
 def _toml_write(path, key, value):
@@ -965,74 +1010,64 @@ def _toml_write(path, key, value):
 
 
 def _name_default(impl, platform):
-    if platform in _BROWSERS:
-        return _name_random()
+    global _random_name
     if platform.startswith(_DESKTOPS):  # CircuitPython's unix port too: no microcontroller module
-        return _computer_name() or _name_random()
+        text = None
+        try:
+            import socket
+
+            text = socket.gethostname()
+        except (ImportError, AttributeError, OSError):
+            pass
+        if not text:
+            # MicroPython's unix and Windows ports have no gethostname().
+            text = env_get("COMPUTERNAME") or env_get("HOSTNAME")
+        if not text:
+            for path in ("/proc/sys/kernel/hostname", "/etc/hostname"):
+                try:
+                    with open(path) as f:
+                        text = f.read().strip()
+                except OSError:
+                    continue
+                if text:
+                    break
+        if text:
+            return text.split(".")[0]
+    if platform in _BROWSERS or platform.startswith(_DESKTOPS):
+        if _random_name is None:
+            import random
+
+            _random_name = NAME_PREFIX + "%06x" % random.getrandbits(24)
+        return _random_name
     if platform == "android":
-        return _name_from_id(_android_id())
-    if impl == "circuitpython":
+        # The phone's ANDROID_ID as bytes: the same on every start, different on each phone.
+        from jnius import autoclass
+
+        activity = autoclass("org.kivy.android.PythonActivity").mActivity
+        secure = autoclass("android.provider.Settings$Secure")
+        uid = bytes.fromhex(str(secure.getString(activity.getContentResolver(), secure.ANDROID_ID)))
+    elif impl == "circuitpython":
         import microcontroller
 
-        return _name_from_id(microcontroller.cpu.uid)
-    if platform == "esp32":
-        # On a chip with an 802.15.4 radio (C6, H2, S31) unique_id() is the
-        # 8-byte EUI-64 cut to six bytes, ending ff:fe and one byte of the
-        # MAC, so boards from one batch would share a name. The station's MAC
-        # is the base MAC, which is unique_id() on every other ESP32.
-        if has_role("wlan"):
+        uid = microcontroller.cpu.uid
+    else:
+        uid = None
+        if platform == "esp32" and has_role("wlan"):
+            # On a chip with an 802.15.4 radio (C6, H2, S31) unique_id() is the
+            # 8-byte EUI-64 cut to six bytes, ending ff:fe and one byte of the
+            # MAC, so boards from one batch would share a name. The station's MAC
+            # is the base MAC, which is unique_id() on every other ESP32.
             try:
                 import network
 
-                return _name_from_id(network.WLAN(network.STA_IF).config("mac"))
+                uid = network.WLAN(network.STA_IF).config("mac")
             except (ImportError, AttributeError, OSError, RuntimeError):
                 pass  # the firmware may support a radio this board doesn't have
-    import machine
+        if uid is None:
+            import machine
 
-    return _name_from_id(machine.unique_id())
-
-
-def _android_id():
-    """The phone's ANDROID_ID as bytes: the same on every start, different on each phone."""
-    from jnius import autoclass
-
-    activity = autoclass("org.kivy.android.PythonActivity").mActivity
-    secure = autoclass("android.provider.Settings$Secure")
-    return bytes.fromhex(str(secure.getString(activity.getContentResolver(), secure.ANDROID_ID)))
-
-
-def _name_from_id(uid):
-    return NAME_PREFIX + "".join("%02x" % b for b in bytes(uid)[-3:])
-
-
-def _name_random():
-    global _random_name
-    if _random_name is None:
-        import random
-
-        _random_name = NAME_PREFIX + "%06x" % random.getrandbits(24)
-    return _random_name
-
-
-def _computer_name():
-    """The computer's name without its domain, or None where it can't be read."""
-    text = None
-    try:
-        import socket
-
-        text = socket.gethostname()
-    except (ImportError, AttributeError, OSError):
-        pass
-    if not text:
-        # MicroPython's unix and Windows ports have no gethostname().
-        text = env_get("COMPUTERNAME") or env_get("HOSTNAME")
-    if not text:
-        for path in ("/proc/sys/kernel/hostname", "/etc/hostname"):
-            try:
-                with open(path) as f:
-                    text = f.read().strip()
-            except OSError:
-                continue
-            if text:
-                break
-    return text.split(".")[0] if text else None
+            uid = machine.unique_id()
+    out = NAME_PREFIX
+    for b in bytes(uid)[-3:]:
+        out += "%02x" % b
+    return out

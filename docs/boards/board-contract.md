@@ -232,6 +232,31 @@ A board may replace `load_peripherals` and skip `boarddev` entirely.
 
 There is **no** separate `board_hardware` module.
 
+### ESP32-P4 startup settings
+
+Declare these optional settings in `board_peripherals.py` when your
+MicroPython board uses a generic ESP32-P4 image with runtime routing.
+
+- `USB_DEVICE_MODE` selects the USB device route for the next boot. See
+  [USB device port selection](../guides/usb.md#choose-the-usb-device-port-on-a-generic-esp32-p4)
+  for the available values.
+- `HOSTED_SDIO` supplies the ESP-Hosted SDIO wiring as a mapping with exactly
+  these keys: `slot`, `clk`, `cmd`, `d0`, `d1`, `d2`, `d3`, and `reset`.
+  Use slot 0 or 1 and seven distinct integer GPIO numbers from 0 through 54.
+  Use `"default"` to clear the saved override and use the firmware defaults.
+
+`boarddev.bind_lazy()` saves both settings to NVS when you import
+`board_config`. The `appdev` browser-display fallback also saves them
+before it starts the network. If your setup loads `board_peripherals`
+directly, pass it to `boarddev.configure_usb_device()` and
+`boarddev.configure_hosted_sdio()`. Omitting a setting preserves its saved
+value.
+
+Save the SDIO wiring before Wi-Fi or Bluetooth starts so firmware can read it
+on that boot. If either has already started, reset once after saving the
+wiring. If Wi-Fi fails to initialize after the first save, reset once and
+try again.
+
 ### Onboard status light
 
 If a board declares `STATUS_LIGHT`, importing `board_peripherals` directly

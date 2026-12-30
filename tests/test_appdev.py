@@ -5,6 +5,9 @@
 
 import sys
 import unittest
+from types import ModuleType
+from unittest import mock
+
 import _env
 import inputevents
 import keycodes
@@ -19,6 +22,7 @@ from appdev import (
     TouchGrid,
     JoyMap,
 )
+from appdev.app import load_board_config
 
 
 class _FakeDisplay:
@@ -106,6 +110,41 @@ class TestAppLifecycle(unittest.TestCase):
         self.assertIsNotNone(app.joystick_dev)
         self.assertEqual(len(app.devices), 5)
         app._perform_teardown()
+
+    def test_remote_display_saves_hosted_sdio_before_network(self):
+        peripherals = ModuleType("board_peripherals")
+        peripherals.HOSTED_SDIO = {
+            "slot": 1, "clk": 28, "cmd": 27, "d0": 29, "d1": 30,
+            "d2": 31, "d3": 32, "reset": 9,
+        }
+        esp32 = ModuleType("esp32")
+        nvs = mock.Mock()
+        nvs.get_blob.side_effect = OSError(-0x1102, "ESP_ERR_NVS_NOT_FOUND")
+        esp32.NVS = mock.Mock(return_value=nvs)
+        remote = ModuleType("displaydev.remotedisplay")
+        remote.RemoteDisplay = mock.Mock()
+
+        def check_network_start():
+            esp32.NVS.assert_called_once_with("omnipython")
+            nvs.set_blob.assert_called_once_with("hosted_sdio", bytes((1, 28, 27, 29, 30, 31, 32, 9)))
+            nvs.commit.assert_called_once_with()
+
+        with (
+            mock.patch.dict(sys.modules, {
+                "board_config": None,
+                "board_peripherals": peripherals,
+                "esp32": esp32,
+                "displaydev.remotedisplay": remote,
+            }),
+            mock.patch.object(sys.implementation, "name", "micropython"),
+            mock.patch.object(sys, "platform", "esp32"),
+            mock.patch("boarddev.env_get", return_value="test-password"),
+            mock.patch("appdev.app._ensure_network", side_effect=check_network_start) as ensure_network,
+        ):
+            cfg = load_board_config()
+
+        ensure_network.assert_called_once_with()
+        self.assertIs(cfg.display_drv, remote.RemoteDisplay.return_value)
 
     def test_before_quit_and_display_quit_order(self):
         order = []

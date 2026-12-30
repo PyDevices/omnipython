@@ -66,7 +66,9 @@ class _FallbackConfig:
         return value
 
     def __dir__(self):
-        names = [n for n in self.__dict__ if n != "_lazy_ns"]
+        names = list(self.__dict__)
+        if "_lazy_ns" in names:
+            names.remove("_lazy_ns")
         getter = self._lazy_ns.get("__dir__")
         if getter is not None:
             for name in getter():
@@ -151,6 +153,7 @@ def load_board_config():
         bp = None
 
     boarddev.configure_usb_device(bp)
+    boarddev.configure_hosted_sdio(bp)
 
     password = boarddev.env_get("OMNIPYTHON_REMOTE_PASSWORD")
     if not password:
@@ -397,7 +400,9 @@ class App:
         if self._service_timer is not None:
             out.append(self._service_timer)
         out.extend(self._refresh_timers)
-        out.extend(t for t in self._subscriptions if t.running)
+        for t in self._subscriptions:
+            if t.running:
+                out.append(t)
         return tuple(out)
 
     # -- displays and devices ---------------------------------------------

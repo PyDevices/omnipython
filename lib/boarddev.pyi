@@ -28,6 +28,10 @@ def configure_usb_device(peripherals_mod: ModuleType | None) -> None:
     """Save the ESP32-P4 USB device route for the next boot."""
     ...
 
+def configure_hosted_sdio(peripherals_mod: ModuleType | None) -> None:
+    """Save ESP-Hosted SDIO wiring before the coprocessor starts."""
+    ...
+
 def bind_lazy(ns: dict[str, Any], peripherals_mod: ModuleType) -> None:
     """Install module `__getattr__` / `__dir__` on `ns` for lazy roles."""
     ...
