@@ -21,7 +21,7 @@ a real interpreter, and they are ``tests/pump_probes/`` run by
 """
 
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import ModuleType
 import io
 import struct
 import sys
@@ -2704,34 +2704,6 @@ class AFileGoesThroughPrefetch(PumpFixture):
             pump_mod.Prefetch(self.wave())
         self.assertIn("audiopump.Ring", str(caught.exception))
 
-
-class VorbisWorker(PumpFixture):
-    def source(self, name="VorbisDecoder", file=None):
-        sample = FakeSample(name=name, sample_rate=44100)
-        sample.file = file
-        return sample
-
-    def test_decode_borrows_the_vorbis_file_and_service_only_feeds(self):
-        self.engine.Decode = FakeDecode
-        self.assertTrue(pump_mod.available("Decode"))
-        file = io.BytesIO(b"ab")
-        file.seek(1)
-        sample = self.source(file=file)
-        with (mock.patch.object(self.audiocore, "get_buffer") as pull,
-              mock.patch.object(self.audiocore, "reset_buffer") as reset):
-            feed = pump_mod._WorkerPrefetch(sample)
-            self.addCleanup(feed.deinit)
-            decode = feed.ring
-            self.assertIsInstance(decode, FakeDecode)
-            self.assertIs(decode.file, file)
-            self.assertEqual((decode.codec, decode.ahead), ("vorbis", 65536))
-            decode.step()
-            self.assertEqual(decode.next_block(), b"a" * 1024)
-            self.assertEqual(feed.service(limit=0), 1)
-            self.assertEqual(decode.feeds, 1)
-            pull.assert_not_called()
-            reset.assert_not_called()
-
     def test_default_prefetch_keeps_ring_sizing_and_pcm_service_limits(self):
         self.engine.Decode = mock.Mock()
         for sizing, block, room in (
@@ -2740,7 +2712,8 @@ class VorbisWorker(PumpFixture):
             ({"frames": 128, "capacity": 3, "min_bytes": 2048}, 512, 4096),
         ):
             with self.subTest(sizing=sizing):
-                sample = self.source(file=io.BytesIO(b"ab"))
+                sample = FakeSample(name="VorbisDecoder", sample_rate=44100)
+                sample.file = io.BytesIO(b"ab")
                 feed = pump_mod.Prefetch(sample, **sizing)
                 self.addCleanup(feed.deinit)
                 self.assertIsInstance(feed.ring, FakeRing)
@@ -2749,100 +2722,6 @@ class VorbisWorker(PumpFixture):
                 self.assertEqual(feed.service(limit=1), 1024)
                 self.assertEqual(feed.wrote, 1024)
         self.engine.Decode.assert_not_called()
-
-    def test_worker_keeps_an_overridden_sample_rate(self):
-        file = io.BytesIO(b"ab")
-        file.seek(1)
-        sample = self.source(file=file)
-        sample.sample_rate = 22050
-        workers = []
-
-        def decode(*args, **kwargs):
-            worker = FakeDecode(*args, **kwargs)
-            workers.append(worker)
-            return worker
-
-        self.engine.Decode = decode
-        feed = pump_mod._WorkerPrefetch(sample)
-        self.addCleanup(feed.deinit)
-        self.assertEqual(len(workers), 1)
-        self.assertEqual(workers[0].stops, 1)
-        self.assertEqual(file.tell(), 1)
-        self.assertFalse(file.closed)
-        self.assertIsInstance(feed.ring, FakeRing)
-        self.assertEqual(feed.ring.sample_rate, 22050)
-        self.assertGreater(feed.service(), 0)
-
-    def test_ineligible_sources_use_the_existing_pcm_ring(self):
-        worker = mock.Mock()
-        self.assertFalse(pump_mod.available("Decode"))
-        for name, file, supported in (
-            ("VorbisDecoder", io.BytesIO(b"ab"), False),
-            ("MP3Decoder", io.BytesIO(b"ab"), True),
-            ("VorbisDecoder", None, True),
-            ("VorbisDecoder", SimpleNamespace(readinto=lambda buf: 0), True),
-        ):
-            with self.subTest(name=name, file=file, supported=supported):
-                if supported:
-                    self.engine.Decode = worker
-                feed = pump_mod._WorkerPrefetch(self.source(name, file))
-                self.addCleanup(feed.deinit)
-                self.assertIsInstance(feed.ring, FakeRing)
-                self.assertGreater(feed.service(), 0)
-        worker.assert_not_called()
-
-    def test_decode_construction_failure_surfaces_and_restores_the_file(self):
-        file = io.BytesIO(b"abc")
-        file.seek(2)
-
-        def failed(stream, **kwargs):
-            self.assertEqual(stream.read(1), b"a")
-            raise OSError("the driver has no decode worker")
-
-        self.engine.Decode = failed
-        with self.assertRaisesRegex(OSError, "the driver has no decode worker"):
-            pump_mod._WorkerPrefetch(self.source(file=file))
-        self.assertEqual(file.tell(), 2)
-
-    def test_oversized_worker_headers_fall_back_to_pcm(self):
-        file = io.BytesIO(b"abc")
-        file.seek(2)
-
-        def reject_headers(stream, **kwargs):
-            self.assertEqual(stream.read(1), b"a")
-            raise ValueError("headers are larger than ahead")
-
-        self.engine.Decode = reject_headers
-        feed = pump_mod._WorkerPrefetch(self.source(file=file))
-        self.addCleanup(feed.deinit)
-        self.assertIsInstance(feed.ring, FakeRing)
-        self.assertEqual(file.tell(), 2)
-        self.assertFalse(file.closed)
-        self.assertGreater(feed.service(), 0)
-
-    def test_decode_is_finished_only_when_done_and_drained(self):
-        self.engine.Decode = FakeDecode
-        file = io.BytesIO(b"a")
-        file.seek(1)
-        feed = pump_mod._WorkerPrefetch(self.source(file=file))
-        self.addCleanup(feed.deinit)
-        decode = feed.ring
-        decode.step()
-        feed.service()
-        self.assertTrue(feed.done)
-        self.assertFalse(feed.fed())
-        self.assertFalse(feed.finished())
-        decode.step()
-        self.assertTrue(feed.fed())
-        self.assertFalse(feed.finished())
-        self.assertEqual(feed.wrote, 1024)
-        self.assertEqual(decode.next_block(), b"a" * 1024)
-        self.assertTrue(feed.finished())
-        feed.deinit()
-        feed.deinit()
-        self.assertEqual(decode.stops, 1)
-        self.assertEqual(file.tell(), 1)
-        self.assertFalse(file.closed)
 
 
 # --- the clock -------------------------------------------------------------

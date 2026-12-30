@@ -51,7 +51,7 @@ def dac() -> Any:
 def driver_name() -> str:
     """Which platform driver the engine bound: esp32, pthread, win32, none."""
 def available(feature: str | None = None) -> bool:
-    """True for a usable pump, or for a feature such as ``"Ring"`` or ``"Decode"``."""
+    """True for a usable pump, or for one named feature such as ``"Ring"``."""
 
 class _Ring(_AudioSample, Protocol):
     def write(self, buffer: bytes | bytearray | memoryview | array, /) -> int: ...
@@ -160,17 +160,14 @@ def pumpable(sample: _AudioSample) -> bool:
     """True when the pump can pull `sample` itself."""
 
 class Prefetch:
-    """A file-backed sample fed into a PCM ring."""
+    """A file-backed sample, pulled on the interpreter thread into a ring."""
 
     sample: _AudioSample
     loop: bool
     done: bool
-    """Whether the file has reached its end."""
     wrote: int
-    """PCM bytes produced, excluding padding."""
     block: int
     ring: Any
-    """The playable Ring, or None after deinit."""
     def __init__(
         self,
         sample: _AudioSample,
@@ -181,9 +178,9 @@ class Prefetch:
         min_bytes: int = 0,
     ) -> None: ...
     def service(self, limit: int | None = None) -> int:
-        """Return PCM bytes written."""
+        """Top the ring up. Returns bytes written this call."""
     def fed(self) -> bool:
-        """True when all decoded PCM has been handed to the ring."""
+        """True when every byte of the file is in the ring."""
     def finished(self) -> bool:
         """True when the file has been read out and the ring has drained."""
     def deinit(self) -> None: ...
