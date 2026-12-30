@@ -18,8 +18,8 @@
 #
 # By hand: Actions > Release interpreters > Run workflow builds every
 # interpreter from the branch or tag you name and keeps them as a run artifact,
-# attaching nothing. Tick "attach" with a release tag to (re)attach to that
-# release; that always uses the pins. To try another omnipython-builds or
+# attaching nothing. To attach to a release, select its tag in Run workflow,
+# enter it as ref and tick "attach". This always uses the pins. To try another omnipython-builds or
 # omnipython-lvgl, name it in the two inputs below, and the run attaches
 # nothing. Changes to this recipe run the same builds on their pull request.
 name: Release interpreters
@@ -35,7 +35,7 @@ on:
         default: ""
         type: string
       attach:
-        description: Attach to that tag's GitHub Release (a release tag such as vX.Y.Z or vX.Y.Z.devN)
+        description: Attach to the GitHub Release for the tag selected in Run workflow and entered as ref
         default: false
         type: boolean
       omnipython-builds-ref:
@@ -83,6 +83,11 @@ jobs:
           INPUT_MPP: ${{ inputs.omnipython-builds-ref }}
           INPUT_LVGL: ${{ inputs.omnipython-lvgl-ref }}
         run: |
+          if [[ "$EVENT" == workflow_dispatch && "$INPUT_ATTACH" == true &&
+                ( -z "$INPUT_REF" || "$GITHUB_REF" != "refs/tags/$INPUT_REF" ) ]]; then
+            echo "::error::Select the requested release tag in Run workflow and enter the same tag in ref."
+            exit 1
+          fi
           case "$EVENT" in
             release) ref="$RELEASE_TAG" ;;
             *) ref="$INPUT_REF" ;;
@@ -96,12 +101,12 @@ jobs:
         id: ref
         env:
           EVENT: ${{ github.event_name }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
           INPUT_REF: ${{ inputs.ref }}
+          INPUT_ATTACH: ${{ inputs.attach }}
         run: |
           # The OmniPython tree that goes into the interpreters. Empty means
           # the commit this run is on.
-          if [[ "$EVENT" == release ]]; then echo "ref=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT" == release || "$INPUT_ATTACH" == true ]]; then echo "ref=$GITHUB_REF" >> "$GITHUB_OUTPUT"
           else echo "ref=$INPUT_REF" >> "$GITHUB_OUTPUT"; fi
 
   build:
