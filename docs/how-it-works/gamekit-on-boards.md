@@ -18,6 +18,8 @@ On a board, run `omip.install("games")` to install the games and launcher.
 To install Slingshot Moon by itself, use `omip.install("game-slingshot-moon")`.
 The install brings the game library with it.
 
+To play on a desktop, follow the [desktop installation guide](https://github.com/PyDevices/games/blob/main/docs/get-started/play-on-desktop.md).
+
 ## Pygame Zero scripts
 
 If a script imports `pgzrun`, `pgzero` or the board's pygame stand-in, use
