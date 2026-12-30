@@ -119,7 +119,7 @@ class TestAppLifecycle(unittest.TestCase):
         }
         esp32 = ModuleType("esp32")
         nvs = mock.Mock()
-        nvs.get_blob.side_effect = OSError("key missing")
+        nvs.get_blob.side_effect = OSError(-0x1102, "ESP_ERR_NVS_NOT_FOUND")
         esp32.NVS = mock.Mock(return_value=nvs)
         remote = ModuleType("displaydev.remotedisplay")
         remote.RemoteDisplay = mock.Mock()

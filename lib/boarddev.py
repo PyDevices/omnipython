@@ -223,15 +223,6 @@ def status_light(light):
     return light
 
 
-def _esp32_setting(peripherals_mod, attr):
-    import sys
-
-    val = getattr(peripherals_mod, attr, None)
-    if val is None or sys.implementation.name != "micropython" or sys.platform != "esp32":
-        return None
-    return val
-
-
 def configure_usb_device(peripherals_mod):
     """Save the ESP32-P4 device controller and PHY for the next boot.
 
@@ -239,8 +230,10 @@ def configure_usb_device(peripherals_mod):
     The last mode connects the full-speed controller to GPIO24 and GPIO25.
     Generic ESP32-P4 MicroPython firmware reads the setting at startup.
     """
-    mode = _esp32_setting(peripherals_mod, "USB_DEVICE_MODE")
-    if mode is None:
+    import sys
+
+    mode = getattr(peripherals_mod, "USB_DEVICE_MODE", None)
+    if mode is None or sys.implementation.name != "micropython" or sys.platform != "esp32":
         return
     import esp32
 
@@ -268,8 +261,10 @@ def configure_hosted_sdio(peripherals_mod):
     Raises:
         ValueError: The mapping's keys, slot, or GPIOs are invalid.
     """
-    cfg = _esp32_setting(peripherals_mod, "HOSTED_SDIO")
-    if cfg is None:
+    import sys
+
+    cfg = getattr(peripherals_mod, "HOSTED_SDIO", None)
+    if cfg is None or sys.implementation.name != "micropython" or sys.platform != "esp32":
         return
     vals = None
     if cfg != "default":
@@ -293,15 +288,18 @@ def configure_hosted_sdio(peripherals_mod):
     if vals is None:
         try:
             nvs.erase_key(key)
-        except OSError:
-            return
+        except OSError as exc:
+            if exc.args and exc.args[0] == -0x1102:  # ESP_ERR_NVS_NOT_FOUND
+                return
+            raise
     else:
         buf = bytearray(8)
         try:
             if nvs.get_blob(key, buf) == 8 and buf == vals:
                 return
-        except OSError:
-            pass
+        except OSError as exc:
+            if not exc.args or exc.args[0] not in (-0x1102, -0x110c):
+                raise
         nvs.set_blob(key, bytes(vals))
     nvs.commit()
 
@@ -690,13 +688,6 @@ def _settings_path(platform=None):
     return _drive(platform) + "/settings.toml"
 
 
-def _settings_bad(path, number, message):
-    # A password may be on the line, so the log gets the number and no text.
-    if (path, number) not in _bad_lines:
-        _bad_lines.add((path, number))
-        log("boarddev", message % (path, number))
-
-
 def _settings_get(key):
     """The text of ``key`` in settings.toml, or None when it isn't set."""
     path = _settings_path()
@@ -717,11 +708,14 @@ def _settings_get(key):
                             value = _toml_value(rest[1:].decode())
                         except UnicodeError:
                             value = None
-                        if value is None:
-                            _settings_bad(path, number, "%s line %d has a value that can't be read.")
+                        if value is None and (path, number) not in _bad_lines:
+                            # A password may be on the line, so the log gets the number and no text.
+                            _bad_lines.add((path, number))
+                            log("boarddev", "%s line %d has a value that can't be read." % (path, number))
                         return value
-                if b"=" not in text:
-                    _settings_bad(path, number, "%s line %d isn't a KEY = value line.")
+                if b"=" not in text and (path, number) not in _bad_lines:
+                    _bad_lines.add((path, number))
+                    log("boarddev", "%s line %d isn't a KEY = value line." % (path, number))
     except Exception as exc:
         if (not exc.args or exc.args[0] not in _ENOENT) and (path, 0) not in _bad_lines:  # no file: nothing set
             _bad_lines.add((path, 0))

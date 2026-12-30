@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Check how ESP32-P4 board configs save their ESP-Hosted SDIO wiring."""
 
+import errno
 import importlib.util
 import sys
 import unittest
@@ -15,6 +16,9 @@ import boarddev
 _EYE_CONFIG = {"slot": 1, "clk": 28, "cmd": 27, "d0": 29, "d1": 30, "d2": 31, "d3": 32, "reset": 9}
 _EYE_BLOB = bytes((1, 28, 27, 29, 30, 31, 32, 9))
 _KEY = "hosted_sdio"
+_NVS_NOT_FOUND = -0x1102
+_NVS_INVALID_HANDLE = -0x1107
+_NVS_INVALID_LENGTH = -0x110C
 
 
 class HostedSdioTests(unittest.TestCase):
@@ -31,19 +35,21 @@ class HostedSdioTests(unittest.TestCase):
 
     def get_i32(self, key):
         if key not in self.values:
-            raise OSError("key missing")
+            raise OSError(_NVS_NOT_FOUND, "ESP_ERR_NVS_NOT_FOUND")
         return self.values[key]
 
     def get_blob(self, key, buf):
-        if key not in self.values or len(self.values[key]) > len(buf):
-            raise OSError("key missing or buffer too small")
+        if key not in self.values:
+            raise OSError(_NVS_NOT_FOUND, "ESP_ERR_NVS_NOT_FOUND")
+        if len(self.values[key]) > len(buf):
+            raise OSError(_NVS_INVALID_LENGTH, "ESP_ERR_NVS_INVALID_LENGTH")
         value = self.values[key]
         buf[: len(value)] = value
         return len(value)
 
     def erase_key(self, key):
         if key not in self.values:
-            raise OSError("key missing")
+            raise OSError(_NVS_NOT_FOUND, "ESP_ERR_NVS_NOT_FOUND")
         del self.values[key]
 
     def runtime(self, implementation="micropython", platform="esp32"):
@@ -81,6 +87,32 @@ class HostedSdioTests(unittest.TestCase):
         self.assertEqual(self.nvs.erase_key.call_args_list, [mock.call(_KEY)] * 2)
         self.nvs.set_blob.assert_not_called()
         self.nvs.commit.assert_called_once_with()
+
+    def test_erase_propagates_unexpected_nvs_errors(self):
+        self.runtime()
+        mod = SimpleNamespace(HOSTED_SDIO="default")
+        for code in (_NVS_INVALID_HANDLE, errno.EIO, errno.ETIMEDOUT):
+            with self.subTest(code=code):
+                self.nvs.reset_mock()
+                self.nvs.erase_key.side_effect = OSError(code, "nvs error")
+                with self.assertRaises(OSError) as ctx:
+                    boarddev.configure_hosted_sdio(mod)
+                self.assertEqual(ctx.exception.args[0], code)
+                self.nvs.set_blob.assert_not_called()
+                self.nvs.commit.assert_not_called()
+
+    def test_read_propagates_unexpected_nvs_errors_without_writing(self):
+        self.runtime()
+        mod = SimpleNamespace(HOSTED_SDIO=_EYE_CONFIG)
+        for code in (_NVS_INVALID_HANDLE, errno.EIO, errno.ETIMEDOUT):
+            with self.subTest(code=code):
+                self.nvs.reset_mock()
+                self.nvs.get_blob.side_effect = OSError(code, "nvs error")
+                with self.assertRaises(OSError) as ctx:
+                    boarddev.configure_hosted_sdio(mod)
+                self.assertEqual(ctx.exception.args[0], code)
+                self.nvs.set_blob.assert_not_called()
+                self.nvs.commit.assert_not_called()
 
     def test_rejects_invalid_config_before_touching_nvs(self):
         self.runtime()
