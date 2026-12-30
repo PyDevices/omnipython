@@ -4,6 +4,10 @@ The modules that are a single file rather than a package. `appdev.lvgl`
 sets up LVGL as it is imported, so it is described in [LVGL](guides/lvgl.md)
 instead.
 
+For `boarddev.configure_usb_device()` and `boarddev.configure_hosted_sdio()`,
+see [ESP32-P4 startup settings](boards/board-contract.md#esp32-p4-startup-settings)
+in the board contract.
+
 Use {py:meth}`httpserver.Server.captive` to answer requests that match no route.
 Use {py:meth}`httpserver.Request.authorize` to check a password before handling a
 request.

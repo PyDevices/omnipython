@@ -29,6 +29,7 @@ import sys
 
 # Keep the serial console on its own PHY when USB uses the high-speed controller.
 USB_DEVICE_MODE = "high"
+HOSTED_SDIO = {"slot": 1, "clk": 28, "cmd": 27, "d0": 29, "d1": 30, "d2": 31, "d3": 32, "reset": 9}
 
 PERIPHERALS = frozenset(
     {
@@ -196,7 +197,11 @@ def sdcard():
     # 40 MHz, as the factory firmware runs it. At the driver's 20 MHz default
     # this board's writes fail with EIO while reads work; at 40 MHz both work.
     try:
-        return SDCard(slot=0, width=4, freq=40_000_000)
+        try:
+            return SDCard(slot=0, width=4, freq=40_000_000, drive_strength=2, power_pin=_SD_POWER)
+        except TypeError:
+            # Older P4X_EYE firmware sets the drive strength at build time.
+            return SDCard(slot=0, width=4, freq=40_000_000)
     except OSError as e:
         held = _slot_held(e)
         if held is None:

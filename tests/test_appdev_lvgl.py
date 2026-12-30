@@ -137,6 +137,7 @@ def _event_loop_class(lv_module, clock, nesting=None):
             "_LV_NESTING": nesting,
             "_lv_deinit_pending": False,
             "_lv_pass_depth": 0,
+            "_retire_released_direct": lambda: True,
         },
     )
 
@@ -525,6 +526,7 @@ def _display_driver_class():
     lv = types.SimpleNamespace(COLOR_FORMAT=types.SimpleNamespace(RGB565=0))
     ns = {"lv": lv, "sys": sys, "LVGL_REFR_PERIOD_MS": 33}
     exec(compile(_class_source("_released", ast.FunctionDef), str(DISPLAY_DRIVER), "exec"), ns)
+    exec(compile(_class_source("_driver_released", ast.FunctionDef), str(DISPLAY_DRIVER), "exec"), ns)
     return _exec_class("DisplayDriver", ns)
 
 
@@ -857,6 +859,226 @@ class TestReleasedPanel(unittest.TestCase):
         panel.deinit()
         drv._present()
         self.assertEqual(0, panel.shows)
+
+
+class TestReleasedDirectFramebuffer(unittest.TestCase):
+    """In DIRECT mode LVGL paints straight into the panel's scanout buffers
+    inside ``lv.timer_handler()``, before any flush callback runs. Once the
+    panel or its native framebuffer is released (or replaced by a new
+    ``mipidsi.Bus()`` / ``DotClockFramebuffer()``), the next timer tick must
+    never enter ``lv.timer_handler()`` and write into freed memory."""
+
+    def _build_env(self):
+        clock = _Clock()
+        writes = []
+        state = {"initialized": True, "deinit": 0, "timer_handler": 0}
+
+        lv = types.SimpleNamespace(
+            COLOR_FORMAT=types.SimpleNamespace(RGB565=0),
+            tick_inc=lambda _ms: None,
+            is_initialized=lambda: state["initialized"],
+            init=lambda: state.__setitem__("initialized", True),
+        )
+
+        def deinit():
+            state["deinit"] += 1
+            state["initialized"] = False
+
+        lv.deinit = deinit
+
+        ns = {
+            "lv": lv,
+            "sys": sys,
+            "multimer": _fake_multimer(clock),
+            "ticks_ms": clock.ticks_ms,
+            "ticks_diff": clock.ticks_diff,
+            "LVGL_PERIOD_MS": 10,
+            "LVGL_REFR_PERIOD_MS": 33,
+            "_LV_NESTING": None,
+            "_lv_deinit_pending": False,
+            "_lv_pass_depth": 0,
+            "_drivers": [],
+            "_driver_ref": None,
+            "_host_pump_timer": None,
+            "_refresh_claim": None,
+            "_polling_claim": None,
+        }
+        source = DISPLAY_DRIVER.read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=str(DISPLAY_DRIVER))
+        defs = {
+            n.name: n
+            for n in tree.body
+            if isinstance(n, (ast.FunctionDef, ast.ClassDef))
+        }
+        for name in (
+            "_released",
+            "_driver_released",
+            "_deinit_lvgl",
+            "_shutdown_lvgl",
+            "_retire_released_direct",
+            "event_loop",
+            "DisplayDriver",
+        ):
+            if name in defs:
+                seg = ast.get_source_segment(source, defs[name])
+                exec(compile(seg, str(DISPLAY_DRIVER), "exec"), ns)
+
+        def timer_handler():
+            state["timer_handler"] += 1
+            # Model LVGL's DIRECT-mode sync/draw writing directly into raw
+            # framebuffer pointers captured before deinit/replacement.
+            for drv in list(ns["_drivers"]):
+                if getattr(drv, "_share_fb", False):
+                    writes.append(drv)
+            return 10
+
+        lv.timer_handler = timer_handler
+        return clock, lv, ns, state, writes
+
+    def _make_direct_driver(self, ns, fb0, fb1, panel=None):
+        if panel is None:
+            with quiet():
+                panel = _Recording()
+        cls = ns["DisplayDriver"]
+        drv = cls.__new__(cls)
+        drv.display_drv = panel
+        drv.lv_display = _LvDisplay()
+        drv.lv_display.deleted = 0
+        drv.lv_display.delete = lambda: setattr(
+            drv.lv_display, "deleted", drv.lv_display.deleted + 1
+        )
+        drv._blocking = True
+        drv._needs_swap = False
+        drv._color_size = 2
+        drv._rotation = 0
+        drv._dirty = False
+        drv._share_fb = True
+        drv._fb_share = (fb0, fb1)
+        drv._frame_clock = None
+        drv._async_present = True
+        drv._present_pending = False
+        drv._started_present = False
+        drv.presents = 0
+        return drv, panel
+
+    def test_deinited_direct_panel_stops_lvgl_before_timer_handler_runs(self):
+        clock, _lv, ns, state, writes = self._build_env()
+        fb0, fb1 = bytearray(64), bytearray(64)
+        drv, panel = self._make_direct_driver(ns, fb0, fb1)
+        ns["_drivers"].append(drv)
+        ns["_driver_ref"] = drv
+        loop = ns["event_loop"](period_ms=10)
+        loop.enable()
+        clock.now = loop.timer.due
+
+        panel.deinit()
+        loop.timer.fire()
+
+        self.assertEqual(0, state["timer_handler"])
+        self.assertEqual([], writes)
+        self.assertFalse(loop.timer.running)
+        self.assertEqual(1, state["deinit"])
+
+    def test_invalidated_native_fb_view_stops_lvgl_before_timer_handler_runs(self):
+        # Simulates mipidsi.Bus() / DotClockFramebuffer() replacing the live
+        # native display underneath an FBDisplay whose _deinitialized is False:
+        # displayif zeroes the borrowed bytearray views before freeing the FBs.
+        clock, _lv, ns, state, writes = self._build_env()
+        fb0, fb1 = bytearray(64), bytearray(64)
+        drv, panel = self._make_direct_driver(ns, fb0, fb1)
+        ns["_drivers"].append(drv)
+        ns["_driver_ref"] = drv
+        loop = ns["event_loop"](period_ms=10)
+        loop.enable()
+        clock.now = loop.timer.due
+
+        fb0.clear()
+        fb1.clear()
+        self.assertFalse(panel._deinitialized)
+        loop.timer.fire()
+
+        self.assertEqual(0, state["timer_handler"])
+        self.assertEqual([], writes)
+        self.assertFalse(loop.timer.running)
+        self.assertEqual(1, state["deinit"])
+
+    def test_multi_display_deletes_only_the_released_direct_display(self):
+        clock, _lv, ns, state, writes = self._build_env()
+        fb0, fb1 = bytearray(64), bytearray(64)
+        stale_drv, _ = self._make_direct_driver(ns, fb0, fb1)
+        live_fb0, live_fb1 = bytearray(64), bytearray(64)
+        live_drv, _ = self._make_direct_driver(ns, live_fb0, live_fb1)
+        ns["_drivers"].extend([stale_drv, live_drv])
+        ns["_driver_ref"] = stale_drv
+        loop = ns["event_loop"](period_ms=10)
+        loop.enable()
+        clock.now = loop.timer.due
+
+        fb0.clear()
+        fb1.clear()
+        loop.timer.fire()
+
+        self.assertEqual(1, stale_drv.lv_display.deleted)
+        self.assertEqual(0, live_drv.lv_display.deleted)
+        self.assertEqual([live_drv], ns["_drivers"])
+        self.assertEqual([live_drv], writes)
+        self.assertEqual(1, state["timer_handler"])
+        self.assertTrue(loop.timer.running)
+        self.assertEqual(0, state["deinit"])
+
+    def test_runtime_error_from_deinited_native_panel_retires_display(self):
+        # Fallback for firmware without view invalidation: wait_shown() or
+        # show_nowait() raising RuntimeError marks the DIRECT display lost so
+        # the next pass retires LVGL instead of looping forever. A transient
+        # OSError (e.g. ETIMEDOUT) must not retire a live panel.
+        clock, _lv, ns, state, writes = self._build_env()
+        fb0, fb1 = bytearray(64), bytearray(64)
+        panel = _AsyncPanel()
+        drv, _ = self._make_direct_driver(ns, fb0, fb1, panel=panel)
+        ns["_drivers"].append(drv)
+        loop = ns["event_loop"](period_ms=10)
+        loop.enable()
+        clock.now = loop.timer.due
+
+        def timeout_wait():
+            raise OSError("ETIMEDOUT")
+
+        panel.wait_shown = timeout_wait
+        drv._present_pending = True
+        drv._flush_wait_cb(None)
+        loop.timer.fire()
+        self.assertEqual(1, state["timer_handler"])
+        self.assertTrue(loop.timer.running)
+
+        def deinited_wait():
+            raise RuntimeError("MIPI DSI display is deinited")
+
+        panel.wait_shown = deinited_wait
+        drv._present_pending = True
+        drv._flush_wait_cb(None)
+        clock.now = loop.timer.due
+        loop.timer.fire()
+
+        self.assertEqual(1, state["timer_handler"])
+        self.assertEqual(1, len(writes))
+        self.assertFalse(loop.timer.running)
+        self.assertEqual(1, state["deinit"])
+
+    def test_live_direct_panel_continues_running_timer_handler(self):
+        clock, _lv, ns, state, writes = self._build_env()
+        fb0, fb1 = bytearray(64), bytearray(64)
+        drv, _ = self._make_direct_driver(ns, fb0, fb1)
+        ns["_drivers"].append(drv)
+        loop = ns["event_loop"](period_ms=10)
+        loop.enable()
+        clock.now = loop.timer.due
+
+        loop.timer.fire()
+
+        self.assertEqual(1, state["timer_handler"])
+        self.assertEqual([drv], writes)
+        self.assertTrue(loop.timer.running)
+        self.assertEqual(0, state["deinit"])
 
 
 class TestFramePeriod(unittest.TestCase):

@@ -122,6 +122,7 @@ and `omnipython`; its `manifest.py` lists them.
 |---|---|---|---|---|---|
 | DIY ESP32 + ILI9341 + XPT2046 | `busdisplay/spi/diy_esp32_ili9341_xpt2046` |  |  |  |  |
 | ESP32-WROVER-E ST7789 + joystick | `busdisplay/spi/esp32_wrover_e_st7789_joystick` |  |  | `joystick` | `wlan` |
+| Espressif ESP32-P4X-EYE | [`busdisplay/spi/esp32-p4x-eye`](https://github.com/PyDevices/omnipython/tree/main/board_configs/busdisplay/spi/esp32-p4x-eye) |  | 240×240 ST7789 SPI | `encoder`, `keypad` | `pcm_in`, `sdcard`, `camera`, `led`, `accelerometer`, `i2c`, `sleep`, `usb_device`, `wlan`, `ble` |
 | Adafruit FunHouse (no BLE on ESP32-S2) | `busdisplay/spi/funhouse` | yes |  | `touch`, `keypad` | `temperature`, `humidity`, `pressure`, `light`, `motion`, `pixels`, `audio_out`, `wlan` |
 | Adafruit HalloWing M4 | `busdisplay/spi/hallowing_m4` | yes |  | — | `pixels`, `accelerometer`, `audio_out`, `i2c` |
 | Hosyond ESP32-S3 2.8" touch display | `busdisplay/spi/hosyond_esp32s3_2_8_ili9341_ft6336` |  | 240×320 ILI9341 SPI (`spibus`); touch FT6336 (`ft6x36`) | `touch` | `pixels`, `sdcard`, `battery`, `boot_button`, `i2c`, `wlan`, `ble` |

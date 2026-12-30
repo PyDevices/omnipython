@@ -5,12 +5,15 @@ A board config for Espressif's ESP32-P4X-EYE camera board: an ESP32-P4 with a
 microSD slot, a PDM microphone, a QMA6100P accelerometer, a flash LED and an
 ESP32-C6 for Wi-Fi.
 
-Use the dedicated `ESP32_GENERIC_P4-P4X_EYE` firmware in the 16 MB
-layout. It brings up the ESP32-C6 on the EYE's SDIO and reset pins.
-For a local build, use `--variant P4X_EYE` and `--modules all,vision`
-for the OV2710 camera, H.264 encoder and detectors. The released
-filesystem starts at `0x9c0000`. Copy out your files before upgrading
-from firmware that put it at `0x930000`.
+For a 16 MB build with runtime ESP-Hosted SDIO and shared PSRAM support,
+use `ESP32_GENERIC_P4-C6_WIFI` (`--board ESP32_GENERIC_P4 --variant C6_WIFI`).
+Include `--modules all,vision` for the OV2710 camera, H.264 encoder and
+detectors. Use a build that includes the updated `boarddev` module.
+For [firmware 2026.12.29.2](https://github.com/PyDevices/omnipython-builds/releases/tag/firmware-2026.12.29.2)
+and earlier, use the dedicated 16 MB `ESP32_GENERIC_P4-P4X_EYE` image.
+
+The filesystem starts at `0x9c0000` in firmware 2026.12.29.2.
+Copy out your files before upgrading from firmware that put it at `0x930000`.
 
 ## Install
 
@@ -19,6 +22,14 @@ import omip
 
 omip.install("github:PyDevices/omnipython/board_configs/busdisplay/spi/esp32-p4x-eye")
 ```
+
+On a generic build, import `board_config` before starting Wi-Fi or Bluetooth.
+If you load only `board_peripherals`, pass it to
+`boarddev.configure_hosted_sdio(board_peripherals)`. Both paths save the
+C6 SDIO and reset wiring to nonvolatile storage (NVS). Firmware can read it
+in the same boot if the C6 has yet to start. If `boot.py` already started
+Wi-Fi, reset once after loading the config. Also reset once if Wi-Fi fails
+to initialize on the first boot after saving the wiring.
 
 ## What it provides
 
