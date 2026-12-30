@@ -29,7 +29,7 @@ package(
         "endpoints.py",
         "fbdisplay.py",
         "pixeldisplay.py",
-        "remotedisplay.py",
+        "httpdisplay.py",
     ),
     base_path="../../lib",
 )

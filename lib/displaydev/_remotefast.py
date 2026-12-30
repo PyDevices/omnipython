@@ -2,12 +2,12 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Viper loops for `displaydev.remotedisplay`: hash tiles, pack runs.
+"""Viper loops for `displaydev.httpdisplay`: hash tiles, pack runs.
 
 The loops are compiled here, on the board, when this module is imported, so
 the module freezes into any firmware: viper compiles for one architecture
 only, and a firmware whose port has no native emitter can't freeze it as
-code. Where viper isn't available the import fails, and remotedisplay uses
+code. Where viper isn't available the import fails, and httpdisplay uses
 its plain-Python versions instead.
 """
 

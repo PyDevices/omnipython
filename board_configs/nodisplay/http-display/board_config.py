@@ -4,7 +4,7 @@
 
 """Give a board with no screen one in a web browser: the same config for every board.
 
-The display is a `RemoteDisplay <displaydev.remotedisplay.RemoteDisplay>`,
+The display is a `HttpDisplay <displaydev.httpdisplay.HttpDisplay>`,
 480x320, served at ``http://<the board's address>/display/``. Apps draw on it and
 read the browser's clicks and keys as they would a panel and its touch. It
 names no pins, so one copy suits any board with a network and the RAM for
@@ -36,7 +36,7 @@ reach the page; the display works without it.
 """
 
 from boarddev import env_get, env_int
-from displaydev.remotedisplay import RemoteDisplay
+from displaydev.httpdisplay import HttpDisplay
 
 try:
     import board_peripherals
@@ -46,7 +46,7 @@ except ImportError as e:
     if "board_peripherals" not in str(e):
         raise
     raise ImportError(
-        "board_config: no board_peripherals; install your board's own package beside remote-display"
+        "board_config: no board_peripherals; install your board's own package beside http-display"
     ) from None
 
 
@@ -63,7 +63,7 @@ def _password():
     return webrepl_cfg.PASS
 
 
-display_drv = RemoteDisplay(
+display_drv = HttpDisplay(
     env_int("OMNIPYTHON_WIDTH", 480),
     env_int("OMNIPYTHON_HEIGHT", 320),
     port=env_int("OMNIPYTHON_REMOTE_PORT", 80),

@@ -3,7 +3,7 @@
 A board can show its screen in any browser on its network, and take clicks
 and keys from there. This works two ways:
 
-- A board with no screen gets one. `RemoteDisplay` is a display with no panel
+- A board with no screen gets one. `HttpDisplay` is a display with no panel
   behind it, and every app runs on it unchanged, LVGL included.
 - A board with a screen shows it in the browser too. `mirror` attaches to a
   display that keeps the whole frame in memory: the `FBDisplay` panels (MIPI
@@ -23,7 +23,7 @@ browser asks for the password before showing the display. When the fallback
 starts, it prints one line naming where to look:
 
 ```text
-No board_config: RemoteDisplay at http://192.168.1.150/display/
+No board_config: HttpDisplay at http://192.168.1.150/display/
 ```
 
 Set `OMNIPYTHON_WIDTH`, `OMNIPYTHON_HEIGHT` or `OMNIPYTHON_REMOTE_PORT` to
@@ -32,33 +32,33 @@ list the boards' peripheral packages. When you fit a display, install its
 board config instead.
 
 Scripts that import `board_config` directly (or boards online only by wired
-Ethernet) can install the optional `nodisplay/remote-display` package beside
+Ethernet) can install the optional `nodisplay/http-display` package beside
 the board's peripheral package:
 
 ```python
 import mip
-mip.install("github:PyDevices/omnipython/board_configs/nodisplay/remote-display")
+mip.install("github:PyDevices/omnipython/board_configs/nodisplay/http-display")
 ```
 
 To write your own instead, in the board's `board_config.py`:
 
 ```python
-from displaydev.remotedisplay import RemoteDisplay
+from displaydev.httpdisplay import HttpDisplay
 
-display_drv = RemoteDisplay(800, 480)
+display_drv = HttpDisplay(800, 480)
 host_read = display_drv.get_events
 ```
 
 When the board starts, it prints where to look:
 
 ```text
-displaydev.remotedisplay: Display at http://192.168.1.150/display/
+displaydev.httpdisplay: Display at http://192.168.1.150/display/
 ```
 
 Open that address in a browser. The display lives at `/display` on the
 board's web server, port 80, beside the board's other services, and the
 board's own address opens it when it's the only one. The clicks, the wheel and the keys you use on
-the page reach the app as the board's own input. A manual `RemoteDisplay`
+the page reach the app as the board's own input. A manual `HttpDisplay`
 needs Wi-Fi or another network up before the display opens, and the frame takes
 width x height x 2 bytes of RAM: 750 KB at 800x480.
 
@@ -67,7 +67,7 @@ width x height x 2 bytes of RAM: 750 KB at 800x480.
 After the board makes its display, add:
 
 ```python
-from displaydev.remotedisplay import mirror
+from displaydev.httpdisplay import mirror
 
 host_read = mirror(display_drv).read
 ```
@@ -85,7 +85,7 @@ import webrepl_cfg
 host_read = mirror(display_drv, password=webrepl_cfg.PASS).read
 ```
 
-`RemoteDisplay` takes the same `password=`. The page asks for it once and
+`HttpDisplay` takes the same `password=`. The page asks for it once and
 keeps it while the tab is open, so a reconnect doesn't ask again. A wrong one
 closes the connection, and the browser already viewing carries on. The
 password goes over the WebSocket, not in the address, but the network sees it
@@ -154,7 +154,7 @@ reaches the browser; `sweep_ms` sets how often.
 
 ## Options
 
-`RemoteDisplay(width, height, port=None, period_ms=40, sweep_ms=2000,
+`HttpDisplay(width, height, port=None, period_ms=40, sweep_ms=2000,
 path="/display", password=None)` and `mirror(display, port=None,
 period_ms=40, sweep_ms=2000, password=None)` take the same server options:
 

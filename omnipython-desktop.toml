@@ -88,7 +88,7 @@
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/pixeldisplay.py" = "/lib/displaydev/pixeldisplay.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/pygamedisplay.py" = "/lib/displaydev/pygamedisplay.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/pyscriptdisplay.py" = "/lib/displaydev/pyscriptdisplay.py"
-"https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/remotedisplay.py" = "/lib/displaydev/remotedisplay.py"
+"https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/httpdisplay.py" = "/lib/displaydev/httpdisplay.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/sdldisplay.py" = "/lib/displaydev/sdldisplay.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/wasmdisplay.py" = "/lib/displaydev/wasmdisplay.py"
 "https://raw.githubusercontent.com/PyDevices/omnipython/main/lib/displaydev/windisplay.py" = "/lib/displaydev/windisplay.py"

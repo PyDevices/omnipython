@@ -178,7 +178,7 @@ class BleKeyboard:
 
 class DisplayKeyboard:
     """The keys typed on the display itself: a desktop window's keyboard, or
-    the browser showing a RemoteDisplay. While it's open they come here, not
+    the browser showing an HttpDisplay. While it's open they come here, not
     to LVGL's focused widget.
 
     Raises:

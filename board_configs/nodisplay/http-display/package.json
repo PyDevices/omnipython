@@ -2,7 +2,7 @@
   "urls": [
     [
       "board_config.py",
-      "github:PyDevices/omnipython/board_configs/nodisplay/remote-display/board_config.py"
+      "github:PyDevices/omnipython/board_configs/nodisplay/http-display/board_config.py"
     ]
   ],
   "deps": [
@@ -16,10 +16,10 @@
     ],
     [
       "displaydev",
-      "latest"
+      ">=0.11.0"
     ]
   ],
   "version": "0.1.1",
-  "description": "board_config for any board with no display: a RemoteDisplay in a web browser, on MicroPython",
+  "description": "board_config for any board with no display: an HttpDisplay in a web browser, on MicroPython",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }

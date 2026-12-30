@@ -4,13 +4,13 @@
 
 """Show a display in a web browser, and use it from there.
 
-`RemoteDisplay` is a display with no panel behind it. A board with no
+`HttpDisplay` is a display with no panel behind it. A board with no
 screen gets one in any browser on its network, and every app runs on it
 unchanged, LVGL included::
 
-    from displaydev.remotedisplay import RemoteDisplay
+    from displaydev.httpdisplay import HttpDisplay
 
-    display_drv = RemoteDisplay(480, 320)
+    display_drv = HttpDisplay(480, 320)
     host_read = display_drv.get_events
 
 `mirror` puts a display that already has a panel in the browser as well.
@@ -18,7 +18,7 @@ It works on displays that keep the whole frame in memory, which are the
 `FBDisplay` panels (MIPI DSI, RGB). The browser shows what the panel
 shows, and its clicks and keys reach the app beside the panel's own touch::
 
-    from displaydev.remotedisplay import mirror
+    from displaydev.httpdisplay import mirror
 
     host_read = mirror(display_drv).read
 
@@ -162,10 +162,10 @@ class _Conn:
             pass
 
 
-class RemoteServer:
+class DisplayServer:
     """Serves one display to one browser at a time.
 
-    You don't usually make one yourself: `RemoteDisplay` makes its own, and
+    You don't usually make one yourself: `HttpDisplay` makes its own, and
     `mirror` makes one for a display you already have.
 
     Args:
@@ -260,12 +260,12 @@ class RemoteServer:
             self.name_url = "http://%s.local%s" % (name, at) if name else None
             self._page = _titled(PAGE, _board_name())
             self._retry_ms = min(period_ms, _SEND_RETRY_MS)
-            self._timer = every(period_ms, self.poll, name="remotedisplay")
+            self._timer = every(period_ms, self.poll, name="httpdisplay")
             self.entry = httpserver.announce() if advertise else None
             if not quiet and self.name_url:
-                boarddev.log("displaydev.remotedisplay", "Display at %s and %s" % (self.url, self.name_url))
+                boarddev.log("displaydev.httpdisplay", "Display at %s and %s" % (self.url, self.name_url))
             elif not quiet:
-                boarddev.log("displaydev.remotedisplay", "Display at %s" % self.url)
+                boarddev.log("displaydev.httpdisplay", "Display at %s" % self.url)
         except BaseException:
             self.close()
             raise
@@ -1023,11 +1023,11 @@ def mirror(display, port=None, period_ms=40, sweep_ms=2000, password=None, adver
             Default True.
 
     Returns:
-        RemoteServer: The server. ``close()`` stops it.
+        DisplayServer: The server. ``close()`` stops it.
     """
     if display.framebuffers() is None:
         raise ValueError("%s keeps no frame in memory; mirror needs an FBDisplay" % type(display).__name__)
-    server = RemoteServer(display, port=port, period_ms=period_ms, sweep_ms=sweep_ms, password=password, advertise=advertise)
+    server = DisplayServer(display, port=port, period_ms=period_ms, sweep_ms=sweep_ms, password=password, advertise=advertise)
     _watch(display, server)
     return server
 
@@ -1074,7 +1074,7 @@ def _watch(display, server):
     server._unwatch = unwatch
 
 
-class RemoteDisplay(FBDisplay):
+class HttpDisplay(FBDisplay):
     """A display with no panel: you see and use it in a web browser.
 
     The frame lives in RAM (PSRAM on boards that have it): ``width * height
@@ -1095,7 +1095,7 @@ class RemoteDisplay(FBDisplay):
             Default True.
 
     Attributes:
-        server (RemoteServer): Serves the page and the frame.
+        server (DisplayServer): Serves the page and the frame.
     """
 
     server = None
@@ -1105,9 +1105,9 @@ class RemoteDisplay(FBDisplay):
         gc.collect()
         try:
             super().__init__(alloc_buffer(size), width, height, quiet=quiet)
-            self.server = RemoteServer(self, port=port, period_ms=period_ms, sweep_ms=sweep_ms, path=path, password=password, advertise=advertise, quiet=quiet)
+            self.server = DisplayServer(self, port=port, period_ms=period_ms, sweep_ms=sweep_ms, path=path, password=password, advertise=advertise, quiet=quiet)
         except MemoryError:
-            raise RuntimeError("RemoteDisplay needs %d bytes for %d x %d; reduce OMNIPYTHON_WIDTH or OMNIPYTHON_HEIGHT, or use a board with PSRAM." % (size, width, height)) from None
+            raise RuntimeError("HttpDisplay needs %d bytes for %d x %d; reduce OMNIPYTHON_WIDTH or OMNIPYTHON_HEIGHT, or use a board with PSRAM." % (size, width, height)) from None
 
     def get_events(self):
         """The browser's input since the last call: give it to the app as ``host_read``."""

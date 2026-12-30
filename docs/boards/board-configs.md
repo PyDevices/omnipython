@@ -243,12 +243,12 @@ A board with no display can ship a `board_peripherals` package. An app that
 needs no screen imports it directly. Home and apps using
 `appdev.load_board_config()` start a password-protected browser display when
 no board config is installed. For scripts that import `board_config` directly,
-install the optional `nodisplay/remote-display` package. See the
+install the optional `nodisplay/http-display` package. See the
 [browser display guide](../guides/show-a-display-in-a-browser.md) for setup.
 
 | Directory | Board |
 |-----------|-------|
-| `nodisplay/remote-display` | any board with a network: the board config, with no pins (MicroPython; `display_drv` in a browser, `host_read`, `keypad` from the board's package) |
+| `nodisplay/http-display` | any board with a network: the board config, with no pins (MicroPython; `display_drv` in a browser, `host_read`, `keypad` from the board's package) |
 | `nodisplay/adafruit_feather_esp32_v2` | Adafruit ESP32 Feather V2 (MicroPython; `pixels`, `led`, `i2c`, `battery`, `wlan`, `ble`; SW38 as `keypad()`) |
 | `nodisplay/adafruit_qualia_s3_rgb666` | Adafruit Qualia ESP32-S3 RGB666 with no panel (MicroPython; `boot_button`, `i2c` on STEMMA QT, `io_expander` (PCA9554 at `0x3f`), `wlan`, `ble`; Boot, Up and Down as `keypad()`) |
 | `nodisplay/esp32_audio_kit` | Ai-Thinker ESP32-Audio-Kit V2.2, ES8388 (MicroPython; `audio_out`, `pcm_out`, `pcm_in`, `audio_power`, `led`, `sdcard`, `wlan`, `bt`, `ble`; KEY1-KEY6 as `keypad()`) |

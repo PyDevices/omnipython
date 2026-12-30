@@ -23,7 +23,7 @@ display automatically.
 Checked on a board with nothing attached: the LED takes writes, GP45 reads
 high with the internal pull-down on (so the board's resistor holds it up),
 I2C0 opens on GP4 and GP5 with nothing on it, Wi-Fi joins, BLE starts, and
-the ``remote-display`` board config draws beside this package.
+the ``http-display`` board config draws beside this package.
 Not checked, for want of hands or hardware: the LED by eye, a press of the
 switch, and anything on the Qw/ST connector.
 """

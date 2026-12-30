@@ -1,5 +1,5 @@
 {
-  "board": "remote-display",
+  "board": "http-display",
   "runs": [
     {
       "hardware": "Waveshare ESP32-S31-Zero (32 MB flash, 16 MB PSRAM) with the esp32-s31-zero board_peripherals package, nothing on its pads",

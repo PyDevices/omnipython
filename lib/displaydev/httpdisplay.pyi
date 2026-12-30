@@ -8,7 +8,7 @@ import boardssdp
 from displaydev import DisplayDriver
 from displaydev.fbdisplay import FBDisplay
 
-class RemoteServer:
+class DisplayServer:
     """Serves a display's frame to one browser or video player, and takes its input."""
     display: DisplayDriver
     port: int
@@ -28,11 +28,11 @@ class RemoteServer:
     def connected(self) -> bool: ...
     def close(self) -> None: ...
 
-def mirror(display: FBDisplay, port: int | None = None, period_ms: int = 40, sweep_ms: int = 2000, password: str | None = None, advertise: bool = True) -> RemoteServer: ...
+def mirror(display: FBDisplay, port: int | None = None, period_ms: int = 40, sweep_ms: int = 2000, password: str | None = None, advertise: bool = True) -> DisplayServer: ...
 
-class RemoteDisplay(FBDisplay):
+class HttpDisplay(FBDisplay):
     """A display with no panel, shown and used in a web browser."""
-    server: RemoteServer | None  # None only while the display is being made
+    server: DisplayServer | None  # None only while the display is being made
     def __init__(self, width: int = 480, height: int = 320, port: int | None = None, period_ms: int = 40, sweep_ms: int = 2000, *, path: str = "/display", password: str | None = None, quiet: bool = False, advertise: bool = True) -> None: ...
     def get_events(self) -> list[Any]: ...
     @property

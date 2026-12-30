@@ -169,9 +169,9 @@ def load_board_config():
 
     _ensure_network()
 
-    from displaydev.remotedisplay import RemoteDisplay
+    from displaydev.httpdisplay import HttpDisplay
 
-    display = RemoteDisplay(boarddev.env_int("OMNIPYTHON_WIDTH", 480), boarddev.env_int("OMNIPYTHON_HEIGHT", 320), port=boarddev.env_int("OMNIPYTHON_REMOTE_PORT", 80), password=password, quiet=True)
+    display = HttpDisplay(boarddev.env_int("OMNIPYTHON_WIDTH", 480), boarddev.env_int("OMNIPYTHON_HEIGHT", 320), port=boarddev.env_int("OMNIPYTHON_REMOTE_PORT", 80), password=password, quiet=True)
     try:
         display.fill(0)
         cfg = _FallbackConfig()
@@ -186,7 +186,7 @@ def load_board_config():
                 cfg.load_peripherals = bp.load_peripherals
         url = display.server.url
         name_url = display.server.name_url
-        print("No board_config: RemoteDisplay at %s%s" % (url, " (%s)" % name_url if name_url else ""))
+        print("No board_config: HttpDisplay at %s%s" % (url, " (%s)" % name_url if name_url else ""))
         sys.modules["board_config"] = cfg
     except BaseException:
         display.deinit()

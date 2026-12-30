@@ -6,7 +6,7 @@
 
 Headless, like the MicroPython config beside it in board_configs/nodisplay:
 there is no display, so there is no board_config.py; an app can import
-board_peripherals directly, and Home or any appdev app starts a RemoteDisplay
+board_peripherals directly, and Home or any appdev app starts an HttpDisplay
 in a web browser automatically.
 
 ``audio_out()`` is CircuitPython's own ``audiobusio.I2SOut`` on the BFF's pins

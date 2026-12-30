@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Draw on a display you see and use in a web browser.
 
-RemoteDisplay is a display with no panel behind it: the board serves it as
+HttpDisplay is a display with no panel behind it: the board serves it as
 a web page. This draws three boxes on it, and the display prints its
 page's address. Then the example prints each click and key the browser
 sends, for a minute.
@@ -13,8 +13,8 @@ with OmniPython's displaydev and multimer. On a board, set PORT to 80.
 
 Run it:
 
-    python remotedisplay_simpletest.py          # on a computer
-    mpremote run remotedisplay_simpletest.py    # on a board
+    python httpdisplay_simpletest.py          # on a computer
+    mpremote run httpdisplay_simpletest.py    # on a board
 
 Then open the address it prints in a browser.
 
@@ -26,7 +26,7 @@ import time
 
 import multimer
 from displaydev import color565
-from displaydev.remotedisplay import RemoteDisplay
+from displaydev.httpdisplay import HttpDisplay
 
 # Change these to match your setup.
 WIDTH, HEIGHT = 320, 240
@@ -34,7 +34,7 @@ PORT = 8080  # the web server's port
 SECONDS = 60
 
 # Make the display, and draw a background and three boxes on it.
-display = RemoteDisplay(WIDTH, HEIGHT, port=PORT)
+display = HttpDisplay(WIDTH, HEIGHT, port=PORT)
 display.fill(color565(0, 0, 64))
 display.fill_rect(20, 20, 80, 80, color565(255, 0, 0))
 display.fill_rect(120, 20, 80, 80, color565(0, 255, 0))

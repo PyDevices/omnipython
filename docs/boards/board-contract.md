@@ -204,7 +204,7 @@ idiom with nothing else in the way.
 
 Home and `appdev.load_board_config()` provide a browser display when no
 `board_config` is installed. Scripts importing `board_config` directly can
-install `nodisplay/remote-display`. Both expose the board's lazy peripherals
+install `nodisplay/http-display`. Both expose the board's lazy peripherals
 and build `keypad` when the module supplies a `keypad()` function.
 A board's package keeps
 its buttons there, not in `PERIPHERALS`, because a display wired to the

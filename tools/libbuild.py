@@ -2737,7 +2737,7 @@ STOCK_FILES = (
     ("lib/displaydev/busdisplay.py", "displaydev/busdisplay.py"),
     ("lib/displaydev/fbdisplay.py", "displaydev/fbdisplay.py"),
     ("lib/displaydev/pixeldisplay.py", "displaydev/pixeldisplay.py"),
-    ("lib/displaydev/remotedisplay.py", "displaydev/remotedisplay.py"),
+    ("lib/displaydev/httpdisplay.py", "displaydev/httpdisplay.py"),
     ("lib/displaydev/_remotepage.py", "displaydev/_remotepage.py"),
     ("lib/displaydev/_domkeys.py", "displaydev/_domkeys.py"),
     ("lib/displaydev/_remotefast.py", "displaydev/_remotefast.py"),

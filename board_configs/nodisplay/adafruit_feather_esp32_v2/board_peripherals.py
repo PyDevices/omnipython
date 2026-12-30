@@ -29,7 +29,7 @@ package.
 It has no audio output of its own, so there is no ``audio_out`` or ``bt``
 receiver role: an I2S amplifier on its pins brings its own.
 
-Checked on a board: a ``RemoteDisplay`` at 480x320 as its board config.
+Checked on a board: an ``HttpDisplay`` at 480x320 as its board config.
 Not checked yet: each role below on the board, the button and LED by hand,
 and the battery reading against a meter.
 """
