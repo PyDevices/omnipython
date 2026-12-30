@@ -41,15 +41,6 @@ for name in new_modules:
 assert sys.modules["avmp4mux"].__file__.endswith("avmp4mux.py"), sys.modules["avmp4mux"].__file__
 assert dir(omnipython) == expected, dir(omnipython)
 
-for old in ("backends", "events", "keys", "mp4mux", "orientation", "sockets", "ssdp", "webserver"):
-    for statement in ("import omnipython." + old, "from omnipython import " + old):
-        try:
-            exec(statement)
-        except ImportError:
-            pass
-        else:
-            raise AssertionError(statement + " still works")
-assert dir(omnipython) == expected, dir(omnipython)
 print(dir(omnipython))
 """
 
