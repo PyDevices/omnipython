@@ -202,6 +202,8 @@ Use `from audiodev import pump` for the audio clock, live inputs and meters.
 `pump.available()` checks for a playback loop. Ask about a single feature
 with `pump.available("Ring")` or `pump.available("tap")`. CircuitPython
 can play a ring through its own outputs even where it has no pump loop.
+Use `pump.available("Decode")` to check for a Vorbis decoder on the pump's
+second core. Gamekit uses it for eligible Ogg files.
 Requesting an unsupported constructor, tap, graph control or offline
 renderer raises `RuntimeError` naming the missing feature.
 

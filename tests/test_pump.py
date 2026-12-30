@@ -199,6 +199,61 @@ class FakeRing:
         pass
 
 
+class FakeDecode:
+    """The native sample API. A test advances the worker separately from feed()."""
+
+    sample_rate = 44100
+    bits_per_sample = 16
+    channel_count = 2
+
+    def __init__(self, file, *, codec="vorbis", loop=False, ahead=16384):
+        self.file, self.codec, self.loop, self.ahead = file, codec, loop, ahead
+        self.state = 1
+        self.decoded = 0
+        self.pcm = bytearray()
+        self.input = bytearray(1)
+        self.pending = file.readinto(self.input)
+        self.rewind = False
+        self.feeds = 0
+        self.stops = 0
+
+    def feed(self):
+        self.feeds += 1
+        if self.pending or self.state == 3:
+            return 0
+        if self.rewind:
+            self.file.seek(0)
+            self.rewind = False
+        self.pending = self.file.readinto(self.input)
+        if not self.pending:
+            if self.loop:
+                self.rewind = True
+            else:
+                self.state = 2
+        return self.pending
+
+    def step(self):
+        if self.pending:
+            self.pcm.extend(self.input * 1024)
+            self.decoded += 1024
+            self.pending = 0
+        elif self.state == 2:
+            self.state = 3
+
+    def next_block(self):
+        if self.pcm:
+            block = bytes(self.pcm[:1024])
+            del self.pcm[:1024]
+            return block
+        return None if self.state == 3 else bytes(1024)
+
+    def stats(self):
+        return (self.decoded, 0, 0, 0, self.state, len(self.pcm), self.pending, 0)
+
+    def deinit(self):
+        self.stops += 1
+
+
 class FakeEngine:
     """``audiopump``: the names `audiodev.pump` requires, and a log."""
 
@@ -2648,6 +2703,25 @@ class AFileGoesThroughPrefetch(PumpFixture):
         with self.assertRaises(RuntimeError) as caught:
             pump_mod.Prefetch(self.wave())
         self.assertIn("audiopump.Ring", str(caught.exception))
+
+    def test_default_prefetch_keeps_ring_sizing_and_pcm_service_limits(self):
+        self.engine.Decode = mock.Mock()
+        for sizing, block, room in (
+            ({}, 1024, 6144),
+            ({"frames": 128, "capacity": 3}, 512, 1536),
+            ({"frames": 128, "capacity": 3, "min_bytes": 2048}, 512, 4096),
+        ):
+            with self.subTest(sizing=sizing):
+                sample = FakeSample(name="VorbisDecoder", sample_rate=44100)
+                sample.file = io.BytesIO(b"ab")
+                feed = pump_mod.Prefetch(sample, **sizing)
+                self.addCleanup(feed.deinit)
+                self.assertIsInstance(feed.ring, FakeRing)
+                self.assertEqual(feed.block, block)
+                self.assertEqual(feed.ring.room, room)
+                self.assertEqual(feed.service(limit=1), 1024)
+                self.assertEqual(feed.wrote, 1024)
+        self.engine.Decode.assert_not_called()
 
 
 # --- the clock -------------------------------------------------------------

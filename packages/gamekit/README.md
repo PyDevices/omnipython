@@ -258,9 +258,9 @@ file if you ship a WAV or MP3 track instead.
 
 ## Longer music buffers
 
-On a board whose audio plays on its own thread, a looping Ogg or MP3 is decoded
-about 200 ms ahead. If slow frames or storage break up your music, and the board
-has RAM to spare, ask for more before you start it:
+When the interpreter thread feeds PCM to the pump, a looping Ogg or MP3 is
+decoded about 200 ms ahead. If slow frames or storage break up your music,
+and the board has RAM to spare, ask for more before you start it:
 
 ```python
 from gamekit.audio import engine
@@ -271,6 +271,9 @@ music.play("theme")
 
 Each second of 44.1 kHz stereo takes about 176 KB. Values of 200 or less keep
 the usual buffer, and the setting lasts for later games in the same session.
+When the pump's native Vorbis worker decodes an Ogg, it uses a fixed 64 KiB
+PCM ring. Short loops use the interpreter-fed ring so the worker cannot
+run out of data between game frames.
 
 ## Test
 

@@ -3382,8 +3382,7 @@ class SoundControl(unittest.TestCase):
     def test_a_compressed_sound_is_started_again_for_each_loop(self):
         a = self.audio
         made = []
-        a.open_stream = lambda path: made.append(path) or bytearray(8)
-        try:
+        with patch.object(a, "open_stream", side_effect=lambda path: made.append(path) or bytearray(8)):
             s = a.Sound("tune", path="x/tune.ogg")
             s.play(2)
             index = s._voice[0]
@@ -3391,8 +3390,6 @@ class SoundControl(unittest.TestCase):
             for _ in range(5):
                 voice.playing = False
                 a.engine.service()
-        finally:
-            del a.open_stream
         self.assertEqual(len(made), 3)  # the first play and two more
 
     def test_pcm_for_mixer_converts_every_layout_without_slices_or_frombytes(self):
@@ -4127,6 +4124,207 @@ class FileVoices(unittest.TestCase):
         self.assertGreaterEqual(len(heard), size * 2)
         self.assertLess(len(heard), size * 2 + 8192)
         self.assertEqual(self.engine._feeds, {})
+
+
+class WorkerMusic(unittest.TestCase):
+    def setUp(self):
+        from audiodev import pump
+        from gamekit import audio
+        from test_pump import FakeAudiocore, FakeDecode, FakeEngine, FakeSample
+
+        self.native = FakeEngine()
+        self.workers = []
+
+        def decode(*args, **kwargs):
+            worker = FakeDecode(*args, **kwargs)
+            self.workers.append(worker)
+            return worker
+
+        self.native.Decode = decode
+        self.enterContext(patch.object(audio, "_sleep_ms", lambda ms: self.workers[-1].step()))
+        self.enterContext(patch.object(pump, "module", return_value=self.native))
+        self.audiocore = FakeAudiocore()
+        self.enterContext(patch.dict(sys.modules, audioutility=object(), audiocore=self.audiocore))
+        self.engine = audio._Engine()
+        self.engine.mixer = FakeMixer()
+        self.engine._pump = pump
+        self.engine.loop_buffer_ms = 500
+        self.enterContext(patch.object(audio, "engine", self.engine))
+        self.music = audio.Music()
+        self.voice = self.engine.mixer.voice[0]
+        self.source = FakeSample(name="VorbisDecoder", sample_rate=audio.RATE)
+        self.source.file = self.enterContext(tempfile.TemporaryFile())
+        self.addCleanup(self.music.stop)
+        self.source.file.write(b"ab")
+        self.source.deinit = unittest.mock.Mock()
+        self.enterContext(patch.dict(sys.modules, audiovorbis=types.SimpleNamespace(
+            VorbisDecoder=lambda path: self.source)))
+        self.enterContext(patch.object(self.music, "_find", return_value="song.ogg"))
+
+    def test_looping_music_keeps_playing_until_stopped(self):
+        # The real Decode constructor queues compressed bytes before the
+        # worker starts. Stage a long first lap in the stand-in.
+        contents = b"abcdefghijk"
+        self.source.file.seek(0)
+        self.source.file.write(contents)
+        make_decode = self.native.Decode
+
+        def decode_with_reserve(*args, **kwargs):
+            worker = make_decode(*args, **kwargs)
+            for _ in contents:
+                worker.step()
+                worker.feed()
+            return worker
+
+        self.native.Decode = decode_with_reserve
+        self.music.set_volume(0.4)
+        self.music.play("song")
+        decode = self.voice.sample
+        self.assertEqual(decode.stats()[5], len(contents) * 1024)
+        self.assertTrue(decode.loop)
+        self.assertFalse(self.voice.loop)
+        self.assertEqual(self.voice.level, 0.4)
+        for expected in contents * 2:
+            decode.step()
+            self.assertEqual(decode.next_block(), bytes([expected]) * 1024)
+            self.engine.service()
+            self.engine.service()
+            self.assertTrue(self.voice.playing)
+        self.music.stop()
+        self.assertEqual(decode.stops, 1)
+        self.source.deinit.assert_called_once()
+
+    def test_short_first_lap_uses_pcm_without_reopening_the_worker(self):
+        from gamekit import audio
+        from test_pump import FakeRing
+
+        self.engine.loop_buffer_ms = 0
+        with patch.object(audio, "_ticks_us", side_effect=(0, 0, 20000)):
+            self.music.play("song")
+        self.assertTrue(self.voice.playing)
+        self.assertIsInstance(self.voice.sample, FakeRing)
+        self.assertEqual(self.workers[0].decoded, 1024)
+        self.assertEqual(self.workers[0].feeds, 0)
+        self.assertEqual(self.workers[0].stops, 1)
+        self.assertEqual(self.source.file.tell(), 2)
+
+    def test_decode_failure_before_first_block_releases_the_source(self):
+        from test_pump import FakeDecode
+
+        with patch.object(FakeDecode, "stats", return_value=(0, 0, 0, 0, 3, 0, 0, -7)):
+            with self.assertRaisesRegex(OSError, r"Vorbis decode failed \(-7\)"):
+                self.music.play_once("song")
+        self.assertFalse(self.voice.playing)
+        self.assertEqual(self.engine._feeds, {})
+        self.assertEqual(self.workers[0].stops, 1)
+        self.assertEqual(self.source.file.tell(), 2)
+        self.source.deinit.assert_called_once()
+
+    def test_decode_start_timeout_uses_the_original_pcm_ring(self):
+        from gamekit import audio
+        from test_pump import FakeRing
+
+        with patch.object(audio, "_ticks_us", side_effect=(0, 20000)):
+            self.music.play_once("song")
+        self.assertTrue(self.voice.playing)
+        self.assertIsInstance(self.voice.sample, FakeRing)
+        self.assertEqual(self.workers[0].stops, 1)
+        self.assertEqual(self.source.file.tell(), 2)
+        self.music.stop()
+        self.source.deinit.assert_called_once()
+
+    def test_native_borrows_the_file_and_leaves_pcm_reads_to_the_worker(self):
+        with (patch.object(self.audiocore, "get_buffer") as pull,
+              patch.object(self.audiocore, "reset_buffer") as reset):
+            self.music.play_once("song")
+            decode = self.voice.sample
+            self.assertIs(decode.file, self.source.file)
+            self.assertEqual((decode.codec, decode.ahead), ("vorbis", 65536))
+            feeds = decode.feeds
+            self.engine.service()
+            self.assertEqual(decode.feeds, feeds + 1)
+            pull.assert_not_called()
+            reset.assert_not_called()
+        self.music.stop()
+        self.assertEqual(self.source.file.tell(), 2)
+        self.assertFalse(self.source.file.closed)
+
+    def test_files_without_worker_support_use_the_pcm_ring(self):
+        from test_pump import FakeRing
+
+        file = self.source.file
+        for source_file in (None, types.SimpleNamespace(readinto=lambda buf: 0),
+                            types.SimpleNamespace(readinto=file.readinto, seek=file.seek,
+                                                  tell=file.tell, seekable=lambda: False)):
+            with self.subTest(source_file=source_file):
+                self.source.file = source_file
+                self.music.play_once("song")
+                self.assertIsInstance(self.voice.sample, FakeRing)
+                self.music.stop()
+        self.source.file = file
+        del self.native.Decode
+        self.music.play_once("song")
+        self.assertIsInstance(self.voice.sample, FakeRing)
+        self.assertEqual(self.workers, [])
+
+    def test_oversized_headers_use_the_pcm_ring(self):
+        from test_pump import FakeRing
+
+        def reject_headers(stream, **kwargs):
+            self.assertEqual(stream.read(1), b"a")
+            raise ValueError("headers are larger than ahead")
+
+        self.native.Decode = reject_headers
+        self.music.play_once("song")
+        self.assertIsInstance(self.voice.sample, FakeRing)
+        self.assertEqual(self.source.file.tell(), 2)
+        self.assertFalse(self.source.file.closed)
+
+    def test_worker_start_error_surfaces_and_restores_the_file(self):
+        def fail(stream, **kwargs):
+            self.assertEqual(stream.read(1), b"a")
+            raise OSError("the driver has no decode worker")
+
+        self.native.Decode = fail
+        with self.assertRaisesRegex(OSError, "the driver has no decode worker"):
+            self.music.play_once("song")
+        self.assertFalse(self.voice.playing)
+        self.assertEqual(self.source.file.tell(), 2)
+        self.source.deinit.assert_called_once()
+
+    def test_rate_override_reaches_the_mixer_resampler(self):
+        from test_pump import FakeDecode
+
+        self.engine.rate = 48000
+        converter = unittest.mock.Mock()
+        resampler = unittest.mock.Mock(return_value=converter)
+        with (patch.object(FakeDecode, "sample_rate", 22050),
+              patch.dict(sys.modules, audiospeed=types.SimpleNamespace(Resampler=resampler))):
+            self.music.play_once("song")
+            feed = self.engine._feeds[0][0]
+            self.assertEqual(feed.ring.sample_rate, 44100)
+        resampler.assert_called_once_with(feed.ring)
+        self.assertIs(self.voice.sample, converter)
+        self.assertEqual(self.workers[0].stops, 1)
+        self.assertEqual(self.source.file.tell(), 2)
+
+    def test_one_shot_releases_only_after_the_mixer_consumes_the_tail(self):
+        self.music.play_once("song")
+        decode = self.voice.sample
+        for expected in b"ab":
+            decode.step()
+            self.assertEqual(decode.next_block(), bytes([expected]) * 1024)
+            self.engine.service()
+        decode.step()
+        self.engine.service()
+        self.assertEqual(decode.stops, 0, "the voice still holds its last block")
+        self.assertIsNone(decode.next_block())
+        self.voice.stop()  # the mixer saw native GET_BUFFER_DONE
+        self.engine.service()
+        self.assertEqual(self.engine._feeds, {})
+        self.assertEqual(decode.stops, 1)
+        self.source.deinit.assert_called_once()
+        self.assertTrue(self.music.tick(0.016))
 
 
 # A speaker capability that takes any rate.

@@ -11,6 +11,19 @@ import array
 import math
 import struct
 import sys
+import time
+
+try:
+    from time import sleep_ms as _sleep_ms, ticks_diff as _ticks_diff, ticks_us as _ticks_us
+except ImportError:
+    def _sleep_ms(ms):
+        time.sleep(ms / 1000)
+
+    def _ticks_diff(now, start):
+        return now - start
+
+    def _ticks_us():
+        return int(time.monotonic() * 1000000)
 
 from .resources import Folder, read_bytes
 
@@ -21,10 +34,98 @@ VOICES = 8
 MUSIC_VOICE = 0
 
 # How much of a compressed file is decoded ahead: 100 ms of 44.1 kHz stereo, 17,640 bytes.
-# `Prefetch` makes its ring twice that, about 200 ms. Nothing fills it while a game frame runs,
+# The interpreter-fed ring holds twice that, about 200 ms. Nothing fills it while a game frame runs,
 # so it has to outlast a slow frame or a garbage collection, on top of the 90 ms the pump can
 # run ahead into the desktop's output ring.
 _FILE_AHEAD = RATE * CHANNELS * 2 // 10
+
+
+class _VorbisFeed:
+    """Keep the mixer's native worker supplied while it borrows the decoder's file."""
+
+    def __init__(self, sample, loop, ring, file, offset):
+        self.sample = sample
+        self.loop = loop
+        self.ring = ring
+        self._file = file
+        self._offset = offset
+        self._feeding = False
+
+    @classmethod
+    def open(cls, pump, sample, loop):
+        if type(sample).__name__ != "VorbisDecoder" or not pump.available("Decode"):
+            return None
+        file = getattr(sample, "file", None)
+        if not all(hasattr(file, name) for name in ("readinto", "seek", "tell")):
+            return None
+        if hasattr(file, "seekable") and not file.seekable():
+            return None
+
+        offset = file.tell()
+        worker = None
+        ready = False
+        try:
+            file.seek(0)
+            try:
+                worker = pump.module().Decode(file, codec="vorbis", loop=loop, ahead=64 * 1024)
+            except ValueError:
+                # Valid headers can exceed the worker's compressed input buffer.
+                return None
+            if worker.sample_rate != sample.sample_rate:
+                return None
+            feed = cls(sample, loop, worker, file, offset)
+            ready = feed._prime()
+            return feed if ready else None
+        finally:
+            if not ready:
+                if worker is not None:
+                    worker.deinit()
+                file.seek(offset)
+
+    def _stats(self):
+        _, _, _, _, state, queued, _, error = self.ring.stats()
+        if error:
+            raise OSError("Vorbis decode failed (%d)" % error)
+        return state, queued
+
+    def _prime(self):
+        # The mixer pulls immediately, so a one-shot needs a full block or a
+        # completed tail. For loops, require 50 ms before the first rewind:
+        # the worker parks at EOF until the next game frame services it.
+        minimum = 1024
+        if self.loop:
+            minimum = max(minimum, self.ring.sample_rate * self.ring.channel_count * 2 // 20)
+        start = _ticks_us()
+        while True:
+            state, queued = self._stats()
+            if queued >= minimum or state == 3:
+                return True
+            if _ticks_diff(_ticks_us(), start) >= 20000:
+                return False
+            # Decode primes its compressed input at construction. Feeding a
+            # loop now could reopen a short clip and count multiple laps.
+            if not self.loop:
+                self.service()
+            _sleep_ms(1)
+
+    def service(self):
+        if self._feeding:
+            return 0
+        self._feeding = True
+        try:
+            return self.ring.feed()
+        finally:
+            self._feeding = False
+
+    def finished(self):
+        state, queued = self._stats()
+        return state == 3 and queued == 0
+
+    def deinit(self):
+        if self.ring is not None:
+            self.ring.deinit()
+            self.ring = None
+            self._file.seek(self._offset)
 
 
 class _Engine:
@@ -49,8 +150,8 @@ class _Engine:
         self._owner = [0] * VOICES
         self._again = {}
         self._pump = None  # audiodev.pump, when the mixer is pulled on a thread of its own
-        self.loop_buffer_ms = 0  # Select a longer ring on boards with slow storage and spare RAM.
-        self._feeds = {}  # voice -> [Prefetch, its ring's underruns once it was empty]
+        self.loop_buffer_ms = 0  # Size the interpreter-fed ring for loops.
+        self._feeds = {}  # voice -> [file feed, underruns once empty, resampler]
         self._converters = {}  # voice -> the converter around a sample the pump didn't feed
 
     def ensure(self):
@@ -153,8 +254,7 @@ class _Engine:
     def start(self, index, sample, loop=False):
         """Play ``sample`` on voice ``index``.
 
-        The pump's thread can't read a file, so a compressed one is decoded here into a ring the
-        voice plays, and `service` keeps that ring full.
+        `Prefetch` feeds compressed files for the mixer. `service` keeps each voice supplied.
         """
         self.halt(index)
         voice = self.mixer.voice[index]
@@ -164,16 +264,33 @@ class _Engine:
             if playing is not sample:
                 self._converters[index] = playing
             return
-        if loop and self.loop_buffer_ms > 200:
-            ahead = sample.sample_rate * sample.channel_count * self.loop_buffer_ms // 1000
-            feed = self._pump.Prefetch(sample, loop=True, frames=1024, min_bytes=ahead)
-        else:
-            feed = self._pump.Prefetch(sample, loop=loop, min_bytes=_FILE_AHEAD)
-        self._refill(feed)
-        # The ring holds the file's own rate; the mixer plays it through a converter.
-        resampler = self._at_mixer_rate(feed.ring)
-        voice.play(resampler)
-        self._feeds[index] = [feed, None, resampler if resampler is not feed.ring else None]
+        feed = converter = None
+        try:
+            feed = _VorbisFeed.open(self._pump, sample, bool(loop))
+            if feed is None:
+                frames, ahead = 256, _FILE_AHEAD
+                if loop and self.loop_buffer_ms > 200:
+                    frames = 1024
+                    ahead = sample.sample_rate * sample.channel_count * self.loop_buffer_ms // 1000
+                feed = self._pump.Prefetch(sample, loop=loop, frames=frames, min_bytes=ahead)
+                self._refill(feed)
+            playing = self._at_mixer_rate(feed.ring)
+            if playing is not feed.ring:
+                converter = playing
+            voice.play(playing)
+            self._feeds[index] = [feed, None, converter]
+        except BaseException:
+            try:
+                voice.stop()
+                if converter is not None:
+                    converter.deinit()
+            finally:
+                try:
+                    if feed is not None:
+                        feed.deinit()
+                finally:
+                    sample.deinit()
+            raise
 
     def _at_mixer_rate(self, sample):
         """Return ``sample``, or a converter around it when its rate isn't the mixer's."""
@@ -200,7 +317,7 @@ class _Engine:
             fed[0].sample.deinit()
 
     def _refill(self, feed):
-        if feed.loop and self.loop_buffer_ms > 200:
+        if feed.loop and self.loop_buffer_ms > 200 and not isinstance(feed, _VorbisFeed):
             # Leave room for a decoder block. Bound the work by the space
             # available on entry, even while the mixer drains the ring.
             room = feed.ring.space() - 8192
@@ -212,15 +329,19 @@ class _Engine:
     def _feed(self):
         """Top up each file's ring, and stop a voice once its file has played out.
 
-        An empty ring gives silence and never says it has ended. So a voice is done when its file
-        is read out, its ring is empty and the mixer has since asked for another block, which it
-        only does after mixing the last one.
+        A Decode sample tells the mixer when it ends. An ordinary ring gives
+        silence, so wait for an underrun after the file is read and the ring is
+        empty. In either case the mixer has used the last block before release.
         """
         for index in list(self._feeds):
             fed = self._feeds[index]
             feed = fed[0]
             self._refill(feed)
             if feed.finished():
+                if isinstance(feed, _VorbisFeed):
+                    if not self.mixer.voice[index].playing:
+                        self._release(index)
+                    continue
                 underruns = feed.ring.stats()[3]
                 if fed[1] is None:
                     fed[1] = underruns
