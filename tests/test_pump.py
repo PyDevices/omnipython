@@ -2804,6 +2804,22 @@ class VorbisWorker(PumpFixture):
             pump_mod._WorkerPrefetch(self.source(file=file))
         self.assertEqual(file.tell(), 2)
 
+    def test_oversized_worker_headers_fall_back_to_pcm(self):
+        file = io.BytesIO(b"abc")
+        file.seek(2)
+
+        def reject_headers(stream, **kwargs):
+            self.assertEqual(stream.read(1), b"a")
+            raise ValueError("headers are larger than ahead")
+
+        self.engine.Decode = reject_headers
+        feed = pump_mod._WorkerPrefetch(self.source(file=file))
+        self.addCleanup(feed.deinit)
+        self.assertIsInstance(feed.ring, FakeRing)
+        self.assertEqual(file.tell(), 2)
+        self.assertFalse(file.closed)
+        self.assertGreater(feed.service(), 0)
+
     def test_decode_is_finished_only_when_done_and_drained(self):
         self.engine.Decode = FakeDecode
         file = io.BytesIO(b"a")

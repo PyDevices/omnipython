@@ -785,15 +785,20 @@ class Prefetch:
                     offset = file.tell()
                     file.seek(0)
                     try:
-                        worker = mod.Decode(file, codec="vorbis", loop=self.loop, ahead=64 * 1024)
-                        if worker.sample_rate == sample.sample_rate:
+                        try:
+                            worker = mod.Decode(file, codec="vorbis", loop=self.loop, ahead=64 * 1024)
+                        except ValueError:
+                            # A valid decoder can have headers larger than the worker's input buffer.
+                            worker = None
+                        if worker is not None and worker.sample_rate == sample.sample_rate:
                             self.ring = worker
                             self._decode_file = (file, offset)
                             self.block = 1024   # the worker's fixed PCM block size
                             return
                         # The worker plays at the header rate. Keep a decoder's
                         # rate override by feeding its PCM into a Ring instead.
-                        worker.deinit()
+                        if worker is not None:
+                            worker.deinit()
                     finally:
                         if self._decode_file is None:
                             file.seek(offset)
