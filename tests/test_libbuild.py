@@ -542,7 +542,11 @@ for name in names:
     def test_bledev_names_adafruits_asyncio_for_omip_on_circuitpython(self):
         for kind in ("py", "6"):
             self.assertEqual(self.package("bledev", kind)["circuitpython"], [["asyncio", "latest"]])
-        self.assertNotIn("circuitpython", self.package("omnipython"))
+
+    def test_httpserver_packages_name_adafruits_hashlib_on_circuitpython(self):
+        for package in ("omnipython", "omnipython-stock"):
+            with self.subTest(package=package):
+                self.assertEqual(self.package(package)["circuitpython"], [["adafruit_hashlib", "latest"]])
 
     def test_the_upstream_key_reaches_the_main_index(self):
         body = json.loads((self.out / "index" / "package" / "py" / "bledev" / "latest.json").read_text(encoding="utf-8"))

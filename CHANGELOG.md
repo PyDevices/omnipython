@@ -1,9 +1,3 @@
-## v0.11.0 (2026-12-30)
-
-- Rename `boardweb` to `httpserver`. Update existing imports before upgrading.
-- Serve HTTP routes without device discovery. Use `boardssdp` to advertise the service when needed.
-- Support WebSocket upgrades on CircuitPython builds with the Adafruit SHA-1 provider.
-
 ## v0.10.1.dev4 (2026-12-30)
 
 - Library lock: pin audiodsp 0.7.1.dev3 (#1749)
