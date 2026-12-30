@@ -4162,22 +4162,51 @@ class WorkerMusic(unittest.TestCase):
         self.enterContext(patch.object(self.music, "_find", return_value="song.ogg"))
 
     def test_looping_music_keeps_playing_until_stopped(self):
+        # The real Decode constructor queues compressed bytes before the
+        # worker starts. Stage a long first lap in the stand-in.
+        contents = b"abcdefghijk"
+        self.source.file.seek(0)
+        self.source.file.write(contents)
+        make_decode = self.native.Decode
+
+        def decode_with_reserve(*args, **kwargs):
+            worker = make_decode(*args, **kwargs)
+            for _ in contents:
+                worker.step()
+                worker.feed()
+            return worker
+
+        self.native.Decode = decode_with_reserve
         self.music.set_volume(0.4)
         self.music.play("song")
         decode = self.voice.sample
-        self.assertEqual(decode.stats()[5], 1024)
+        self.assertEqual(decode.stats()[5], len(contents) * 1024)
         self.assertTrue(decode.loop)
         self.assertFalse(self.voice.loop)
         self.assertEqual(self.voice.level, 0.4)
-        for expected in b"ababab":
+        for expected in contents * 2:
             decode.step()
             self.assertEqual(decode.next_block(), bytes([expected]) * 1024)
             self.engine.service()
-            self.engine.service()  # enough ticks for the worker's next lap
+            self.engine.service()
             self.assertTrue(self.voice.playing)
         self.music.stop()
         self.assertEqual(decode.stops, 1)
         self.source.deinit.assert_called_once()
+
+    def test_short_first_lap_uses_pcm_without_reopening_the_worker(self):
+        from gamekit import audio
+        from test_pump import FakeRing
+
+        self.engine.loop_buffer_ms = 0
+        with patch.object(audio, "_ticks_us", side_effect=(0, 0, 20000)):
+            self.music.play("song")
+        self.assertTrue(self.voice.playing)
+        self.assertIsInstance(self.voice.sample, FakeRing)
+        self.assertEqual(self.workers[0].decoded, 1024)
+        self.assertEqual(self.workers[0].feeds, 0)
+        self.assertEqual(self.workers[0].stops, 1)
+        self.assertEqual(self.source.file.tell(), 2)
 
     def test_decode_failure_before_first_block_releases_the_source(self):
         from test_pump import FakeDecode

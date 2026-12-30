@@ -272,7 +272,8 @@ music.play("theme")
 Each second of 44.1 kHz stereo takes about 176 KB. Values of 200 or less keep
 the usual buffer, and the setting lasts for later games in the same session.
 When the pump's native Vorbis worker decodes an Ogg, it uses a fixed 64 KiB
-PCM ring.
+PCM ring. Short loops use the interpreter-fed ring so the worker cannot
+run out of data between game frames.
 
 ## Test
 

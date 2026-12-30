@@ -89,16 +89,23 @@ class _VorbisFeed:
         return state, queued
 
     def _prime(self):
-        # The mixer pulls immediately. Wait for one full native PCM block,
-        # including tail padding, while giving the worker time to run.
+        # The mixer pulls immediately, so a one-shot needs a full block or a
+        # completed tail. For loops, require 50 ms before the first rewind:
+        # the worker parks at EOF until the next game frame services it.
+        minimum = 1024
+        if self.loop:
+            minimum = max(minimum, self.ring.sample_rate * self.ring.channel_count * 2 // 20)
         start = _ticks_us()
         while True:
             state, queued = self._stats()
-            if queued >= 1024 or state == 3:
+            if queued >= minimum or state == 3:
                 return True
             if _ticks_diff(_ticks_us(), start) >= 20000:
                 return False
-            self.service()
+            # Decode primes its compressed input at construction. Feeding a
+            # loop now could reopen a short clip and count multiple laps.
+            if not self.loop:
+                self.service()
             _sleep_ms(1)
 
     def service(self):
