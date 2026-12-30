@@ -8,16 +8,31 @@ MicroPython, and the same requests go to each.
 """
 
 import base64
+import hashlib
 import os
 import socket
 import subprocess
 import sys
 import time
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 import _env  # noqa: F401
 import _mprun
 import httpserver
+
+
+class WebSocketAccept(unittest.TestCase):
+    def test_adafruit_sha1_when_builtin_hashlib_lacks_it(self):
+        def unavailable(_algorithm, _data):
+            raise ValueError("SHA-1 unavailable")
+
+        fallback = mock.Mock(wraps=hashlib.new)
+        with mock.patch.object(httpserver, "hashlib", SimpleNamespace(new=unavailable)), \
+                mock.patch.dict(sys.modules, {"adafruit_hashlib": SimpleNamespace(new=fallback)}):
+            self.assertEqual(httpserver.ws_accept("dGhlIHNhbXBsZSBub25jZQ=="), b"s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
+        fallback.assert_called_once_with("sha1", b"dGhlIHNhbXBsZSBub25jZQ==258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
 
 
 class Imports(unittest.TestCase):

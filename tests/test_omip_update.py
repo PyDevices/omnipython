@@ -260,6 +260,12 @@ class Updates(_Releases, _ResetSet, Indexes):
 
         with mock.patch.object(self.omip, "next", board_next, create=True):
             self.assertTrue(self.install("omnipython"))
+        legacy = "omnipython.mp4mux"
+        with mock.patch.dict(sys.modules):
+            sys.modules.pop("omnipython", None)
+            sys.modules.pop(legacy, None)
+            with self.assertRaises(ModuleNotFoundError):
+                __import__(legacy)
         for name, paths in aliases.items():
             for path in paths:
                 if path != "httpserver.py":
