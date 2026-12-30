@@ -17,46 +17,62 @@ from spibus import SPIBus
 from stmpe610 import STMPE610
 
 
+_SCK, _MOSI, _MISO = 36, 35, 37
+_TOUCH_CS = 38  # D6
+_shared_dma = hasattr(SPIBus, "_attach_stmpe610")
+_dma_kw = dict(dma=32768, swap_bytes=True) if _shared_dma else {}
 display_bus = SPIBus(
     id=1,
     baudrate=24_000_000,
-    sck=36,
-    mosi=35,
-    miso=37,
+    sck=_SCK,
+    mosi=_MOSI,
+    miso=_MISO,
     command=3,  # D10
     chip_select=1,  # D9
+    **_dma_kw,
 )
 
-display_drv = ILI9341(
-    display_bus,
-    width=320,
-    height=480,
-    colstart=0,
-    rowstart=0,
-    rotation=90,
-    mirrored=False,
-    color_depth=16,
-    bgr=True,
-    reverse_bytes_in_word=True,
-)
-touch_spi = SPI(
-    1,
-    baudrate=1000000,
-    sck=Pin(36),
-    mosi=Pin(35),
-    miso=Pin(37),
-)
 # The 3.5" wing's panel runs along the chip's y with the screen at rotation 90,
 # which is the driver's rotation 0 mapping; y is reversed in the calibration.
 _CALIBRATION = ((143, 3_964), (3_919, 354))
-touch = STMPE610(
-    touch_spi,
-    cs=38,
-    width=480,
-    height=320,
-    rotation=0,
-    calibration=_CALIBRATION,
-)
+
+def _make_touch(spi):
+    return STMPE610(
+        spi, cs=_TOUCH_CS, width=480, height=320, rotation=0,
+        calibration=_CALIBRATION,
+    )
+
+
+try:
+    if _shared_dma:
+        # Configure the hardware touch CS before sending any display commands.
+        touch_spi = display_bus
+        touch = _make_touch(touch_spi)
+
+    display_drv = ILI9341(
+        display_bus,
+        width=320,
+        height=480,
+        colstart=0,
+        rowstart=0,
+        rotation=90,
+        mirrored=False,
+        color_depth=16,
+        bgr=True,
+        reverse_bytes_in_word=not _shared_dma,
+    )
+    if not _shared_dma:
+        touch_spi = SPI(
+            1,
+            baudrate=1_000_000,
+            sck=Pin(_SCK),
+            mosi=Pin(_MOSI),
+            miso=Pin(_MISO),
+        )
+        touch = _make_touch(touch_spi)
+except Exception:
+    display_bus.deinit()
+    raise
 
 
 def _touch_points():
