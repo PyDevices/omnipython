@@ -21,9 +21,9 @@ display automatically, or install a display's own config when one is fitted.
 Checked on a board with nothing attached: every role opens, BOOT reads high
 when not pressed, the battery role reads the charger's 4.0 V with no battery
 fitted, Wi-Fi joins on 2.4 GHz and on 5 GHz, BLE starts, and the
-``http-display`` board config draws beside this package. Not checked, for
-want of hands or hardware: the LED by eye, a press of BOOT, a real battery,
-and anything on the I2C pins.
+headless board config draws in a browser beside this package. Not checked,
+for want of hands or hardware: the LED by eye, a press of BOOT, a real
+battery, and anything on the I2C pins.
 """
 
 import sys
