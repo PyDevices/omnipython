@@ -1,3 +1,14 @@
+## v0.10.1.dev4 (2026-12-30)
+
+- Library lock: pin audiodsp 0.7.1.dev3 (#1749)
+- gamekit: use the native Vorbis worker for eligible files (#1737)
+- P4 board configs: document compatible firmware (#1747)
+- P4 firmware: document USB device routing and variant selection (#1748)
+- Release interpreters: micropython for macOS on Apple silicon (#1646)
+- XIAO ESP32S3: nodisplay board config (#1622)
+- Hosyond ESP32-S3 2.8 inch touch display: board config (#1621)
+- Dev Kit board packages: supply SDMMC settings (#1746)
+
 ## v0.10.1.dev3 (2026-12-29)
 
 - Pin audiodsp libraries to 0.7.1.dev2 (#1744)
