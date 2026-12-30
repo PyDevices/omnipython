@@ -30,8 +30,6 @@ on:
       - 'packages/pdwidgets/**'
       - 'packages/vtterm/**'
       - 'packages/endpointkit/**'
-      - 'packages/gamekit/**'
-      - 'packages/gamekit-compat/**'
       - 'packages/icons/**'
       - 'packages/midiports/**'
       - 'packages/usb/**'
@@ -67,8 +65,6 @@ on:
       - 'packages/pdwidgets/**'
       - 'packages/vtterm/**'
       - 'packages/endpointkit/**'
-      - 'packages/gamekit/**'
-      - 'packages/gamekit-compat/**'
       - 'packages/icons/**'
       - 'packages/midiports/**'
       - 'packages/usb/**'
@@ -101,7 +97,7 @@ jobs:
               "$VERSION_CODENAME" "$VERSION_CODENAME" "$VERSION_CODENAME" "$VERSION_CODENAME" | sudo tee "$src"
           fi
 
-      - name: Install SDL runtime and ffmpeg for the compressed sound tests
+      - name: Install SDL runtime and ffmpeg
         run: sudo apt-get update && sudo apt-get install -y libsdl2-2.0-0 ffmpeg
 
       - name: Install zeroconf, for mdns.py's network test, resvg-py and Pillow for svgio.py, freetype-py for ttfio.py, and pygraphics and pyte for vtterm
@@ -112,19 +108,6 @@ jobs:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: python -m unittest discover -s tests -v
-
-      # The released pygraphics may not have blit_batch yet, and the batch
-      # tests skip without it, so run them against pygraphics' main branch too.
-      - name: Check gamekit's batched drawing against pygraphics main
-        env:
-          SDL_VIDEODRIVER: dummy
-          SDL_AUDIODRIVER: dummy
-        timeout-minutes: 5
-        run: |
-          git clone --depth 1 https://github.com/PyDevices/pygraphics.git "$RUNNER_TEMP/pygraphics"
-          PYTHONPATH="$RUNNER_TEMP/pygraphics/lib" python -m unittest discover -s tests -p 'test_gamekit.py' -k Batched -v 2>&1 | tee "$RUNNER_TEMP/batched.log"
-          test "${PIPESTATUS[0]}" -eq 0
-          if grep -q "skipped" "$RUNNER_TEMP/batched.log"; then echo "a batch test skipped"; exit 1; fi
 
       - name: Check pygame display blits
         env:
@@ -138,14 +121,6 @@ jobs:
       - name: RTP-MIDI on CPython
         timeout-minutes: 5
         run: python packages/midiports/tests/test_rtpmidi.py
-
-      - name: Check mono compressed sounds with native audio
-        env:
-          SDL_VIDEODRIVER: dummy
-          SDL_AUDIODRIVER: dummy
-        run: |
-          python -m pip install "omnipython-audiodsp>=0.7.0"
-          python -m unittest discover -s tests -p 'test_gamekit.py' -k test_mono_compressed_sounds_mix_to_stereo -k FileVoices -v
 
   wasm-ble:
     runs-on: ubuntu-latest
@@ -309,17 +284,6 @@ jobs:
         timeout-minutes: 5
         run: python -m unittest discover -s tests -p 'test_multimer_machine_source.py' -k TestNrfInterruptRunsNoDelivery -v
 
-      # A game sent from a computer has no file on the board, so gamekit
-      # learns each hook's parameter names by calling it.
-      - name: gamekit script with no file on MicroPython
-        working-directory: omnipython
-        env:
-          OMNIPYTHON_MICROPYTHON: >-
-            ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
-          OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
-        timeout-minutes: 5
-        run: python -m unittest discover -s tests -p 'test_gamekit_no_file.py' -k NoFileOnMicroPython -v
-
       - name: omip on MicroPython
         working-directory: omnipython
         env:
@@ -368,23 +332,6 @@ jobs:
           OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
         timeout-minutes: 5
         run: python -m unittest discover -s tests -p 'test_endpointkit.py' -k EndpointkitOnMicroPython -v
-
-      - name: gamekit games on MicroPython
-        working-directory: omnipython
-        env:
-          SDL_VIDEODRIVER: dummy
-          SDL_AUDIODRIVER: dummy
-          OMNIPYTHON_MICROPYTHON: >-
-            ${{ github.workspace }}/micropython/ports/unix/build-standard/micropython
-          OMNIPYTHON_REQUIRE_MICROPYTHON: '1'
-          OMNIPYTHON_GAMEKIT_PYGRAPHICS: ${{ github.workspace }}/pygraphics/lib
-        timeout-minutes: 5
-        run: |
-          python -m pip install "omnipython-pygraphics>=0.4.0"
-          git clone --depth 1 https://github.com/PyDevices/pygraphics.git "${{ github.workspace }}/pygraphics"
-          curl -fsSL https://github.com/PyDevices/omnipython-builds/releases/download/pngio-v0.1.0/pngio-x64.mpy \
-            -o "${{ github.workspace }}/pygraphics/lib/pngio.mpy"
-          python -m unittest discover -s tests -p 'test_gamekit.py' -k MicroPythonGame -v
 
       - name: hmilink on MicroPython
         working-directory: omnipython

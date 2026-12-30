@@ -446,21 +446,9 @@ def stamp_version(manifest: str, package: str, version: str) -> str:
     return _VERSION_LINE.sub(lambda match: f'{match.group(1)}{json.dumps(version)}', manifest)
 
 
-# Stand-ins for another project's modules. Each states the version of the project it stands in
-# for (pgzero's, pygame's), which the manifest's stamp must not replace, so they keep the line.
-VERSION_STAND_INS = (
-    "packages/gamekit/gamekit/runner.py",
-    "packages/gamekit-compat/pgzrun.py",
-    "packages/gamekit-compat/pgzero/__init__.py",
-    "packages/gamekit-compat/pygame/__init__.py",
-)
-
-
 def check_source_version(path: Path) -> None:
-    if path.resolve().as_posix().endswith(VERSION_STAND_INS):
-        return
     source = path.read_text(encoding="utf-8")
-    if "__version__" not in source:
+    if "__version__" not in source or "# Keep the upstream __version__." in source:
         return
     # MicroPython's tagger also skips a file when this text appears in a comment.
     if "__version__ =" in source or any(

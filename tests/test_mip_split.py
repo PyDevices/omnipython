@@ -67,11 +67,6 @@ class TestTopLevelPackages(unittest.TestCase):
                 self.assertTrue((package_dir(package) / "manifest.py").is_file(), f"{package}/manifest.py")
                 self.assertFalse((ROOT / "lib" / package).exists(), f"lib/{package} would be ambiguous")
 
-    def test_gamekit_goes_in_the_desktop_wheel_and_its_stand_ins_do_not(self):
-        sections = top_level_sections(load_split())
-        self.assertTrue(sections["gamekit"].get("pypi-desktop"))
-        self.assertFalse(sections["gamekit-compat"].get("pypi-desktop"))
-
     def test_a_package_for_the_desktop_wheel_lists_its_files(self):
         for package, section in top_level_sections(load_split()).items():
             if section.get("pypi-desktop"):
@@ -102,11 +97,9 @@ class TestTopLevelPackages(unittest.TestCase):
                 f"{name}.py" for name in re.findall(r'^\s*require\(\s*"([^"]+)"', manifest, re.MULTILINE)
                 if (ROOT / "lib" / f"{name}.py").is_file()
             )
-            # The desktop wheel borrows this file. The index already ships it as pygame in gamekit-compat.
-            borrowed = ("gamekit/_pygame_standin.py", own + "packages/gamekit-compat/pygame/__init__.py")
             listed = {
                 path for path, url in json.loads(listing.read_text(encoding="utf-8"))["urls"]
-                if url.startswith(own) and not (package == "gamekit" and (path, url) == borrowed)
+                if url.startswith(own)
             }
             with self.subTest(package=package):
                 self.assertEqual(sorted(listed - shipped), [], "in package.json but in neither manifest.py nor host-only")
