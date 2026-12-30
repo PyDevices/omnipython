@@ -19,7 +19,7 @@ from stmpe610 import STMPE610
 
 _SCK, _MOSI, _MISO = 36, 35, 37
 _TOUCH_CS = 38  # D6
-_shared_dma = hasattr(SPIBus, "_attach_stmpe610")
+_shared_dma = hasattr(SPIBus, "device")
 _dma_kw = dict(dma=32768, swap_bytes=True) if _shared_dma else {}
 display_bus = SPIBus(
     id=1,
@@ -36,9 +36,10 @@ display_bus = SPIBus(
 # which is the driver's rotation 0 mapping; y is reversed in the calibration.
 _CALIBRATION = ((143, 3_964), (3_919, 354))
 
-def _make_touch(spi):
+
+def _make_touch(spi, cs):
     return STMPE610(
-        spi, cs=_TOUCH_CS, width=480, height=320, rotation=0,
+        spi, cs=cs, width=480, height=320, rotation=0,
         calibration=_CALIBRATION,
     )
 
@@ -46,8 +47,8 @@ def _make_touch(spi):
 try:
     if _shared_dma:
         # Configure the hardware touch CS before sending any display commands.
-        touch_spi = display_bus
-        touch = _make_touch(touch_spi)
+        touch_spi = display_bus.device(_TOUCH_CS, baudrate=1_000_000, phase=1)
+        touch = _make_touch(touch_spi, None)
 
     display_drv = ILI9341(
         display_bus,
@@ -69,7 +70,7 @@ try:
             mosi=Pin(_MOSI),
             miso=Pin(_MISO),
         )
-        touch = _make_touch(touch_spi)
+        touch = _make_touch(touch_spi, _TOUCH_CS)
 except Exception:
     display_bus.deinit()
     raise

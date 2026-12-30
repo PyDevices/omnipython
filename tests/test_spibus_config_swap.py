@@ -29,16 +29,19 @@ def _literal(node, names):
         return node
 
 
-def _calls(source, function):
+def _calls(source, function, *, shared_dma=True):
     """The keywords of each call to ``function``, with ``**name`` filled in."""
     tree = ast.parse(source)
-    names = {
-        target.id: stmt.value
-        for stmt in tree.body
-        if isinstance(stmt, ast.Assign)
-        for target in stmt.targets
-        if isinstance(target, ast.Name)
-    }
+    names = {}
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign):
+            for target in stmt.targets:
+                if isinstance(target, ast.Name):
+                    names[target.id] = stmt.value
+                elif isinstance(target, ast.Tuple) and isinstance(stmt.value, ast.Tuple):
+                    for name, value in zip(target.elts, stmt.value.elts):
+                        if isinstance(name, ast.Name):
+                            names[name.id] = value
 
     def keywords(call):
         found = {}
@@ -52,7 +55,10 @@ def _calls(source, function):
                 if isinstance(mapping, ast.IfExp):
                     assert ast.unparse(mapping.test) == "_shared_dma"
                     assert ast.literal_eval(mapping.orelse) == {}
-                    mapping = mapping.body
+                    mapping = mapping.body if shared_dma else mapping.orelse
+                if isinstance(mapping, ast.Dict):
+                    assert ast.literal_eval(mapping) == {}
+                    continue
                 found.update(keywords(mapping))
             else:
                 raise AssertionError("can't read " + ast.unparse(kw.value))
@@ -118,6 +124,10 @@ class SPIBusConfigSwapTest(unittest.TestCase):
                     reverse = display.get("reverse_bytes_in_word", False)
                     if panel == "pitft_hx8357_featherwing_on_feathers3":
                         self.assertEqual(ast.unparse(reverse), "not _shared_dma")
+                        (legacy,) = _calls(source, "SPIBus", shared_dma=False)
+                        self.assertNotIn("dma", legacy)
+                        self.assertNotIn("swap_bytes", legacy)
+                        self.assertEqual(legacy["miso"], bus["miso"])
                     else:
                         self.assertIs(reverse, False)
         self.assertEqual(checked, set(expected))

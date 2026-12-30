@@ -47,19 +47,14 @@ class STMPE610:
 
     The display usually shares this SPI bus and leaves it at its own speed and
     mode after every draw, so each poll sets a shared machine.SPI bus back to
-    ``baudrate`` in SPI mode 1. A DMA display bus can supply a touch device with
-    its own clock, mode and hardware chip-select.
+    ``baudrate`` in SPI mode 1. Pass ``cs=None`` if the SPI device manages its own
+    chip select and provides ``write`` and ``write_readinto``. Configure that
+    device for SPI mode 1 at the desired baudrate before passing it in.
     """
 
     def __init__(self, spi, cs, *, width=240, height=320, rotation=0, calibration=None, baudrate=1_000_000):
         self._spi = spi
-        attach = getattr(spi, "_attach_stmpe610", None)
-        self._transfer = None
-        if attach is None:
-            self._cs = Pin(cs, Pin.OUT, value=1)
-        else:
-            attach(cs, baudrate)
-            self._transfer = spi._stmpe610_transfer
+        self._cs = None if cs is None else Pin(cs, Pin.OUT, value=1)
         self._width = width
         self._height = height
         self._rotation = rotation
@@ -73,24 +68,29 @@ class STMPE610:
         self._init_chip()
 
     def _claim_bus(self):
-        if self._transfer is None:
+        if self._cs is not None:
             self._spi.init(baudrate=self._baudrate, polarity=0, phase=1)
 
     def _write_byte(self, register, value):
-        if self._transfer is not None:
-            self._transfer(register, value)
+        data = bytes([register & 0x7F, value & 0xFF])
+        if self._cs is None:
+            self._spi.write(data)
             return
         self._cs(0)
         try:
-            self._spi.write(bytes([register & 0x7F, value & 0xFF]))
+            self._spi.write(data)
         finally:
             self._cs(1)
 
     def _read_bytes(self, register, length):
+        if self._cs is None:
+            # Clock the read command and its dummy bytes under one CS assertion.
+            outgoing = bytearray(length + 1)
+            outgoing[0] = register | 0x80
+            incoming = bytearray(len(outgoing))
+            self._spi.write_readinto(outgoing, incoming)
+            return incoming[1:]
         buf = bytearray(length)
-        if self._transfer is not None:
-            self._transfer(register, buf)
-            return buf
         self._cs(0)
         try:
             self._spi.write(bytes([register | 0x80]))
