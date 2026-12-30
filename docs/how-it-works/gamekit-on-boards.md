@@ -59,6 +59,17 @@ rate from 13.8 to 14.8 fps, and frames that took five or more refreshes fell fro
 15% to 4%. Ogg files need [a decoder in your
 firmware](https://github.com/PyDevices/omnipython/blob/main/packages/gamekit/README.md#ogg-on-an-esp32).
 
+Build ESP32-P4 firmware with `audiovorbis` to enable background Ogg Vorbis
+decoding. Use `audiodev.pump.available("Decode")` to check whether the running
+firmware supports it. With a seekable source, Gamekit reads compressed bytes
+on the interpreter thread and a worker on the audio pump's core decodes them.
+Keep the source file open until the player releases it.
+
+The worker handles looping. Gamekit uses interpreter-fed PCM if the worker is
+unavailable, the file cannot be borrowed, or the worker cannot buffer enough
+audio at startup. Very short loops use the same PCM path. `loop_buffer_ms`
+sets the size of the interpreter-fed buffer for loops.
+
 ## Three boards, one matched run
 
 These come from one matched test run on three Waveshare boards with
