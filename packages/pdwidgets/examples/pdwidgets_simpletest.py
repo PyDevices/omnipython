@@ -14,8 +14,8 @@ Run it:
 
     python examples/pdwidgets_simpletest.py   # from the pdwidgets folder
 
-Tested on: CPython 3.12 on Linux and the MicroPython unix port, on a
-HttpDisplay board_config pressed from a browser.
+Tested on: CPython 3.12 on Linux and the MicroPython unix port, using a
+browser display for the board config and pressing its widgets from a browser.
 
 Also on stock firmware: MicroPython 1.29.0 on an Ai-Thinker
 ESP32-Audio-Kit, and CircuitPython 10.3.2 on an Adafruit Qualia ESP32-S3.
