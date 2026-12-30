@@ -16,4 +16,4 @@ libusb-package>=1.0; sys_platform == 'win32'  # libusb-1.0.dll for PyUSB on Wind
 # Both packages publish Pyodide wheels starting with CPython 3.13.
 omnipython-pygraphics>=0.4.0; python_version >= '3.11' and (sys_platform != 'emscripten' or python_version >= '3.13')  # gamekit's framebuffer
 omnipython-audiodsp>=0.7.0; python_version >= '3.11' and (sys_platform != 'emscripten' or python_version >= '3.13')  # gamekit's audiomixer, audiocore and music decoders
-omnipython-gamelibs>=0.11.0; python_version >= '3.11'  # gamekit
+omnipython-gamelibs>=0.11.0; python_version >= '3.11' and (sys_platform != 'emscripten' or python_version >= '3.13')  # gamekit needs pygraphics
