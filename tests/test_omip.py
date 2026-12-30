@@ -933,7 +933,7 @@ class CPythonInstall(Indexes):
 
     def test_a_board_without_omnipython_stock_brings_omnipython(self):
         self.install("stock-board")
-        self.assertEqual(self.landed(), ["board_config.py", "httpserver.py", "gt911.py", "omnipython_full.py"])
+        self.assertEqual(self.landed(), ["board_config.py", "gt911.py", "httpserver.py", "omnipython_full.py"])
 
     def test_a_board_on_legacy_omnipython_stock_gets_the_top_level_server(self):
         write_package(self.ours_dir, "omnipython-stock", {"omnipython/webserver.py": "OLD = True\n"})
