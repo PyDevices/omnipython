@@ -9,8 +9,8 @@ import omip
 omip.install("gamelibs")
 ```
 
-The desktop package provides the same `import gamekit` through
-`pip install omnipython-desktop`.
+On Python 3.11 and later, the desktop package provides the same
+`import gamekit` through `pip install omnipython-desktop`.
 
 ## Games
 
