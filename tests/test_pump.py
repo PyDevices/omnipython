@@ -2719,7 +2719,7 @@ class VorbisWorker(PumpFixture):
         sample = self.source(file=file)
         with (mock.patch.object(self.audiocore, "get_buffer") as pull,
               mock.patch.object(self.audiocore, "reset_buffer") as reset):
-            feed = pump_mod.Prefetch(sample)
+            feed = pump_mod._WorkerPrefetch(sample)
             self.addCleanup(feed.deinit)
             decode = feed.ring
             self.assertIsInstance(decode, FakeDecode)
@@ -2731,6 +2731,47 @@ class VorbisWorker(PumpFixture):
             self.assertEqual(decode.feeds, 1)
             pull.assert_not_called()
             reset.assert_not_called()
+
+    def test_default_prefetch_keeps_ring_sizing_and_pcm_service_limits(self):
+        self.engine.Decode = mock.Mock()
+        for sizing, block, room in (
+            ({}, 1024, 6144),
+            ({"frames": 128, "capacity": 3}, 512, 1536),
+            ({"frames": 128, "capacity": 3, "min_bytes": 2048}, 512, 4096),
+        ):
+            with self.subTest(sizing=sizing):
+                sample = self.source(file=io.BytesIO(b"ab"))
+                feed = pump_mod.Prefetch(sample, **sizing)
+                self.addCleanup(feed.deinit)
+                self.assertIsInstance(feed.ring, FakeRing)
+                self.assertEqual(feed.block, block)
+                self.assertEqual(feed.ring.room, room)
+                self.assertEqual(feed.service(limit=1), 1024)
+                self.assertEqual(feed.wrote, 1024)
+        self.engine.Decode.assert_not_called()
+
+    def test_worker_keeps_an_overridden_sample_rate(self):
+        file = io.BytesIO(b"ab")
+        file.seek(1)
+        sample = self.source(file=file)
+        sample.sample_rate = 22050
+        workers = []
+
+        def decode(*args, **kwargs):
+            worker = FakeDecode(*args, **kwargs)
+            workers.append(worker)
+            return worker
+
+        self.engine.Decode = decode
+        feed = pump_mod._WorkerPrefetch(sample)
+        self.addCleanup(feed.deinit)
+        self.assertEqual(len(workers), 1)
+        self.assertEqual(workers[0].stops, 1)
+        self.assertEqual(file.tell(), 1)
+        self.assertFalse(file.closed)
+        self.assertIsInstance(feed.ring, FakeRing)
+        self.assertEqual(feed.ring.sample_rate, 22050)
+        self.assertGreater(feed.service(), 0)
 
     def test_ineligible_sources_use_the_existing_pcm_ring(self):
         worker = mock.Mock()
@@ -2744,7 +2785,7 @@ class VorbisWorker(PumpFixture):
             with self.subTest(name=name, file=file, supported=supported):
                 if supported:
                     self.engine.Decode = worker
-                feed = pump_mod.Prefetch(self.source(name, file))
+                feed = pump_mod._WorkerPrefetch(self.source(name, file))
                 self.addCleanup(feed.deinit)
                 self.assertIsInstance(feed.ring, FakeRing)
                 self.assertGreater(feed.service(), 0)
@@ -2760,14 +2801,14 @@ class VorbisWorker(PumpFixture):
 
         self.engine.Decode = failed
         with self.assertRaisesRegex(OSError, "the driver has no decode worker"):
-            pump_mod.Prefetch(self.source(file=file))
+            pump_mod._WorkerPrefetch(self.source(file=file))
         self.assertEqual(file.tell(), 2)
 
     def test_decode_is_finished_only_when_done_and_drained(self):
         self.engine.Decode = FakeDecode
         file = io.BytesIO(b"a")
         file.seek(1)
-        feed = pump_mod.Prefetch(self.source(file=file))
+        feed = pump_mod._WorkerPrefetch(self.source(file=file))
         self.addCleanup(feed.deinit)
         decode = feed.ring
         decode.step()

@@ -270,8 +270,9 @@ pulled directly (768 000 bytes), and `Prefetch` pads the last block, because a
 ring hands out whole blocks and a file that is not a whole number of them
 would otherwise lose its tail in silence.
 
-When `pump.available("Decode")` is true, `Prefetch` feeds compressed bytes
-from a seekable `VorbisDecoder` file to the worker, which fills the PCM ring.
+Gamekit can feed a seekable `VorbisDecoder` file to the worker on firmware
+with `pump.available("Decode")`. The worker plays at the file's rate and
+uses its own PCM ring size. A rate override uses the interpreter-fed ring.
 
 A file source **deep inside** a graph is still caught at the first block as a
 fault rather than at `play()`. The pull protocol has no way to walk backwards.

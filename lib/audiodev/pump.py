@@ -763,11 +763,10 @@ class Prefetch:
     PCM. Signed and unsigned 8-bit and 16-bit sources keep their sample
     rate and channel count. ``wrote`` counts converted bytes without padding.
 
-    With ``audiopump.Decode``, a seekable `VorbisDecoder` file is borrowed until
-    `deinit`. Keep it open and leave it to the worker sample during playback.
-    The worker sample is exposed as ``ring`` and sets its own PCM ring size.
     Call `service` from the tick that services the player.
     """
+
+    _use_worker = False
 
     def __init__(self, sample, *, frames=256, capacity=6, loop=False,
                  min_bytes=0):
@@ -778,7 +777,7 @@ class Prefetch:
         self.loop = bool(loop)
         self._feeding = False      # see service(): a tick lands inside it
         self._decode_file = None
-        if hasattr(mod, "Decode") and type(sample).__name__ == "VorbisDecoder":
+        if self._use_worker and hasattr(mod, "Decode") and type(sample).__name__ == "VorbisDecoder":
             file = getattr(sample, "file", None)
             if all(hasattr(file, name) for name in ("readinto", "seek", "tell")):
                 seekable = getattr(file, "seekable", None)
@@ -786,13 +785,18 @@ class Prefetch:
                     offset = file.tell()
                     file.seek(0)
                     try:
-                        self.ring = mod.Decode(file, codec="vorbis", loop=self.loop, ahead=64 * 1024)
-                    except BaseException:
-                        file.seek(offset)
-                        raise
-                    self._decode_file = (file, offset)
-                    self.block = 1024   # the worker's fixed PCM block size
-                    return
+                        worker = mod.Decode(file, codec="vorbis", loop=self.loop, ahead=64 * 1024)
+                        if worker.sample_rate == sample.sample_rate:
+                            self.ring = worker
+                            self._decode_file = (file, offset)
+                            self.block = 1024   # the worker's fixed PCM block size
+                            return
+                        # The worker plays at the header rate. Keep a decoder's
+                        # rate override by feeding its PCM into a Ring instead.
+                        worker.deinit()
+                    finally:
+                        if self._decode_file is None:
+                            file.seek(offset)
         try:
             from audioutility import GET_BUFFER_DONE as done, GET_BUFFER_MORE_DATA as more
             import audioutility as reader
@@ -1049,6 +1053,12 @@ class Prefetch:
         self.ring = None
         if ring is not None:
             ring.deinit()
+
+
+class _WorkerPrefetch(Prefetch):
+    """Prefer native Vorbis decoding for a seekable file playing at its own rate."""
+
+    _use_worker = True
 
 
 class _Driver:

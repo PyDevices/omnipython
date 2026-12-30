@@ -239,6 +239,24 @@ Pygame Zero scripts that import `pgzrun` or `pygame`. Measured frame times
 and free memory on ESP32-P4, ESP32-S31, and ESP32-S3 boards are in
 [gamekit on ESP32 boards](../../docs/how-it-works/gamekit-on-boards.md).
 
+## Longer music buffers
+
+When the interpreter thread feeds PCM to the pump, a looping Ogg or MP3 is
+decoded about 200 ms ahead. If slow frames or storage break up your music,
+and the board has RAM to spare, ask for more before you start it:
+
+```python
+from gamekit.audio import engine
+
+engine.loop_buffer_ms = 2000
+music.play("theme")
+```
+
+Each second of 44.1 kHz stereo takes about 176 KB. Values of 200 or less keep
+the usual buffer, and the setting lasts for later games in the same session.
+When the pump's native Vorbis worker decodes an Ogg, it uses a fixed 64 KiB
+PCM ring.
+
 ## Test
 
 ```bash

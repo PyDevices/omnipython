@@ -23,6 +23,7 @@ class _Engine:
     """
     enabled: bool
     loop_buffer_ms: int
+    """Milliseconds for looping files fed on the interpreter thread."""
     error: Exception | None
     _factory: Callable[[AudioFormat], AudioOut] | None
     out: Incomplete

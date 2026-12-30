@@ -21,7 +21,7 @@ VOICES = 8
 MUSIC_VOICE = 0
 
 # How much of a compressed file is decoded ahead: 100 ms of 44.1 kHz stereo, 17,640 bytes.
-# `Prefetch` makes its ring twice that, about 200 ms. Nothing fills it while a game frame runs,
+# The interpreter-fed ring holds twice that, about 200 ms. Nothing fills it while a game frame runs,
 # so it has to outlast a slow frame or a garbage collection, on top of the 90 ms the pump can
 # run ahead into the desktop's output ring.
 _FILE_AHEAD = RATE * CHANNELS * 2 // 10
@@ -49,7 +49,7 @@ class _Engine:
         self._owner = [0] * VOICES
         self._again = {}
         self._pump = None  # audiodev.pump, when the mixer is pulled on a thread of its own
-        self.loop_buffer_ms = 0  # Select a longer ring on boards with slow storage and spare RAM.
+        self.loop_buffer_ms = 0  # Size the interpreter-fed ring for loops.
         self._feeds = {}  # voice -> [Prefetch, underruns once empty, resampler]
         self._converters = {}  # voice -> the converter around a sample the pump didn't feed
 
@@ -165,9 +165,9 @@ class _Engine:
             return
         if loop and self.loop_buffer_ms > 200:
             ahead = sample.sample_rate * sample.channel_count * self.loop_buffer_ms // 1000
-            feed = self._pump.Prefetch(sample, loop=True, frames=1024, min_bytes=ahead)
+            feed = self._pump._WorkerPrefetch(sample, loop=True, frames=1024, min_bytes=ahead)
         else:
-            feed = self._pump.Prefetch(sample, loop=loop, min_bytes=_FILE_AHEAD)
+            feed = self._pump._WorkerPrefetch(sample, loop=loop, min_bytes=_FILE_AHEAD)
         playing = feed.ring
         try:
             self._refill(feed)

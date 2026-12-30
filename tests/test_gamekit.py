@@ -4142,10 +4142,10 @@ class WorkerMusic(unittest.TestCase):
         self.engine.loop_buffer_ms = 500
         self.enterContext(patch.object(audio, "engine", self.engine))
         self.music = audio.Music()
-        self.addCleanup(self.music.stop)
         self.voice = self.engine.mixer.voice[0]
         self.source = FakeSample(name="VorbisDecoder", sample_rate=audio.RATE)
         self.source.file = self.enterContext(tempfile.TemporaryFile())
+        self.addCleanup(self.music.stop)
         self.source.file.write(b"ab")
         self.source.deinit = unittest.mock.Mock()
         self.enterContext(patch.dict(sys.modules, audiovorbis=types.SimpleNamespace(
@@ -4168,6 +4168,20 @@ class WorkerMusic(unittest.TestCase):
         self.music.stop()
         self.assertEqual(decode.stops, 1)
         self.source.deinit.assert_called_once()
+
+    def test_rate_override_reaches_the_mixer_resampler(self):
+        from test_pump import FakeDecode
+
+        self.engine.rate = 48000
+        converter = unittest.mock.Mock()
+        resampler = unittest.mock.Mock(return_value=converter)
+        with (patch.object(FakeDecode, "sample_rate", 22050),
+              patch.dict(sys.modules, audiospeed=types.SimpleNamespace(Resampler=resampler))):
+            self.music.play_once("song")
+            feed = self.engine._feeds[0][0]
+            self.assertEqual(feed.ring.sample_rate, 44100)
+        resampler.assert_called_once_with(feed.ring)
+        self.assertIs(self.voice.sample, converter)
 
     def test_one_shot_releases_only_after_the_mixer_consumes_the_tail(self):
         self.music.play_once("song")

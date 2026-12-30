@@ -160,7 +160,7 @@ def pumpable(sample: _AudioSample) -> bool:
     """True when the pump can pull `sample` itself."""
 
 class Prefetch:
-    """A file-backed sample fed into a PCM ring or a native Vorbis worker."""
+    """A file-backed sample fed into a PCM ring."""
 
     sample: _AudioSample
     loop: bool
@@ -170,7 +170,7 @@ class Prefetch:
     """PCM bytes produced, excluding padding."""
     block: int
     ring: Any
-    """The playable Ring or Decode sample, or None after deinit."""
+    """The playable Ring, or None after deinit."""
     def __init__(
         self,
         sample: _AudioSample,
@@ -181,10 +181,7 @@ class Prefetch:
         min_bytes: int = 0,
     ) -> None: ...
     def service(self, limit: int | None = None) -> int:
-        """Return PCM bytes written, or compressed bytes read by Decode.
-
-        Decode sets its own refill size independently of ``limit``.
-        """
+        """Return PCM bytes written."""
     def fed(self) -> bool:
         """True when all decoded PCM has been handed to the ring."""
     def finished(self) -> bool:
