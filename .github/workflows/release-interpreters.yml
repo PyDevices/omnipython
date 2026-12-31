@@ -273,7 +273,9 @@ jobs:
           "$bin/micropython-macos-arm64" -c "import sys; print(sys.version); import displaydev, appdev, lvgl, ulab, synthio, audiovoices; from audiodev import pump; assert pump.available(), 'missing audio pump'; print('micropython-macos-arm64 modules ok')"
           "$bin/micropython-macos-arm64" -c "import inputevents, pdwidgets, palettes; print('micropython-macos-arm64 frozen packages ok')"
           if nm "$bin/micropython-macos-arm64" | grep -q __gcov; then echo "micropython-macos-arm64 is instrumented for coverage" >&2; exit 1; fi
-      - name: The install page's route, as written
+      - name: Install Home and start its main loop
+        env:
+          ATTACH: ${{ needs.gate.outputs.attach }}
         run: |
           # Download, chmod +x, onto PATH as micropython.
           mkdir -p "$HOME/.local/bin"
@@ -288,7 +290,12 @@ jobs:
           micropython -m mip install --target lib \
             --index https://lib.omnipython.org \
             github:PyDevices/omnipython/board_configs/desktop
-          micropython -c "import omip; omip.install('github:PyDevices/apps/apps/home', target='.')"
+          if [[ "$ATTACH" == true ]]; then
+            micropython -c "import omip; omip.install('github:PyDevices/apps/apps/home', target='.')"
+          else
+            # Apps v0.3.0 supports the version frozen into build-only interpreters.
+            micropython -c "import omip; omip.install('github:PyDevices/apps/apps/home', target='.', version='ecc300d5547e204740c304be87aa0ea0d290d35b')"
+          fi
           ls apps lib
           # Home's main loop, headless, then a clean exit.
           export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
