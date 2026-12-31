@@ -24,6 +24,7 @@ from unittest import mock
 
 import _env
 import _mprun
+import httpserver
 import multimer
 import inputevents
 
@@ -213,6 +214,7 @@ class TestOnCPython(unittest.TestCase):
 
         self.port = _free_port()
         self.d = HttpDisplay(70, 40, port=self.port, quiet=True)
+        self.addCleanup(httpserver.server().close)
         self.d.fill(0)
         self.d.fill_rect(3, 4, 20, 10, 0xF800)
         for i in range(70):
@@ -249,7 +251,10 @@ class TestOnCPython(unittest.TestCase):
         # The board's page opens its only service, the display.
         self.assertIn(b"Location: /display/", _get_page(self.port, "/", pump=multimer.pump))
         self.d.server.close()
-        self.assertFalse(entry.advertised, "the board's last service going withdraws its entry")
+        self.assertTrue(entry.advertised)
+        self.assertIn(b"Nothing is served yet", _get_page(self.port, "/", pump=multimer.pump))
+        httpserver.server().close()
+        self.assertFalse(entry.advertised)
 
     def test_not_advertised_when_asked(self):
         from displaydev.httpdisplay import HttpDisplay
@@ -315,6 +320,7 @@ class TestPassword(unittest.TestCase):
 
         self.port = _free_port()
         self.d = HttpDisplay(64, 32, port=self.port, password="sesame", quiet=True)
+        self.addCleanup(httpserver.server().close)
         self.d.fill_rect(2, 2, 10, 10, 0xF800)
 
     def tearDown(self):

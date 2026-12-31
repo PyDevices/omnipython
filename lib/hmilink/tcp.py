@@ -378,7 +378,7 @@ class _Announced:
         if self._ssdp is not None:
             self._ssdp.withdraw()
             self._ssdp = None
-        self._board = None  # the web server's, withdrawn with its last service
+        self._board = None  # The announcement belongs to the board's web server.
 
 
 class Service(_Announced):

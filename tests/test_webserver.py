@@ -252,6 +252,25 @@ class _Served:
         with self.assertRaises(OSError):
             _connect(self.port, timeout=1).close()
 
+    def assert_announced_pages(self):
+        head, body = _get(self.port, "/description.xml")
+        self.assertEqual(head[0], b"HTTP/1.1 200 OK")
+        self.assertIn(b"<friendlyName>Announced board</friendlyName>", body)
+        head, body = _get(self.port, "/")
+        self.assertEqual(head[0], b"HTTP/1.1 200 OK")
+        self.assertIn(b"Nothing is served yet", body)
+
+    def test_announced_pages_survive_removing_the_last_route(self):
+        self.assertEqual(_get(self.port, "/captive/announce")[1], b"ok")
+        self.assertEqual(_get(self.port, "/captive/remove")[1], b"ok")
+        self.assert_announced_pages()
+
+    def test_announced_pages_survive_clearing_the_last_captive_handler(self):
+        self.assertEqual(_get(self.port, "/captive/announce")[1], b"ok")
+        self.assertEqual(_get(self.port, "/captive/alone")[1], b"ok")
+        self.assertEqual(_get(self.port, "/clear")[1], b"captive /clear")
+        self.assert_announced_pages()
+
     def _check_authorize(self, path, credentials, allowed):
         request = b"GET %s HTTP/1.1\r\nHost: x\r\n" % path
         if credentials is not None:
@@ -444,6 +463,7 @@ class Starting(unittest.TestCase):
             client.close()
             self.assertTrue(got.startswith(b"HTTP/1.1 200 OK"), got[:40])
             route.remove()
+            self.assertIsNone(httpserver.server())
         finally:
             srv.close()
 
