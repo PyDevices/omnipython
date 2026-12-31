@@ -7,12 +7,12 @@
 A board runs one web server, on port 80 by default. Each service registers the
 path it answers under, and a browser needs only the board's address::
 
-    import boardweb
+    import httpserver
 
     def hello(req):
         req.reply("<h1>Hello</h1>")
 
-    boardweb.route("/hello", hello, title="Hello")
+    httpserver.route("/hello", hello, title="Hello")
 
 Now ``http://<the board's address>/hello/`` says hello, and
 ``http://<the board's address>/`` lists every service that gave a title
@@ -181,10 +181,16 @@ def mjpeg_part(n):
 
 
 def _sha1(data):
+    sha1 = getattr(hashlib, "sha1", None)
+    if sha1 is not None:
+        return sha1(data).digest()
     try:
-        return hashlib.sha1(data).digest()
-    except AttributeError:
         return hashlib.new("sha1", data).digest()
+    except (AttributeError, ValueError):
+        # Some CircuitPython builds only expose SHA-256 in hashlib.
+        from adafruit_hashlib import new
+
+        return new("sha1", data).digest()
 
 
 def ws_accept(key):
@@ -606,9 +612,13 @@ class Server:
 
     def url(self, path="/"):
         """``http://<address>[:port]<path>`` on this board, as best it knows its own address."""
-        from boardssdp import own_address
+        try:
+            from boardssdp import own_address
 
-        return "http://%s%s%s" % (own_address() or "localhost", "" if self.port == 80 else ":%d" % self.port, path)
+            address = own_address()
+        except ImportError:
+            address = None
+        return "http://%s%s%s" % (address or "localhost", "" if self.port == 80 else ":%d" % self.port, path)
 
     def add(self, path, handler, title=None, max_body=MAX_BODY):
         path = "/" + path.strip("/")
@@ -790,9 +800,6 @@ class Server:
             handler(req)
         except Exception as e:  # a service's bug mustn't stop the board's server
             print("webserver: %s on %s: %r" % (route.path if route else "captive", req.path, e))
-            if not req.answered:
-                req.reply(b"", 500, None)
-            return
         if not req.answered:
             req.reply(b"", 500, None)
 
@@ -811,13 +818,14 @@ class Server:
 
     def _index(self):
         name = _esc(_board_name())
-        items = "".join('<li><a href="%s/">%s</a></li>' % (r.path, _esc(r.title)) for r in sorted(self.routes, key=lambda r: r.path) if r.title)
+        # The browser supplies optional HTML tags. Omit them to save ROMFS space.
+        items = "".join('<li><a href="%s/">%s</a>' % (r.path, _esc(r.title)) for r in sorted(self.routes, key=lambda r: r.path) if r.title)
         return (
-            '<!DOCTYPE html><html><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            "<!DOCTYPE html><meta charset=utf-8>"
+            '<meta name=viewport content="width=device-width,initial-scale=1">'
             "<title>%s</title><style>body{font-family:sans-serif;margin:2em}"
-            "li{margin:.6em 0;font-size:1.2em}</style></head><body><h1>%s</h1><ul>%s</ul></body></html>"
-            % (name, name, items or "<li>Nothing is served yet.</li>")
+            "li{margin:.6em 0;font-size:1.2em}</style><h1>%s</h1><ul>%s</ul>"
+            % (name, name, items or "<li>Nothing is served yet.")
         )
 
     def close(self):

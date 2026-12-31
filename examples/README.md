@@ -33,7 +33,7 @@ Each one says in its docstring what it needs and where it has been run.
 | [bledev_peripheral_simpletest.py](bledev_peripheral_simpletest.py) | Serving a Bluetooth LE counter for a phone or a board to read |
 | [boarddev_simpletest.py](boarddev_simpletest.py) | What hardware a board offers, and a setting made before it starts |
 | [boardserial_simpletest.py](boardserial_simpletest.py) | The board's UART and Bluetooth serial ports |
-| [boardweb_simpletest.py](boardweb_simpletest.py) | A greeting served on port 8080 |
+| [httpserver_simpletest.py](httpserver_simpletest.py) | A greeting served on port 8080 |
 | [bt_simpletest.py](bt_simpletest.py) | Paired phones for Bluetooth tethering |
 | [btdevice_simpletest.py](btdevice_simpletest.py) | Bluetooth input devices the board can act as |
 | [bthid_simpletest.py](bthid_simpletest.py) | Nearby Bluetooth keyboards, mice and gamepads |

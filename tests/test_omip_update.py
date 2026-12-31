@@ -167,12 +167,12 @@ class Updates(_Releases, _ResetSet, Indexes):
 
     def test_old_stock_does_not_stand_in_for_the_top_level_web_server(self):
         self.release("omnipython-stock", "1.0", {"omnipython/webserver.py": "OLD = True\n"})
-        self.release("omnipython-web", "2.0", {"boardweb.py": "NEW = True\n"})
-        self.release("stock-client", "2.0", {"client.py": "import boardweb\n"}, deps=["omnipython-web"])
+        self.release("omnipython-web", "2.0", {"httpserver.py": "NEW = True\n"})
+        self.release("stock-client", "2.0", {"client.py": "import httpserver\n"}, deps=["omnipython-web"])
         self.assertTrue(self.install("omnipython-stock"))
         self.assertTrue(self.install("stock-client"))
-        self.assertEqual(self.text("boardweb.py"), "NEW = True\n")
-        self.release("omnipython-stock", "2.0", {"boardweb.py": "NEW = True\n"})
+        self.assertEqual(self.text("httpserver.py"), "NEW = True\n")
+        self.release("omnipython-stock", "2.0", {"httpserver.py": "NEW = True\n"})
         self.assertTrue(self.install("omnipython-stock"))
         self.assertFalse((self.target / "omnipython/webserver.py").exists())
 
@@ -181,43 +181,61 @@ class Updates(_Releases, _ResetSet, Indexes):
         self.release("omnipython", "1.0", {"omnipython/__init__.py": ""}, deps=["omnipython-web"])
         self.assertTrue(self.install("omnipython"))
         self.assertEqual(self.text("omnipython/webserver.py"), "OLD = True\n")
-        self.assertFalse((self.target / "boardweb.py").exists())
+        self.assertFalse((self.target / "httpserver.py").exists())
 
         server = "NEW = True\n"
-        self.release("omnipython-web", "2.0", {"boardweb.py": server, "omnipython/ssdp.py": ""})
-        self.release("omnipython", "2.0", {"omnipython/__init__.py": "", "boardweb.py": server}, deps=["omnipython-web"])
+        self.release("omnipython-web", "2.0", {"httpserver.py": server, "omnipython/ssdp.py": ""})
+        self.release("omnipython", "2.0", {"omnipython/__init__.py": "", "httpserver.py": server}, deps=["omnipython-web"])
         with mock.patch.dict(sys.modules):
             # Other tests may have imported the checkout's copy of the package.
             sys.modules.pop("omnipython", None)
             changed = self.quiet(self.omip.update, "omnipython", target=str(self.target), prompt=False)
         self.assertIn(("omnipython", "1.0", "2.0", False), changed)
         self.assertFalse((self.target / "omnipython/webserver.py").exists())
-        self.assertEqual(self.text("boardweb.py"), server)
+        self.assertEqual(self.text("httpserver.py"), server)
         self.quiet(self.omip.uninstall, "omnipython-web", target=str(self.target))
-        self.assertEqual(self.text("boardweb.py"), server)
+        self.assertEqual(self.text("httpserver.py"), server)
 
-    def test_umbrella_installs_boardweb_if_firmware_only_froze_the_initializer(self):
+    def test_011_upgrade_removes_boardweb_and_installs_httpserver(self):
+        self.release("omnipython", "0.10.0", {
+            "omnipython/__init__.py": "",
+            "boardweb.py": "OLD = True\n",
+        })
+        self.assertTrue(self.install("omnipython"))
+        self.assertTrue((self.target / "boardweb.py").is_file())
+        self.release("omnipython", "0.11.0", {
+            "omnipython/__init__.py": "",
+            "httpserver.py": "NEW = True\n",
+        })
+        with mock.patch.dict(sys.modules):
+            sys.modules.pop("omnipython", None)
+            changed = self.quiet(self.omip.update, "omnipython", target=str(self.target), prompt=False)
+        self.assertIn(("omnipython", "0.10.0", "0.11.0", False), changed)
+        self.assertFalse((self.target / "boardweb.py").exists())
+        self.assertEqual(self.text("httpserver.py"), "NEW = True\n")
+
+    def test_umbrella_installs_httpserver_if_firmware_only_froze_the_initializer(self):
         self.firmware({"omnipython": "1.0"})
         frozen = self.home / ".frozen"
         (frozen / "omnipython").mkdir()
         (frozen / "omnipython/__init__.py").write_text("")
         sys.path.insert(0, ".frozen")
-        self.release("omnipython", "2.0", {"omnipython/__init__.py": "", "boardweb.py": "NEW = True\n"})
+        self.release("omnipython", "2.0", {"omnipython/__init__.py": "", "httpserver.py": "NEW = True\n"})
         self.assertTrue(self.install("omnipython"))
-        self.assertEqual(self.text("boardweb.py"), "NEW = True\n")
+        self.assertEqual(self.text("httpserver.py"), "NEW = True\n")
         self.assertFalse((self.target / "omnipython/__init__.py").exists())
 
         self.quiet(self.omip.uninstall, "omnipython", target=str(self.target))
-        (frozen / "_omip_left_out.py").write_text("MODULES = ('boardweb',)\n")
-        self.release("omnipython-web", "2.0", {"boardweb.py": "NEW = True\n", "omnipython/ssdp.py": ""})
-        self.release("omnipython", "2.0", {"omnipython/__init__.py": "", "boardweb.py": "NEW = True\n"}, deps=["omnipython-web"])
+        (frozen / "_omip_left_out.py").write_text("MODULES = ('httpserver',)\n")
+        self.release("omnipython-web", "2.0", {"httpserver.py": "NEW = True\n", "omnipython/ssdp.py": ""})
+        self.release("omnipython", "2.0", {"omnipython/__init__.py": "", "httpserver.py": "NEW = True\n"}, deps=["omnipython-web"])
         self.assertTrue(self.install("omnipython"))
-        self.assertFalse((self.target / "boardweb.py").exists())
+        self.assertFalse((self.target / "httpserver.py").exists())
 
     def test_umbrella_upgrade_moves_legacy_alias_files_and_transfers_the_server(self):
         aliases = {
             "omnipython-core": ("omnipython/events.py", "omnipython/keys.py"),
-            "omnipython-web": ("omnipython/ssdp.py", "boardweb.py"),
+            "omnipython-web": ("omnipython/ssdp.py", "httpserver.py"),
             "omnipython-mp4mux": ("omnipython/mp4mux/__init__.py",),
         }
         for name, paths in aliases.items():
@@ -227,7 +245,7 @@ class Updates(_Releases, _ResetSet, Indexes):
         self.release("omnipython", "2.0", {
             "omnipython/__init__.py": "",
             "backends.py": "",
-            "boardweb.py": "NEW = True\n",
+            "httpserver.py": "NEW = True\n",
             "boardssdp.py": "",
             "inputevents.py": "",
             "keycodes.py": "",
@@ -242,17 +260,18 @@ class Updates(_Releases, _ResetSet, Indexes):
 
         with mock.patch.object(self.omip, "next", board_next, create=True):
             self.assertTrue(self.install("omnipython"))
+        legacy = "omnipython.mp4mux"
         with mock.patch.dict(sys.modules):
             sys.modules.pop("omnipython", None)
-            sys.modules.pop("omnipython.mp4mux", None)
+            sys.modules.pop(legacy, None)
             with self.assertRaises(ModuleNotFoundError):
-                __import__("omnipython.mp4mux")
+                __import__(legacy)
         for name, paths in aliases.items():
             for path in paths:
-                if path != "boardweb.py":
+                if path != "httpserver.py":
                     self.assertFalse((self.target / path).exists(), path)
             self.quiet(self.omip.uninstall, name, target=str(self.target))
-        self.assertEqual(self.text("boardweb.py"), "NEW = True\n")
+        self.assertEqual(self.text("httpserver.py"), "NEW = True\n")
 
     def test_update_only_prunes_empty_folders_of_stale_initializers_in_the_target(self):
         self.release("split", "1.0", {

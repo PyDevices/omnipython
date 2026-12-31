@@ -399,7 +399,7 @@ jobs:
         timeout-minutes: 5
         run: '"$OMNIPYTHON_MICROPYTHON" packages/midiports/tests/test_rtpmidi.py'
 
-      - name: boardweb on MicroPython
+      - name: httpserver on MicroPython
         working-directory: omnipython
         env:
           OMNIPYTHON_MICROPYTHON: >-

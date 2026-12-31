@@ -27,7 +27,7 @@ if sys.implementation.name == "cpython":
     expected.sort()
 
 new_modules = ("backends", "inputevents", "keycodes", "avmp4mux", "orientation",
-               "netsockets", "boardssdp", "boardweb")
+               "netsockets", "boardssdp", "httpserver")
 assert omnipython.__file__.startswith(target), omnipython.__file__
 assert omnipython.__version__ == {version!r}
 assert dir(omnipython) == expected, dir(omnipython)
@@ -41,8 +41,8 @@ for name in new_modules:
 assert sys.modules["avmp4mux"].__file__.endswith("avmp4mux.py"), sys.modules["avmp4mux"].__file__
 assert dir(omnipython) == expected, dir(omnipython)
 
-for old in ("backends", "events", "keys", "mp4mux", "orientation", "sockets", "ssdp", "webserver"):
-    for statement in ("import omnipython." + old, "from omnipython import " + old):
+for name in ("backends", "events", "keys", "mp4mux", "orientation", "sockets", "ssdp", "webserver", "httpserver"):
+    for statement in ("import omnipython." + name, "from omnipython import " + name):
         try:
             exec(statement)
         except ImportError:

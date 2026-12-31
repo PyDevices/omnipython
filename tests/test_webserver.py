@@ -1,43 +1,60 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""boardweb: one port, a path per service, and the pieces services share.
+"""httpserver: one port, a path per service, and the pieces services share.
 
 The server runs as webserver_server.py under CPython and under unix
 MicroPython, and the same requests go to each.
 """
 
 import base64
+import hashlib
 import os
 import socket
 import subprocess
 import sys
 import time
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 import _env  # noqa: F401
 import _mprun
-import boardweb
+import httpserver
+
+
+class WebSocketAccept(unittest.TestCase):
+    def test_adafruit_sha1_when_builtin_hashlib_lacks_it(self):
+        def unavailable(_algorithm, _data):
+            raise ValueError("SHA-1 unavailable")
+
+        fallback = mock.Mock(wraps=hashlib.new)
+        with mock.patch.object(httpserver, "hashlib", SimpleNamespace(new=unavailable)), \
+                mock.patch.dict(sys.modules, {"adafruit_hashlib": SimpleNamespace(new=fallback)}):
+            self.assertEqual(httpserver.ws_accept("dGhlIHNhbXBsZSBub25jZQ=="), b"s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
+        fallback.assert_called_once_with("sha1", b"dGhlIHNhbXBsZSBub25jZQ==258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
 
 
 class Imports(unittest.TestCase):
     def _check(self, interpreter):
+        # The checkout should be the only OmniPython copy the import check sees.
+        flags = ["-S"] if interpreter == sys.executable else []
         result = _mprun.run(
-            [interpreter, "-c", """
-import boardweb
+            [interpreter, *flags, "-c", """
+import httpserver
 import omnipython
 import inputevents
 import netsockets
 import boardssdp
 
-assert boardweb.PORT == 80
-assert "boardweb" not in dir(omnipython) and "webserver" not in dir(omnipython)
+assert httpserver.PORT == 80
+assert "httpserver" not in dir(omnipython)
 try:
-    import omnipython.webserver
+    import boardweb
 except ImportError:
     pass
 else:
-    raise AssertionError("omnipython.webserver still imports")
+    raise AssertionError("boardweb still imports")
 """],
             timeout=10,
             env={"MICROPYPATH": str(_mprun.LIB)},
@@ -279,14 +296,14 @@ class _Served:
             buf += s.recv(1024)
         head, _, buf = buf.partition(b"\r\n\r\n")
         self.assertTrue(head.startswith(b"HTTP/1.1 101"))
-        self.assertIn(b"Sec-WebSocket-Accept: " + boardweb.ws_accept(key), head)
+        self.assertIn(b"Sec-WebSocket-Accept: " + httpserver.ws_accept(key), head)
         s.sendall(_masked(b"ping me", 9) + _masked(b"hello"))
-        want = boardweb.ws_header(7, boardweb.PONG) + b"ping me" + boardweb.ws_header(5, boardweb.TEXT) + b"HELLO"
+        want = httpserver.ws_header(7, httpserver.PONG) + b"ping me" + httpserver.ws_header(5, httpserver.TEXT) + b"HELLO"
         while len(buf) < len(want):
             buf += s.recv(1024)
         self.assertEqual(buf, want)
         s.sendall(_masked(b"", 8))
-        self.assertEqual(s.recv(16), boardweb.ws_header(0, boardweb.CLOSE))
+        self.assertEqual(s.recv(16), httpserver.ws_header(0, httpserver.CLOSE))
         self.assertEqual(self.proc.stdout.readline().strip(), "ws closed")
         s.close()
 
@@ -348,12 +365,12 @@ class Descriptions(unittest.TestCase):
 
         self.ssdp = boardssdp
         self.port = _free_port()
-        self.srv = boardweb.start(self.port)
+        self.srv = httpserver.start(self.port)
         self.entry = boardssdp.Entry(None, "Peer", None, "medialink", None, "/description.xml", None, None)
         self.board = boardssdp.Entry(None, "Board", "/", "board", self.port, "/description.xml", None, None)
         self._entries = boardssdp.entries
         boardssdp.entries = lambda: [self.entry]
-        self.route = boardweb.route("/ssdp", boardssdp._describe)
+        self.route = httpserver.route("/ssdp", boardssdp._describe)
         self.srv._entry = self.board
 
     def tearDown(self):
@@ -373,8 +390,14 @@ class Descriptions(unittest.TestCase):
             time.sleep(0.01)
         return got[0]
 
+    def test_route_url_works_without_discovery(self):
+        from unittest.mock import patch
+
+        with patch.dict(sys.modules, {"boardssdp": None}):
+            self.assertEqual(self.route.url, "http://localhost:%d/ssdp/" % self.port)
+
     def test_one_service_opens_from_the_board_page(self):
-        route = boardweb.route("/only", lambda req: req.reply("only"), title="Only")
+        route = httpserver.route("/only", lambda req: req.reply("only"), title="Only")
         try:
             head, _ = self._fetch("/")
             self.assertEqual(head[0], b"HTTP/1.1 302 Found")
@@ -400,7 +423,7 @@ class Starting(unittest.TestCase):
         from multimer import pump
 
         port = _free_port()
-        srv = boardweb.start(port)
+        srv = httpserver.start(port)
         try:
             client = socket.create_connection(("127.0.0.1", port), timeout=2)
             client.sendall(b"GET /late/ HTTP/1.1\r\nHost: x\r\n\r\n")
@@ -408,7 +431,7 @@ class Starting(unittest.TestCase):
                 srv.poll()
                 pump()
                 time.sleep(0.01)
-            route = boardweb.route("/late", lambda req: req.reply("here"))
+            route = httpserver.route("/late", lambda req: req.reply("here"))
             got = b""
             client.settimeout(0.05)
             end = time.time() + 3
@@ -430,19 +453,19 @@ class Sleeping(unittest.TestCase):
 
     def test_the_timer_runs_only_while_a_request_is_held(self):
         heard = []
-        real = boardweb._on_connect
+        real = httpserver._on_connect
 
         def on_connect(pool, sock, callback):
             heard.append(callback)
             return True
 
-        boardweb._on_connect = on_connect
+        httpserver._on_connect = on_connect
         try:
             port = _free_port()
-            srv = boardweb.start(port)
+            srv = httpserver.start(port)
         finally:
-            boardweb._on_connect = real
-        route = boardweb.route("/hi", lambda req: req.reply("hello"))
+            httpserver._on_connect = real
+        route = httpserver.route("/hi", lambda req: req.reply("hello"))
         try:
             self.assertIsNone(srv._timer)
             client = socket.create_connection(("127.0.0.1", port), timeout=2)
@@ -470,18 +493,18 @@ class Sleeping(unittest.TestCase):
 class Pieces(unittest.TestCase):
     def test_ws_parse(self):
         frame = _masked(b"abc")
-        self.assertEqual(boardweb.ws_parse(frame), (1, b"abc", len(frame)))
-        self.assertIsNone(boardweb.ws_parse(frame[:-1]))
-        self.assertIs(boardweb.ws_parse(_masked(b"x" * 100), limit=10), False)
-        big = boardweb.ws_header(70000) + b"z" * 70000
-        self.assertEqual(boardweb.ws_parse(big, limit=100000)[1], b"z" * 70000)
+        self.assertEqual(httpserver.ws_parse(frame), (1, b"abc", len(frame)))
+        self.assertIsNone(httpserver.ws_parse(frame[:-1]))
+        self.assertIs(httpserver.ws_parse(_masked(b"x" * 100), limit=10), False)
+        big = httpserver.ws_header(70000) + b"z" * 70000
+        self.assertEqual(httpserver.ws_parse(big, limit=100000)[1], b"z" * 70000)
 
     def test_unquote_keeps_a_stray_percent(self):
-        self.assertEqual(boardweb.unquote("100%"), "100%")
-        self.assertEqual(boardweb.unquote("%e2%82%ac+x"), "€ x")
+        self.assertEqual(httpserver.unquote("100%"), "100%")
+        self.assertEqual(httpserver.unquote("%e2%82%ac+x"), "€ x")
 
     def test_mjpeg_part(self):
-        self.assertEqual(boardweb.mjpeg_part(12), b"\r\n--frame\r\nContent-Type: image/jpeg\r\nContent-Length: 12\r\n\r\n")
+        self.assertEqual(httpserver.mjpeg_part(12), b"\r\n--frame\r\nContent-Type: image/jpeg\r\nContent-Length: 12\r\n\r\n")
 
 
 if __name__ == "__main__":

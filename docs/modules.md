@@ -8,9 +8,13 @@ For `boarddev.configure_usb_device()` and `boarddev.configure_hosted_sdio()`,
 see [ESP32-P4 startup settings](boards/board-contract.md#esp32-p4-startup-settings)
 in the board contract.
 
-Use {py:meth}`boardweb.Server.captive` to answer requests that match no route.
-Use {py:meth}`boardweb.Request.authorize` to check a password before handling a
+Use {py:meth}`httpserver.Server.captive` to answer requests that match no route.
+Use {py:meth}`httpserver.Request.authorize` to check a password before handling a
 request.
+
+On CircuitPython builds without native SHA-1, WebSocket upgrades use
+`adafruit_hashlib` from the CircuitPython Library Bundle. If you copy the
+server files by hand, include that library to serve WebSockets.
 
 ```{eval-rst}
 .. automodule:: avmp4mux
@@ -19,7 +23,7 @@ request.
 
 .. automodule:: boarddev
 
-.. automodule:: boardweb
+.. automodule:: httpserver
 
 .. autoclass:: endpointkit.Registry
    :members: device_setting, set_device_setting, discover, pair_device

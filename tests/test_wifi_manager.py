@@ -1039,7 +1039,7 @@ class BoardNameTest(unittest.TestCase):
 
 class SetupModeTest(_Patched):
     def test_circuitpython_setup_url_and_log_use_the_fallback_port(self):
-        import boardweb
+        import httpserver
         import netsockets
 
         web = mock.Mock(port=8080, routes=[])
@@ -1048,7 +1048,7 @@ class SetupModeTest(_Patched):
         setup = wm._Setup(None, None, 5, rescan=False)
         with (
             mock.patch.object(wm, "_CP", True),
-            mock.patch.object(boardweb, "server", return_value=web),
+            mock.patch.object(httpserver, "server", return_value=web),
             mock.patch.object(netsockets, "pool", return_value=pool),
             mock.patch.object(wm.boarddev, "log") as log,
         ):
@@ -1101,7 +1101,7 @@ class SetupModeTest(_Patched):
         self.assertTrue(ui.closed)
 
     def test_portal_releases_a_running_captive_hotspot_before_taking_over(self):
-        import boardweb
+        import httpserver
         import multimer
         import netsockets
 
@@ -1113,7 +1113,7 @@ class SetupModeTest(_Patched):
         with (
             mock.patch.object(wm, "_radio", return_value=radio),
             mock.patch.object(wm, "hotspot", return_value={"name": "Workshop", "password": "letmein123"}),
-            mock.patch.object(boardweb, "server", return_value=web),
+            mock.patch.object(httpserver, "server", return_value=web),
             mock.patch.object(netsockets, "pool", return_value=pool),
             mock.patch.object(multimer, "every") as every,
         ):
@@ -2184,9 +2184,9 @@ class HotspotTest(unittest.TestCase):
         self.assertEqual(wm.hotspot()["password"], "letmein123")
 
     def test_captive_requires_an_exact_setup_route(self):
-        import boardweb
+        import httpserver
 
-        with mock.patch.object(boardweb, "server", return_value=None):
+        with mock.patch.object(httpserver, "server", return_value=None):
             with self.assertRaisesRegex(ValueError, "registered /setup"):
                 wm.start_hotspot(captive=True)
         self.assertFalse(self.ap.on)
@@ -2202,7 +2202,7 @@ class HotspotTest(unittest.TestCase):
             wm.stop_hotspot()
 
     def test_captive_start_failure_rolls_back_the_subnet_and_socket(self):
-        import boardweb
+        import httpserver
         import multimer
         import netsockets
 
@@ -2214,7 +2214,7 @@ class HotspotTest(unittest.TestCase):
         pool.getaddrinfo.return_value = [(None, None, None, None, ("0.0.0.0", 53))]
         with (
             mock.patch.object(wm.sys, "platform", "esp32"),
-            mock.patch.object(boardweb, "server", return_value=web),
+            mock.patch.object(httpserver, "server", return_value=web),
             mock.patch.object(netsockets, "pool", return_value=pool),
             mock.patch.object(multimer, "every", side_effect=OSError("timer failed")),
         ):
@@ -2345,7 +2345,7 @@ class LogTest(_Patched):
 
         # A setup form whose password isn't valid UTF-8.
         setup = wm._Setup(None, None, 5, False)
-        from boardweb import Request
+        from httpserver import Request
 
         server = mock.Mock()
         body = ("ssid=home&password=%s%%FF" % self.SECRET).encode()

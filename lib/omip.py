@@ -692,8 +692,8 @@ def _frozen_part(plan, spec, paths):
     # wifi, say, beside a frozen library. Built in alone doesn't, as a package may extend one.
     if "frozen" not in found:
         # SSDP can bring the umbrella's server even when neither is frozen.
-        if spec == "omnipython-web" and "boardweb" in names and "boardweb" in _left_out():
-            return ["boardweb"], False
+        if spec == "omnipython-web" and "httpserver" in names and "httpserver" in _left_out():
+            return ["httpserver"], False
         return [], False
     left_out = _left_out()
     missing = [n for n, f in zip(names, found) if f is None and n.split(".")[0] not in left_out]
@@ -812,7 +812,7 @@ def _pick_native(spec, native, hashes, urls, needed):
 
 
 _UMBRELLA_MODULES = (
-    "avmp4mux", "backends", "boardssdp", "boardweb", "inputevents",
+    "avmp4mux", "backends", "boardssdp", "httpserver", "inputevents",
     "keycodes", "netsockets", "orientation",
 )
 _UMBRELLA_ALIASES = ("omnipython-core", "omnipython-mp4mux", "omnipython-web")
@@ -840,9 +840,9 @@ def _stock_record(plan, spec):
     return record
 
 
-def _has_boardweb(record):
-    """Older stock images carried the server under omnipython.webserver."""
-    return any(path.rpartition("/")[2] in ("boardweb.py", "boardweb.mpy") for path in record[1])
+def _has_httpserver(record):
+    """Whether the stock copy carries the current server module."""
+    return any(path.rpartition("/")[2] in ("httpserver.py", "httpserver.mpy") for path in record[1])
 
 
 def _skip_for_stock(plan, spec):
@@ -861,7 +861,7 @@ def _romfs_copy(spec, version, target):
         if folder in _ROMFS and not _ahead_of_frozen(target, [folder]):
             record = _read_record(_record_path(folder, spec))
             if record is not None and version in (None, "latest", record[0]):
-                if spec == "omnipython-web" and _exists(_in(folder, _STOCK_ROMFS_MARKER)) and not _has_boardweb(record):
+                if spec == "omnipython-web" and _exists(_in(folder, _STOCK_ROMFS_MARKER)) and not _has_httpserver(record):
                     continue
                 return record[0], folder
     return None
@@ -2459,7 +2459,7 @@ def _apply(plan):
     servers = {
         (_in(plan.folder(owner), path), short)
         for path, _, short, owner, entry in plan.files
-        if entry[0] == "omnipython" and path in ("boardweb.py", "boardweb.mpy") and short
+        if entry[0] == "omnipython" and path in ("httpserver.py", "httpserver.mpy") and short
     }
     if servers:
         plan.files[:] = [

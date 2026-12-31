@@ -81,7 +81,7 @@ MIP_SPLIT_KEYS = frozenset({"host-only", "pypi-extras", "pypi-desktop", "top-lev
 #: The umbrella initializer and the top-level modules it owns directly.
 UMBRELLA_FILE = "omnipython/__init__.py"
 UMBRELLA_MODULES = (
-    "avmp4mux.py", "backends.py", "boardssdp.py", "boardweb.py", "inputevents.py",
+    "avmp4mux.py", "backends.py", "boardssdp.py", "httpserver.py", "inputevents.py",
     "keycodes.py", "netsockets.py", "orientation.py",
 )
 UMBRELLA_DEPS = ("multimer", "boarddev")
@@ -2240,7 +2240,14 @@ def compile_index(
                     raise BuildError(f"{name} needs {dep!r}, which isn't on the index")
             compiled_info.deps[name] = list(deps)
             floors = {**tree.minimums.get(name, {}), **manifest.minimums}
-            floors_of[name] = {dep: floor for dep, floor in floors.items() if dep in deps}
+            floors_of[name] = {}
+            for dep, floor in floors.items():
+                if needs is None:
+                    dep = tree.index_aliases.get(dep, dep)
+                if dep in deps:
+                    previous = floors_of[name].get(dep)
+                    if previous is None or version_key(floor) > version_key(previous):
+                        floors_of[name][dep] = floor
             versions_of[name] = version
             siblings = tree.release_groups.get(name, ())
             pins_of[name] = {dep: version for dep in deps if dep in siblings}

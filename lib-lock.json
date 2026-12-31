@@ -1,7 +1,12 @@
 {
   "repo": {
     "omnipython": {
-      "description": "Portable display, audio, event, and timing foundations for OmniPython"
+      "description": "Portable display, audio, event, and timing foundations for OmniPython",
+      "circuitpython": ["adafruit_hashlib"]
+    },
+    "omnipython-stock": {
+      "description": "Stock firmware libraries",
+      "circuitpython": ["adafruit_hashlib"]
     },
     "omnipython-desktop": {
       "description": "Complete OmniPython desktop stack and board configuration"

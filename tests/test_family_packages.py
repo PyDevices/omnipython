@@ -66,8 +66,10 @@ class FamilyPackages(unittest.TestCase):
     def paths(self, names):
         return {item.target_path for name in names for item in self.manifests[name].files}
 
-    def build_umbrella_index(self, index):
+    def build_umbrella_index(self, index, *consumers):
         names = self.closure("omnipython") | set(libbuild.UMBRELLA_ALIASES)
+        for consumer in consumers:
+            names.update(self.closure(consumer))
         repo = libbuild.Tree(
             self.tree.path,
             packages={name: self.tree.packages[name] for name in names},
@@ -80,7 +82,7 @@ class FamilyPackages(unittest.TestCase):
         # The firmware manifest still freezes the full board library.
         self.assertEqual(set(self.manifests["omnipython"].deps), FAMILIES - {"bledev"} | {"endpointkit"})
         self.assertEqual(self.paths({"omnipython"}), {
-            "omnipython/__init__.py", "boardweb.py", "backends.py", "inputevents.py", "keycodes.py",
+            "omnipython/__init__.py", "httpserver.py", "backends.py", "inputevents.py", "keycodes.py",
             "avmp4mux.py", "orientation.py", "netsockets.py", "boardssdp.py",
         })
         self.assertEqual(self.closure("omnipython"), {"omnipython", "boarddev", "multimer"})
@@ -96,14 +98,21 @@ class FamilyPackages(unittest.TestCase):
         closure = self.closure("wifi_manager")
         self.assertEqual(closure, {"wifi_manager", "boarddev", "multimer", "omnipython"})
         self.assertEqual(self.paths({"wifi_manager"}), {"wifi.py", "wifi_manager.py"})
-        self.assertTrue({"boardweb.py", "netsockets.py", "boardssdp.py"} <= self.paths(closure))
+        self.assertTrue({"httpserver.py", "netsockets.py", "boardssdp.py"} <= self.paths(closure))
 
     def test_ssdp_freeze_is_selective_and_the_index_alias_installs_omnipython(self):
-        self.assertEqual(self.paths({"omnipython-web"}), {"boardweb.py", "boardssdp.py"})
+        self.assertEqual(self.paths({"omnipython-web"}), {"httpserver.py", "boardssdp.py"})
         self.assertEqual(self.closure("omnipython-web"), {"omnipython-web", "omnipython", "boarddev", "multimer"})
         for name in ("omnipython", "omnipython-web"):
-            server = next(file for file in self.manifests[name].files if file.target_path == "boardweb.py")
-            self.assertEqual(server.full_path, self.tree.path / "omnipython" / "boardweb.py")
+            server = next(file for file in self.manifests[name].files if file.target_path == "httpserver.py")
+            self.assertEqual(server.full_path, self.tree.path / "omnipython" / "httpserver.py")
+
+    def test_wifi_server_floor_follows_the_index_alias(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            index = Path(scratch)
+            self.build_umbrella_index(index, "wifi_manager")
+            body = json.loads((index / "package/py/wifi_manager/latest.json").read_text())
+            self.assertIn(["omnipython", ">=0.11.0"], body["deps"])
 
     def test_clean_omnipython_install_serves_http(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -125,18 +134,18 @@ sys.path.insert(0, {str(target)!r})
 assert omip.install("omnipython")
 import omnipython
 assert omnipython.__version__ == {self.version!r}
-assert "boardweb" not in sys.modules and "multimer" not in sys.modules
-import boardweb
+assert "httpserver" not in sys.modules and "multimer" not in sys.modules
+import httpserver
 import socket
 import time
 
-assert boardweb.__file__.startswith({str(target)!r} + "/")
+assert httpserver.__file__.startswith({str(target)!r} + "/")
 with socket.socket() as probe:
     probe.bind(("127.0.0.1", 0))
     port = probe.getsockname()[1]
-srv = boardweb.start(port, bind="127.0.0.1")
+srv = httpserver.start(port, bind="127.0.0.1")
 try:
-    boardweb.route("/hello", lambda req: req.reply("hello from boardweb"))
+    httpserver.route("/hello", lambda req: req.reply("hello from httpserver"))
     with socket.create_connection(("127.0.0.1", port), timeout=2) as client:
         client.sendall(b"GET /hello/ HTTP/1.0\\r\\n\\r\\n")
         client.setblocking(False)
@@ -153,8 +162,8 @@ try:
                 break
             data += chunk
         assert data.startswith(b"HTTP/1.1 200"), data
-        assert data.endswith(b"hello from boardweb"), data
-    print("HTTP 200, hello from boardweb")
+        assert data.endswith(b"hello from httpserver"), data
+    print("HTTP 200, hello from httpserver")
 finally:
     srv.close()
 """
@@ -164,7 +173,7 @@ finally:
                     capture_output=True, text=True, timeout=30,
                 )
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-                self.assertIn("HTTP 200, hello from boardweb", run.stdout)
+                self.assertIn("HTTP 200, hello from httpserver", run.stdout)
                 package = json.loads((index / "package/py/omnipython/latest.json").read_text())
                 self.assertEqual(set(dict(package["hashes"])), self.paths({"omnipython"}))
                 self.assertEqual(set(dict(package["deps"])), {"boarddev", "multimer"})
@@ -172,8 +181,8 @@ finally:
                     body = json.loads((index / "package/py" / alias / "latest.json").read_text())
                     self.assertEqual(body["hashes"], [])
                     self.assertEqual(body["deps"], [["omnipython", "latest"]])
-                boardweb = dict(package["hashes"])["boardweb.py"]
-                self.assertEqual(server.requests.count(f"/file/{boardweb[:2]}/{boardweb}"), 1)
+                httpserver = dict(package["hashes"])["httpserver.py"]
+                self.assertEqual(server.requests.count(f"/file/{httpserver[:2]}/{httpserver}"), 1)
             finally:
                 server.shutdown()
                 server.server_close()
@@ -205,7 +214,7 @@ target = {str(target)!r}
 mip.install({name!r}, index={url!r}, target=target, mpy=False)
 sys.path.insert(0, target)
 import omnipython
-import avmp4mux, backends, boardssdp, boardweb, inputevents, keycodes, netsockets, orientation
+import avmp4mux, backends, boardssdp, httpserver, inputevents, keycodes, netsockets, orientation
 assert omnipython.__version__ == {self.version!r}
 assert dir(omnipython) == ["__class__", "__name__", "__dict__", "__file__", "__path__", "__version__"]
 assert os.listdir(target + "/omnipython") == ["__init__.py"]

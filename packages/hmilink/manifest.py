@@ -10,7 +10,7 @@ metadata(
 )
 
 require("endpointkit")
-require("omnipython-web")
+require("omnipython-web", version=">=0.11.0")
 
 # Install bledev to use the Bluetooth transport. mDNS is optional for TCP discovery.
 

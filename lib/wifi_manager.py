@@ -1691,10 +1691,10 @@ class _Setup:
                 self._ap_config = None
 
     def _open_sockets(self, ap_ip, external=False):
-        import boardweb
+        import httpserver
         import netsockets
 
-        web = boardweb.server()
+        web = httpserver.server()
         borrowed = False
         for route in web.routes if web is not None else ():
             if not external and route.path.startswith("/setup/"):
@@ -1714,7 +1714,7 @@ class _Setup:
 
         self.ap_prefix = ap_ip.rsplit(".", 1)[0] + "."
         created = web is None
-        web = boardweb.start() if created else web
+        web = httpserver.start() if created else web
         if not borrowed:
             try:
                 self._socket_cleanup.append(web.add("/setup", self._respond, max_body=2048).remove)

@@ -137,8 +137,8 @@
       "github:PyDevices/omnipython/lib/boardssdp.py"
     ],
     [
-      "boardweb.py",
-      "github:PyDevices/omnipython/lib/boardweb.py"
+      "httpserver.py",
+      "github:PyDevices/omnipython/lib/httpserver.py"
     ],
     [
       "inputevents.py",
