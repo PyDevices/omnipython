@@ -68,7 +68,16 @@ Touch drivers for CircuitPython under [`drivers/touch/circuitpython/`](https://g
 
 The authoritative list is the source tree itself: [`drivers/touch/`](https://github.com/PyDevices/omnipython/tree/main/drivers/touch).
 
-## Calibration (STMPE610 / PiTFT)
+## STMPE610 SPI and calibration
+
+Pass a chip-select pin to `STMPE610` to use it with `machine.SPI`.
+The driver sets that SPI bus to mode 1 at the requested `baudrate` before
+probing or polling the controller.
+
+If your SPI device manages chip select, pass `cs=None`. Configure the
+device for mode 1 at the desired baudrate, typically 1 MHz. The driver
+uses `write` for register writes and `write_readinto` for reads. Each read
+clocks out the command and the dummy bytes under one chip-select assertion.
 
 PiTFT FeatherWing configs pass Adafruit's factory calibration for the 2.4" wing
 (rotation 90°):

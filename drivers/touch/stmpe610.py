@@ -46,13 +46,15 @@ class STMPE610:
     """STMPE610 on a dedicated SPI chip-select.
 
     The display usually shares this SPI bus and leaves it at its own speed and
-    mode after every draw, so each poll sets the bus back to ``baudrate`` in
-    SPI mode 1 before talking to the chip.
+    mode after every draw, so each poll sets a shared machine.SPI bus back to
+    ``baudrate`` in SPI mode 1. Pass ``cs=None`` if the SPI device manages its own
+    chip select and provides ``write`` and ``write_readinto``. Configure that
+    device for SPI mode 1 at the desired baudrate before passing it in.
     """
 
     def __init__(self, spi, cs, *, width=240, height=320, rotation=0, calibration=None, baudrate=1_000_000):
         self._spi = spi
-        self._cs = Pin(cs, Pin.OUT, value=1)
+        self._cs = None if cs is None else Pin(cs, Pin.OUT, value=1)
         self._width = width
         self._height = height
         self._rotation = rotation
@@ -66,19 +68,35 @@ class STMPE610:
         self._init_chip()
 
     def _claim_bus(self):
-        self._spi.init(baudrate=self._baudrate, polarity=0, phase=1)
+        if self._cs is not None:
+            self._spi.init(baudrate=self._baudrate, polarity=0, phase=1)
 
     def _write_byte(self, register, value):
+        data = bytes([register & 0x7F, value & 0xFF])
+        if self._cs is None:
+            self._spi.write(data)
+            return
         self._cs(0)
-        self._spi.write(bytes([register & 0x7F, value & 0xFF]))
-        self._cs(1)
+        try:
+            self._spi.write(data)
+        finally:
+            self._cs(1)
 
     def _read_bytes(self, register, length):
+        if self._cs is None:
+            # Clock the read command and its dummy bytes under one CS assertion.
+            outgoing = bytearray(length + 1)
+            outgoing[0] = register | 0x80
+            incoming = bytearray(len(outgoing))
+            self._spi.write_readinto(outgoing, incoming)
+            return incoming[1:]
         buf = bytearray(length)
         self._cs(0)
-        self._spi.write(bytes([register | 0x80]))
-        self._spi.readinto(buf)
-        self._cs(1)
+        try:
+            self._spi.write(bytes([register | 0x80]))
+            self._spi.readinto(buf)
+        finally:
+            self._cs(1)
         return buf
 
     def _read_byte(self, register):
