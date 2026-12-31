@@ -58,7 +58,7 @@ def quiet(req):
 def captive(req):
     req.reply("captive " + req.path, type="text/plain")
     if req.path == "/clear":
-        # Reply first: clearing the last handler stops the server.
+        # Reply first, since clearing the last handler can stop the server.
         httpserver.server().captive(None)
 
 
@@ -150,6 +150,28 @@ radio = _Radio()
 
 def captive_control(req):
     srv = httpserver.server()
+    if req.subpath == "/announce":
+        import boardssdp
+
+        # Keep the real HTTP description without opening a multicast socket.
+        advertise = boardssdp.advertise
+        boardssdp.advertise = lambda name, url, kind, port, model: boardssdp.Entry(
+            None, name, url, kind, port, "/description.xml", model, None,
+        )
+        try:
+            assert httpserver.announce("Announced board") is not None
+        finally:
+            boardssdp.advertise = advertise
+        req.reply("ok")
+        return
+    if req.subpath == "/remove":
+        req.reply("ok")
+        temporary = srv.add("/temporary", quiet)
+        for route in list(srv.routes):
+            if route is not temporary:
+                route.remove()
+        temporary.remove()
+        return
     srv.captive(None if req.subpath == "/off" else captive)
     if req.subpath == "/alone":
         for route in list(srv.routes):

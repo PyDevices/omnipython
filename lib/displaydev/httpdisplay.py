@@ -868,7 +868,7 @@ class DisplayServer:
 
     def close(self):
         """Stop serving and let the browser go."""
-        self.entry = None  # the board's, withdrawn with its last service
+        self.entry = None  # The announcement belongs to the board's web server.
         if self._unwatch is not None:
             self._unwatch()
             self._unwatch = None
