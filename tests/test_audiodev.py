@@ -294,6 +294,46 @@ class I2SAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "^can't convert str to int$"):
             I2SPCMOutput(broken_i2s, AudioFormat(16000, 1, 16)).open()
 
+    def _full_queue_i2s(self, zeros, accept=None):
+        class QueueFullI2S(FakeI2S):
+            def __init__(self):
+                super().__init__()
+                self.zeros = zeros
+
+            def write(self, data):
+                if self.zeros is None or self.zeros > 0:
+                    if self.zeros:
+                        self.zeros -= 1
+                    return None
+                return super().write(data if accept is None else data[:accept])
+
+        return QueueFullI2S()
+
+    def _count_pauses(self):
+        import audiodev
+
+        pauses = []
+        patcher = mock.patch.object(audiodev, "_pace_sleep_ms", pauses.append)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return pauses
+
+    def test_write_waits_out_a_full_dma_queue(self):
+        pauses = self._count_pauses()
+        i2s = self._full_queue_i2s(3, accept=2)
+        out = I2SPCMOutput(i2s, AudioFormat(16000, 1, 16))
+        self.assertEqual(out.write(b"\x01\x00\x02\x00\x03\x00"), 6)
+        self.assertEqual(bytes(i2s.written), b"\x01\x00\x02\x00\x03\x00")
+        self.assertGreaterEqual(len(pauses), 3)
+        self.assertLessEqual(max(pauses), 2)
+
+    def test_write_raises_when_the_stream_never_moves(self):
+        pauses = self._count_pauses()
+        out = I2SPCMOutput(self._full_queue_i2s(None), AudioFormat(16000, 1, 16))
+        with self.assertRaisesRegex(OSError, "no write progress"):
+            out.write(b"\x01\x00")
+        self.assertEqual(len(pauses), 1000)
+
     def test_none_write_is_zero_bytes_not_a_full_buffer(self):
         class NoneI2S(FakeI2S):
             def write(self, data):

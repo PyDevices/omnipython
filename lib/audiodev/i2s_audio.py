@@ -98,6 +98,8 @@ class I2SPCMOutput(PCMOutput):
     room. ``PaceOutput`` keeps the remainder.
     """
 
+    _retries = 1000  # a full DMA ring returns 0; about 2 s with no byte is a stall
+
     def __init__(self, i2s, format, *, wire=None, audio_power=None, **kwargs):
         super().__init__(format, **kwargs)
         self._i2s_factory = i2s
