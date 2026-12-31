@@ -19,8 +19,8 @@ except ImportError:  # pragma: no cover - uasyncio name on older firmware
     except ImportError:
         asyncio = None
 
-# PaceOutput waits this many 1 ms ticks for DMA to drain before dropping
-# stash. CPython tests leave it None so write() stays instantaneous.
+# A blocking write() sleeps 2 ms between tries while the I2S ring is full.
+# CPython has no sleep_ms, so tests patch this in.
 try:
     from time import sleep_ms as _pace_sleep_ms
 except ImportError:  # pragma: no cover - CPython host
