@@ -336,7 +336,7 @@ def adapt_input_channels(
     """Return `pcm` unchanged, or a wrapper whose `readinto()` gives `target_format`'s channels."""
 
 class PaceOutput(PCMOutput):
-    """Take `write()` without blocking `machine.I2S` until DMA is full."""
+    """Keep `machine.I2S` from holding the GIL: `write()` waits for room in 2 ms sleeps."""
 
     lost_bytes: int
     codec: Any
