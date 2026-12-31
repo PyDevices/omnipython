@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""The remote-display board config: a RemoteDisplay beside any board's peripherals."""
+"""The http-display board config: an HttpDisplay beside any board's peripherals."""
 
 import importlib.util
 import os
@@ -21,7 +21,7 @@ import _env  # noqa: E402, F401  (lib/ and drivers/ on the path)
 import boarddev  # noqa: E402
 
 ROOT = _env.ROOT
-CONFIG = ROOT / "board_configs" / "nodisplay" / "remote-display" / "board_config.py"
+CONFIG = ROOT / "board_configs" / "nodisplay" / "http-display" / "board_config.py"
 NODISPLAY = ROOT / "board_configs" / "nodisplay"
 if str(ROOT / "drivers" / "input") not in sys.path:
     sys.path.insert(0, str(ROOT / "drivers" / "input"))  # keypad_gpio
@@ -97,12 +97,12 @@ class _FakeMachine(types.ModuleType):
         self.Pin = Pin
 
 
-class RemoteDisplayConfigTests(unittest.TestCase):
+class HttpDisplayConfigTests(unittest.TestCase):
     def setUp(self):
         self.made = []
         test = self
 
-        class FakeRemoteDisplay:
+        class FakeHttpDisplay:
             def __init__(self, width, height, port=80, *, password=None):
                 self.width, self.height, self.port, self.password = width, height, port, password
                 test.made.append(self)
@@ -113,9 +113,9 @@ class RemoteDisplayConfigTests(unittest.TestCase):
             def fill(self, color):
                 pass
 
-        remote = types.ModuleType("displaydev.remotedisplay")
-        remote.RemoteDisplay = FakeRemoteDisplay
-        self.modules = {"displaydev.remotedisplay": remote}
+        remote = types.ModuleType("displaydev.httpdisplay")
+        remote.HttpDisplay = FakeHttpDisplay
+        self.modules = {"displaydev.httpdisplay": remote}
         # env_set writes os.environ too: give each test its own copy.
         names = ("OMNIPYTHON_REMOTE_PASSWORD", "OMNIPYTHON_WIDTH", "OMNIPYTHON_HEIGHT", "OMNIPYTHON_REMOTE_PORT")
         environ = mock.patch.dict(os.environ)
@@ -193,7 +193,7 @@ class RemoteDisplayConfigTests(unittest.TestCase):
                     self._load(_ON_PATH, webrepl_pass="secret")
         self.assertIn("no_such_driver", str(caught.exception))
 
-    def test_bare_qtpy_esp32_pico_runs_remote_display(self):
+    def test_bare_qtpy_esp32_pico_runs_http_display(self):
         import keycodes
 
         machine = _FakeMachine()
@@ -215,7 +215,7 @@ class RemoteDisplayConfigTests(unittest.TestCase):
         # A headless board's package must not bring a board_config.py: that
         # would overwrite this one, or a display's, when both are installed.
         for folder in sorted(NODISPLAY.iterdir()):
-            if folder.name == "remote-display" or not (folder / "manifest.py").is_file():
+            if folder.name == "http-display" or not (folder / "manifest.py").is_file():
                 continue
             with self.subTest(board=folder.name):
                 self.assertTrue((folder / "board_peripherals.py").is_file())

@@ -44,7 +44,7 @@ class HdmiConfigBrowserTests(unittest.TestCase):
         for name in ("MODES", "best_mode", "check", "fit", "parse_edid", "read_edid"):
             setattr(bridge, name, getattr(lt8912b, name))
         bridge.LT8912B = FakeBridge
-        remote = types.ModuleType("displaydev.remotedisplay")
+        remote = types.ModuleType("displaydev.httpdisplay")
         remote.mirror = mirror
         fbdisplay = types.ModuleType("displaydev.fbdisplay")
         fbdisplay.FBDisplay = lambda fb: types.SimpleNamespace(fb=fb)
@@ -57,7 +57,7 @@ class HdmiConfigBrowserTests(unittest.TestCase):
             "mipidsi": types.SimpleNamespace(Bus=lambda **kwargs: "bus"),
             "lt8912b": bridge,
             "displaydev.fbdisplay": fbdisplay,
-            "displaydev.remotedisplay": remote,
+            "displaydev.httpdisplay": remote,
             "board_peripherals": peripherals,
         }
         self.monitor = True

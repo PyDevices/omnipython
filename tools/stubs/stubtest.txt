@@ -52,6 +52,7 @@ displaydev.auto
 displaydev.busdisplay
 displaydev.endpoints
 displaydev.fbdisplay
+displaydev.httpdisplay
 displaydev.jupyterdisplay
 displaydev.pixeldisplay
 displaydev.sdldisplay

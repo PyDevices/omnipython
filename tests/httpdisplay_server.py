@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Serve a RemoteDisplay for test_remotedisplay.py, under MicroPython.
+"""Serve an HttpDisplay for test_httpdisplay.py, under MicroPython.
 
-Usage: micropython remotedisplay_server.py PORT SECONDS [jpeg]
+Usage: micropython httpdisplay_server.py PORT SECONDS [jpeg]
 
 With ``jpeg``, large changes go as JPEG even without a JPEG engine.
 
@@ -17,7 +17,7 @@ import sys
 import time
 
 import inputevents
-from displaydev.remotedisplay import RemoteDisplay
+from displaydev.httpdisplay import HttpDisplay
 
 W, H = 100, 60
 
@@ -39,7 +39,7 @@ def picture(d):
 def main():
     port = int(sys.argv[1])
     secs = int(sys.argv[2])
-    d = RemoteDisplay(W, H, port=port, quiet=True)
+    d = HttpDisplay(W, H, port=port, quiet=True)
     if len(sys.argv) > 3:
         d.server.jpeg_changes = True
     picture(d)

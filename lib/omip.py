@@ -1530,7 +1530,7 @@ def _claims(libs, leave_out):
     """``{file: package}`` for each file a record in libs lists, leaving out the packages named in leave_out.
 
     Two packages can install the same file: each board package and
-    remote-display bring their own `board_config`. A file one of them goes
+    http-display bring their own `board_config`. A file one of them goes
     without stays while the other still lists it.
     """
     folder = _in(libs, RECORDS)
@@ -1757,7 +1757,7 @@ def uninstall(package, target=None):
     """Remove a package omip installed, using the record it kept.
 
     Its files go, and any folder that leaves empty. A file another installed
-    package lists too stays, as each board package and remote-display both
+    package lists too stays, as each board package and http-display both
     bring `board_config`. What it needed stays, since another package may need
     it too.
 

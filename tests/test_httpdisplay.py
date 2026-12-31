@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Tests for ``displaydev.remotedisplay``: a browser's view of the frame.
+"""Tests for ``displaydev.httpdisplay``: a browser's view of the frame.
 
 A client here speaks to the server as the page does: it fetches the page,
 opens the WebSocket, rebuilds the frame from the rectangles it is sent, and
@@ -209,10 +209,10 @@ def _get_page(port, path="/display/", pump=None):
 
 class TestOnCPython(unittest.TestCase):
     def setUp(self):
-        from displaydev.remotedisplay import RemoteDisplay
+        from displaydev.httpdisplay import HttpDisplay
 
         self.port = _free_port()
-        self.d = RemoteDisplay(70, 40, port=self.port, quiet=True)
+        self.d = HttpDisplay(70, 40, port=self.port, quiet=True)
         self.d.fill(0)
         self.d.fill_rect(3, 4, 20, 10, 0xF800)
         for i in range(70):
@@ -225,12 +225,12 @@ class TestOnCPython(unittest.TestCase):
         return binascii.crc32(bytes(self.d._raw_buffer))
 
     def test_a_board_says_its_host_name_too(self):
-        from displaydev import remotedisplay
+        from displaydev import httpdisplay
 
         board = types.ModuleType("network")
         board.hostname = lambda: "omnipython-d0a23a"
         with mock.patch.dict(sys.modules, {"network": board}):
-            self.assertEqual(remotedisplay._own_name(), "omnipython-d0a23a")
+            self.assertEqual(httpdisplay._own_name(), "omnipython-d0a23a")
         self.assertIsNone(self.d.server.name_url, "a desktop has no host name of its own")
 
     def test_page(self):
@@ -252,10 +252,10 @@ class TestOnCPython(unittest.TestCase):
         self.assertFalse(entry.advertised, "the board's last service going withdraws its entry")
 
     def test_not_advertised_when_asked(self):
-        from displaydev.remotedisplay import RemoteDisplay
+        from displaydev.httpdisplay import HttpDisplay
 
         # A second display shares the board's one server, under its own path.
-        d = RemoteDisplay(8, 8, quiet=True, advertise=False, path="/second")
+        d = HttpDisplay(8, 8, quiet=True, advertise=False, path="/second")
         try:
             self.assertEqual(d.server.port, self.port)
             self.assertIn(b"<canvas", _get_page(self.port, "/second/", pump=multimer.pump))
@@ -265,17 +265,17 @@ class TestOnCPython(unittest.TestCase):
             d.deinit()
 
     def test_the_page_is_titled_with_the_board_name(self):
-        from displaydev import remotedisplay
+        from displaydev import httpdisplay
 
-        page = remotedisplay._titled(remotedisplay.PAGE, "kitchen-<panel>")
+        page = httpdisplay._titled(httpdisplay.PAGE, "kitchen-<panel>")
         self.assertIn(b"<title>kitchen-&lt;panel&gt;</title>", page)
         self.assertNotIn(b"<title>Display</title>", page)
-        self.assertEqual(remotedisplay._titled(remotedisplay.PAGE, None), remotedisplay.PAGE)
+        self.assertEqual(httpdisplay._titled(httpdisplay.PAGE, None), httpdisplay.PAGE)
         board = types.ModuleType("boarddev")
         board.name = lambda: "omnipython-d0a23a"
         with mock.patch.dict(sys.modules, {"boarddev": board}):
-            self.assertEqual(remotedisplay._board_name(), "omnipython-d0a23a")
-        name = remotedisplay._board_name()
+            self.assertEqual(httpdisplay._board_name(), "omnipython-d0a23a")
+        name = httpdisplay._board_name()
         want = b"<title>%s</title>" % (name.encode() if name else b"Display")
         self.assertIn(want, _get_page(self.port, pump=multimer.pump), "the served page carries the board's name")
 
@@ -311,10 +311,10 @@ class TestOnCPython(unittest.TestCase):
 
 class TestPassword(unittest.TestCase):
     def setUp(self):
-        from displaydev.remotedisplay import RemoteDisplay
+        from displaydev.httpdisplay import HttpDisplay
 
         self.port = _free_port()
-        self.d = RemoteDisplay(64, 32, port=self.port, password="sesame", quiet=True)
+        self.d = HttpDisplay(64, 32, port=self.port, password="sesame", quiet=True)
         self.d.fill_rect(2, 2, 10, 10, 0xF800)
 
     def tearDown(self):
@@ -377,13 +377,33 @@ def _line(proc, prefix):
             return line.strip()
 
 
+class TestMirror(unittest.TestCase):
+    def test_mirror_serves_an_existing_framebuffer(self):
+        from displaydev.fbdisplay import FBDisplay
+        from displaydev.httpdisplay import DisplayServer, mirror
+
+        display = FBDisplay(bytearray(8 * 8 * 2), 8, 8, quiet=True)
+        self.addCleanup(display.deinit)
+        port = _free_port()
+        server = mirror(display, port=port, advertise=False)
+        self.addCleanup(server.close)
+        self.assertIsInstance(server, DisplayServer)
+        self.assertIs(server.display, display)
+        display.fill(0xF800)
+        self.assertTrue(_get_page(port, pump=multimer.pump).startswith(b"HTTP/1.1 200"))
+        client = _Client(port, pump=multimer.pump)
+        self.addCleanup(client.close)
+        client.hello()
+        client.until_crc(binascii.crc32(bytes(display._raw_buffer)))
+
+
 class TestOnMicroPython(unittest.TestCase):
     def test_viper_runs_and_click(self):
         mp = _mprun.need_micropython(self)
         port = _free_port()
         env = dict(os.environ, MICROPYPATH=str(_mprun.LIB))
         proc = subprocess.Popen(
-            [mp, str(_mprun.TESTS / "remotedisplay_server.py"), str(port), "8"],
+            [mp, str(_mprun.TESTS / "httpdisplay_server.py"), str(port), "8"],
             stdout=subprocess.PIPE,
             text=True,
             env=env,
@@ -420,7 +440,7 @@ class TestOnMicroPython(unittest.TestCase):
         port = _free_port()
         env = dict(os.environ, MICROPYPATH=str(_mprun.LIB))
         proc = subprocess.Popen(
-            [mp, str(_mprun.TESTS / "remotedisplay_server.py"), str(port), "8", "jpeg"],
+            [mp, str(_mprun.TESTS / "httpdisplay_server.py"), str(port), "8", "jpeg"],
             stdout=subprocess.PIPE,
             text=True,
             env=env,
@@ -445,7 +465,7 @@ class TestOnMicroPython(unittest.TestCase):
         port = _free_port()
         env = dict(os.environ, MICROPYPATH=str(_mprun.LIB))
         proc = subprocess.Popen(
-            [mp, str(_mprun.TESTS / "remotedisplay_server.py"), str(port), "8"],
+            [mp, str(_mprun.TESTS / "httpdisplay_server.py"), str(port), "8"],
             stdout=subprocess.PIPE,
             text=True,
             env=env,

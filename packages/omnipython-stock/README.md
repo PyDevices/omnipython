@@ -40,10 +40,10 @@ This puts a display in any browser on the board's network:
 ```python
 import multimer
 import wifi_manager
-from displaydev.remotedisplay import RemoteDisplay
+from displaydev.httpdisplay import HttpDisplay
 
 wifi_manager.connect()
-display = RemoteDisplay(320, 240, port=8080)
+display = HttpDisplay(320, 240, port=8080)
 display.fill_rect(0, 0, 160, 120, 0xF800)
 display.fill_rect(160, 0, 160, 120, 0x07E0)
 display.show()
@@ -53,9 +53,9 @@ multimer.sleep_ms(120000)
 ```text
 wifi_manager: joining my-network
 wifi_manager: connected to my-network as 192.0.2.20
-displaydev: Initializing RemoteDisplay...
-displaydev: RemoteDisplay initialized.
-displaydev.remotedisplay: Display at http://192.0.2.20:8080/display/ and http://omnipython-c6d8c0.local:8080/display/
+displaydev: Initializing HttpDisplay...
+displaydev: HttpDisplay initialized.
+displaydev.httpdisplay: Display at http://192.0.2.20:8080/display/ and http://omnipython-c6d8c0.local:8080/display/
 ```
 
 The page shows red and green side by side.

@@ -111,7 +111,7 @@ class TestAppLifecycle(unittest.TestCase):
         self.assertEqual(len(app.devices), 5)
         app._perform_teardown()
 
-    def test_remote_display_saves_hosted_sdio_before_network(self):
+    def test_http_display_saves_hosted_sdio_before_network(self):
         peripherals = ModuleType("board_peripherals")
         peripherals.HOSTED_SDIO = {
             "slot": 1, "clk": 28, "cmd": 27, "d0": 29, "d1": 30,
@@ -121,8 +121,8 @@ class TestAppLifecycle(unittest.TestCase):
         nvs = mock.Mock()
         nvs.get_blob.side_effect = OSError(-0x1102, "ESP_ERR_NVS_NOT_FOUND")
         esp32.NVS = mock.Mock(return_value=nvs)
-        remote = ModuleType("displaydev.remotedisplay")
-        remote.RemoteDisplay = mock.Mock()
+        httpdisplay = ModuleType("displaydev.httpdisplay")
+        httpdisplay.HttpDisplay = mock.Mock()
 
         def check_network_start():
             esp32.NVS.assert_called_once_with("omnipython")
@@ -134,7 +134,7 @@ class TestAppLifecycle(unittest.TestCase):
                 "board_config": None,
                 "board_peripherals": peripherals,
                 "esp32": esp32,
-                "displaydev.remotedisplay": remote,
+                "displaydev.httpdisplay": httpdisplay,
             }),
             mock.patch.object(sys.implementation, "name", "micropython"),
             mock.patch.object(sys, "platform", "esp32"),
@@ -144,7 +144,7 @@ class TestAppLifecycle(unittest.TestCase):
             cfg = load_board_config()
 
         ensure_network.assert_called_once_with()
-        self.assertIs(cfg.display_drv, remote.RemoteDisplay.return_value)
+        self.assertIs(cfg.display_drv, httpdisplay.HttpDisplay.return_value)
 
     def test_before_quit_and_display_quit_order(self):
         order = []

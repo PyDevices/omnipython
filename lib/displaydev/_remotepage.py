@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""The page a browser gets from `displaydev.remotedisplay`.
+"""The page a browser gets from `displaydev.httpdisplay`.
 
 It paints RGB565 rectangles from a WebSocket onto a canvas and sends the
 pointer, wheel and keys back as small JSON arrays.

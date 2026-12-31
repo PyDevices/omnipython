@@ -56,7 +56,7 @@ def _msearch(st):
 
 class Description(unittest.TestCase):
     def test_fields(self):
-        e = boardssdp.Entry(None, "Kitchen <display>", "/", "display", 80, "/description.xml", "RemoteDisplay", None)
+        e = boardssdp.Entry(None, "Kitchen <display>", "/", "display", 80, "/description.xml", "HttpDisplay", None)
         root = ET.fromstring(e.description("10.0.0.5"))
         dev = root.find("u:device", NS)
         self.assertEqual(dev.find("u:friendlyName", NS).text, "Kitchen <display>")

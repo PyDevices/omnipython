@@ -361,7 +361,7 @@ def take_keys(callback):
 
     The display's own keys are the ones its host input brings: a desktop
     window's keyboard, or the browser showing a
-    `RemoteDisplay <displaydev.remotedisplay.RemoteDisplay>`. A terminal
+    `HttpDisplay <displaydev.httpdisplay.HttpDisplay>`. A terminal
     takes them while it's open, so typing reaches it and not the focused
     widget. ``callback(event)`` gets each ``inputevents.Key``, down and up, from
     LVGL's input timer. The newest taker gets them until `give_back_keys`.

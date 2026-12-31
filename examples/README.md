@@ -63,7 +63,7 @@ Each one says in its docstring what it needs and where it has been run.
 | [mp4mux_simpletest.py](mp4mux_simpletest.py) | Two seconds of a 440 Hz tone written to an MP4 file |
 | [multimer_simpletest.py](multimer_simpletest.py) | Two timers at once, stopped by a third |
 | [orientation_simpletest.py](orientation_simpletest.py) | The screen turned to whichever way up the board is held |
-| [remotedisplay_simpletest.py](remotedisplay_simpletest.py) | A display you see and use in a web browser |
+| [httpdisplay_simpletest.py](httpdisplay_simpletest.py) | A display you see and use in a web browser |
 | [sockets_simpletest.py](sockets_simpletest.py) | Opening a TCP socket and reading lines from a stream |
 | [ssdp_simpletest.py](ssdp_simpletest.py) | What's on the network, and the board in Windows' Network folder |
 | [threadnet_simpletest.py](threadnet_simpletest.py) | A Thread network formed on one board and joined from another |

@@ -22,7 +22,7 @@ one is fitted, such as ``ili9341_eyespi_qtpy_esp32``. With an Audio BFF on
 its pads, install ``qtpy_esp32_pico_audio_bff`` instead of this package.
 
 Checked on a board with nothing on its pins or STEMMA QT port: Home on a
-``RemoteDisplay``, and each role below answers. Not checked yet: the
+browser display, and each role below answers. Not checked yet: the
 NeoPixel's colour by eye, the Boot button by hand, and a device on the
 STEMMA QT port.
 """

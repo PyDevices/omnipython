@@ -14,7 +14,7 @@ from unittest import mock
 
 import appdev
 from appdev import app
-from displaydev import remotedisplay
+from displaydev import httpdisplay
 
 
 class Display:
@@ -49,7 +49,7 @@ class FallbackTests(unittest.TestCase):
         self.env = mock.patch.object(app.boarddev, "env_get", return_value="secret")
         self.env_mock = self.env.start()
         self.addCleanup(self.env.stop)
-        self.remote = mock.patch.object(remotedisplay, "RemoteDisplay", Display)
+        self.remote = mock.patch.object(httpdisplay, "HttpDisplay", Display)
         self.remote.start()
         self.addCleanup(self.remote.stop)
 
@@ -129,8 +129,8 @@ class FallbackTests(unittest.TestCase):
             mock.patch.object(sys, "platform", "esp32"),
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            self.assertEqual(remotedisplay._own_address(), "192.0.2.2")
-            self.assertIsNone(remotedisplay._own_name())
+            self.assertEqual(httpdisplay._own_address(), "192.0.2.2")
+            self.assertIsNone(httpdisplay._own_name())
             self.assertIn("ethernet", appdev.load_board_config().PERIPHERALS)
         wlan.assert_not_called()
 
@@ -160,26 +160,26 @@ class FallbackTests(unittest.TestCase):
                 factory.assert_called_once_with()
                 self.assertIs(cfg.audio, bp.audio)
                 self.assertEqual(hasattr(cfg, "load_peripherals"), with_loader)
-                self.assertEqual(output.getvalue(), "No board_config: RemoteDisplay at http://192.0.2.1/display/ (http://board.local/display/)\n")
+                self.assertEqual(output.getvalue(), "No board_config: HttpDisplay at http://192.0.2.1/display/ (http://board.local/display/)\n")
 
     def test_memory_error(self):
-        with mock.patch.object(remotedisplay, "alloc_buffer", side_effect=MemoryError):
+        with mock.patch.object(httpdisplay, "alloc_buffer", side_effect=MemoryError):
             with self.assertRaisesRegex(RuntimeError, "800 bytes for 20 x 20.*OMNIPYTHON_WIDTH.*PSRAM"):
                 self.remote.stop()
-                remotedisplay.RemoteDisplay(20, 20)
+                httpdisplay.HttpDisplay(20, 20)
 
     def test_server_memory_error_cleans_up_route(self):
         self.remote.stop()
         route = mock.Mock(path="/display")
         web = types.SimpleNamespace(add=lambda *args: route)
-        with mock.patch.object(remotedisplay.httpserver, "start", return_value=web), \
-             mock.patch.object(remotedisplay.httpserver, "server", return_value=types.SimpleNamespace(port=80)), \
-             mock.patch.object(remotedisplay, "_own_address", return_value="192.0.2.1"), \
-             mock.patch.object(remotedisplay, "_own_name", return_value=None), \
-             mock.patch.object(remotedisplay, "_board_name", return_value=None), \
-             mock.patch.object(remotedisplay, "every", side_effect=MemoryError):
+        with mock.patch.object(httpdisplay.httpserver, "start", return_value=web), \
+             mock.patch.object(httpdisplay.httpserver, "server", return_value=types.SimpleNamespace(port=80)), \
+             mock.patch.object(httpdisplay, "_own_address", return_value="192.0.2.1"), \
+             mock.patch.object(httpdisplay, "_own_name", return_value=None), \
+             mock.patch.object(httpdisplay, "_board_name", return_value=None), \
+             mock.patch.object(httpdisplay, "every", side_effect=MemoryError):
             with self.assertRaisesRegex(RuntimeError, "800 bytes for 20 x 20"):
-                remotedisplay.RemoteDisplay(20, 20)
+                httpdisplay.HttpDisplay(20, 20)
         route.remove.assert_called_once_with()
 
     def test_status_light_and_cleanup_on_failed_setup(self):
@@ -193,7 +193,7 @@ class FallbackTests(unittest.TestCase):
         sys.modules.pop("board_config", None)
         display = Display()
         bp.keypad = mock.Mock(side_effect=ValueError("keypad failed"))
-        with mock.patch.object(remotedisplay, "RemoteDisplay", return_value=display):
+        with mock.patch.object(httpdisplay, "HttpDisplay", return_value=display):
             with self.assertRaisesRegex(ValueError, "keypad failed"):
                 appdev.load_board_config()
         self.assertTrue(display.closed)

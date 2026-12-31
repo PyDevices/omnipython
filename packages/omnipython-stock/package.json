@@ -17,8 +17,8 @@
       "github:PyDevices/omnipython/lib/displaydev/pixeldisplay.py"
     ],
     [
-      "displaydev/remotedisplay.py",
-      "github:PyDevices/omnipython/lib/displaydev/remotedisplay.py"
+      "displaydev/httpdisplay.py",
+      "github:PyDevices/omnipython/lib/displaydev/httpdisplay.py"
     ],
     [
       "displaydev/_remotepage.py",

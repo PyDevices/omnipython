@@ -18,7 +18,7 @@ place of this package; without a display, Home and appdev apps use a
 browser display automatically.
 
 Checked on a QT Py ESP32 Pico with nothing attached and no panel: Home on a
-``RemoteDisplay``, and ``boot_button``, ``wlan`` and ``ble`` each answer. Not
+browser display, and ``boot_button``, ``wlan`` and ``ble`` each answer. Not
 checked yet: the Boot button pressed by hand, and ``keypad`` with a press.
 """
 

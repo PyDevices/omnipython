@@ -117,7 +117,7 @@ if BROWSER == "always" or (BROWSER == "unplugged" and not fb.hot_plug_detected):
     except ImportError:
         print("board_config: no browser display: it needs a WebREPL password in webrepl_cfg.py")
     else:
-        from displaydev.remotedisplay import mirror
+        from displaydev.httpdisplay import mirror
 
         host_read = mirror(display_drv, password=PASS).read
 elif BROWSER not in ("unplugged", None):

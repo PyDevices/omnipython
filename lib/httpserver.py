@@ -204,7 +204,7 @@ def ws_header(n, opcode=BINARY):
     """The head of one unmasked WebSocket message of *n* bytes: at most 10 bytes.
 
     A server that packs its payload in place leaves room for it in front,
-    as ``displaydev.remotedisplay`` does with every update.
+    as ``displaydev.httpdisplay`` does with every update.
     """
     if n < 126:
         return bytes((0x80 | opcode, n))

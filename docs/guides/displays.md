@@ -17,7 +17,7 @@ See [Architecture](../how-it-works/architecture.md) for how drivers connect to `
 | RGB framebuffers, USB video and HUB75 | `FBDisplay` | [Board configs](../boards/board-configs.md#hub75-led-matrix-panels) |
 | Jupyter notebook | `JNDisplay` | [`board_configs/jupyterdisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/jupyterdisplay) |
 | PyScript browser | `PSDisplay` | [`board_configs/pyscriptdisplay/`](https://github.com/PyDevices/omnipython/tree/main/board_configs/pyscriptdisplay) |
-| A board with no screen, shown in a browser | `RemoteDisplay` | [Show a display in a browser](show-a-display-in-a-browser.md) |
+| A board with no screen, shown in a browser | `HttpDisplay` | [Show a display in a browser](show-a-display-in-a-browser.md) |
 
 Install the matching [board config](../boards/board-configs.md) — it constructs the driver for you.
 
@@ -74,10 +74,10 @@ For RGB matrices, see [HUB75 panels](#hub75-panels).
 
 USB Video lets a board stream the framebuffer as a USB webcam (RP2040; host support varies).
 
-### RemoteDisplay
+### HttpDisplay
 
 A display with no panel, shown and used in a browser on the board's network.
-`displaydev.remotedisplay.mirror` shows an `FBDisplay` panel there as well, and
+`displaydev.httpdisplay.mirror` shows an `FBDisplay` panel there as well, and
 the board serves a Motion JPEG stream for VLC. See
 [Show a display in a browser](show-a-display-in-a-browser.md).
 
