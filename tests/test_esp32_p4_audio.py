@@ -77,6 +77,11 @@ class FakeI2S:
         self.closed = True
 
 
+def live_i2s():
+    """The I2S objects still open: the one-off probe for mck= is closed at once."""
+    return [i2s for i2s in FakeI2S.constructed if not i2s.closed]
+
+
 class FakePWM:
     instances = []
 
@@ -145,6 +150,7 @@ class P4BoardFixture(unittest.TestCase):
         self.board._mclk = None
         self.board._mclk_rate = self.board._RATE
         self.board._i2c_own = None
+        self.board._has_mck = None
 
 
 class ESP32P4AudioTests(P4BoardFixture):
@@ -270,13 +276,13 @@ class ESP32P4AudioTests(P4BoardFixture):
         """
         output = self.board.pcm_out()
         output.open()
-        self.assertEqual(1, len(FakeI2S.constructed))
+        self.assertEqual(1, len(live_i2s()))
         capture = self.board.pcm_in()
         with self.assertRaises(OSError) as ctx:
             capture.open()
         self.assertIn("I2S(0)", str(ctx.exception))
         self.assertIn("speaker", str(ctx.exception))
-        self.assertEqual(1, len(FakeI2S.constructed))
+        self.assertEqual(1, len(live_i2s()))
         self.assertFalse(capture.is_open)
         self.assertEqual([], self.board._INPUT_SESSION._owners)
         output.close()
@@ -291,7 +297,7 @@ class ESP32P4AudioTests(P4BoardFixture):
         with self.assertRaises(OSError) as ctx:
             output.open()
         self.assertIn("microphone", str(ctx.exception))
-        self.assertEqual(1, len(FakeI2S.constructed))
+        self.assertEqual(1, len(live_i2s()))
         self.assertEqual([], self.board._SESSION._owners)
         capture.close()
         output.open()
@@ -357,6 +363,60 @@ class ESP32P4AudioTests(P4BoardFixture):
             output.close()
         finally:
             sys.modules["board_config"] = saved
+
+
+class StockI2S(FakeI2S):
+    """MicroPython's own machine.I2S: it has no mck= and says so."""
+
+    def __init__(self, number, **kwargs):
+        if "mck" in kwargs:
+            raise TypeError("unexpected keyword argument 'mck'")
+        super().__init__(number, **kwargs)
+
+
+class PanelOnStockFirmware(P4BoardFixture):
+    """Where machine.I2S has no mck=, the ES8311 takes its clock from BCLK."""
+
+    def setUp(self):
+        self._i2s = sys.modules["machine"].I2S
+        sys.modules["machine"].I2S = StockI2S
+
+    def tearDown(self):
+        sys.modules["machine"].I2S = self._i2s
+        super().tearDown()
+
+    def test_the_codec_clocks_from_bclk_and_no_pwm_starts(self):
+        output = self.board.audio_out()
+        self.assertFalse(self.board._mck_supported())
+        self.assertEqual(0xBF, self.i2c.registers[0x01])
+        self.assertEqual(0x18, self.i2c.registers[0x02])
+        self.assertEqual(7, self.i2c.registers[0x06])
+        self.assertEqual([], FakePWM.instances)
+        self.assertIsNotNone(output.codec)
+
+    def test_the_port_opens_without_mck(self):
+        output = self.board.audio_out()
+        output.open()
+        self.assertNotIn("mck", output.transport.i2s.options)
+        self.assertEqual(24000, output.transport.i2s.options["rate"])
+        output.close()
+
+    def test_a_pwm_running_for_the_microphone_is_left_alone(self):
+        self.board._ensure_mclk()
+        pwm = FakePWM.instances[-1]
+        output = self.board.audio_out()
+        output.open()
+        self.assertFalse(pwm.closed)
+        output.close()
+
+    def test_firmware_with_mck_keeps_the_pwm_bootstrap(self):
+        sys.modules["machine"].I2S = FakeI2S
+        output = self.board.audio_out()
+        self.assertTrue(self.board._mck_supported())
+        self.assertEqual(0x3F, self.i2c.registers[0x01])
+        output.open()
+        self.assertEqual(13, output.transport.i2s.options["mck"].number)
+        output.close()
 
 
 class PanelRecordsWhilePlaying(P4BoardFixture):
