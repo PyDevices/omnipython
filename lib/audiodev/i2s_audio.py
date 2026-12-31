@@ -177,11 +177,10 @@ class I2SPCMOutput(PCMOutput):
         self._poll_i2s()
 
     def _write(self, buf):
-        backlog = self._backlog()
-        if backlog < 0:
-            # The clock ran dry before this write: a gap in a running stream.
-            self.lost_bytes -= backlog
-            self._written_bytes -= backlog
+        # A write after the clock ran dry is a gap in a running stream.
+        dry = min(self._backlog(), 0)
+        self.lost_bytes -= dry
+        self._written_bytes -= dry
         if self._clock_start_ms is None:
             self._clock_start_ms = ticks_ms()
         self._poll_i2s()
