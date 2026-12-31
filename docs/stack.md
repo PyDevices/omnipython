@@ -104,7 +104,7 @@ the chip or board it talks to.
   Get it: firmware build, `mip gifio`. Runs on: Stock MP, Web.
 - [`gifio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/gifio.py): Use the `gifio` API on a desktop, over Pillow.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
-- [`jpegio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/jpegio): Decode and encode JPEG, with CircuitPython's `JpegDecoder` API.\
+- [`jpegio`](https://github.com/PyDevices/jpegio/blob/main/README.md): Decode and encode JPEG, with CircuitPython's `JpegDecoder` API.\
   Get it: firmware build, `mip jpegio`. Runs on: OmniPython MP, Stock MP on Unix x64, CP, Web.
 - [`jpegio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/jpegio.py): Use the `jpegio` API on a desktop.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
@@ -120,7 +120,7 @@ the chip or board it talks to.
   Get it: firmware build, `mip svgio`. Runs on: OmniPython MP, Stock MP on Unix x64, Web.
 - [`svgio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/svgio.py): Use the `svgio` API on a desktop, over resvg-py and Pillow, or in a Pyodide page, over the browser's canvas.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop, Web.
-- [`pixelops`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/pixelops): Scale, rotate, mirror, crop, convert, fill and blend pictures in memory, using software on stock MicroPython and the ESP32-P4 firmware accelerator where useful.\
+- [`pixelops`](https://github.com/PyDevices/pixelops/blob/main/README.md): Scale, rotate, mirror, crop, convert, fill and blend pictures in memory, using software on stock MicroPython and the ESP32-P4 firmware accelerator where useful.\
   Get it: firmware build, `mip pixelops`. Runs on: OmniPython MP, Stock MP on Unix x64, CP, Web.
 - [`offheap`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/offheap): Keep big pixel buffers outside the garbage-collected heap, so they don't slow every collection.\
   Get it: firmware build. Runs on: OmniPython MP on ESP32, desktop, browser.
@@ -328,7 +328,7 @@ the chip or board it talks to.
   Get it: `mip omnipython`, `pip omnipython`, firmware build, from source. Runs on: Stock MP, CP, Desktop.
 - [`castdisplay`](https://github.com/PyDevices/apps/blob/main/docs/guides/cast-to-a-tv.md): Cast what an app draws to a Roku TV, a DLNA TV or speaker, a Windows laptop or VLC, as a display the app uses unchanged.\
   Get it: `mip castdisplay`, `pip omnipython-applibs`. Runs on: OmniPython MP on ESP32-P4, Desktop.
-- [`tsmux`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/tsmux): Wrap H.264 in MPEG-TS and cut it into HLS segments, so anything that plays HLS can watch a board.\
+- [`tsmux`](https://github.com/PyDevices/tsmux/blob/main/README.md): Wrap H.264 in MPEG-TS and cut it into HLS segments, so anything that plays HLS can watch a board.\
   Get it: firmware build, `mip tsmux`. Runs on: OmniPython MP, Stock MP on Unix x64, CP, Web.
 - [`castio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/castio): Stream what your app draws to a screen across the room, or a camera over RTSP.\
   Get it: firmware build. Runs on: OmniPython MP on ESP32-P4.
