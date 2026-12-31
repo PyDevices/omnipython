@@ -69,6 +69,8 @@ the chip or board it talks to.
   Get it: `mip boarddev`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web, Android.
 - [`alarm`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/sleep-and-wake.md): Put the board to sleep, light or deep, until a time or a pin wakes it, with CircuitPython's `alarm` on MicroPython.\
   Get it: `mip alarm`, firmware build. Runs on: Stock MP.
+- [`micropython-natmod`](https://github.com/PyDevices/micropython-natmod/blob/main/natmod/README.md): Build your own C module as a native `.mpy` file that stock MicroPython v1.29.0 imports, with no firmware rebuild.\
+  Get it: from source. Runs on: Stock MP, Desktop.
 
 ## Draw on a screen
 
@@ -98,7 +100,7 @@ the chip or board it talks to.
   Get it: `pip omnipython-applibs`, from source. Runs on: OmniPython MP, CP, Desktop, Web.
 - [`spectrum`](https://github.com/PyDevices/apps/tree/main/lib/spectrum): Show a spectrum analyzer in part of the screen, sharing the panel with LVGL.\
   Get it: `mip spectrum`, `pip omnipython-applibs`. Runs on: Stock MP, CP, Desktop, Web.
-- [`gifio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/gifio): Play and record animated GIFs, with CircuitPython's `OnDiskGif` and `GifWriter`.\
+- [`gifio`](https://github.com/PyDevices/gifio/blob/main/README.md): Play and record animated GIFs, with CircuitPython's `OnDiskGif` and `GifWriter`.\
   Get it: firmware build, `mip gifio`. Runs on: Stock MP, Web.
 - [`gifio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/gifio.py): Use the `gifio` API on a desktop, over Pillow.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
@@ -106,11 +108,11 @@ the chip or board it talks to.
   Get it: firmware build, `mip jpegio`. Runs on: OmniPython MP, Stock MP on Unix x64, CP, Web.
 - [`jpegio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/jpegio.py): Use the `jpegio` API on a desktop.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
-- [`pngio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/pngio): Turn an RGB565 framebuffer into a PNG and back.\
+- [`pngio`](https://github.com/PyDevices/pngio/blob/main/README.md): Turn an RGB565 framebuffer into a PNG and back.\
   Get it: firmware build, `mip pngio`. Runs on: Stock MP, CP, Web.
 - [`pngio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/pngio.py): Use the `pngio` API on a desktop, over Pillow.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
-- [`ttfio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/ttfio): Draw TrueType glyphs, such as icons, from a font frozen in flash.\
+- [`ttfio`](https://github.com/PyDevices/ttfio/blob/main/README.md): Draw TrueType glyphs, such as icons, from a font frozen in flash.\
   Get it: firmware build, `mip ttfio`. Runs on: Stock MP.
 - [`ttfio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/ttfio.py): Use the `ttfio` API on a desktop, over FreeType, or in Pyodide, over Pillow's FreeType.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop, Web.
@@ -133,9 +135,9 @@ the chip or board it talks to.
   Get it: `mip appdev`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web, Android.
 - [`multimer`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/timers.md): Use one `machine.Timer`-shaped timer and one clock on every interpreter.\
   Get it: `mip multimer`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web, Android.
-- [`gamekit`](https://github.com/PyDevices/omnipython/blob/main/packages/gamekit/README.md): Write `draw()` and `update()` and get a game, in the shape of Pygame Zero: actors, sprites, sound and keyboard, mouse or gamepad input, scaled to the screen it finds.\
+- [`gamekit`](https://github.com/PyDevices/omnipython/blob/v0.10.1.dev4/packages/gamekit/README.md): Write `draw()` and `update()` and get a game, in the shape of Pygame Zero: actors, sprites, sound and keyboard, mouse or gamepad input, scaled to the screen it finds.\
   Get it: `mip gamekit`, `pip omnipython-desktop`. Runs on: OmniPython MP on a board with a framebuffer screen, Desktop, Web.
-- [`gamekit-compat`](https://github.com/PyDevices/omnipython/blob/main/packages/gamekit-compat/README.md): Run a Pygame Zero script on a board with little or no change: it can keep importing `pgzrun`, `pgzero` and a small slice of `pygame`.\
+- [`gamekit-compat`](https://github.com/PyDevices/omnipython/blob/v0.10.1.dev4/packages/gamekit-compat/README.md): Run a Pygame Zero script on a board with little or no change: it can keep importing `pgzrun`, `pgzero` and a small slice of `pygame`.\
   Get it: `mip gamekit-compat`. Runs on: OmniPython MP on a board with a framebuffer screen.
 - [`inputevents`](https://github.com/PyDevices/omnipython/blob/main/docs/modules.md): Handle input as SDL2 and PyGame-style event types.\
   Get it: `mip omnipython`, `pip omnipython`, firmware build, from source. Runs on: Stock MP, CP, Desktop, Web, Android.
@@ -318,7 +320,7 @@ the chip or board it talks to.
 
 - [`cameraio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/cameraio): Use a MIPI-CSI camera as a Python object, with its sensor found by probing.\
   Get it: firmware build. Runs on: OmniPython MP on ESP32-P4.
-- [`qrio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/qrio): Decode QR codes from camera frames with CircuitPython's `QRDecoder` API.\
+- [`qrio`](https://github.com/PyDevices/qrio/blob/main/README.md): Decode QR codes from camera frames with CircuitPython's `QRDecoder` API.\
   Get it: `mip qrio`, firmware build, from source. Runs on: MP, CP, Desktop, Stock MP on Unix x64.
 - [`h264enc`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/h264enc): Encode RGB565 frames as H.264 in hardware.\
   Get it: firmware build. Runs on: OmniPython MP on ESP32-P4.
@@ -567,7 +569,7 @@ the chip or board it talks to.
 - **J:** [`Joysticks`](#drive-a-chip), [`jpegio`](#draw-on-a-screen), [`jpegio for CPython`](#draw-on-a-screen), [`jupyter.py`](#run-somewhere-other-than-a-board)
 - **K:** [`keycodes`](#write-an-app)
 - **L:** [`LEDs`](#drive-a-chip), [`lib`](#find-the-projects-own-sites), [`Link`](#run-a-finished-app), [`lite-assistant`](#connect-devices), [`LoRa`](#run-a-finished-app), [`lvgl`](#draw-on-a-screen)
-- **M:** [`machine for CircuitPython`](#drive-a-chip), [`machine on a PC`](#drive-a-chip), [`mcuctl`](#set-up-a-board), [`mdns`](#connect-devices), [`mdns for CPython`](#connect-devices), [`Media Player`](#run-a-finished-app), [`medialink`](#connect-devices), [`micropython shim`](#run-somewhere-other-than-a-board), [`MIDI Controller`](#run-a-finished-app), [`MIDI module`](#run-a-finished-app), [`midiEngine`](#run-a-finished-app), [`midiports`](#play-and-sequence-music), [`mpvst`](#make-and-shape-sound), [`MultiFX`](#run-a-finished-app), [`multimer`](#write-an-app)
+- **M:** [`machine for CircuitPython`](#drive-a-chip), [`machine on a PC`](#drive-a-chip), [`mcuctl`](#set-up-a-board), [`mdns`](#connect-devices), [`mdns for CPython`](#connect-devices), [`Media Player`](#run-a-finished-app), [`medialink`](#connect-devices), [`micropython shim`](#run-somewhere-other-than-a-board), [`micropython-natmod`](#set-up-a-board), [`MIDI Controller`](#run-a-finished-app), [`MIDI module`](#run-a-finished-app), [`midiEngine`](#run-a-finished-app), [`midiports`](#play-and-sequence-music), [`mpvst`](#make-and-shape-sound), [`MultiFX`](#run-a-finished-app), [`multimer`](#write-an-app)
 - **N:** [`netsockets`](#connect-devices), [`Now Playing`](#run-a-finished-app), [`nvs`](#drive-a-chip)
 - **O:** [`offheap`](#draw-on-a-screen), [`omip`](#set-up-a-board), [`omnipython`](#set-up-a-board), [`OmniPython Apps launcher`](#run-a-finished-app), [`OmniPython firmware`](#set-up-a-board), [`omnipython-apps`](#run-a-finished-app), [`omnipython-desktop`](#run-somewhere-other-than-a-board), [`omnipython-stock`](#set-up-a-board), [`onewire for CircuitPython`](#drive-a-chip), [`openthread`](#connect-devices), [`orientation`](#write-an-app), [`Ostinato`](#run-a-finished-app)
 - **P:** [`palettes`](#draw-on-a-screen), [`pdwidgets`](#draw-on-a-screen), [`Photos`](#run-a-finished-app), [`picotts`](#make-and-shape-sound), [`pixelops`](#draw-on-a-screen), [`pngio`](#draw-on-a-screen), [`pngio for CPython`](#draw-on-a-screen), [`Power`](#drive-a-chip), [`PyDevices Workbench`](#set-up-a-board), [`pydevices.com`](#find-the-projects-own-sites), [`PyDevices.github.io`](#find-the-projects-own-sites), [`pygraphics`](#draw-on-a-screen), [`pymunk`](#draw-on-a-screen), [`pyscript-template`](#run-somewhere-other-than-a-board), [`pyscript.py`](#run-somewhere-other-than-a-board)
