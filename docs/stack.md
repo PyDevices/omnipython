@@ -69,6 +69,8 @@ the chip or board it talks to.
   Get it: `mip boarddev`, `pip omnipython`, firmware build. Runs on: Stock MP, CP, Desktop, Web, Android.
 - [`alarm`](https://github.com/PyDevices/omnipython/blob/main/docs/guides/sleep-and-wake.md): Put the board to sleep, light or deep, until a time or a pin wakes it, with CircuitPython's `alarm` on MicroPython.\
   Get it: `mip alarm`, firmware build. Runs on: Stock MP.
+- [`micropython-natmod`](https://github.com/PyDevices/micropython-natmod/blob/main/natmod/README.md): Build your own C module as a native `.mpy` file that stock MicroPython v1.29.0 imports, with no firmware rebuild.\
+  Get it: from source. Runs on: Stock MP, Desktop.
 
 ## Draw on a screen
 
@@ -567,7 +569,7 @@ the chip or board it talks to.
 - **J:** [`Joysticks`](#drive-a-chip), [`jpegio`](#draw-on-a-screen), [`jpegio for CPython`](#draw-on-a-screen), [`jupyter.py`](#run-somewhere-other-than-a-board)
 - **K:** [`keycodes`](#write-an-app)
 - **L:** [`LEDs`](#drive-a-chip), [`lib`](#find-the-projects-own-sites), [`Link`](#run-a-finished-app), [`lite-assistant`](#connect-devices), [`LoRa`](#run-a-finished-app), [`lvgl`](#draw-on-a-screen)
-- **M:** [`machine for CircuitPython`](#drive-a-chip), [`machine on a PC`](#drive-a-chip), [`mcuctl`](#set-up-a-board), [`mdns`](#connect-devices), [`mdns for CPython`](#connect-devices), [`Media Player`](#run-a-finished-app), [`medialink`](#connect-devices), [`micropython shim`](#run-somewhere-other-than-a-board), [`MIDI Controller`](#run-a-finished-app), [`MIDI module`](#run-a-finished-app), [`midiEngine`](#run-a-finished-app), [`midiports`](#play-and-sequence-music), [`mpvst`](#make-and-shape-sound), [`MultiFX`](#run-a-finished-app), [`multimer`](#write-an-app)
+- **M:** [`machine for CircuitPython`](#drive-a-chip), [`machine on a PC`](#drive-a-chip), [`mcuctl`](#set-up-a-board), [`mdns`](#connect-devices), [`mdns for CPython`](#connect-devices), [`Media Player`](#run-a-finished-app), [`medialink`](#connect-devices), [`micropython shim`](#run-somewhere-other-than-a-board), [`micropython-natmod`](#set-up-a-board), [`MIDI Controller`](#run-a-finished-app), [`MIDI module`](#run-a-finished-app), [`midiEngine`](#run-a-finished-app), [`midiports`](#play-and-sequence-music), [`mpvst`](#make-and-shape-sound), [`MultiFX`](#run-a-finished-app), [`multimer`](#write-an-app)
 - **N:** [`netsockets`](#connect-devices), [`Now Playing`](#run-a-finished-app), [`nvs`](#drive-a-chip)
 - **O:** [`offheap`](#draw-on-a-screen), [`omip`](#set-up-a-board), [`omnipython`](#set-up-a-board), [`OmniPython Apps launcher`](#run-a-finished-app), [`OmniPython firmware`](#set-up-a-board), [`omnipython-apps`](#run-a-finished-app), [`omnipython-desktop`](#run-somewhere-other-than-a-board), [`omnipython-stock`](#set-up-a-board), [`onewire for CircuitPython`](#drive-a-chip), [`openthread`](#connect-devices), [`orientation`](#write-an-app), [`Ostinato`](#run-a-finished-app)
 - **P:** [`palettes`](#draw-on-a-screen), [`pdwidgets`](#draw-on-a-screen), [`Photos`](#run-a-finished-app), [`picotts`](#make-and-shape-sound), [`pixelops`](#draw-on-a-screen), [`pngio`](#draw-on-a-screen), [`pngio for CPython`](#draw-on-a-screen), [`Power`](#drive-a-chip), [`PyDevices Workbench`](#set-up-a-board), [`pydevices.com`](#find-the-projects-own-sites), [`PyDevices.github.io`](#find-the-projects-own-sites), [`pygraphics`](#draw-on-a-screen), [`pymunk`](#draw-on-a-screen), [`pyscript-template`](#run-somewhere-other-than-a-board), [`pyscript.py`](#run-somewhere-other-than-a-board)
