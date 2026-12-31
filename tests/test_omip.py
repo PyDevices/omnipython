@@ -95,16 +95,41 @@ class NativeRepresentation(unittest.TestCase):
         with mock.patch.object(self.omip, "_MP", True), mock.patch.object(self.omip.sys, "implementation", identity):
             self.assertIsNone(self.omip._object_repr())
 
-    def test_only_the_checked_preview_commits_are_probed(self):
-        identity = type("Identity", (), {"version": (1, 30, 0, "preview")})()
-        with mock.patch.object(self.omip, "_MP", True), mock.patch.object(self.omip.sys, "implementation", identity):
-            for banner in ("v1.30.0-preview.395.gced2dfa37c", "v1.30.0-preview.478.g2c0bd59892"):
-                with self.subTest(banner=banner), mock.patch.object(self.omip.sys, "version", "3.4.0; MicroPython " + banner + " on 2026-12-21"):
-                    with mock.patch.object(self.omip, "_object_repr_from_ids", return_value="A") as probe:
-                        self.assertEqual(self.omip._object_repr(), "A")
-                        probe.assert_called_once()
-            with mock.patch.object(self.omip.sys, "version", "3.4.0; MicroPython v1.30.0-preview.478.gunknown on 2026-12-21"):
-                self.assertIsNone(self.omip._object_repr())
+    def object_repr(self, version, banner):
+        identity = type("Identity", (), {"version": version})()
+        with mock.patch.object(self.omip, "_MP", True), mock.patch.object(self.omip.sys, "implementation", identity), \
+                mock.patch.object(self.omip.sys, "version", banner), \
+                mock.patch.object(self.omip, "_object_repr_from_ids", return_value="A") as probe:
+            result = self.omip._object_repr()
+            self.assertEqual(probe.called, result is not None)
+            return result
+
+    def test_releases_from_1_29_are_probed(self):
+        # sys.version as the boards and bin/micropython print it.
+        for version, banner in (
+            ((1, 29, 0, ""), "3.4.0; MicroPython v1.29.0 on 2026-12-01"),
+            ((1, 30, 0, ""), "3.4.0; MicroPython v1.30.0 on 2026-12-31"),
+            ((1, 30, 0, "preview"), "3.4.0; MicroPython v1.30.0-preview.395.gced2dfa37c on 2026-12-31"),
+            ((1, 30, 0, "preview"), "3.4.0; MicroPython v1.30.0-preview.478.g2c0bd59892 on 2026-12-21"),
+            ((1, 30, 1, ""), "3.4.0; MicroPython v1.30.1 on 2027-01-10"),
+            ((1, 31, 0, ""), "3.4.0; MicroPython v1.31.0 on 2027-03-01"),
+        ):
+            with self.subTest(banner=banner):
+                self.assertEqual(self.object_repr(version, banner), "A")
+
+    def test_other_identities_are_not_probed(self):
+        for version, banner in (
+            ((1, 28, 0, ""), "3.4.0; MicroPython v1.28.0 on 2026-06-01"),
+            ((2, 0, 0, ""), "3.4.0; MicroPython v2.0.0 on 2027-06-01"),
+            ((1, 30, 0, ""), "3.4.0; MicroPython v1.29.0 on 2026-12-01"),
+            ((1, 30, 0, ""), "3.4.0; MicroPython v1.30.00 on 2026-12-31"),
+            ((1, 30, 0, ""), "3.4.0; Fork of MicroPython v1.30.0 on 2026-12-31"),
+            ((1, 30, 0, ""), "Fork of MicroPython v1.30.0 on 2026-12-31"),
+            ((1, 30, 0, ""), "3.4.0; CircuitPython v1.30.0 on 2026-12-31"),
+            ((1, 30, 0), "3.4.0; MicroPython v1.30.0 on 2026-12-31"),
+        ):
+            with self.subTest(banner=banner):
+                self.assertIsNone(self.object_repr(version, banner))
 
     def test_matching_representation_is_required_for_each_arm_candidate(self):
         builds = {"6.3": {"armv7emsp": {"A": [["exact.mpy", "1"]]},
