@@ -10,10 +10,12 @@ metadata(
 
 require("omnipython")
 require("boarddev")
+require("audiodev")
 require("displaydev")
 require("ili9341")
 require("ft6x36")
 require("battery_adc")
+require("es8311")
 
 module("board_config.py")
 module("board_peripherals.py")

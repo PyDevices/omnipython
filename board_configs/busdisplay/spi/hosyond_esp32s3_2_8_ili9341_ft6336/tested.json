@@ -45,6 +45,28 @@
         "Bluetooth LE connection"
       ],
       "tool": "mcuctl, lv_shot.py"
+    },
+    {
+      "hardware": "Hosyond ESP32-S3 2.8 inch 240x320 capacitive touch display (ESP32-S3R8, 16 MB flash)",
+      "firmware": "official MicroPython v1.29.0 ESP32_GENERIC_S3-SPIRAM_OCT, omnipython 0.10.1.dev4",
+      "date": "2026-12-31",
+      "smoke": "passed",
+      "checks": [
+        "pcm_out plays a 4 s 1 kHz tone paced in 100 ms chunks: 41 writes in 4000 ms, lost_bytes 0",
+        "pcm_in records 2 s live: 96000 bytes in 2008 ms, min -80, max 120, 149 distinct values",
+        "uart opens on GPIO43 and GPIO44",
+        "usb_device refuses with a clear message where usb.device is missing",
+        "roles list audio_out, audio_power, pcm_in, pcm_out, sleep, uart, usb_device"
+      ],
+      "skipped": [
+        "listening to the speaker",
+        "the microphone hearing the speaker (one I2S port, no pump on stock)",
+        "audio_out (needs audiodsp)",
+        "wake from the BOOT button",
+        "uart loopback",
+        "sleep: the native USB serial did not come back after lightsleep(500) and needed a reset"
+      ],
+      "tool": "mcuctl"
     }
   ]
 }

@@ -12,8 +12,9 @@ that bus.
 
 ``board_peripherals`` adds the RGB LED (``pixels``), the microSD slot
 (``sdcard``), the battery (``battery``), the BOOT button (``boot_button``),
-the I2C bus (``i2c``), Wi-Fi (``wlan``) and Bluetooth (``ble``). The audio
-codec and speaker aren't wired up yet.
+the I2C bus (``i2c``), Wi-Fi (``wlan``) and Bluetooth (``ble``), and the
+speaker and microphone through the ES8311 codec (``audio_out``, ``pcm_out``,
+``pcm_in``), which runs from the bit clock on stock MicroPython.
 
 Checked on a board: the panel draws, the FT6336 answers on I2C, and every role
 above opens except ``sdcard``, which was tried with no card in the slot. Not

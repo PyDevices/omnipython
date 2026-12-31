@@ -35,6 +35,13 @@ class ES8311Tests(unittest.TestCase):
     def register(self, number):
         return self.i2c.registers[(0x18, number)]
 
+    def test_bclk_clock_selects_bclk_and_multiplies_by_eight(self):
+        codec = ES8311(FakeI2C(), bclk_clock=True)
+        self.assertEqual(codec._i2c.registers[(0x18, 0x01)], 0xBF)
+        self.assertEqual(codec._i2c.registers[(0x18, 0x02)], 0x18)
+        self.assertEqual(codec._i2c.registers[(0x18, 0x06)], 7)
+        self.assertEqual(self.register(0x01), 0x3F)  # the default stays on MCLK
+
     def test_normalized_volume_gain_and_mute(self):
         self.codec.set_dac_volume(50)
         self.codec.set_adc_volume(50)
