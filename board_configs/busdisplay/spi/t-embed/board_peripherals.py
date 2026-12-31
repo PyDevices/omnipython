@@ -255,12 +255,10 @@ def _pcm_out(format=None, *, latency=None, queue_ms=None):
 
     The returned device is paced, and that is not optional. ``I2SPCMOutput``
     arms ``machine.I2S`` into asyncio mode on open (a POLL ioctl), so a full
-    DMA makes ``write()`` return zero instead of holding the GIL until there
-    is room. Handing that straight to a caller breaks
-    ``PCMOutput.write()``, which loops until every byte lands and raises
-    ``OSError("audio stream made no write progress")`` on a zero return --
-    measured here on the first write of a 44.1 kHz tone. ``PaceOutput``
-    keeps the remainder instead.
+    DMA makes the inner write return zero instead of holding the GIL until
+    there is room. A bare ``write()`` would then sit in a retry loop for as
+    long as the DMA is full, holding the interpreter for the whole tone.
+    ``PaceOutput`` keeps the remainder instead.
 
     A caller writing faster than realtime must gate on ``space()``: overflow
     above the stash cap is dropped, deliberately, because the alternative is
