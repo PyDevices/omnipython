@@ -14,3 +14,14 @@ permissions:
 jobs:
   style:
     uses: PyDevices/.github/.github/workflows/reusable-style-check.yml@publishing-v34
+
+  dependency-floors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: python tools/dependency_floors.py --check
+      - run: python -m unittest discover -s tests -p 'test_dependency_floors.py'

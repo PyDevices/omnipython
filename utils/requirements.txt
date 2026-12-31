@@ -13,6 +13,7 @@ pysdl2-dll>=2.30; sys_platform == 'win32' and platform_machine != 'ARM64'  # _sd
 pysdl2-dll>=2.32.10; sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64' or platform_machine == 'i686')  # manylinux SDL2 wheels
 pyusb>=1.2; sys_platform != 'emscripten'  # the usb.host packages on a computer (DFU, HID, MTP, CDC, MSC), through _usb_pyusb.py
 libusb-package>=1.0; sys_platform == 'win32'  # libusb-1.0.dll for PyUSB on Windows, which has no libusb of its own
+# The PyDevices versions below come from requirements/dependency-floors.json.
 # Both packages publish Pyodide wheels starting with CPython 3.13.
 omnipython-pygraphics>=0.4.0; python_version >= '3.11' and (sys_platform != 'emscripten' or python_version >= '3.13')  # gamekit's framebuffer
 omnipython-audiodsp>=0.7.0; python_version >= '3.11' and (sys_platform != 'emscripten' or python_version >= '3.13')  # gamekit's audiomixer, audiocore and music decoders

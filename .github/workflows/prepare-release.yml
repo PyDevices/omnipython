@@ -9,6 +9,10 @@ on:
         description: Release version X.Y.Z[{a|b|rc}N|.devN]; empty suggests highest tag + 1 patch
         default: ""
         type: string
+      floors:
+        description: JSON object of dependency floor increases, keyed by requirements/dependency-floors.json
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -18,4 +22,5 @@ jobs:
     uses: PyDevices/.github/.github/workflows/reusable-prepare-release-pr.yml@publishing-v36
     with:
       version: ${{ inputs.version }}
+      prepare-command: python3 tools/dependency_floors.py --prepare
     secrets: inherit
