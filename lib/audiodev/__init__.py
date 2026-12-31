@@ -1450,6 +1450,14 @@ class PaceOutput(PCMOutput):
                 # waited out the whole queue and space() never fell.
                 return
 
+    def _drain(self):
+        # Flush the stash into the inner output, then let it play out.
+        n = self._retries
+        while n and (self._flush() or self._held):
+            _pace_sleep_ms(2)
+            n -= 1
+        self._inner.drain()
+
     def _write(self, buf):
         # What fits now, whole frames. `write` retries a 0.
         frame = self._inner.format.frame_size

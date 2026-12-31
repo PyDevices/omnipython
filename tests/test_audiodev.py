@@ -385,6 +385,139 @@ class I2SAdapterTests(unittest.TestCase):
         inner.lost_bytes = 640
         self.assertEqual(640, pace.lost_bytes)
 
+    def _drain_rig(self, fmt):
+        from audiodev import i2s_audio
+
+        clock = _FakeClock()
+        sleeps = []
+
+        def sleep_ms(ms):
+            sleeps.append(ms)
+            clock.advance(ms)
+
+        for name, value in (("ticks_ms", clock.ms), ("_pace_sleep_ms", sleep_ms)):
+            patcher = mock.patch.object(i2s_audio, name, value, create=True)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return clock, sleeps
+
+    def test_drain_waits_for_the_byte_clock(self):
+        clock, sleeps = self._drain_rig(None)
+        out = I2SPCMOutput(FakeI2S(), AudioFormat(16000, 1, 16))
+        out.write(bytes(3200))  # 100 ms queued
+        out.drain()
+        self.assertGreaterEqual(clock.now, 100)
+        self.assertLess(clock.now, 120)
+        self.assertTrue(all(ms <= 10 for ms in sleeps))
+        self.assertEqual(0, out.queued_size())
+        out.write(bytes(320))  # a new stream: drain ended the old one
+        self.assertEqual(0, out.lost_bytes)
+
+    def test_drain_does_not_wait_once_the_ring_has_played(self):
+        clock, sleeps = self._drain_rig(None)
+        out = I2SPCMOutput(FakeI2S(), AudioFormat(16000, 1, 16))
+        out.write(bytes(320))
+        clock.advance(50)
+        out.drain()
+        self.assertEqual([], sleeps)
+
+    def test_drain_is_bounded_when_the_clock_never_advances(self):
+        from audiodev import i2s_audio
+
+        sleeps = []
+        for name, value in (("ticks_ms", lambda: 0), ("_pace_sleep_ms", sleeps.append)):
+            patcher = mock.patch.object(i2s_audio, name, value, create=True)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        out = I2SPCMOutput(FakeI2S(), AudioFormat(16000, 1, 16))
+        out.write(bytes(320))
+        out.drain()
+        self.assertEqual(200, len(sleeps))
+
+    def test_close_does_not_wait_for_the_ring(self):
+        clock, sleeps = self._drain_rig(None)
+        out = I2SPCMOutput(FakeI2S(), AudioFormat(16000, 1, 16))
+        out.write(bytes(3200))
+        out.close()
+        self.assertEqual([], sleeps)
+
+    def test_pace_output_drain_flushes_its_stash_then_drains_the_inner(self):
+        fmt = AudioFormat(16000, 1, 16)
+        room = [64]
+
+        class Tight(FakePCMOutput):
+            def try_write(self, buf):
+                count = min(room[0], len(buf))
+                self.data.extend(buf[:count])
+                return count
+
+            def drain(self):
+                self.drained_with = len(self.data)
+                return super().drain()
+
+        inner = Tight(fmt)
+        pace = pace_output(inner, queue_ms=100)
+        pace.write(bytes(range(256)) * 4)  # 1024 bytes: 64 reach the device
+        self.assertLess(len(inner.data), 1024)
+
+        def sleep_ms(ms):
+            room[0] = 400  # the device frees room as time passes
+
+        with mock.patch.object(audiodev, "_pace_sleep_ms", sleep_ms):
+            pace.drain()
+        self.assertEqual(1024, len(inner.data))
+        self.assertEqual(1024, inner.drained_with)
+        self.assertEqual(0, pace.queued_size() - inner.queued_size())
+
+    def test_pace_output_drain_over_i2s_waits_for_the_tail(self):
+        clock, sleeps = self._drain_rig(None)
+        pace = pace_output(I2SPCMOutput(FakeI2S(), AudioFormat(16000, 1, 16)), queue_ms=100)
+        pace.write(bytes(3200))
+        pace.drain()
+        self.assertGreaterEqual(clock.now, 100)
+
+    def test_adrain_waits_the_same_way(self):
+        clock, sleeps = self._drain_rig(None)
+        out = I2SPCMOutput(FakeI2S(), AudioFormat(16000, 1, 16))
+        out.write(bytes(3200))
+        asyncio.run(out.adrain())
+        self.assertGreaterEqual(clock.now, 100)
+
+    def test_drain_through_pace_output_ends_the_counters_stream(self):
+        clock, _ = self._drain_rig(None)
+        pace = pace_output(I2SPCMOutput(FakeI2S(), AudioFormat(16000, 1, 16)))
+        pace.write(bytes(320))
+        clock.advance(500)
+        pace.drain()
+        clock.advance(500)
+        pace.write(bytes(320))
+        self.assertEqual(0, pace.lost_bytes)
+
+    def test_awrite_counts_the_silence_a_late_write_leaves(self):
+        from audiodev import i2s_audio
+
+        class Stream:
+            def __init__(self, dev):
+                pass
+
+            def write(self, buf):
+                pass
+
+            async def drain(self):
+                pass
+
+        clock, _ = self._drain_rig(None)
+        out = I2SPCMOutput(FakeI2S(), AudioFormat(16000, 1, 16))
+        out.write(bytes(320))
+        clock.advance(1000)  # 10 ms of audio, then 990 ms of silence
+        fake_sys = SimpleNamespace(implementation=SimpleNamespace(name="micropython"))
+        with mock.patch.object(i2s_audio, "sys", fake_sys), mock.patch.object(
+            i2s_audio.asyncio, "StreamWriter", Stream, create=True
+        ):
+            asyncio.run(out.awrite(bytes(3200)))
+        self.assertEqual(31680, out.lost_bytes)
+        self.assertEqual(3200, out.queued_size())
+
     def test_none_write_is_zero_bytes_not_a_full_buffer(self):
         class NoneI2S(FakeI2S):
             def write(self, data):

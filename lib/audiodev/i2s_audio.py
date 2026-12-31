@@ -14,7 +14,7 @@ except ImportError:  # pragma: no cover
 
 import sys
 
-from audiodev import PCMInput, PCMOutput
+from audiodev import PCMInput, PCMOutput, _pace_sleep_ms
 
 
 def _arm_i2s_asyncio(i2s):
@@ -124,6 +124,7 @@ class I2SPCMOutput(PCMOutput):
             self._i2s.open()
         self._poll = _arm_i2s_asyncio(self._i2s)
         self.lost_bytes = 0
+        self._clock_start_ms = None
 
     def _close(self):
         i2s = self._i2s
@@ -131,7 +132,6 @@ class I2SPCMOutput(PCMOutput):
         self._i2s = None
         self._async_stream = None
         self._poll = None
-        self._drain()
         if poll is not None and i2s is not None:
             try:
                 poll.unregister(i2s)
@@ -163,9 +163,13 @@ class I2SPCMOutput(PCMOutput):
         return self._written_bytes - elapsed * self.format.rate * self.format.frame_size // 1000
 
     def _drain(self):
+        # Wait, in short slices, for the byte clock to say the ring has played out.
+        n = 200
+        while n and self.queued_size():
+            _pace_sleep_ms(10)
+            n -= 1
         # The stream has ended: the quiet after it is not loss.
         self._clock_start_ms = None
-        self._written_bytes = 0
 
     def _poll_i2s(self):
         try:
@@ -176,13 +180,17 @@ class I2SPCMOutput(PCMOutput):
     def service(self):
         self._poll_i2s()
 
-    def _write(self, buf):
+    def _start(self):
         # A write after the clock ran dry is a gap in a running stream.
         dry = min(self._backlog(), 0)
         self.lost_bytes -= dry
         self._written_bytes -= dry
         if self._clock_start_ms is None:
             self._clock_start_ms = ticks_ms()
+            self._written_bytes = 0
+
+    def _write(self, buf):
+        self._start()
         self._poll_i2s()
         written = self._i2s.write(buf)
         # machine.I2S returns None on EAGAIN (DMA full, 0 bytes). That is
@@ -196,8 +204,7 @@ class I2SPCMOutput(PCMOutput):
         if sys.implementation.name == "micropython":
             if self._async_stream is None:
                 self._async_stream = asyncio.StreamWriter(self._i2s)
-            if self._clock_start_ms is None:
-                self._clock_start_ms = ticks_ms()
+            self._start()
             self._async_stream.write(buf)
             await self._async_stream.drain()
             self._written_bytes += len(buf)
