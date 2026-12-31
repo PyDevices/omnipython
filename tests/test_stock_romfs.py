@@ -65,8 +65,7 @@ class StockRomfsOnMicroPython(unittest.TestCase):
                 "displaydev", "audiodev", "appdev", "multimer", "boarddev", "omip", "endpointkit",
             )
         }
-        for name in ("palettes", "pdwidgets"):
-            versions[name] = (ROOT / "packages" / name / "VERSION").read_text().strip()
+        versions["palettes"] = (ROOT / "packages" / "palettes" / "VERSION").read_text().strip()
         versions["pygraphics"] = json.loads((ROOT / "lib-lock.json").read_text())["pinned"]["pygraphics"]["ref"][1:]
 
         with tempfile.TemporaryDirectory() as folder:
@@ -105,6 +104,7 @@ sys.path[:] = ["", ".frozen", "/rom", "/rom/lib", {str(target)!r}]
 import omnipython, omip
 from audiodev import auto, bytequeue, emulated_audio, endpoints, pump
 from displaydev import auto as display_auto, endpoints as display_endpoints
+import appdev, palettes, pygraphics
 import avmp4mux, backends, boardssdp, httpserver, inputevents, keycodes, netsockets, orientation
 for mod in (omnipython, omip, auto, bytequeue, emulated_audio, endpoints, pump,
             display_auto, display_endpoints, avmp4mux, backends, boardssdp, httpserver,
@@ -117,6 +117,10 @@ versions = omip.versions()
 for name in expected:
     assert versions.get(name) == expected[name], (name, versions)
 assert "omnipython-stock" not in versions
+# Left out for room: these install from the index, so the image must not claim them.
+for name in ("pdwidgets", "ch422g", "ili9341"):
+    assert name not in versions, name
+    assert omip._romfs_copy(name, None, {str(target)!r}) is None, name
 records = {{}}
 for name in versions:
     with open("/rom/lib/.omip-installed/" + name) as f:
@@ -131,7 +135,7 @@ def unexpected(*args, **kwargs):
     raise AssertionError("install contacted the index")
 omip._read_json = unexpected
 omip.connect = unexpected
-for name in ("omnipython", "appdev", "audiodev", "displaydev", "pdwidgets", "pygraphics"):
+for name in ("omnipython", "appdev", "audiodev", "displaydev", "pygraphics"):
     assert omip.install(name)
 assert "lib" not in os.listdir({str(out)!r})
 sys.path.remove({str(target)!r})

@@ -2908,9 +2908,9 @@ def assemble_stock(root: Path, tree: Tree, version: str, library: str, local: fr
 # The GitHub installer also serves boards with small writable filesystems.
 # ROMFS carries whole index packages so an install can safely skip them.
 _STOCK_ROMFS_PACKAGES = (
-    "appdev", "audiodev", "displaydev", "omip", "palettes", "pdwidgets",
+    "appdev", "audiodev", "displaydev", "omip", "palettes",
     "wifi_manager", *STOCK_DEPS,
-    "ch422g", "i2cbus", "ili9341", "machinei2c", "spibus",
+    "i2cbus", "machinei2c", "spibus",
 )
 _STOCK_ROMFS_LIMIT = 512 * 1024
 

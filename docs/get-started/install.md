@@ -52,6 +52,11 @@ filesystem. Download `omnipython-stock-<version>-mpy6.romfs` from the
 the image matching your firmware's bytecode version. At the board's REPL,
 `sys.implementation._mpy & 0xff` gives that version after `import sys`.
 
+The image doesn't hold `pdwidgets` or the `ch422g` and `ili9341` display
+drivers, to stay inside the partition. Install `pdwidgets` with
+`omip.install("pdwidgets")`; a board's own package installs the drivers it
+needs. Everything else in the stock library is in the image.
+
 Run `mpremote romfs query` to check that partition 0 is at least as large as the
 download. Deploy the image with either command, replacing `<version>` with the
 release version. This replaces the contents of partition 0.
