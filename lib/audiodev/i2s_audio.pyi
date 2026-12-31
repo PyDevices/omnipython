@@ -13,9 +13,10 @@ class I2SPCMOutput(PCMOutput):
     wire: I2SWire | None
     audio_power: Any
     lost_bytes: int
-    """Bytes of silence the DAC played because the stream ran dry, estimated from the byte clock.
+    """Bytes of silence the DAC played because a write came after the stream ran dry, estimated from the byte clock.
 
-    It resets on open and can miss a stall shorter than the gap between two calls.
+    It resets on open. `drain()` ends a stream, so the quiet after it isn't counted; a pause in
+    writing without `drain()` counts as loss. It can miss a stall shorter than the gap between two calls.
     """
     def __init__(
         self,

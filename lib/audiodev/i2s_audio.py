@@ -60,8 +60,6 @@ def _open_i2s(factory):
 
 
 def _close_i2s(i2s):
-    if i2s is None:
-        return
     if hasattr(i2s, "deinit"):
         i2s.deinit()
     elif hasattr(i2s, "close"):
@@ -102,8 +100,9 @@ class I2SPCMOutput(PCMOutput):
         self._poll = None
         self._clock_start_ms = None
         self._written_bytes = 0
-        #: Estimated bytes of silence the DAC played because the stream ran dry,
-        #: from the byte clock (see `queued_size`); resets on open. Can miss short stalls.
+        #: Estimated bytes of silence the DAC played because a write came after
+        #: the byte clock ran dry (see `queued_size`); resets on open. `drain()`
+        #: ends a stream, so the quiet after it isn't counted. Can miss short stalls.
         self.lost_bytes = 0
         # Published, not used here. A consumer that means to drive the
         # peripheral itself -- the audio pump does, in C, on its own task --
@@ -124,8 +123,6 @@ class I2SPCMOutput(PCMOutput):
         if hasattr(self._i2s, "open"):
             self._i2s.open()
         self._poll = _arm_i2s_asyncio(self._i2s)
-        self._clock_start_ms = None
-        self._written_bytes = 0
         self.lost_bytes = 0
 
     def _close(self):
@@ -134,14 +131,12 @@ class I2SPCMOutput(PCMOutput):
         self._i2s = None
         self._async_stream = None
         self._poll = None
-        self._clock_start_ms = None
+        self._drain()
         if poll is not None and i2s is not None:
-            unregister = getattr(poll, "unregister", None)
-            if unregister is not None:
-                try:
-                    unregister(i2s)
-                except (OSError, KeyError, ValueError):
-                    pass
+            try:
+                poll.unregister(i2s)
+            except (OSError, KeyError, ValueError):
+                pass
         _close_i2s(i2s)
 
     def queued_size(self):
@@ -159,41 +154,42 @@ class I2SPCMOutput(PCMOutput):
         ring held under 100 ms. Treat it as an upper bound for
         backpressure, not as a latency measurement.
         """
+        return max(self._backlog(), 0)
+
+    def _backlog(self):
         if self._clock_start_ms is None:
             return 0
         elapsed = ticks_diff(ticks_ms(), self._clock_start_ms)
-        consumed = elapsed * self.format.rate * self.format.frame_size // 1000
-        queued = self._written_bytes - consumed
-        if queued < 0:
-            # The stream underran and played silence; count it, and realign
-            # the clock so the report cannot go (and stay) negative.
-            self.lost_bytes -= queued
-            self._written_bytes = consumed
-            return 0
-        return queued
+        return self._written_bytes - elapsed * self.format.rate * self.format.frame_size // 1000
+
+    def _drain(self):
+        # The stream has ended: the quiet after it is not loss.
+        self._clock_start_ms = None
+        self._written_bytes = 0
 
     def _poll_i2s(self):
-        if self._poll is None:
-            return
         try:
             self._poll.poll(0)
-        except (OSError, TypeError, ValueError):
+        except (OSError, TypeError, ValueError, AttributeError):
             pass
 
     def service(self):
         self._poll_i2s()
-        return None
 
     def _write(self, buf):
+        backlog = self._backlog()
+        if backlog < 0:
+            # The clock ran dry before this write: a gap in a running stream.
+            self.lost_bytes -= backlog
+            self._written_bytes -= backlog
         if self._clock_start_ms is None:
             self._clock_start_ms = ticks_ms()
-        self.queued_size()  # settles any underrun before these bytes count
         self._poll_i2s()
         written = self._i2s.write(buf)
         # machine.I2S returns None on EAGAIN (DMA full, 0 bytes). That is
         # not "wrote the whole buffer" — counting it as len(buf) would
         # freeze queued_size() at a fake full ring and starve the DAC.
-        count = min(max(int(written or 0), 0), len(buf))
+        count = min(written or 0, len(buf))
         self._written_bytes += count
         return count
 

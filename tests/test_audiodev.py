@@ -352,11 +352,30 @@ class I2SAdapterTests(unittest.TestCase):
         out.write(bytes(320))
         self.assertEqual(640, out.lost_bytes)
         self.assertEqual(320, out.queued_size())
-        # An idle gap seen by queued_size() counts once, not on every call.
+        # Reading the queue never counts: the stream may simply have ended.
         clock.advance(25)
         out.queued_size()
         out.queued_size()
+        self.assertEqual(640, out.lost_bytes)
+        # A write after that gap is a pause in a running stream: 15 ms silent.
+        out.write(bytes(320))
         self.assertEqual(640 + 480, out.lost_bytes)
+
+    def test_lost_bytes_ignores_the_quiet_after_drain(self):
+        from audiodev import i2s_audio
+
+        clock = _FakeClock()
+        patcher = mock.patch.object(i2s_audio, "ticks_ms", clock.ms)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        out = I2SPCMOutput(FakeI2S(), AudioFormat(16000, 1, 16))
+        out.write(bytes(320))
+        clock.advance(500)
+        out.drain()
+        clock.advance(500)
+        out.write(bytes(320))  # a new stream: nothing was lost
+        self.assertEqual(0, out.lost_bytes)
+        self.assertEqual(320, out.queued_size())
 
     def test_none_write_is_zero_bytes_not_a_full_buffer(self):
         class NoneI2S(FakeI2S):

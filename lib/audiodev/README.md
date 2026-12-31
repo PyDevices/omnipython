@@ -428,11 +428,11 @@ the board omitted it, `play()` raises `audiodev.AudioPumpError` before opening
 the transport.
 
 `machine.I2S` can't report an underrun, so `I2SPCMOutput.lost_bytes` is an
-estimate from its byte clock: when a write or `queued_size()` finds the DAC has
-played past everything written, the shortfall is counted as silence. It
-resets when the output opens. It can miss a stall shorter than the gap between
-two calls, and it counts the quiet after a stream that simply ended, so read it
-while you are still feeding the stream. The DMA clock can differ from the byte
+estimate from its byte clock: when a write arrives after the DAC has played
+past everything written, the shortfall is counted as silence. It resets when
+the output opens, and `drain()` ends a stream, so the quiet after it isn't
+counted. A pause in writing without `drain()` counts as loss. It can miss a
+stall shorter than the gap between two calls. The DMA clock can differ from the byte
 clock by a percent or two (the P4's runs fast), so a stream fed with less margin
 than that can underrun without counting.
 
