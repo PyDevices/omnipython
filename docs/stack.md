@@ -116,7 +116,7 @@ the chip or board it talks to.
   Get it: firmware build, `mip ttfio`. Runs on: Stock MP.
 - [`ttfio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/ttfio.py): Use the `ttfio` API on a desktop, over FreeType, or in Pyodide, over Pillow's FreeType.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop, Web.
-- [`svgio`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/svgio): Draw an SVG at any size into RGB565 with alpha, for pygraphics or LVGL's `lv.image`.\
+- [`svgio`](https://github.com/PyDevices/svgio/blob/main/README.md): Draw an SVG at any size into RGB565 with alpha, for pygraphics or LVGL's `lv.image`.\
   Get it: firmware build, `mip svgio`. Runs on: OmniPython MP, Stock MP on Unix x64, Web.
 - [`svgio for CPython`](https://github.com/PyDevices/omnipython/blob/main/utils/svgio.py): Use the `svgio` API on a desktop, over resvg-py and Pillow, or in a Pyodide page, over the browser's canvas.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop, Web.
@@ -124,7 +124,7 @@ the chip or board it talks to.
   Get it: firmware build, `mip pixelops`. Runs on: OmniPython MP, Stock MP on Unix x64, CP, Web.
 - [`offheap`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/offheap): Keep big pixel buffers outside the garbage-collected heap, so they don't slow every collection.\
   Get it: firmware build. Runs on: OmniPython MP on ESP32, desktop, browser.
-- [`pymunk`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/pymunk): Move and collide 2D rigid bodies, with pymunk's API, for games and simulations that draw to a screen.\
+- [`pymunk`](https://github.com/PyDevices/pymunk/blob/main/README.md): Move and collide 2D rigid bodies, with pymunk's API, for games and simulations that draw to a screen.\
   Get it: firmware build, opt-in, `pip pymunk`, `mip pymunk`. Runs on: OmniPython MP, CP; Desktop through pymunk from PyPI; Stock MP on Unix x64.
 - [`frame_recorder`](https://github.com/PyDevices/omnipython/blob/main/utils/frame_recorder.py): Record a desktop display to video.\
   Get it: `pip omnipython-desktop`. Runs on: Desktop.
@@ -204,7 +204,7 @@ the chip or board it talks to.
   Get it: from source, firmware build. Runs on: OmniPython MP, Desktop, Web, Android.
 - [`btclassic`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/btclassic): Make a classic ESP32 a Bluetooth speaker and hands-free unit: play from a phone or computer with its track, cover and controls, and take the phone's calls.\
   Get it: firmware build. Runs on: OmniPython MP on classic ESP32 and the ESP32-S31.
-- [`picotts`](https://github.com/PyDevices/omnipython-builds/tree/main/modules/picotts): Speak text with no network, on a board with PSRAM or on a desktop.\
+- [`picotts`](https://github.com/PyDevices/picotts/blob/main/README.md): Speak text with no network, on a board with PSRAM or on a desktop.\
   Get it: `pip omnipython-audiodsp`, firmware build, `mip picotts`. Runs on: Stock MP (ESP32-S3 with PSRAM and Unix x64), OmniPython MP, Desktop.
 - [`mpvst`](https://github.com/PyDevices/mpvst/blob/main/README.md): Run Python instruments and effects in your DAW as a VST3 plug-in.\
   Get it: download. Runs on: Desktop DAW.
