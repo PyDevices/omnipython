@@ -447,6 +447,35 @@ class Starting(unittest.TestCase):
         finally:
             srv.close()
 
+    def test_announcing_before_any_route_answers_the_board_page(self):
+        import boardssdp
+
+        port = _free_port()
+        srv = httpserver.start(port)
+        entry = boardssdp.Entry(None, "Board", "/", "board", port, "/description.xml", None, None)
+        srv._entry = entry
+        try:
+            with mock.patch.object(boardssdp, "advertise", return_value=entry):
+                # announce() returns the entry that is there, and lets the board's own page answer.
+                self.assertIs(httpserver.announce(), entry)
+            self.assertFalse(srv._waiting_for_handler)
+            client = socket.create_connection(("127.0.0.1", port), timeout=2)
+            client.sendall(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+            got = b""
+            client.settimeout(0.05)
+            end = time.time() + 3
+            while b"Nothing is served yet" not in got and time.time() < end:
+                srv.poll()
+                try:
+                    got += client.recv(4096)
+                except socket.timeout:
+                    pass
+            client.close()
+            self.assertTrue(got.startswith(b"HTTP/1.1 200 OK"), got[:40])
+        finally:
+            srv._entry = None
+            srv.close()
+
 
 class Sleeping(unittest.TestCase):
     """Where the stack says when a browser connects, an idle server runs no timer."""
