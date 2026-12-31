@@ -102,7 +102,13 @@ CircuitPython. Stock firmware works, with or without `wifi_manager`.
 steps.
 
 The board installer pulls its own drivers and depends on `omnipython`, so the
-second call alone is usually enough. A program with no one at the REPL calls
+second call alone is usually enough. The exception is a display on a bus that
+stock MicroPython has no module for: an SPI, I2C or parallel config imports
+`spibus`, `i2cbus` or `i80bus`, which OmniPython firmware has built in, and the
+config doesn't install a Python copy because that would shadow the firmware's.
+On stock firmware, run `omip.install("omnipython-stock")` first, which brings
+all three. Without it the config stops at import with `no module named
+'spibus'` (or the other bus). A program with no one at the REPL calls
 `omip.install(name, prompt=False)`, so it never waits for an answer.
 
 Apps for Home install the same way, each into its own folder under `/apps`
