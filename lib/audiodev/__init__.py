@@ -702,6 +702,9 @@ class PCMOutput(_Device):
 
     kind = "pcm"
     direction = "out"
+    # Zero-byte returns `write` retries, 2 ms apart, before it calls the
+    # stream stopped. 0 means the first one raises.
+    _retries = 0
 
     def __init__(
         self,
@@ -829,14 +832,19 @@ class PCMOutput(_Device):
     def write(self, buf):
         self.open()
         source = self._prepare(buf)
-        written = 0
+        written = idle = 0
         while written < len(source):
             count = self._write(source[written:])
             if count is None:
                 count = len(source) - written
-            if count <= 0:
+            if count > 0:
+                written += count
+                idle = 0
+            elif idle < self._retries:
+                idle += 1
+                _pace_sleep_ms(2)
+            else:
                 raise OSError("audio stream made no write progress")
-            written += count
         return len(buf)
 
     def try_write(self, buf):

@@ -14,7 +14,7 @@ except ImportError:  # pragma: no cover
 
 import sys
 
-from audiodev import PCMInput, PCMOutput, _asleep
+from audiodev import PCMInput, PCMOutput
 
 
 def _arm_i2s_asyncio(i2s):
@@ -79,23 +79,6 @@ try:
 except ImportError:  # pragma: no cover - CPython test hosts
     from multimer import ticks_diff, ticks_ms
 
-try:
-    from time import sleep_ms as _pause_ms
-except ImportError:  # pragma: no cover - CPython test hosts
-    from time import sleep as _sleep
-
-    def _pause_ms(ms):
-        _sleep(ms / 1000)
-
-
-# A blocking write waits this long, with no byte accepted, before it gives
-# up. The ring frees room every DMA buffer period (tens of ms at most), so a
-# couple of seconds with nothing moving means the stream is stopped, not full.
-_STALL_MS = 2000
-# Retry gap: short enough to refill before the ring runs dry, long enough
-# that the GIL is free between tries (a long blocking wait starved Wi-Fi).
-_RETRY_MS = 2
-
 
 class I2SPCMOutput(PCMOutput):
     """Playback through ``machine.I2S`` (or any object with ``write``).
@@ -112,10 +95,10 @@ class I2SPCMOutput(PCMOutput):
 
     On open, a POLL ioctl flips the driver to asyncio mode so ``write()``
     returns a partial/zero count instead of holding the GIL until DMA has
-    room. ``PaceOutput`` keeps the remainder. A bare ``write()`` or
-    ``awrite()`` retries a zero return every couple of milliseconds, so it
-    plays any length, and raises only after two seconds with no byte taken.
+    room. ``PaceOutput`` keeps the remainder.
     """
+
+    _retries = 1000  # a full DMA ring returns 0; about 2 s with no byte is a stall
 
     def __init__(self, i2s, format, *, wire=None, audio_power=None, **kwargs):
         super().__init__(format, **kwargs)
@@ -202,46 +185,6 @@ class I2SPCMOutput(PCMOutput):
     def service(self):
         self._poll_i2s()
         return None
-
-    def write(self, buf):
-        """Write all of *buf*, waiting for DMA room in short sleeps.
-
-        The stream is armed for non-blocking writes, so a full ring returns
-        0 bytes. That is back-pressure, not a dead stream: keep retrying and
-        raise only after ``_STALL_MS`` with no byte accepted.
-        """
-        self.open()
-        source = self._prepare(buf)
-        written = 0
-        last = ticks_ms()
-        while written < len(source):
-            count = self._write(source[written:])
-            if count > 0:
-                written += count
-                last = ticks_ms()
-            elif ticks_diff(ticks_ms(), last) >= _STALL_MS:
-                raise OSError("audio stream made no write progress")
-            else:
-                _pause_ms(_RETRY_MS)
-        return len(buf)
-
-    async def awrite(self, buf):
-        self.open()
-        source = self._prepare(buf)
-        written = 0
-        last = ticks_ms()
-        while written < len(source):
-            count = await self._awrite(source[written:])
-            if count is None:
-                count = len(source) - written
-            if count > 0:
-                written += count
-                last = ticks_ms()
-            elif ticks_diff(ticks_ms(), last) >= _STALL_MS:
-                raise OSError("audio stream made no write progress")
-            else:
-                await _asleep(_RETRY_MS / 1000)
-        return len(buf)
 
     def _write(self, buf):
         if self._clock_start_ms is None:
