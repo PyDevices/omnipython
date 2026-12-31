@@ -39,7 +39,7 @@ jobs:
     # OmniPython's own vX.Y.Z releases. palettes-v and pdwidgets-v releases are
     # publish-package-release.yml's.
     if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
-    uses: PyDevices/.github/.github/workflows/reusable-publish-release-packages.yml@publishing-v34
+    uses: PyDevices/.github/.github/workflows/reusable-publish-release-packages.yml@publishing-v38
     with:
       build-kind: omnipython-multi
       distribution-name: omnipython
@@ -105,7 +105,7 @@ jobs:
       - pypi
     if: >-
       !cancelled() && needs.publish.outputs.pypi-publish == 'true'
-    uses: PyDevices/.github/.github/workflows/reusable-report-pypi-result.yml@publishing-v34
+    uses: PyDevices/.github/.github/workflows/reusable-report-pypi-result.yml@publishing-v38
     with:
       distribution-name: omnipython
       version: ${{ needs.publish.outputs.version }}

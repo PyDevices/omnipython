@@ -75,11 +75,11 @@ jobs:
       vars.PACKAGE_MOVE_HOLD != 'true'
       || needs.resolve.outputs.package != 'pdwidgets'
       || github.event_name == 'workflow_dispatch'
-    uses: PyDevices/.github/.github/workflows/reusable-build-pure-python-distribution.yml@publishing-v34
+    uses: PyDevices/.github/.github/workflows/reusable-build-pure-python-distribution.yml@publishing-v38
     with:
       distribution-name: ${{ needs.resolve.outputs.distribution }}
       import-name: ${{ needs.resolve.outputs.package }}
-      release-ref: ${{ needs.resolve.outputs.tag }}
+      release-ref: ${{ github.ref }}
       version: ${{ needs.resolve.outputs.version }}
       working-directory: packages/${{ needs.resolve.outputs.package }}
       # pdwidgets' smoke test imports it, and it imports its dependencies.
@@ -129,7 +129,7 @@ jobs:
     # repositories, so these ask the library index alone.
     needs: [resolve, build]
     if: vars.PACKAGE_MOVE_HOLD != 'true' || needs.resolve.outputs.package != 'pdwidgets'
-    uses: PyDevices/.github/.github/workflows/reusable-request-mip-publication.yml@publishing-v34
+    uses: PyDevices/.github/.github/workflows/reusable-request-mip-publication.yml@publishing-v38
     with:
       release-ref: ${{ needs.resolve.outputs.tag }}
       version: ${{ needs.resolve.outputs.version }}
