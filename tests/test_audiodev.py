@@ -1559,6 +1559,15 @@ class PaceOutputTests(unittest.TestCase):
         self.assertEqual(4000, len(inner.data) + pcm._held)
         self.assertTrue(sleeps and set(sleeps) == {2})
 
+    def test_write_of_a_partial_frame_raises_at_once(self):
+        import audiodev
+
+        pcm = pace_output(FakePCMOutput(AudioFormat(44100, 2, 16)), queue_ms=10)
+        pcm.open()
+        with mock.patch.object(audiodev, "_pace_sleep_ms", side_effect=AssertionError("waited")):
+            with self.assertRaisesRegex(ValueError, "complete frames"):
+                pcm.write(bytes(3))
+
     def test_write_raises_when_the_ring_never_drains(self):
         import audiodev
 
