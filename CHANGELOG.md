@@ -1,3 +1,22 @@
+## v0.10.1.dev5 (2026-12-31)
+
+- audiodev: I2S write() waits for DMA room instead of failing (#1768)
+- docs: stack page links jpegio, pixelops and tsmux to their own repositories (#1766)
+- docs: stack page links svgio, pymunk and picotts to their own repositories (#1765)
+- CI: a gate job that waits for every other check (#1764)
+- docs: stack page lists the native module repositories; gamekit links at v0.10.1.dev4 (#1763)
+- Stack page: list the packages the index serves today (#1761)
+- Dependency floors: generate OmniPython requirements from one source (#1758)
+- FeatherS3: share DMA SPI with FeatherWing touch (#1759)
+- Package workflows: validate publish tags and watch all stubs (#1757)
+- Gamekit: move the engine to gamelibs for 0.11.0 (#1754)
+- displaydev: serve browser displays as HttpDisplay (#1755)
+- 0.11.0: Rename boardweb to httpserver (#1753)
+- SDL2: load Homebrew dylibs on macOS (#1760)
+- boarddev: configure ESP-Hosted SDIO wiring and P4X-EYE generic C6_WIFI support (#1756)
+- appdev.lvgl: retire DIRECT displays before painting released framebuffers (#1752)
+- Document Gamekit background Vorbis decoding on ESP32-P4 (#1751)
+
 ## v0.10.1.dev4 (2026-12-30)
 
 - Library lock: pin audiodsp 0.7.1.dev3 (#1749)
