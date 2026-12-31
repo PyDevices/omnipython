@@ -176,8 +176,8 @@ def _pcm_out(format=None, *, latency=None, queue_ms=None):
     if source is not wire:
         device = adapt_channels(device, source, remix=best_remix())
     # Paced, and not optionally: I2SPCMOutput arms I2S into asyncio mode, so a
-    # full DMA returns zero from write() and an unpaced PCMOutput.write()
-    # raises "audio stream made no write progress". Fill to space().
+    # full DMA returns zero. PaceOutput.write() waits for room; a streaming
+    # caller that must not wait fills to space() and uses try_write().
     return pace_output(device)
 
 

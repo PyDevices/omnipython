@@ -125,6 +125,8 @@ class AudioOut:
                  max_catchup_chunks=5, pump=True):
         self._audiocore = _load_audiocore()
         self.transport = transport
+        # A PaceOutput's `_offer` returns at once and drops overflow; its `write` waits.
+        self._put = getattr(transport, "_offer", transport.write)
         self.chunk_ms = int(chunk_ms)
         self._lookahead_chunks = int(lookahead_chunks)
         self._max_catchup_chunks = int(max_catchup_chunks)
@@ -911,7 +913,7 @@ class AudioOut:
                     self._buf_len_scale = scale
                 if self._pending_write is None and scale != 1:
                     buf = bytes(buf)
-                count = self.transport.write(memoryview(buf)[at:] if at else buf)
+                count = self._put(memoryview(buf)[at:] if at else buf)
                 if count is None:
                     count = len(buf) - at
                 if count < 0 or count > len(buf) - at:

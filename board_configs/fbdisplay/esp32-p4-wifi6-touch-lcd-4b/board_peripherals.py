@@ -307,11 +307,11 @@ def _pcm_out(format=None, *, latency=None, queue_ms=None):
     88-160ms per call on this board -- the interaction stutter).
 
     The result is paced. I2S is armed into asyncio mode on open, so a full
-    DMA returns zero from write() rather than holding the GIL; without
-    PaceOutput keeping the remainder, PCMOutput.write() raises "audio stream
-    made no write progress". It also covers Device.attach(), which slams
-    write() from a Connect pump; blocking there starves the C6 SDIO Wi-Fi
-    path and is audible as skips.
+    DMA returns zero from write() rather than holding the GIL. PaceOutput
+    keeps the remainder in a stash, and its write() waits for room in 2 ms
+    sleeps. Device.attach() slams audio from a Connect pump; blocking there
+    starves the C6 SDIO Wi-Fi path and is audible as skips, so that pump
+    fills to space() and never reaches the wait.
     """
     global _mclk_rate
 

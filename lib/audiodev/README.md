@@ -402,6 +402,10 @@ are ours too, and they are what a policy layer needs that a program calling
 `audiobusio` directly does not: a tail swapped **without a gap** when a client
 arrives or leaves, and the two words that say why the pump stopped.
 
+A board's `pcm_out().write()` waits, in 2 ms sleeps, until the audio is queued,
+and raises `OSError` only after about 2 s with no room. `try_write()` takes what
+fits now and returns that count, so a producer that paces itself keeps the rest.
+
 ### What a board proved, on the path this replaced
 
 The **previous** backend — `SinkDriver`, which opened the channel itself —

@@ -19,8 +19,8 @@ except ImportError:  # pragma: no cover - uasyncio name on older firmware
     except ImportError:
         asyncio = None
 
-# PaceOutput waits this many 1 ms ticks for DMA to drain before dropping
-# stash. CPython tests leave it None so write() stays instantaneous.
+# A blocking write() sleeps 2 ms between tries while the I2S ring is full.
+# CPython has no sleep_ms, so tests patch this in.
 try:
     from time import sleep_ms as _pace_sleep_ms
 except ImportError:  # pragma: no cover - CPython host
@@ -1265,17 +1265,18 @@ class PaceOutput(PCMOutput):
     return). ``machine.I2S`` in asyncio mode returns partial/zero when DMA
     is full; that is the stop signal, not an error.
 
-    ``write()`` always copies what it is given, then flushes. It does not
-    sleep for I2S room: a 250 ms ``sleep_ms`` wait held the GIL while DMA
-    played out, which is the Connect skip (C ring full, I2S empty). Overflow
-    above ``queue_ms`` is dropped, oldest first, and counted in
-    ``lost_bytes``. The Connect pump must call `space` and leave PCM
-    in the C ring when the stash is at cap.
+    ``write()`` waits, in 2 ms sleeps, for room in the stash and the ring, and
+    raises only after about 2 s with none. A long sleep held the GIL while DMA
+    played out, which is the Connect skip. `AudioOut` and any pump that must not
+    wait use ``_offer()`` instead: it returns at once, drops what is over
+    ``queue_ms`` oldest first, and counts it in ``lost_bytes``.
 
     ``try_write()`` never drops: it takes only what the I2S ring and the
     stash have room for and returns that count, so a caller that keeps the
     remainder (``medialink.Intercom`` does) loses nothing here.
     """
+
+    _retries = 1000  # `write` waits 2 ms a try: about 2 s with no room is a stall
 
     def __init__(self, inner, queue_ms=80):
         super().__init__(
@@ -1286,18 +1287,12 @@ class PaceOutput(PCMOutput):
         )
         self._inner = inner
         frame = inner.format.frame_size
-        self._cap = int(queue_ms) * inner.format.rate * frame // 1000
-        if self._cap < frame:
-            self._cap = frame
+        self._cap = max(frame, int(queue_ms) * inner.format.rate * frame // 1000)
         # One inner.write of a 40 ms Connect pump still blocks I2S with the
         # GIL held if DMA only has a few milliseconds of room. Slice to 10 ms.
-        self._slice = 10 * inner.format.rate * frame // 1000
-        if self._slice < frame:
-            self._slice = frame
+        self._slice = max(frame, 10 * inner.format.rate * frame // 1000)
         size = self._cap + self._slice
-        rem = size % frame
-        if rem:
-            size += frame - rem
+        size += -size % frame
         self._store = bytearray(size)
         self._store_mv = memoryview(self._store)
         self._r = 0
@@ -1313,15 +1308,10 @@ class PaceOutput(PCMOutput):
     def _compact(self):
         if self._r == 0 or self._held <= 0:
             return
-        n = len(self._store)
-        first = n - self._r
-        if first > self._held:
-            first = self._held
+        first = min(len(self._store) - self._r, self._held)
         linear = bytearray(self._held)
         linear[:first] = self._store_mv[self._r : self._r + first]
-        rest = self._held - first
-        if rest:
-            linear[first:] = self._store_mv[:rest]
+        linear[first:] = self._store_mv[: self._held - first]
         self._store_mv[: self._held] = linear
         self._r = 0
 
@@ -1394,9 +1384,7 @@ class PaceOutput(PCMOutput):
         self._flush()
         frame = self._inner.format.frame_size
         room = self._cap - self._held
-        if room < frame:
-            return 0
-        return room - (room % frame)
+        return max(room - room % frame, 0)
 
     def _ensure(self, extra):
         need = self._held + extra
@@ -1419,8 +1407,6 @@ class PaceOutput(PCMOutput):
     def _append(self, buf):
         src = memoryview(buf)
         extra = len(src)
-        if extra <= 0:
-            return
         self._ensure(extra)
         n = len(self._store)
         off = (self._r + self._held) % n
@@ -1437,14 +1423,10 @@ class PaceOutput(PCMOutput):
 
     def _flush(self):
         frame = self._inner.format.frame_size
-        if frame <= 0:
-            return
         n = len(self._store)
         while self._held >= frame:
-            contig = n - self._r
-            if contig > self._held:
-                contig = self._held
-            take = contig if contig < self._slice else self._slice
+            contig = min(n - self._r, self._held)
+            take = min(contig, self._slice)
             take -= take % frame
             if take < frame:
                 if contig < self._held:
@@ -1453,10 +1435,6 @@ class PaceOutput(PCMOutput):
                     continue
                 return
             written = self._inner.try_write(self._store_mv[self._r : self._r + take])
-            if written < 0:
-                written = 0
-            if written > take:
-                written = take
             written -= written % frame
             if written <= 0:
                 return
@@ -1473,44 +1451,39 @@ class PaceOutput(PCMOutput):
         if self._held <= self._cap:
             return
         drop = self._held - self._cap
-        n = len(self._store)
-        if n:
-            self._r = (self._r + drop) % n
+        self._r = (self._r + drop) % len(self._store)
         self._held = self._cap
         self.lost_bytes += drop
 
-    def _write(self, buf):
+    def _offer(self, buf):
+        """Stash all of *buf* without blocking; drop and count what won't fit."""
         self._append(buf)
         self._flush()
         self._drop_to_cap()
         return len(buf)
 
-    def try_write(self, buf):
-        """Take what fits in the I2S ring and the stash, drop nothing.
-
-        Returns the bytes taken, whole frames only. ``PCMOutput.try_write``
-        promises the caller keeps the rest; going through `_write`
-        instead reported every byte taken and dropped what was over the
-        stash's cap.
-        """
-        self.open()
-        source = self._prepare(buf)
+    def _write(self, buf):
+        # What fits now, whole frames. `write` retries a 0.
         frame = self._inner.format.frame_size
-        total = len(source)
         taken = 0
-        while taken < total:
+        while taken < len(buf):
             self._flush()
-            room = self._cap - self._held
-            chunk = total - taken
-            if chunk > room:
-                chunk = room
+            chunk = min(len(buf) - taken, self._cap - self._held)
             chunk -= chunk % frame
             if chunk <= 0:
                 break
-            self._append(source[taken : taken + chunk])
+            self._append(buf[taken : taken + chunk])
             taken += chunk
         self._flush()
         return taken
+
+    def try_write(self, buf):
+        """Take what fits in the I2S ring and the stash, drop nothing.
+
+        Returns the bytes taken, whole frames only; the caller keeps the rest.
+        """
+        self.open()
+        return self._write(self._prepare(buf))
 
 
 def pace_output(pcm, queue_ms=80):
