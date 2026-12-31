@@ -619,6 +619,179 @@ class _FakeClock:
         self.now += ms
 
 
+class _EspI2S:
+    """An ESP32 ``machine.I2S`` transmitter, as ESP-IDF 5.5 and MicroPython v1.29.0 build it.
+
+    The channel is enabled when the object is made and plays its DMA ring from
+    that moment: ``ibuf // (256 * frame)`` buffers of 256 frames, silent until
+    written. A buffer is free to write once it has been played
+    (``i2s_dma_tx_callback`` pushes it on ``msg_queue``, which holds one fewer
+    than the ring); ``write()`` takes the oldest free one, and returns what
+    fits. ``sound_ends`` is when the last byte written will have played.
+    """
+
+    def __init__(self, clock, rate, frame, ibuf):
+        self._clock = clock
+        self._rate = rate
+        self._frame = frame
+        self._size = 256 * frame
+        self._count = max(ibuf // self._size, 2)
+        self._ibuf = self._count * self._size
+        self._period = 256000.0 / rate  # ms one buffer plays
+        self._enabled = clock.now
+        self._free = []
+        self._played = 0
+        self._current = None
+        self._fill = 0
+        self._spans = []  # (starts, ends) of every run of written bytes, in ms
+        self.sound_ends = None
+
+    def __repr__(self):
+        return "I2S(id=0,\nsck=Pin(36),\nws=Pin(35),\nsd=Pin(37),\nmode=1,\nbits=16, format=1,\nrate=%d, ibuf=%d)" % (
+            self._rate,
+            self._ibuf,
+        )
+
+    def _recycle(self):
+        done = int((self._clock.now - self._enabled) // self._period)
+        while self._played < done:
+            if len(self._free) >= self._count - 1:
+                self._free.pop(0)
+            self._free.append(self._played)
+            self._played += 1
+
+    def write(self, data):
+        self._recycle()
+        taken = 0
+        while taken < len(data):
+            nearly_full = self._count - 1 - len(self._free) <= 1
+            if self._current is None or self._fill == self._size or nearly_full:
+                if not self._free:
+                    break
+                self._current = self._free.pop(0)
+                self._fill = 0
+            room = min(self._size - self._fill, len(data) - taken)
+            plays = self._enabled + (self._current + self._count) * self._period
+            starts = plays + self._fill * 1000.0 / (self._rate * self._frame)
+            ends = starts + room * 1000.0 / (self._rate * self._frame)
+            if self._spans and abs(self._spans[-1][1] - starts) < 1e-6:
+                self._spans[-1] = (self._spans[-1][0], ends)
+            else:
+                self._spans.append((starts, ends))
+            self._fill += room
+            taken += room
+            self.sound_ends = ends
+        return taken or None
+
+    def deinit(self):
+        pass
+
+    def silence_before_last_run(self):
+        """ms of quiet between the last two runs of sound."""
+        return self._spans[-1][0] - self._spans[-2][1]
+
+
+class I2SRingLagTests(unittest.TestCase):
+    """omnipython#1787: on an ESP32 the DAC plays a write later than the byte clock thinks."""
+
+    RATE = 22050
+    OPEN_MS = 125  # what `open()` took on the WT32-SC01 Plus, with the channel enabled at its start
+
+    def setUp(self):
+        from audiodev import i2s_audio
+
+        self.clock = _FakeClock()
+        self.ring = None
+
+        def advance(ms):
+            self.clock.advance(ms)
+
+        patches = (
+            mock.patch.object(i2s_audio, "ticks_ms", self.clock.ms),
+            mock.patch.object(i2s_audio, "_pace_sleep_ms", advance, create=True),
+            mock.patch.object(audiodev, "_pace_sleep_ms", advance),
+            mock.patch.object(sys, "platform", "esp32"),
+        )
+        for patcher in patches:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _output(self, rate=None, ibuf=8192, open_ms=None):
+        rate = rate or self.RATE
+        open_ms = self.OPEN_MS if open_ms is None else open_ms
+
+        def make():
+            self.ring = _EspI2S(self.clock, rate, 2, ibuf)
+            self.clock.advance(open_ms)
+            return self.ring
+
+        return I2SPCMOutput(make, AudioFormat(rate, 1, 16))
+
+    def _left_ms(self):
+        return self.ring.sound_ends - self.clock.now
+
+    def test_queued_size_counts_the_silence_the_ring_plays_first(self):
+        out = self._output()
+        out.write(bytes(self.RATE * 2))  # one second
+        queued_ms = out.queued_size() * 1000 // (self.RATE * 2)
+        self.assertAlmostEqual(self._left_ms(), queued_ms, delta=15)
+
+    def test_drain_waits_until_the_last_byte_has_played(self):
+        out = self._output()
+        out.write(bytes(self.RATE * 2 * 2))  # two seconds
+        out.drain()
+        self.assertGreaterEqual(self._left_ms(), -15)
+        self.assertLessEqual(self._left_ms(), 15)
+
+    def test_ring_size_follows_ibuf_and_rate(self):
+        for rate, ibuf in ((24000, 20000), (22050, 4096), (16000, 8192)):
+            with self.subTest(rate=rate, ibuf=ibuf):
+                self.setUp()
+                out = self._output(rate=rate, ibuf=ibuf)
+                out.write(bytes(rate * 2))
+                out.drain()
+                self.assertAlmostEqual(0, self._left_ms(), delta=15)
+
+    def test_a_late_first_write_waits_only_for_the_next_buffer(self):
+        out = self._output(open_ms=0)
+        self.clock.advance(1500)  # every buffer is free by now
+        out.write(bytes(self.RATE * 2))
+        queued_ms = out.queued_size() * 1000 // (self.RATE * 2)
+        self.assertAlmostEqual(self._left_ms(), queued_ms, delta=15)
+
+    def test_lost_bytes_counts_the_gap_the_dac_plays(self):
+        out = self._output()
+        out.write(bytes(self.RATE * 2))
+        self.clock.advance(300)
+        out.write(bytes(self.RATE))
+        heard_ms = self.ring.silence_before_last_run()
+        counted_ms = out.lost_bytes * 1000 // (self.RATE * 2)
+        self.assertGreater(heard_ms, 0)
+        self.assertAlmostEqual(heard_ms, counted_ms, delta=25)
+
+    def test_other_ports_keep_the_plain_byte_clock(self):
+        with mock.patch.object(sys, "platform", "rp2"):
+            ring = _EspI2S(self.clock, self.RATE, 2, 8192)
+            ring.write = lambda data: len(data)  # a port whose write just takes it
+            out = I2SPCMOutput(ring, AudioFormat(self.RATE, 1, 16))
+            out.write(bytes(2048))
+            self.assertEqual(2048, out.queued_size())
+
+    def test_an_object_that_does_not_print_ibuf_keeps_the_plain_byte_clock(self):
+        out = I2SPCMOutput(FakeI2S(), AudioFormat(16000, 1, 16))
+        out.write(bytes(3200))
+        self.assertEqual(3200, out.queued_size())
+
+    def test_a_second_stream_after_drain_waits_one_buffer(self):
+        out = self._output()
+        out.write(bytes(self.RATE * 2))
+        out.drain()
+        self.clock.advance(500)
+        out.write(bytes(self.RATE))
+        queued_ms = out.queued_size() * 1000 // (self.RATE * 2)
+        self.assertAlmostEqual(self._left_ms(), queued_ms, delta=15)
+
+
 class AudioOutTests(unittest.TestCase):
     def setUp(self):
         from audiodev import sample_out
