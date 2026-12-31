@@ -20,6 +20,11 @@
 #   LRCK divider is always 256 (post-prediv) → REG07/08 = 0x00FF
 #   ADC/DAC oversampling rate = 0x10  (REG03 / REG04)
 #
+# Without an MCLK pin (stock MicroPython's machine.I2S has none), pass
+# ``bclk_clock=True``: the codec takes its master clock from BCLK (REG01 bit 7)
+# and its pre-multiplier (REG02 bits 4:3) multiplies the 32fs BCLK by 8 to
+# the same 256fs clock tree.
+#
 # The codec runs as I2S slave (ESP32-S3 drives BCLK and LRCK).
 
 import time
@@ -90,17 +95,20 @@ class ES8311:
 
         i2c = machine.I2C(0, sda=Pin(16), scl=Pin(15), freq=400_000)
         codec = ES8311(i2c)
+
+    ``ES8311(i2c, bclk_clock=True)`` runs it with no MCLK pin.
     """
 
     # Mono DAC. Board factories copy this onto audio_out.max_channels so
     # apps can discover without constructing the codec.
     channels = 1
 
-    def __init__(self, i2c, *, mclk_multiplier=256):
+    def __init__(self, i2c, *, mclk_multiplier=256, bclk_clock=False):
         if mclk_multiplier not in (256, 512):
             raise ValueError("mclk_multiplier must be 256 or 512")
         self._i2c = i2c
         self.mclk_multiplier = mclk_multiplier
+        self.bclk_clock = bool(bclk_clock)
         self.dac_volume = _DEFAULT_VOLUME
         self.adc_volume = 100
         self.dac_muted = True
@@ -127,10 +135,14 @@ class ES8311:
 
         # --- Clock configuration ---
         # REG01: enable all internal clocks; select MCLK from MCLK pin (bit7=0)
-        self._wr(_REG01_CLK_SRC, 0x3F)
-        # At 512fs, divide MCLK by two before the normal 256fs clock tree.
-        pre_div = 2 if self.mclk_multiplier == 512 else 1
-        self._wr(_REG02_CLK_DIV, (pre_div - 1) << 5)
+        self._wr(_REG01_CLK_SRC, 0xBF if self.bclk_clock else 0x3F)
+        if self.bclk_clock:
+            # BCLK is 32fs: multiply by 8 to reach the 256fs tree.
+            self._wr(_REG02_CLK_DIV, 3 << 3)
+        else:
+            # At 512fs, divide MCLK by two before the normal 256fs clock tree.
+            pre_div = 2 if self.mclk_multiplier == 512 else 1
+            self._wr(_REG02_CLK_DIV, (pre_div - 1) << 5)
         # REG03: ADC fs_mode=single-speed (bit6=0), ADC OSR=0x10
         self._wr(_REG03_ADC_OSR, 0x10)
         # REG04: DAC OSR=0x10
@@ -140,7 +152,7 @@ class ES8311:
         # REG06: BCLK divider = bclk_div−1. Espressif uses 4 (64fs) for
         # 32-bit slots. MicroPython 16-bit Philips is 32fs, so 256fs MCLK
         # needs div 8. 512fs bring-up (pre_div 2) keeps Espressif's 4.
-        bclk_div = 8 if self.mclk_multiplier == 256 else 4
+        bclk_div = 8 if self.bclk_clock or self.mclk_multiplier == 256 else 4
         self._wr(_REG06_BCLKDIV, bclk_div - 1)
         # REG07/08: LRCK divider is post-prediv 256fs (always 256).
         self._wr(_REG07_LRCK_H,  0x00)
