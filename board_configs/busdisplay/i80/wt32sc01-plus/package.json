@@ -17,6 +17,14 @@
       "github:PyDevices/omnipython/drivers/touch/ft6x36.py"
     ],
     [
+      "rs485.py",
+      "github:PyDevices/omnipython/drivers/bus/rs485.py"
+    ],
+    [
+      "digitalio.py",
+      "github:PyDevices/omnipython/drivers/bus/digitalio.py"
+    ],
+    [
       "sdcard.py",
       "github:micropython/micropython-lib/micropython/drivers/storage/sdcard/sdcard.py"
     ]
@@ -28,6 +36,10 @@
     ],
     [
       "boarddev",
+      "latest"
+    ],
+    [
+      "audiodev",
       "latest"
     ],
     [
