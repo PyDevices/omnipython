@@ -43,7 +43,6 @@ SOURCES = [
     ROOT / "packages" / "pdwidgets" / "lib",
     ROOT / "packages" / "midiports",
     ROOT / "packages" / "endpointkit",
-    ROOT / "packages" / "gamekit",
     ROOT / "packages" / "icons",
 ]
 LISTS = ROOT / "tools" / "stubs"

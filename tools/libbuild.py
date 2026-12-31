@@ -61,7 +61,7 @@ from collections.abc import Iterator
 from contextlib import redirect_stdout
 from dataclasses import dataclass, field
 from graphlib import CycleError, TopologicalSorter
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -446,19 +446,7 @@ def stamp_version(manifest: str, package: str, version: str) -> str:
     return _VERSION_LINE.sub(lambda match: f'{match.group(1)}{json.dumps(version)}', manifest)
 
 
-# Stand-ins for another project's modules. Each states the version of the project it stands in
-# for (pgzero's, pygame's), which the manifest's stamp must not replace, so they keep the line.
-VERSION_STAND_INS = (
-    "packages/gamekit/gamekit/runner.py",
-    "packages/gamekit-compat/pgzrun.py",
-    "packages/gamekit-compat/pgzero/__init__.py",
-    "packages/gamekit-compat/pygame/__init__.py",
-)
-
-
 def check_source_version(path: Path) -> None:
-    if path.resolve().as_posix().endswith(VERSION_STAND_INS):
-        return
     source = path.read_text(encoding="utf-8")
     if "__version__" not in source:
         return
@@ -993,8 +981,11 @@ def assemble_bundle(pinned: Pinned, source_root: Path, tree: Tree, library: str,
 
 
 #: What an app package is called on the index, and the package of every app.
-APP_PREFIX = "app-"
-APPS_PACKAGE = "apps"
+def app_package(pinned: Pinned, name: str) -> str:
+    """Map an app or game folder to its package in the index."""
+    if pinned.apps == "games":
+        return "game-" + name.replace("_", "-")
+    return "app-" + name
 
 
 def _is_remote(url: str) -> bool:
@@ -1083,7 +1074,7 @@ def app_needs(body: dict, name: str, pinned: Pinned, apps: set[str], members: se
             other = dep[len(own):].strip("/")
             if other not in apps:
                 raise BuildError(f"{where}: needs the app {other!r}, which {pinned.apps}/ doesn't publish")
-            add(APP_PREFIX + other)
+            add(app_package(pinned, other))
         elif _is_remote(dep):
             package = dep.rstrip("/").rpartition("/")[2]
             if package not in tree.packages:
@@ -1096,7 +1087,7 @@ def app_needs(body: dict, name: str, pinned: Pinned, apps: set[str], members: se
         else:
             raise BuildError(f"{where}: needs {dep!r}, which isn't on the index")
     if floors:
-        tree.minimums[APP_PREFIX + name] = floors
+        tree.minimums[app_package(pinned, name)] = floors
     return {
         "deps": deps,
         "upstream": [dep for dep, _version in body.get("upstream", ())],
@@ -1140,7 +1131,7 @@ def assemble_folder_packages(
             app = dep[len(own):].strip("/") if dep.startswith(own) else None
             if app not in apps:
                 raise BuildError(f"{where}: needs {dep}, but a package of the apps folder needs only apps of {pinned.apps}/")
-            needs.append(APP_PREFIX + app)
+            needs.append(app_package(pinned, app))
         package = where.name[: -len(".json")]
         destination = _claim(tree, package, f"{origin} {pinned.apps}/{where.name}")
         payloads = []
@@ -1193,14 +1184,25 @@ def assemble_apps(pinned: Pinned, source_root: Path, tree: Tree, library: str, l
             body = json.loads(where.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise BuildError(f"{where} is not valid JSON: {exc}") from None
-        package = APP_PREFIX + name
+        package = app_package(pinned, name)
         destination = _claim(tree, package, f"{origin} {pinned.apps}/{name}")
         data: list[tuple[str, Path]] = []
         urls: list[list[str]] = []
         url_hashes: list[list[str]] = []
         declared = dict(body.get("url_hashes", ()))
+        game = pinned.apps == "games"
+        script = None
+        if game:
+            if body.get("target") != "games":
+                raise BuildError(f"{where}: a game must install into games/")
+            app = json.loads((folder / name / "app.json").read_text(encoding="utf-8"))
+            script = f"{name}/{app['script']}.py"
         for path, source in body.get("urls", ()):
-            installed = f"{name}/{path}"
+            installed = path if game else f"{name}/{path}"
+            if game and installed != "__init__.py" and not installed.startswith(f"{name}/"):
+                raise BuildError(f"{where}: {installed!r} must install under {name}/")
+            if Path(installed).is_absolute() or ".." in PurePosixPath(installed).parts:
+                raise BuildError(f"{where}: unsafe destination {installed!r}")
             if _is_remote(source):
                 urls.append([installed, source])
                 digest = declared.get(path) or url_sha256(source)
@@ -1208,22 +1210,37 @@ def assemble_apps(pinned: Pinned, source_root: Path, tree: Tree, library: str, l
                     url_hashes.append([installed, digest])
                 continue
             full = folder / name / source
+            if game and not full.resolve().is_relative_to(folder.resolve()):
+                raise BuildError(f"{where}: {source!r} is outside the games folder")
             if not full.is_file():
                 raise BuildError(f"{where}: installs {source}, which isn't in the app's folder")
             copy = destination / installed
             copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(full, copy)
-            if not path.endswith(".py"):
+            if not path.endswith(".py") or installed == script:
                 data.append((installed, copy))
         if not any((destination / name).rglob("*.py")):
             raise BuildError(f"{where}: installs no Python")
+        payloads = [f'package("{name}")']
+        if game:
+            if not (destination / script).is_file():
+                raise BuildError(f"{where}: does not ship the entry script {script!r}")
+            # Gamekit reads the entry script as text to run it and find hooks.
+            python_files = [
+                path.relative_to(destination / name).as_posix()
+                for path in sorted((destination / name).rglob("*.py"))
+                if path != destination / script
+            ]
+            payloads = [f'package("{name}", files={tuple(python_files)!r})']
+            if (destination / "__init__.py").is_file():
+                payloads.append('module("__init__.py")')
         (destination / "manifest.py").write_text(
             render_manifest(
                 description=body.get("description") or name,
                 version=pinned.version,
                 pypi=None,
                 requires=(),
-                payloads=(f'package("{name}")',),
+                payloads=tuple(payloads),
                 library=library,
                 local=local,
             ),
@@ -1238,7 +1255,7 @@ def assemble_apps(pinned: Pinned, source_root: Path, tree: Tree, library: str, l
         if url_hashes:
             tree.url_hashes[package] = url_hashes
     # The folder's own __init__.py, so apps.<name> imports as a package's module.
-    every = _claim(tree, APPS_PACKAGE, f"{origin} {pinned.apps}/")
+    every = _claim(tree, pinned.apps, f"{origin} {pinned.apps}/")
     init = folder / "__init__.py"
     payloads: tuple[str, ...] = ()
     if init.is_file():
@@ -1259,8 +1276,33 @@ def assemble_apps(pinned: Pinned, source_root: Path, tree: Tree, library: str, l
     # An app whose app.json says "bundle": false is still published as app-<name>,
     # but the bundle doesn't pull it onto every board.
     bundled = [name for name in apps if _bundled(folder / name / "app.json")]
-    tree.needs[APPS_PACKAGE] = {"deps": [APP_PREFIX + name for name in bundled], "upstream": [], "circuitpython": []}
-    tree.targets[APPS_PACKAGE] = pinned.apps
+    tree.needs[pinned.apps] = {"deps": [app_package(pinned, name) for name in bundled], "upstream": [], "circuitpython": []}
+    tree.targets[pinned.apps] = pinned.apps
+
+
+def assemble_games(source: Path, tree: Tree, library: str, local: frozenset[str]) -> None:
+    """Assemble the game library, the board compatibility package and games."""
+    version = (source / "VERSION").read_text(encoding="utf-8").strip()
+    version_key(version)
+    pin = Pinned("gamelibs", "PyDevices/games", f"v{version}", "Game libraries", "omnipython-gamelibs", apps="games")
+    origin = f"{pin.repository}@{pin.ref}"
+    split = read_split(source)
+    packages = {"gamelibs": source / "lib", "gamelibs-compat": source / "packages" / "gamelibs-compat"}
+    for name, folder in packages.items():
+        manifest_path = folder / "manifest.py"
+        manifest = Manifest(library, source, None)
+        manifest.include(manifest_path)
+        if manifest._metadata[0].get("version") != version:
+            raise BuildError(f"{manifest_path}: metadata must use the version from VERSION")
+        destination = _claim(tree, name, f"{origin} {folder.relative_to(source)}")
+        tree.lock_deps[name] = tuple(split[name].get("index-deps", ()))
+        _copy(manifest_path, destination / "manifest.py")
+        for item in manifest.files:
+            _copy(item.full_path, destination / item.target_path)
+    before = set(tree.packages) - set(packages)
+    assemble_apps(pin, source, tree, library, local | packages.keys())
+    release = frozenset(set(tree.packages) - before)
+    tree.release_groups.update(dict.fromkeys(release, release))
 
 
 def assemble_pinned(pinned: Pinned, source_root: Path, tree: Tree, library: str, local: frozenset[str]) -> None:
@@ -3299,6 +3341,8 @@ def cmd_build(args) -> int:
         assemble_pinned(pinned, source, tree, library, local)
         if not args.tree_only:
             assemble_native(pinned, source, tree, cache, native_assets.get(pinned.name))
+    if args.games_source:
+        assemble_games(Path(args.games_source).resolve(), tree, library, local)
     assemble_stock(root, tree, version, library, local)
     boards = find_boards(root)
     drivers = read_drivers(root)
@@ -3460,6 +3504,7 @@ def main(argv=None) -> int:
     build.add_argument("--lock", help=f"folder holding {LOCKFILE} (default: --root)")
     build.add_argument("--version", help="version of this repository's packages (default: its VERSION file); a folder package keeps its own")
     build.add_argument("--cache", default=str(ROOT / "build" / "lib-sources"), help="where pinned sources are cloned")
+    build.add_argument("--games-source", help="a pinned checkout of the games repository for index publishing")
     build.add_argument("--source", action="append", default=[], metavar="NAME=PATH", help="use a local checkout for a pinned package")
     build.add_argument(
         "--native-assets",

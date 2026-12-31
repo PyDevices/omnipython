@@ -431,11 +431,6 @@ for name in names:
                     continue
                 with self.subTest(package=name, module=path):
                     text = (self.untested / "file" / short[:2] / short).read_text(encoding="utf-8")
-                    if f"packages/{name}/{path}".endswith(libbuild.VERSION_STAND_INS):
-                        # A stand-in states another project's version, and the install leaves it be.
-                        self.assertIn("__version__ =", text, path)
-                        self.assertFalse(text.endswith(f"\n\n__version__ = {self.version_of(name)!r}\n"), path)
-                        continue
                     self.assertTrue(text.endswith(f"\n\n__version__ = {self.version_of(name)!r}\n"))
 
     def test_host_only_modules_ship_in_the_desktop_package_not_the_device_one(self):
@@ -1868,18 +1863,42 @@ class SourceVersions(unittest.TestCase):
                     with self.assertRaisesRegex(libbuild.BuildError, r"multimer/__init__\.py: remove the __version__"):
                         libbuild.check_shape(root, None)
 
-    def test_a_stand_in_may_state_the_version_of_what_it_stands_in_for(self):
+    def test_games_keep_the_entry_script_and_standin_version(self):
         with tempfile.TemporaryDirectory() as scratch:
-            for relative in libbuild.VERSION_STAND_INS:
-                stand_in = Path(scratch) / relative
-                stand_in.parent.mkdir(parents=True, exist_ok=True)
-                stand_in.write_text('__version__ = "1.2.1"\n', encoding="utf-8")
-                libbuild.check_source_version(stand_in)
-            other = Path(scratch) / "packages" / "other" / "mod.py"
-            other.parent.mkdir(parents=True)
-            other.write_text('__version__ = "1.2.1"\n', encoding="utf-8")
-            with self.assertRaisesRegex(libbuild.BuildError, "remove the __version__"):
-                libbuild.check_source_version(other)
+            root = Path(scratch)
+            source = root / "src"
+            game = source / "games" / "test_game"
+            game.mkdir(parents=True)
+            (source / "VERSION").write_text("0.11.0\n")
+            (source / "mip-split.toml").write_text(
+                '[gamelibs]\ntop-level = true\n[gamelibs-compat]\ntop-level = true\nindex-deps = ["gamelibs"]\n'
+            )
+            for folder, module in (("lib", "gamekit.py"), ("packages/gamelibs-compat", "pgzrun.py")):
+                package = source / folder
+                package.mkdir(parents=True)
+                (package / "manifest.py").write_text(f'metadata(version="0.11.0")\nmodule("{module}")\n')
+                (package / module).write_text('__version__ = "1.2.1"\n')
+            (game / "app.json").write_text('{"name":"test_game","script":"entry"}')
+            for name in ("entry.py", "helper.py"):
+                (game / name).write_text("pass\n")
+            (game / "package.json").write_text(json.dumps({
+                "target": "games",
+                "deps": [["gamelibs", "0.11.0"]],
+                "urls": [[f"test_game/{name}", name] for name in ("entry.py", "helper.py")],
+            }))
+            tree = libbuild.Tree(root / "library")
+            tree.path.mkdir()
+            libbuild.assemble_games(source, tree, "lib", frozenset())
+            index = root / "index"
+            libbuild.compile_index(tree, index, [], "lib", None, 8)
+            manifest = json.loads((index / "package/py/game-test-game/latest.json").read_text())
+            self.assertEqual(manifest["deps"], [["gamelibs", "0.11.0"]])
+            self.assertIn("test_game/entry.py", dict(manifest["hashes"]))
+            files = libbuild.read_manifest("lib", tree.path, "game-test-game", None).files
+            self.assertEqual([item.target_path for item in files], ["test_game/helper.py"])
+            standin = json.loads((index / "package/py/gamelibs-compat/latest.json").read_text())
+            digest = dict(standin["hashes"])["pgzrun.py"]
+            self.assertEqual((index / "file" / digest[:2] / digest).read_text(), '__version__ = "1.2.1"\n')
 
     def test_a_checkout_version_is_valid_and_below_a_release_floor(self):
         self.assertEqual(libbuild.minimum_of("multimer", ">=0.0.0"), "0.0.0")
