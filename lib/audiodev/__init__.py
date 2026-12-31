@@ -1455,10 +1455,15 @@ class PaceOutput(PCMOutput):
 
     def _drain(self):
         # Flush the stash into the inner output, then let it play out.
+        # Raises, as write() does, if the stash makes no progress for ~2 s.
         n = 1000
-        while n and (self._flush() or self._held):
+        self._flush()
+        while self._held:
+            if not n:
+                raise OSError("audio stream made no write progress")
             _pace_sleep_ms(2)
             n -= 1
+            self._flush()
         self._inner.drain()
 
     def _write(self, buf):

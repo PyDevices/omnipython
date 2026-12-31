@@ -476,6 +476,22 @@ class I2SAdapterTests(unittest.TestCase):
         self.assertEqual(1024, inner.drained_with)
         self.assertEqual(0, pace.queued_size() - inner.queued_size())
 
+    def test_pace_output_drain_raises_when_the_stash_never_drains(self):
+        class Stuck(FakePCMOutput):
+            def try_write(self, buf):
+                return 0
+
+            def drain(self):
+                raise AssertionError("drained with audio still stashed")
+
+        pace = pace_output(Stuck(AudioFormat(16000, 1, 16)), queue_ms=100)
+        pace._offer(bytes(320))
+        sleeps = []
+        with mock.patch.object(audiodev, "_pace_sleep_ms", sleeps.append):
+            with self.assertRaises(OSError):
+                pace.drain()
+        self.assertEqual(1000, len(sleeps))
+
     def test_pace_output_drain_over_i2s_waits_for_the_tail(self):
         clock, sleeps = self._drain_rig(None)
         pace = pace_output(I2SPCMOutput(FakeI2S(), AudioFormat(16000, 1, 16)), queue_ms=100)
