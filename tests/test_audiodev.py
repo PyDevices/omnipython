@@ -364,10 +364,7 @@ class I2SAdapterTests(unittest.TestCase):
     def test_lost_bytes_ignores_the_quiet_after_drain(self):
         from audiodev import i2s_audio
 
-        clock = _FakeClock()
-        patcher = mock.patch.object(i2s_audio, "ticks_ms", clock.ms)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        clock, _ = self._drain_rig(None)
         out = I2SPCMOutput(FakeI2S(), AudioFormat(16000, 1, 16))
         out.write(bytes(320))
         clock.advance(500)
@@ -408,7 +405,7 @@ class I2SAdapterTests(unittest.TestCase):
         out.drain()
         self.assertGreaterEqual(clock.now, 100)
         self.assertLess(clock.now, 120)
-        self.assertTrue(all(ms <= 10 for ms in sleeps))
+        self.assertEqual([100], sleeps)
         self.assertEqual(0, out.queued_size())
         out.write(bytes(320))  # a new stream: drain ended the old one
         self.assertEqual(0, out.lost_bytes)
@@ -419,9 +416,9 @@ class I2SAdapterTests(unittest.TestCase):
         out.write(bytes(320))
         clock.advance(50)
         out.drain()
-        self.assertEqual([], sleeps)
+        self.assertEqual([0], sleeps)
 
-    def test_drain_is_bounded_when_the_clock_never_advances(self):
+    def test_drain_sleeps_once_for_at_most_what_is_queued(self):
         from audiodev import i2s_audio
 
         sleeps = []
@@ -432,7 +429,7 @@ class I2SAdapterTests(unittest.TestCase):
         out = I2SPCMOutput(FakeI2S(), AudioFormat(16000, 1, 16))
         out.write(bytes(320))
         out.drain()
-        self.assertEqual(200, len(sleeps))
+        self.assertEqual([10], sleeps)  # one sleep, as long as the 320 queued bytes
 
     def test_close_does_not_wait_for_the_ring(self):
         clock, sleeps = self._drain_rig(None)

@@ -163,11 +163,8 @@ class I2SPCMOutput(PCMOutput):
         return self._written_bytes - elapsed * self.format.rate * self.format.frame_size // 1000
 
     def _drain(self):
-        # Wait, in short slices, for the byte clock to say the ring has played out.
-        n = 200
-        while n and self.queued_size():
-            _pace_sleep_ms(10)
-            n -= 1
+        # Sleep out what the byte clock says is still queued, then end the stream.
+        _pace_sleep_ms(self.queued_size() * 1000 // self.format.rate // self.format.frame_size)
         # The stream has ended: the quiet after it is not loss.
         self._clock_start_ms = None
 

@@ -1452,7 +1452,7 @@ class PaceOutput(PCMOutput):
 
     def _drain(self):
         # Flush the stash into the inner output, then let it play out.
-        n = self._retries
+        n = 1000
         while n and (self._flush() or self._held):
             _pace_sleep_ms(2)
             n -= 1
