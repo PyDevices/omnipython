@@ -14,6 +14,31 @@
       ],
       "skipped": [],
       "tool": "tools/mark_tested.py"
+    },
+    {
+      "hardware": "Unexpected Maker FeatherS3 with 3.5\" HX8357 FeatherWing, stock MicroPython v1.29.0",
+      "firmware": "micropython 1.29.0 (FeatherS3 with ESP32-S3), v1.29.0 on 2026-08-24",
+      "date": "2026-12-31",
+      "smoke": "passed",
+      "checks": [
+        "board_config imports",
+        "display draws",
+        "touch reads",
+        "battery answers",
+        "ble answers",
+        "boot_button answers",
+        "i2c answers",
+        "led answers",
+        "pixels answers",
+        "sleep answers",
+        "uart answers",
+        "wlan answers"
+      ],
+      "skipped": [
+        "sdcard",
+        "usb_device"
+      ],
+      "tool": "tools/mark_tested.py"
     }
   ]
 }
