@@ -14,7 +14,7 @@ except ImportError:  # pragma: no cover
 
 import sys
 
-from audiodev import PCMInput, PCMOutput
+from audiodev import PCMInput, PCMOutput, _pace_sleep_ms
 
 
 def _arm_i2s_asyncio(i2s):
@@ -28,18 +28,12 @@ def _arm_i2s_asyncio(i2s):
     """
     try:
         import select
-    except ImportError:
-        return None
-    poller = getattr(select, "poll", None)
-    if poller is None:
-        return None
-    flags = getattr(select, "POLLOUT", 4)
-    try:
-        poll = poller()
-        poll.register(i2s, flags)
+
+        poll = select.poll()
+        poll.register(i2s, getattr(select, "POLLOUT", 4))
         poll.poll(0)
         return poll
-    except (OSError, TypeError, ValueError, AttributeError):
+    except (ImportError, OSError, TypeError, ValueError, AttributeError):
         return None
 
 
@@ -66,8 +60,6 @@ def _open_i2s(factory):
 
 
 def _close_i2s(i2s):
-    if i2s is None:
-        return
     if hasattr(i2s, "deinit"):
         i2s.deinit()
     elif hasattr(i2s, "close"):
@@ -108,6 +100,10 @@ class I2SPCMOutput(PCMOutput):
         self._poll = None
         self._clock_start_ms = None
         self._written_bytes = 0
+        #: Estimated bytes of silence the DAC played because a write came after
+        #: the byte clock ran dry (see `queued_size`); resets on open. `drain()`
+        #: ends a stream, so the quiet after it isn't counted. Can miss short stalls.
+        self.lost_bytes = 0
         # Published, not used here. A consumer that means to drive the
         # peripheral itself -- the audio pump does, in C, on its own task --
         # needs the port and pin numbers and a way to power the codec WITHOUT
@@ -127,8 +123,8 @@ class I2SPCMOutput(PCMOutput):
         if hasattr(self._i2s, "open"):
             self._i2s.open()
         self._poll = _arm_i2s_asyncio(self._i2s)
+        self.lost_bytes = 0
         self._clock_start_ms = None
-        self._written_bytes = 0
 
     def _close(self):
         i2s = self._i2s
@@ -136,15 +132,11 @@ class I2SPCMOutput(PCMOutput):
         self._i2s = None
         self._async_stream = None
         self._poll = None
-        self._clock_start_ms = None
-        self._written_bytes = 0
         if poll is not None and i2s is not None:
-            unregister = getattr(poll, "unregister", None)
-            if unregister is not None:
-                try:
-                    unregister(i2s)
-                except (OSError, KeyError, ValueError):
-                    pass
+            try:
+                poll.unregister(i2s)
+            except (OSError, KeyError, ValueError):
+                pass
         _close_i2s(i2s)
 
     def queued_size(self):
@@ -162,46 +154,46 @@ class I2SPCMOutput(PCMOutput):
         ring held under 100 ms. Treat it as an upper bound for
         backpressure, not as a latency measurement.
         """
+        return max(self._backlog(), 0)
+
+    def _backlog(self):
         if self._clock_start_ms is None:
             return 0
         elapsed = ticks_diff(ticks_ms(), self._clock_start_ms)
-        consumed = elapsed * self.format.rate * self.format.frame_size // 1000
-        queued = self._written_bytes - consumed
-        if queued < 0:
-            # The stream underran and played silence; realign the clock so
-            # the report cannot go (and stay) negative.
-            self._written_bytes = consumed
-            return 0
-        return queued
+        return self._written_bytes - elapsed * self.format.rate * self.format.frame_size // 1000
+
+    def _drain(self):
+        # Sleep out what the byte clock says is still queued, then end the stream.
+        _pace_sleep_ms(self.queued_size() * 1000 // self.format.rate // self.format.frame_size)
+        # The stream has ended: the quiet after it is not loss.
+        self._clock_start_ms = None
 
     def _poll_i2s(self):
-        if self._poll is None:
-            return
         try:
             self._poll.poll(0)
-        except (OSError, TypeError, ValueError):
+        except (OSError, TypeError, ValueError, AttributeError):
             pass
 
     def service(self):
         self._poll_i2s()
-        return None
 
-    def _write(self, buf):
+    def _start(self):
+        # A write after the clock ran dry is a gap in a running stream.
+        dry = min(self._backlog(), 0)
+        self.lost_bytes -= dry
+        self._written_bytes -= dry
         if self._clock_start_ms is None:
             self._clock_start_ms = ticks_ms()
+            self._written_bytes = 0
+
+    def _write(self, buf):
+        self._start()
         self._poll_i2s()
         written = self._i2s.write(buf)
         # machine.I2S returns None on EAGAIN (DMA full, 0 bytes). That is
         # not "wrote the whole buffer" — counting it as len(buf) would
         # freeze queued_size() at a fake full ring and starve the DAC.
-        if written is None:
-            count = 0
-        else:
-            count = int(written)
-            if count < 0:
-                count = 0
-            elif count > len(buf):
-                count = len(buf)
+        count = min(written or 0, len(buf))
         self._written_bytes += count
         return count
 
@@ -209,8 +201,7 @@ class I2SPCMOutput(PCMOutput):
         if sys.implementation.name == "micropython":
             if self._async_stream is None:
                 self._async_stream = asyncio.StreamWriter(self._i2s)
-            if self._clock_start_ms is None:
-                self._clock_start_ms = ticks_ms()
+            self._start()
             self._async_stream.write(buf)
             await self._async_stream.drain()
             self._written_bytes += len(buf)

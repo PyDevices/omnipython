@@ -41,6 +41,8 @@ with each kind of peripheral described honestly by its role.
 - One way to play on a board, CircuitPython's `audiobusio` and `audioio`, with
   audiodev's transports on a computer. `AudioOut` raises when the pump faults,
   instead of falling back to the older path.
+- `adrain()` on an I2S output that waits without blocking the event loop.
+  Today it sleeps through the queued audio, up to the length of the queue.
 
 ## USB
 

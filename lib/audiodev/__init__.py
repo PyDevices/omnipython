@@ -20,11 +20,14 @@ except ImportError:  # pragma: no cover - uasyncio name on older firmware
         asyncio = None
 
 # A blocking write() sleeps 2 ms between tries while the I2S ring is full.
-# CPython has no sleep_ms, so tests patch this in.
+# CPython has no sleep_ms, so it gets a real sleep; tests patch this to stay fast.
 try:
     from time import sleep_ms as _pace_sleep_ms
 except ImportError:  # pragma: no cover - CPython host
-    _pace_sleep_ms = None
+    from time import sleep as _sleep
+
+    def _pace_sleep_ms(ms):
+        _sleep(ms / 1000)
 
 # Latency profiles, shared vocabulary for every backend's ``audio_out`` /
 # ``audio_in``. Backends translate a profile into their own block and queue
@@ -1269,7 +1272,8 @@ class PaceOutput(PCMOutput):
     raises only after about 2 s with none. A long sleep held the GIL while DMA
     played out, which is the Connect skip. `AudioOut` uses ``_offer()`` instead:
     it returns at once with what fit, and `AudioOut` keeps the rest of its block
-    for a later tick. Nothing is dropped, so ``lost_bytes`` stays 0.
+    for a later tick. Nothing is dropped here, so ``lost_bytes`` is the inner
+    output's count (0 when it keeps none).
 
     ``try_write()`` never drops: it takes only what the I2S ring and the
     stash have room for and returns that count, so a caller that keeps the
@@ -1297,8 +1301,6 @@ class PaceOutput(PCMOutput):
         self._store_mv = memoryview(self._store)
         self._r = 0
         self._held = 0
-        # Bytes write() had to drop because the stash was at its cap.
-        self.lost_bytes = 0
         self.codec = getattr(inner, "codec", None)
 
     def _reset_stash(self):
@@ -1314,6 +1316,10 @@ class PaceOutput(PCMOutput):
         linear[first:] = self._store_mv[: self._held - first]
         self._store_mv[: self._held] = linear
         self._r = 0
+
+    @property
+    def lost_bytes(self):
+        return getattr(self._inner, "lost_bytes", 0)
 
     @property
     def i2s(self):
@@ -1446,6 +1452,19 @@ class PaceOutput(PCMOutput):
                 # few samples at a time until the stash ran out, so write()
                 # waited out the whole queue and space() never fell.
                 return
+
+    def _drain(self):
+        # Flush the stash into the inner output, then let it play out.
+        # Raises, as write() does, if the stash makes no progress for ~2 s.
+        n = 1000
+        self._flush()
+        while self._held:
+            if not n:
+                raise OSError("audio stream made no write progress")
+            _pace_sleep_ms(2)
+            n -= 1
+            self._flush()
+        self._inner.drain()
 
     def _write(self, buf):
         # What fits now, whole frames. `write` retries a 0.

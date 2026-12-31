@@ -427,6 +427,18 @@ A board publishes the I2S pins and optional codec power control by passing
 the board omitted it, `play()` raises `audiodev.AudioPumpError` before opening
 the transport.
 
+`machine.I2S` can't report an underrun, so `I2SPCMOutput.lost_bytes` is an
+estimate from its byte clock: when a write arrives after the DAC has played
+past everything written, the shortfall is counted as silence. It resets when
+the output opens, and `drain()` ends a stream, so the quiet after it isn't
+counted. A pause in writing without `drain()` counts as loss. It can miss a
+stall shorter than the gap between two calls. The DMA clock can differ from the byte
+clock by a percent or two (the P4's runs fast), so a stream fed with less margin
+than that can underrun without counting.
+
+A board's `pcm_out()` wraps the output in a `PaceOutput`, whose `lost_bytes`
+reads the wrapped output's, so `pcm_out().lost_bytes` is this estimate.
+
 ## `sdl2_audio.py`
 
 SDL2 backend built on `_sdl2` (pure Python ctypes/FFI bindings — no C
