@@ -334,6 +334,30 @@ class I2SAdapterTests(unittest.TestCase):
             out.write(b"\x01\x00")
         self.assertEqual(len(pauses), 1000)
 
+    def test_lost_bytes_counts_the_silence_a_late_write_leaves(self):
+        from audiodev import i2s_audio
+
+        clock = _FakeClock()
+        patcher = mock.patch.object(i2s_audio, "ticks_ms", clock.ms)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        # 16 kHz mono 16-bit is 32 bytes a millisecond.
+        out = I2SPCMOutput(FakeI2S(), AudioFormat(16000, 1, 16))
+        self.assertEqual(0, out.lost_bytes)
+        out.write(bytes(320))  # 10 ms queued
+        clock.advance(10)
+        out.write(bytes(320))  # on time: the ring just emptied
+        self.assertEqual(0, out.lost_bytes)
+        clock.advance(30)  # 10 ms of audio, then 20 ms of silence
+        out.write(bytes(320))
+        self.assertEqual(640, out.lost_bytes)
+        self.assertEqual(320, out.queued_size())
+        # An idle gap seen by queued_size() counts once, not on every call.
+        clock.advance(25)
+        out.queued_size()
+        out.queued_size()
+        self.assertEqual(640 + 480, out.lost_bytes)
+
     def test_none_write_is_zero_bytes_not_a_full_buffer(self):
         class NoneI2S(FakeI2S):
             def write(self, data):

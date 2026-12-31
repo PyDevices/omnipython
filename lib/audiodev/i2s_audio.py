@@ -28,18 +28,12 @@ def _arm_i2s_asyncio(i2s):
     """
     try:
         import select
-    except ImportError:
-        return None
-    poller = getattr(select, "poll", None)
-    if poller is None:
-        return None
-    flags = getattr(select, "POLLOUT", 4)
-    try:
-        poll = poller()
-        poll.register(i2s, flags)
+
+        poll = select.poll()
+        poll.register(i2s, getattr(select, "POLLOUT", 4))
         poll.poll(0)
         return poll
-    except (OSError, TypeError, ValueError, AttributeError):
+    except (ImportError, OSError, TypeError, ValueError, AttributeError):
         return None
 
 
@@ -108,6 +102,9 @@ class I2SPCMOutput(PCMOutput):
         self._poll = None
         self._clock_start_ms = None
         self._written_bytes = 0
+        #: Estimated bytes of silence the DAC played because the stream ran dry,
+        #: from the byte clock (see `queued_size`); resets on open. Can miss short stalls.
+        self.lost_bytes = 0
         # Published, not used here. A consumer that means to drive the
         # peripheral itself -- the audio pump does, in C, on its own task --
         # needs the port and pin numbers and a way to power the codec WITHOUT
@@ -129,6 +126,7 @@ class I2SPCMOutput(PCMOutput):
         self._poll = _arm_i2s_asyncio(self._i2s)
         self._clock_start_ms = None
         self._written_bytes = 0
+        self.lost_bytes = 0
 
     def _close(self):
         i2s = self._i2s
@@ -137,7 +135,6 @@ class I2SPCMOutput(PCMOutput):
         self._async_stream = None
         self._poll = None
         self._clock_start_ms = None
-        self._written_bytes = 0
         if poll is not None and i2s is not None:
             unregister = getattr(poll, "unregister", None)
             if unregister is not None:
@@ -168,8 +165,9 @@ class I2SPCMOutput(PCMOutput):
         consumed = elapsed * self.format.rate * self.format.frame_size // 1000
         queued = self._written_bytes - consumed
         if queued < 0:
-            # The stream underran and played silence; realign the clock so
-            # the report cannot go (and stay) negative.
+            # The stream underran and played silence; count it, and realign
+            # the clock so the report cannot go (and stay) negative.
+            self.lost_bytes -= queued
             self._written_bytes = consumed
             return 0
         return queued
@@ -189,19 +187,13 @@ class I2SPCMOutput(PCMOutput):
     def _write(self, buf):
         if self._clock_start_ms is None:
             self._clock_start_ms = ticks_ms()
+        self.queued_size()  # settles any underrun before these bytes count
         self._poll_i2s()
         written = self._i2s.write(buf)
         # machine.I2S returns None on EAGAIN (DMA full, 0 bytes). That is
         # not "wrote the whole buffer" — counting it as len(buf) would
         # freeze queued_size() at a fake full ring and starve the DAC.
-        if written is None:
-            count = 0
-        else:
-            count = int(written)
-            if count < 0:
-                count = 0
-            elif count > len(buf):
-                count = len(buf)
+        count = min(max(int(written or 0), 0), len(buf))
         self._written_bytes += count
         return count
 
