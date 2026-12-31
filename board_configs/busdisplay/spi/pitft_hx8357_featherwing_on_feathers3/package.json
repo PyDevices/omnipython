@@ -15,6 +15,14 @@
     [
       "stmpe610.py",
       "github:PyDevices/omnipython/drivers/touch/stmpe610.py"
+    ],
+    [
+      "battery_adc.py",
+      "github:PyDevices/omnipython/drivers/power/battery_adc.py"
+    ],
+    [
+      "sdcard.py",
+      "github:micropython/micropython-lib/micropython/drivers/storage/sdcard/sdcard.py"
     ]
   ],
   "deps": [
@@ -31,7 +39,7 @@
       "latest"
     ]
   ],
-  "version": "0.2",
+  "version": "0.3",
   "description": "Adafruit 3.5\" TFT FeatherWing (HX8357D) + STMPE610 on an Unexpected Maker FeatherS3",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }
