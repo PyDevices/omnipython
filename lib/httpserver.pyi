@@ -110,7 +110,10 @@ class Route:
     def url(self) -> str:
         """The service's page on this board."""
     def remove(self) -> None:
-        """Stop answering on this path."""
+        """Stop answering on this path.
+
+        The server stops when no routes, captive handler or announcement remain.
+        """
 
 class Server:
     """The board's one web server."""
