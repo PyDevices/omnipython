@@ -125,7 +125,8 @@ class AudioOut:
                  max_catchup_chunks=5, pump=True):
         self._audiocore = _load_audiocore()
         self.transport = transport
-        # A PaceOutput's `_offer` returns at once and drops overflow; its `write` waits.
+        # A PaceOutput's `_offer` returns at once with what fit (the rest stays in
+        # `_pending_write`); its `write` waits.
         self._put = getattr(transport, "_offer", transport.write)
         self.chunk_ms = int(chunk_ms)
         self._lookahead_chunks = int(lookahead_chunks)
