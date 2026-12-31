@@ -18,8 +18,8 @@
 #
 # By hand: Actions > Release interpreters > Run workflow builds every
 # interpreter from the branch or tag you name and keeps them as a run artifact,
-# attaching nothing. Tick "attach" with a release tag to (re)attach to that
-# release; that always uses the pins. To try another omnipython-builds or
+# attaching nothing. To attach to a release, select its tag in Run workflow,
+# enter it as ref and tick "attach". This always uses the pins. To try another omnipython-builds or
 # omnipython-lvgl, name it in the two inputs below, and the run attaches
 # nothing. Changes to this recipe run the same builds on their pull request.
 name: Release interpreters
@@ -35,7 +35,7 @@ on:
         default: ""
         type: string
       attach:
-        description: Attach to that tag's GitHub Release (a release tag such as vX.Y.Z or vX.Y.Z.devN)
+        description: Attach to the GitHub Release for the tag selected in Run workflow and entered as ref
         default: false
         type: boolean
       omnipython-builds-ref:
@@ -83,6 +83,11 @@ jobs:
           INPUT_MPP: ${{ inputs.omnipython-builds-ref }}
           INPUT_LVGL: ${{ inputs.omnipython-lvgl-ref }}
         run: |
+          if [[ "$EVENT" == workflow_dispatch && "$INPUT_ATTACH" == true &&
+                ( -z "$INPUT_REF" || "$GITHUB_REF" != "refs/tags/$INPUT_REF" ) ]]; then
+            echo "::error::Select the requested release tag in Run workflow and enter the same tag in ref."
+            exit 1
+          fi
           case "$EVENT" in
             release) ref="$RELEASE_TAG" ;;
             *) ref="$INPUT_REF" ;;
@@ -96,12 +101,12 @@ jobs:
         id: ref
         env:
           EVENT: ${{ github.event_name }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
           INPUT_REF: ${{ inputs.ref }}
+          INPUT_ATTACH: ${{ inputs.attach }}
         run: |
           # The OmniPython tree that goes into the interpreters. Empty means
           # the commit this run is on.
-          if [[ "$EVENT" == release ]]; then echo "ref=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT" == release || "$INPUT_ATTACH" == true ]]; then echo "ref=$GITHUB_REF" >> "$GITHUB_OUTPUT"
           else echo "ref=$INPUT_REF" >> "$GITHUB_OUTPUT"; fi
 
   build:
@@ -268,7 +273,9 @@ jobs:
           "$bin/micropython-macos-arm64" -c "import sys; print(sys.version); import displaydev, appdev, lvgl, ulab, synthio, audiovoices; from audiodev import pump; assert pump.available(), 'missing audio pump'; print('micropython-macos-arm64 modules ok')"
           "$bin/micropython-macos-arm64" -c "import inputevents, pdwidgets, palettes; print('micropython-macos-arm64 frozen packages ok')"
           if nm "$bin/micropython-macos-arm64" | grep -q __gcov; then echo "micropython-macos-arm64 is instrumented for coverage" >&2; exit 1; fi
-      - name: The install page's route, as written
+      - name: Install Home and start its main loop
+        env:
+          ATTACH: ${{ needs.gate.outputs.attach }}
         run: |
           # Download, chmod +x, onto PATH as micropython.
           mkdir -p "$HOME/.local/bin"
@@ -283,7 +290,12 @@ jobs:
           micropython -m mip install --target lib \
             --index https://lib.omnipython.org \
             github:PyDevices/omnipython/board_configs/desktop
-          micropython -c "import omip; omip.install('github:PyDevices/apps/apps/home', target='.')"
+          if [[ "$ATTACH" == true ]]; then
+            micropython -c "import omip; omip.install('github:PyDevices/apps/apps/home', target='.')"
+          else
+            # Apps v0.3.0 supports the version frozen into build-only interpreters.
+            micropython -c "import omip; omip.install('github:PyDevices/apps/apps/home', target='.', version='ecc300d5547e204740c304be87aa0ea0d290d35b')"
+          fi
           ls apps lib
           # Home's main loop, headless, then a clean exit.
           export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy

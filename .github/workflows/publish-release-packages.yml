@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release-ref:
-        description: Exact vX.Y.Z tag to retry
+        description: Release tag to retry. Select this same tag in Run workflow.
         required: true
         type: string
 
@@ -19,11 +19,27 @@ permissions:
   id-token: write
 
 jobs:
+  require-release-tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Match the dispatch ref to the requested release tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RELEASE_TAG: ${{ inputs.release-ref }}
+        run: |
+          if [[ -z "$RELEASE_TAG" || "$GITHUB_REF" != "refs/tags/$RELEASE_TAG" ]]; then
+            echo "::error::Select the requested release tag in Run workflow and enter the same tag in the input."
+            exit 1
+          fi
+
   publish:
+    needs: require-release-tag
     # OmniPython's own vX.Y.Z releases. palettes-v and pdwidgets-v releases are
     # publish-package-release.yml's.
     if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
-    uses: PyDevices/.github/.github/workflows/reusable-publish-release-packages.yml@publishing-v34
+    uses: PyDevices/.github/.github/workflows/reusable-publish-release-packages.yml@publishing-v38
     with:
       build-kind: omnipython-multi
       distribution-name: omnipython
@@ -42,7 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.release-ref || github.event.release.tag_name }}
+          ref: ${{ github.ref }}
 
       - uses: actions/setup-python@v7
         with:
@@ -89,7 +105,7 @@ jobs:
       - pypi
     if: >-
       !cancelled() && needs.publish.outputs.pypi-publish == 'true'
-    uses: PyDevices/.github/.github/workflows/reusable-report-pypi-result.yml@publishing-v34
+    uses: PyDevices/.github/.github/workflows/reusable-report-pypi-result.yml@publishing-v38
     with:
       distribution-name: omnipython
       version: ${{ needs.publish.outputs.version }}
