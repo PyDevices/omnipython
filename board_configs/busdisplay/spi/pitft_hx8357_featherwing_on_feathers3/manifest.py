@@ -13,6 +13,8 @@ require("boarddev")
 require("displaydev")
 require("ili9341")
 require("stmpe610")
+require("battery_adc")
+require("sdcard")  # micropython-lib's: frozen into OmniPython firmware, or mip.install("sdcard") first
 
 module("board_config.py")
 module("board_peripherals.py")

@@ -139,6 +139,7 @@ and `omnipython`; its `manifest.py` lists them.
 | Waveshare Pico-OLED-2.23 and Pico-Audio on a Pico | `busdisplay/spi/pico-oled-2.23-audio` |  | 128×32, SSD1305 SPI |  | `audio_out`, `pcm_out`, `audio_power` |
 | 3.5" TFT FeatherWing (HX8357D) (host-dependent STEMMA) | `busdisplay/spi/pitft_hx8357_featherwing` | yes |  | `touch` | `i2c` |
 | 3.5" TFT FeatherWing, HX8357D + STMPE610 on an Adafruit Feather ESP32 V2 | `busdisplay/spi/pitft_hx8357_featherwing_on_feather_esp32_v2` |  |  |  | `pixels`, `led`, `i2c`, `battery`, `wlan`, `ble` |
+| 3.5" TFT FeatherWing, HX8357D + STMPE610 on an Unexpected Maker FeatherS3 | `busdisplay/spi/pitft_hx8357_featherwing_on_feathers3` |  |  | `touch` | `pixels`, `led`, `boot_button`, `battery`, `vbus`, `light`, `i2c`, `uart`, `sdcard`, `usb_device`, `sleep`, `wlan`, `ble` |
 | PiTFT ILI9341 FeatherWing (host-dependent STEMMA) | `busdisplay/spi/pitft_ili9341_featherwing` | yes |  | `touch` | `i2c` |
 | Adafruit PyBadge | `busdisplay/spi/pybadge` | yes |  | `keypad` | `pixels`, `accelerometer`, `audio_out`, `i2c` |
 | Adafruit PyGamer | `busdisplay/spi/pygamer` | yes |  | `joystick`, `keypad` | `pixels`, `accelerometer`, `sdcard`, `battery`, `audio_out`, `i2c` |
