@@ -1308,15 +1308,10 @@ class PaceOutput(PCMOutput):
     def _compact(self):
         if self._r == 0 or self._held <= 0:
             return
-        n = len(self._store)
-        first = n - self._r
-        if first > self._held:
-            first = self._held
+        first = min(len(self._store) - self._r, self._held)
         linear = bytearray(self._held)
         linear[:first] = self._store_mv[self._r : self._r + first]
-        rest = self._held - first
-        if rest:
-            linear[first:] = self._store_mv[:rest]
+        linear[first:] = self._store_mv[: self._held - first]
         self._store_mv[: self._held] = linear
         self._r = 0
 
@@ -1389,9 +1384,7 @@ class PaceOutput(PCMOutput):
         self._flush()
         frame = self._inner.format.frame_size
         room = self._cap - self._held
-        if room < frame:
-            return 0
-        return room - (room % frame)
+        return max(room - room % frame, 0)
 
     def _ensure(self, extra):
         need = self._held + extra
