@@ -121,6 +121,11 @@ def rs485():
 
 
 def usb_device():
+    """``machine.USBDevice``; it needs the ``usb-device`` package for the classes."""
+    try:
+        import usb.device  # noqa: F401
+    except ImportError:
+        raise OSError("usb_device needs the usb.device package, which this firmware lacks") from None
     from machine import USBDevice
 
     return USBDevice()
