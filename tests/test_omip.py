@@ -839,6 +839,25 @@ class CPythonInstall(Indexes):
             self.install("gt911")
         self.assertEqual(self.landed(), [])
 
+    def test_a_missing_bare_app_name_suggests_the_indexed_name(self):
+        write_package(self.ours_dir, "app-midiengine", {"__init__.py": ""}, target="apps/midiengine")
+        app = self.ours_dir / "package" / "py" / "app-midiengine"
+        shutil.copyfile(app / "latest.json", app / "1.0.json")
+
+        for name, suggestion in (("midiengine", "app-midiengine"), ("midiengine@1.0", "app-midiengine@1.0")):
+            with self.subTest(name=name):
+                with self.assertRaises(OSError) as raised:
+                    self.install(name)
+                self.assertIn("Package not found: midiengine", str(raised.exception))
+                self.assertIn("omip.install(%r)" % suggestion, str(raised.exception))
+        with self.assertRaises(OSError) as raised:
+            self.install("midiengine@0.1")
+        self.assertNotIn("omip.install(", str(raised.exception))
+        installed = self.target.parent / "apps" / "midiengine" / "__init__.py"
+        self.assertFalse(installed.exists())
+        self.assertTrue(self.install("app-midiengine@1.0"))
+        self.assertTrue(installed.is_file())
+
     def test_a_second_run_downloads_nothing_again(self):
         self.install("bledev")
         before = [r for r in self.ours.requests + self.upstream.requests if "/file/" in r]

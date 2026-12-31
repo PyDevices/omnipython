@@ -404,7 +404,7 @@ def _read_json(url):
 
 
 def _is_url(spec):
-    return any(spec.startswith(prefix) for prefix in _URL_PREFIXES)
+    return spec.startswith(_URL_PREFIXES)
 
 
 def _repository(url):
@@ -935,28 +935,24 @@ def _board_config_for_here(plan, spec, version, indexes, body):
         named,
         ", ".join(indexes),
     )
-    raise OSError(message + _untested_hint(plan, twin, version, indexes))
+    raise OSError(message + _missing_hint(plan, twin, version, indexes))
 
 
-def _untested_hint(plan, spec, version, indexes):
-    """What to add to a "not found" message when spec is on the untested index, else "".
-
-    Board configs nobody has run on a board yet are in `INDEX/untested`, not on
-    the main index; it's looked in only to say so.
-    """
+def _missing_hint(plan, spec, version, indexes):
+    """Suggest an untested board config or a prefixed app offered by the index."""
     if INDEX not in indexes:
         return ""
-    untested_index = INDEX + "/untested"
-    try:
-        found = _read_json("%s/package/%s/%s/%s.json" % (untested_index, plan.channel, spec, version or "latest"))
-    except OSError:
-        return ""
-    if not found:
-        return ""
-    return ". It's on the index of configs not yet tested on a board: omip.install(%r, index=%r)" % (
-        "%s@%s" % (spec, version) if version else spec,
-        untested_index,
-    )
+    for index, name in ((INDEX + "/untested", spec), (INDEX, "app-" + spec)):
+        try:
+            found, _ = _look_up(plan, name, version, (index,))
+        except OSError:
+            break
+        if found:
+            named = "%s@%s" % (name, version) if version else name
+            if index == INDEX:
+                return ". Try omip.install(%r)" % named
+            return ". It's on the index of configs not yet tested on a board: omip.install(%r, index=%r)" % (named, index)
+    return ""
 
 
 # Where a pre-release sorts among the releases of one version: 0.8.3.dev4 < 0.8.3a1 < 0.8.3b1 < 0.8.3rc1 < 0.8.3.
@@ -1167,7 +1163,7 @@ def _walk(plan, spec, version, indexes, owner=None):
         elif body is None:
             raise OSError(
                 "Package not found: %s%s (looked on %s)%s"
-                % (spec, " " + version if version else "", ", ".join(indexes), _untested_hint(plan, spec, version, indexes))
+                % (spec, " " + version if version else "", ", ".join(indexes), _missing_hint(plan, spec, version, indexes))
             )
         entry[1] = where
         indexes = [where]
