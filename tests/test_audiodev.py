@@ -451,7 +451,34 @@ class AudioOutTests(unittest.TestCase):
         self.assertGreater(len(self.transport.data), 0)
         self.assertTrue(out.playing)
 
-    def test_a_burst_over_a_pace_output_is_dropped_and_counted_not_waited_out(self):
+    def _drip_pace(self):
+        class Drip(FakePCMOutput):
+            allowance = 0
+
+            def _write(self, buf):
+                count = min(self.allowance, len(buf))
+                self.allowance -= count
+                self.data.extend(buf[:count])
+                return count
+
+        inner = Drip(self.fmt)
+        return inner, pace_output(inner, queue_ms=80)
+
+    def test_a_one_second_block_over_a_pace_output_is_sent_across_ticks(self):
+        inner, pace = self._drip_pace()
+        block = bytes(i % 251 for i in range(16000))  # one 1 s block at 8 kHz mono 16-bit
+        out = self.sample_out.AudioOut(pace, chunk_ms=40, lookahead_chunks=2)
+        out.play(FakeSample([block]))
+        for _ in range(200):
+            inner.allowance = 640
+            self.clock.advance(40)
+            out.service()
+            if bytes(inner.data) == block:
+                break
+        self.assertEqual(0, pace.lost_bytes)
+        self.assertEqual(block, bytes(inner.data))
+
+    def test_a_burst_over_a_stuck_pace_output_waits_in_audioout_and_drops_nothing(self):
         class Closed(FakePCMOutput):
             def _write(self, buf):
                 return 0
@@ -460,7 +487,7 @@ class AudioOutTests(unittest.TestCase):
         out = self.sample_out.AudioOut(pace, chunk_ms=40, lookahead_chunks=2)
         with mock.patch("audiodev._pace_sleep_ms", side_effect=AssertionError("waited")):
             out.play(FakeSample([bytes(200) for _ in range(20)]))
-        self.assertGreater(pace.lost_bytes, 0)
+        self.assertEqual(0, pace.lost_bytes)
 
     def test_constructor_retains_audiocore(self):
         out = self.sample_out.AudioOut(self.transport)
@@ -1507,7 +1534,7 @@ class PaceOutputTests(unittest.TestCase):
         self.assertEqual(0, pcm.space())
         self.assertEqual(pcm._cap, pcm._held)
 
-    def test_offer_drops_stash_if_inner_never_drains(self):
+    def test_offer_takes_only_what_fits_and_drops_nothing(self):
         class Closed(FakePCMOutput):
             def _write(self, buf):
                 return 0
@@ -1515,25 +1542,10 @@ class PaceOutputTests(unittest.TestCase):
         inner = Closed(AudioFormat(44100, 2, 16))
         pcm = pace_output(inner, queue_ms=10)
         pcm.open()
-        pcm._offer(bytes(4000))
-        self.assertLessEqual(pcm._held, pcm._cap)
-        self.assertEqual(0, len(inner.data))
-
-    def test_offer_counts_what_it_drops(self):
-        class Closed(FakePCMOutput):
-            def _write(self, buf):
-                return 0
-
-        inner = Closed(AudioFormat(44100, 2, 16))
-        pcm = pace_output(inner, queue_ms=10)
-        pcm.open()
+        self.assertEqual(pcm._cap, pcm._offer(bytes(4000)))
+        self.assertEqual(0, pcm._offer(bytes(400)))
+        self.assertEqual(pcm._cap, pcm._held)
         self.assertEqual(0, pcm.lost_bytes)
-        pcm._offer(bytes(4000))
-        # Nothing reached the inner device and the stash holds its cap, so
-        # everything else was dropped and must be counted.
-        self.assertEqual(4000 - pcm._cap, pcm.lost_bytes)
-        pcm._offer(bytes(400))
-        self.assertEqual(4400 - pcm._cap, pcm.lost_bytes)
 
     def test_write_waits_for_the_ring_instead_of_dropping(self):
         import audiodev

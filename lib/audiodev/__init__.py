@@ -1267,9 +1267,9 @@ class PaceOutput(PCMOutput):
 
     ``write()`` waits, in 2 ms sleeps, for room in the stash and the ring, and
     raises only after about 2 s with none. A long sleep held the GIL while DMA
-    played out, which is the Connect skip. `AudioOut` and any pump that must not
-    wait use ``_offer()`` instead: it returns at once, drops what is over
-    ``queue_ms`` oldest first, and counts it in ``lost_bytes``.
+    played out, which is the Connect skip. `AudioOut` uses ``_offer()`` instead:
+    it returns at once with what fit, and `AudioOut` keeps the rest of its block
+    for a later tick. Nothing is dropped, so ``lost_bytes`` stays 0.
 
     ``try_write()`` never drops: it takes only what the I2S ring and the
     stash have room for and returns that count, so a caller that keeps the
@@ -1447,21 +1447,6 @@ class PaceOutput(PCMOutput):
                 # waited out the whole queue and space() never fell.
                 return
 
-    def _drop_to_cap(self):
-        if self._held <= self._cap:
-            return
-        drop = self._held - self._cap
-        self._r = (self._r + drop) % len(self._store)
-        self._held = self._cap
-        self.lost_bytes += drop
-
-    def _offer(self, buf):
-        """Stash all of *buf* without blocking; drop and count what won't fit."""
-        self._append(buf)
-        self._flush()
-        self._drop_to_cap()
-        return len(buf)
-
     def _write(self, buf):
         # What fits now, whole frames. `write` retries a 0.
         frame = self._inner.format.frame_size
@@ -1476,6 +1461,9 @@ class PaceOutput(PCMOutput):
             taken += chunk
         self._flush()
         return taken
+
+    # AudioOut's name for it: a block that doesn't fit stays with the caller.
+    _offer = _write
 
     def try_write(self, buf):
         """Take what fits in the I2S ring and the stash, drop nothing.
