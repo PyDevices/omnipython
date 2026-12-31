@@ -436,6 +436,9 @@ stall shorter than the gap between two calls. The DMA clock can differ from the 
 clock by a percent or two (the P4's runs fast), so a stream fed with less margin
 than that can underrun without counting.
 
+A board's `pcm_out()` wraps the output in a `PaceOutput`, whose `lost_bytes`
+reads the wrapped output's, so `pcm_out().lost_bytes` is this estimate.
+
 ## `sdl2_audio.py`
 
 SDL2 backend built on `_sdl2` (pure Python ctypes/FFI bindings — no C

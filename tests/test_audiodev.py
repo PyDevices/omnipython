@@ -377,6 +377,14 @@ class I2SAdapterTests(unittest.TestCase):
         self.assertEqual(0, out.lost_bytes)
         self.assertEqual(320, out.queued_size())
 
+    def test_pace_output_reports_its_inner_outputs_lost_bytes(self):
+        fmt = AudioFormat(16000, 1, 16)
+        inner = FakePCMOutput(fmt)
+        pace = pace_output(inner)
+        self.assertEqual(0, pace.lost_bytes)
+        inner.lost_bytes = 640
+        self.assertEqual(640, pace.lost_bytes)
+
     def test_none_write_is_zero_bytes_not_a_full_buffer(self):
         class NoneI2S(FakeI2S):
             def write(self, data):

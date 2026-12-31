@@ -1269,7 +1269,8 @@ class PaceOutput(PCMOutput):
     raises only after about 2 s with none. A long sleep held the GIL while DMA
     played out, which is the Connect skip. `AudioOut` uses ``_offer()`` instead:
     it returns at once with what fit, and `AudioOut` keeps the rest of its block
-    for a later tick. Nothing is dropped, so ``lost_bytes`` stays 0.
+    for a later tick. Nothing is dropped here, so ``lost_bytes`` is the inner
+    output's count (0 when it keeps none).
 
     ``try_write()`` never drops: it takes only what the I2S ring and the
     stash have room for and returns that count, so a caller that keeps the
@@ -1297,8 +1298,6 @@ class PaceOutput(PCMOutput):
         self._store_mv = memoryview(self._store)
         self._r = 0
         self._held = 0
-        # Bytes write() had to drop because the stash was at its cap.
-        self.lost_bytes = 0
         self.codec = getattr(inner, "codec", None)
 
     def _reset_stash(self):
@@ -1314,6 +1313,10 @@ class PaceOutput(PCMOutput):
         linear[first:] = self._store_mv[: self._held - first]
         self._store_mv[: self._held] = linear
         self._r = 0
+
+    @property
+    def lost_bytes(self):
+        return getattr(self._inner, "lost_bytes", 0)
 
     @property
     def i2s(self):

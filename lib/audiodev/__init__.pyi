@@ -338,8 +338,9 @@ def adapt_input_channels(
 class PaceOutput(PCMOutput):
     """Keep `machine.I2S` from holding the GIL: `write()` waits for room in 2 ms sleeps."""
 
-    lost_bytes: int
     codec: Any
+    @property
+    def lost_bytes(self) -> int: ...
     def __init__(self, inner: PCMOutput, queue_ms: int = 80) -> None: ...
     @property
     def i2s(self) -> Any: ...
