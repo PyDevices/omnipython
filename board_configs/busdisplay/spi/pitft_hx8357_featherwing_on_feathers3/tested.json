@@ -36,7 +36,9 @@
       ],
       "skipped": [
         "sdcard",
-        "usb_device"
+        "usb_device",
+        "vbus",
+        "light"
       ],
       "tool": "tools/mark_tested.py"
     }

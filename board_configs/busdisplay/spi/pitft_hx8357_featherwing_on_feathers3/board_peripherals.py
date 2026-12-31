@@ -11,6 +11,8 @@ helper, and the wing's schematic. Each role is constructed on first use:
     led           the blue LED on GPIO13, high = on
     boot_button   GPIO0, low when pressed
     battery       the LiPo's voltage through the divider on GPIO2
+    vbus          the VBUS sense input on GPIO34: 1 when USB power is present
+    light         the ambient light sensor on GPIO4, a ``machine.ADC``
     i2c           the STEMMA QT port: SDA GPIO8, SCL GPIO9
     uart          the header's RX and TX pins (GPIO44 and GPIO43), 115200 baud
     sdcard        the wing's microSD slot: chip select D5 (GPIO33) on the
@@ -18,15 +20,12 @@ helper, and the wing's schematic. Each role is constructed on first use:
     usb_device    the native USB port, as ``machine.USBDevice``
     sleep         light or deep sleep, waking on the BOOT button or a timer
     wlan, ble     the module's radios
-
-The board's ambient light sensor (GPIO4) and USB power sense (GPIO34) have no
-role in the board contract, so they aren't listed.
 """
 import boarddev
 import sys
 
 PERIPHERALS = frozenset(
-    {"pixels", "led", "boot_button", "battery", "i2c", "uart", "sdcard", "usb_device", "sleep", "wlan", "ble"}
+    {"pixels", "led", "boot_button", "battery", "vbus", "light", "i2c", "uart", "sdcard", "usb_device", "sleep", "wlan", "ble"}
 )
 
 # sleep is a factory: the first board_config access does not construct.
@@ -37,10 +36,12 @@ _LDO2 = 39  # the second LDO's enable; it also powers the RGB LED
 _LED = 13
 _BOOT = 0
 _BATTERY = 2
+_VBUS = 34
+_LIGHT = 4
 _UART_TX = 43
 _UART_RX = 44
 _SD_CS = 33  # the wing's D5
-STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": 40, "power": 39})
+STATUS_LIGHT = boarddev.status_light({"kind": "neopixel", "pin": _PIXEL, "power": _LDO2})
 
 
 def load_peripherals(ns):
@@ -79,6 +80,20 @@ def battery():
     from battery_adc import BatteryADC
 
     return BatteryADC(_BATTERY, scale=2.0)
+
+
+def vbus():
+    """The VBUS sense input (GPIO34): ``value()`` is 1 when USB power is present."""
+    from machine import Pin
+
+    return Pin(_VBUS, Pin.IN)
+
+
+def light():
+    """The ambient light sensor on GPIO4, a ``machine.ADC``: a brighter room reads higher."""
+    from machine import ADC, Pin
+
+    return ADC(Pin(_LIGHT))
 
 
 def uart():
