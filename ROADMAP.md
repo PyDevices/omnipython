@@ -20,8 +20,6 @@ with each kind of peripheral described honestly by its role.
 - A NeoTrellis M4 config: the 4x8 NeoPixel grid and its keys, the ADXL343
   accelerometer and the DAC audio out get roles, so it runs apps as a light-up
   keypad.
-- The WT32-SC01 Plus's speaker and RS485: its I2S amplifier and RS485 header get
-  `audio_out` and `rs485` roles, as the Waveshare S3 boards already have.
 - Buttons and battery on the LILYGO S3 boards: the T-HMI's battery reading and
   buttons, and the T-Display-S3's two buttons, get roles, so apps can show
   charge and take presses.

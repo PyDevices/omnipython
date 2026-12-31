@@ -3,18 +3,29 @@
   "runs": [
     {
       "hardware": "Wireless-Tag WT32-SC01 Plus (ESP32-S3, 16 MB flash, 2 MB PSRAM), 3.5 inch ST7796 with FT6336 touch, SD slot empty",
-      "firmware": "micropython 1.30.0 (Generic ESP32S3 module with ESP32-S3), v1.30.0-preview.322.gb9620707e3 on 2026-11-25",
-      "date": "2026-11-25",
+      "firmware": "micropython 1.29.0 (Generic ESP32S3 module with ESP32-S3), v1.29.0 on 2026-08-24",
+      "date": "2026-12-31",
       "smoke": "passed",
       "checks": [
         "board_config imports",
         "display draws",
         "touch reads",
+        "audio_out answers",
         "ble answers",
-        "wlan answers"
+        "pcm_out answers",
+        "rs485 answers",
+        "sleep answers",
+        "wlan answers",
+        "pcm_out plays 22050, 24000, 44100 and 48000 Hz mono and 22050 and 44100 Hz stereo at the clock's rate (within 0.3%), no lost bytes",
+        "audio_out plays a looping mixer for 6 s at 44228 B/s against 44100 (+0.29%), lost_bytes 0",
+        "rs485 constructs on UART 1 (TX 42, RX 1, DE 2) and writes",
+        "usb_device constructs as machine.USBDevice (not activated)",
+        "sleep(1500, wake=('touch',)) returns 'timer' after 1501 ms; a wake name outside WAKE_SOURCES raises ValueError"
       ],
       "skipped": [
-        "sdcard"
+        "sdcard",
+        "touch wake (no finger)",
+        "usb_device"
       ],
       "tool": "tools/mark_tested.py"
     }
