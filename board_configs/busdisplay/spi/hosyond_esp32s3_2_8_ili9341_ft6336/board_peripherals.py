@@ -40,6 +40,7 @@ from audiodev import (
     AudioFormat,
     AudioSession,
     I2SWire,
+    LOW_LATENCY_QUEUE_MS,
     adapt_channels,
     check_latency,
     negotiate,
@@ -70,6 +71,7 @@ _AMP = 1  # speaker amplifier enable, low = on
 _MCLK_FS = 256
 _IBUF = 20000
 _MIN_IBUF = 4096
+_PACE_MS = 250
 _DEFAULT_VOLUME = 100  # 0 dB: the loudest the ES8311 plays without clipping
 _FORMAT = AudioFormat(24000, 1, 16)
 
@@ -237,11 +239,24 @@ def _output_power(enable):
         _codec().enable_output(False)
 
 
+def _out_queues(wire, latency, queue_ms):
+    """The I2S buffer in bytes and the pacing queue in ms for one request.
+
+    The default keeps room for a 100 ms chunk beside the slack of a paced
+    writer; ``latency="low"`` shrinks both together, so the pacing queue
+    never outgrows the I2S buffer behind it.
+    """
+    ibuf = queue_bytes(wire, latency, queue_ms, default=_IBUF, minimum=_MIN_IBUF)
+    if queue_ms is not None:
+        return ibuf, queue_ms
+    return ibuf, LOW_LATENCY_QUEUE_MS if latency == "low" else _PACE_MS
+
+
 def _pcm_out(format=None, *, latency=None, queue_ms=None):
     """The speaker through the ES8311: a raw ``PCMOutput``, 24 kHz mono 16-bit by default."""
     check_latency(latency)
     wire, source = negotiate(AUDIO_OUT, format)
-    ibuf = queue_bytes(wire, None, queue_ms, default=_IBUF, minimum=_MIN_IBUF)
+    ibuf, pace_ms = _out_queues(wire, latency, queue_ms)
     device = I2SPCMOutput(
         lambda: _output_stream(ibuf, wire),
         wire,
@@ -257,8 +272,7 @@ def _pcm_out(format=None, *, latency=None, queue_ms=None):
         from audiodev.accel import best_remix
 
         device = adapt_channels(device, source, remix=best_remix())
-    # Room for a 100 ms chunk plus the slack of a paced writer.
-    return pace_output(device, queue_ms=queue_ms or 250)
+    return pace_output(device, queue_ms=pace_ms)
 
 
 def _pcm_in(format=None, *, latency=None, queue_ms=None):

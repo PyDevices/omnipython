@@ -134,7 +134,8 @@ class ES8311:
         self._wr(_REG00_RESET, 0x80)   # power-on command (required)
 
         # --- Clock configuration ---
-        # REG01: enable all internal clocks; select MCLK from MCLK pin (bit7=0)
+        # REG01: enable all internal clocks (bits 5:0) and pick the clock
+        # source with bit 7: 0 = the MCLK pin (0x3F), 1 = BCLK (0xBF).
         self._wr(_REG01_CLK_SRC, 0xBF if self.bclk_clock else 0x3F)
         if self.bclk_clock:
             # BCLK is 32fs: multiply by 8 to reach the 256fs tree.
