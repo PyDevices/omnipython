@@ -939,7 +939,9 @@ def announce(name=None):
     """Put the board in computers' Network folder, opening the list at ``/``.
 
     One entry for the board, whatever it serves. Calling it again returns
-    the same entry.
+    the same entry. The board's page and its description answer from here on,
+    even before a service has a route: the list at ``/`` says nothing is
+    served yet, instead of the connection waiting for a first route.
 
     Args:
         name (str): The name shown. Default the board's (``boarddev.name()``).
@@ -949,6 +951,7 @@ def announce(name=None):
         (CircuitPython, UDP port 1900 taken); it says why.
     """
     srv = start()
+    srv._waiting_for_handler = False
     if srv._entry is not None:
         return srv._entry
     try:
