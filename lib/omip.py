@@ -959,6 +959,23 @@ def _untested_hint(plan, spec, version, indexes):
     )
 
 
+def _app_hint(plan, spec, version, indexes):
+    """What to add to a "not found" message when spec is the name of an app, else "".
+
+    The index names each app's package `app-<name>`, but the app is called
+    `<name>` in its folder and on the stack page.
+    """
+    if spec.startswith("app-") or "/" in spec or "." in spec:
+        return ""
+    try:
+        found, _ = _look_up(plan, "app-" + spec, version, indexes)
+    except OSError:
+        return ""
+    if not found:
+        return ""
+    return ". Apps are named app-<name> on the index: omip.install(%r)" % ("app-%s@%s" % (spec, version) if version else "app-" + spec)
+
+
 # Where a pre-release sorts among the releases of one version: 0.8.3.dev4 < 0.8.3a1 < 0.8.3b1 < 0.8.3rc1 < 0.8.3.
 _PRE = (("rc", 3), ("a", 1), ("b", 2))
 
@@ -1167,7 +1184,12 @@ def _walk(plan, spec, version, indexes, owner=None):
         elif body is None:
             raise OSError(
                 "Package not found: %s%s (looked on %s)%s"
-                % (spec, " " + version if version else "", ", ".join(indexes), _untested_hint(plan, spec, version, indexes))
+                % (
+                    spec,
+                    " " + version if version else "",
+                    ", ".join(indexes),
+                    _untested_hint(plan, spec, version, indexes) or _app_hint(plan, spec, version, indexes),
+                )
             )
         entry[1] = where
         indexes = [where]

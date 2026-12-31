@@ -759,6 +759,17 @@ class CPythonInstall(Indexes):
         with self.assertRaisesRegex(OSError, "Package not found: only-upstream"):
             self.install("only-upstream", index=self.ours_url)
 
+    def test_an_app_named_without_its_prefix_says_what_it_is_called(self):
+        write_package(self.ours_dir, "app-midiengine", {"midiengine/__init__.py": "X = 1\n"})
+        with self.assertRaisesRegex(OSError, r"Package not found: midiengine .*Apps are named app-<name>.*omip\.install\('app-midiengine'\)"):
+            self.install("midiengine")
+        self.assertEqual(self.landed(), [])
+        with self.assertRaises(OSError) as raised:
+            self.install("nothing-here")
+        self.assertNotIn("Apps are named", str(raised.exception))
+        self.install("app-midiengine")
+        self.assertEqual(self.landed(), ["midiengine/__init__.py"])
+
     def test_a_missing_dep_stops_it_before_a_file_is_written(self):
         with self.assertRaisesRegex(OSError, "no-such-dep"):
             self.install("broken-dep")
