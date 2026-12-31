@@ -756,23 +756,27 @@ def _object_repr_from_ids(small, qstrs):
 
 
 def _object_repr():
-    """Probe object tags only on MicroPython builds with known encodings."""
+    """Probe object tags on a stock MicroPython 1.29 or later; None elsewhere.
+
+    The tags (id() of small integers and qstrs) say which representation the
+    build uses, so a release needs no entry of its own. sys.version reads
+    "3.4.0; MicroPython v1.30.0 on ...": after its "; ", the banner has to
+    name the same release as sys.implementation.version, which leaves out
+    forks and older releases.
+    """
     if not _MP:
         return None
     try:
         version = sys.implementation.version
-        if version == (1, 29, 0, ""):
-            supported = "MicroPython v1.29.0 on " in sys.version
-        elif version == (1, 30, 0, "preview"):
-            # Both commits retain v1.29.0's object tags and id() behavior.
-            supported = ("MicroPython v1.30.0-preview.395.gced2dfa37c on " in sys.version
-                         or "MicroPython v1.30.0-preview.478.g2c0bd59892 on " in sys.version)
-        else:
-            supported = False
-        if supported:
+        if len(version) != 4 or version[0] != 1 or version[1] < 29:
+            return None
+        stem = "MicroPython v%d.%d.%d" % tuple(version[:3])
+        text = sys.version.split("; ", 1)[-1]
+        if text.startswith(stem) and text[len(stem):len(stem) + 1] in (" ", "-"):
             return _object_repr_from_ids((id(0), id(1), id(2)), (id("__name__"), id("__main__")))
     except (AttributeError, NameError, TypeError, ValueError, OverflowError):
-        return None
+        pass
+    return None
 
 
 def _pick_native(spec, native, hashes, urls, needed):
