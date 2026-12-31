@@ -334,6 +334,16 @@ class I2SAdapterTests(unittest.TestCase):
             out.write(b"\x01\x00")
         self.assertEqual(len(pauses), 1000)
 
+    def test_host_zero_byte_write_sleeps_then_raises(self):
+        # CPython has no time.sleep_ms: the fallback must really sleep, not be None.
+        slept = []
+        out = I2SPCMOutput(self._full_queue_i2s(None), AudioFormat(16000, 1, 16))
+        with mock.patch.object(audiodev, "_sleep", slept.append):
+            with self.assertRaisesRegex(OSError, "no write progress"):
+                out.write(b"\x01\x00")
+        self.assertEqual(1000, len(slept))
+        self.assertEqual({0.002}, set(slept))
+
     def test_lost_bytes_counts_the_silence_a_late_write_leaves(self):
         from audiodev import i2s_audio
 

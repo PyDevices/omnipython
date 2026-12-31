@@ -20,11 +20,14 @@ except ImportError:  # pragma: no cover - uasyncio name on older firmware
         asyncio = None
 
 # A blocking write() sleeps 2 ms between tries while the I2S ring is full.
-# CPython has no sleep_ms, so tests patch this in.
+# CPython has no sleep_ms, so it gets a real sleep; tests patch this to stay fast.
 try:
     from time import sleep_ms as _pace_sleep_ms
 except ImportError:  # pragma: no cover - CPython host
-    _pace_sleep_ms = None
+    from time import sleep as _sleep
+
+    def _pace_sleep_ms(ms):
+        _sleep(ms / 1000)
 
 # Latency profiles, shared vocabulary for every backend's ``audio_out`` /
 # ``audio_in``. Backends translate a profile into their own block and queue
