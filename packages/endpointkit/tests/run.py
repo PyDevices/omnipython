@@ -731,6 +731,12 @@ def t_auto_choices():
     r.poll()
     check(r.chosen(kind) == old and events.count((r.AUTO, kind)) == 1,
           "undo restores the choice and polling does not promote the endpoint again")
+    restored = Registry(snapshots[-1])
+    headset = _DevicePart(kind, "usb-c", endpointkit.USE, device="usb:usb-c")
+    headset.transport = "usb"
+    restored.register(headset)
+    check(restored.chosen(kind) == old and restored.last_auto(kind) is None,
+          "a decoded snapshot keeps the declined headset from taking over")
     r.pin(kind, old[0], "app")
     new.items = []
     r.poll()
@@ -741,6 +747,59 @@ def t_auto_choices():
     r.set_auto(kind, False)
     speaker("usb-d")
     check(r.chosen(kind) == ["usb-c:peer"] + old, "a disabled kind ignores arrivals")
+
+
+def t_auto_undo_survives_restart():
+    path = tmpfile("undo")
+    kind = "audio.out"
+    previous = ["built-in:peer"]
+    declined = "usb-headset:peer"
+
+    def headset():
+        provider = _DevicePart(kind, "usb-headset", endpointkit.USE, device="usb:headset")
+        provider.transport = "usb"
+        return provider
+
+    try:
+        r = Registry(path)
+        r.select(kind, previous)
+        r.register(headset())
+        check(r.chosen(kind) == [declined] + previous, "the headset takes over before Undo")
+        with r.batch():
+            r.select(kind, r.last_auto(kind)[1])
+        check(r.chosen(kind) == previous, "Undo restores the previous output")
+
+        restored = Registry(path)
+        plugged = headset()
+        items, plugged.items = plugged.items, []
+        restored.register(plugged)
+        plugged.items = items
+        restored.poll()
+        kept = restored.chosen(kind) == previous and restored.last_auto(kind) is None
+        check(kept, "restart does not promote a headset declined with Undo")
+        if not kept:
+            return
+
+        plugged.items = []
+        restored.poll()
+        replugged = Registry(path)
+        replugged.register(headset())
+        check(replugged.chosen(kind) == [declined] + previous,
+              "an observed unplug clears the saved decline so a replug promotes the headset")
+
+        replugged.select(kind, replugged.last_auto(kind)[1])
+        replugged.select(kind, declined)
+        check(replugged.chosen(kind) == [declined], "a manual pick chooses the declined headset")
+        replugged.select(kind, previous)
+        picked = Registry(path)
+        picked.register(headset())
+        check(picked.chosen(kind) == [declined] + previous,
+              "picking by hand clears the saved decline for future automatic choices")
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
 
 def t_auto_input_kinds():
@@ -758,6 +817,26 @@ def t_auto_input_kinds():
     if mic is not None:
         r.select("audio.in", mic[1])
     check(r.chosen("audio.in") == ["prior:peer"], "undo restores the previous microphone")
+
+
+def t_auto_undo_same_device():
+    kind = "audio.in"
+    previous = ["built-in:mic"]
+    snapshots = []
+    r = Registry()
+    r.set_store({}, on_save=snapshots.append)
+    r.select(kind, previous)
+    headset = _DevicePart(kind, "usb-mic", endpointkit.USE, device="usb:headset")
+    headset.transport = "usb"
+    r.register(headset)
+    original = r.last_auto(kind)[1]
+    headset.items = [headset.endpoint("second", "Headset microphone", device="usb:headset")]
+    r.poll()
+    check(r.last_auto(kind) == ("usb-mic:second", ["usb-mic:peer"]),
+          "the headset's second automatic switch reports its immediate predecessor")
+    r.select(kind, original)
+    check(snapshots[-1].get("declined") == {kind: "usb-mic:second"},
+          "one Undo for both switches saves the latest endpoint as declined")
 
 
 def t_auto_keeps_bluetooth_sink():
