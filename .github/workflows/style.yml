@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   style:
-    uses: PyDevices/.github/.github/workflows/reusable-style-check.yml@publishing-v34
+    uses: PyDevices/.github/.github/workflows/reusable-style-check.yml@publishing-v42
 
   dependency-floors:
     runs-on: ubuntu-latest
