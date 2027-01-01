@@ -15,6 +15,7 @@
       "latest"
     ]
   ],
+  "desktop_only": true,
   "description": "The board config for every desktop, browser and Android host",
   "generated": "by tools/libbuild.py installers"
 }

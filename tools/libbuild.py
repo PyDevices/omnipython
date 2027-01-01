@@ -524,6 +524,7 @@ class Tree:
     upstream: dict[str, tuple[str, ...]] = field(default_factory=dict)  # lib-lock.json's repo.<name>.upstream
     circuitpython: dict[str, tuple[str, ...]] = field(default_factory=dict)  # lib-lock.json's repo.<name>.circuitpython
     stands_in_for: dict[str, str] = field(default_factory=dict)  # a pinned repository's package.json "stands_in_for"
+    desktop_only: set[str] = field(default_factory=set)
     # What a package's index JSON says it needs, in place of what its
     # manifest.py requires: {"deps": [...], "upstream": [...], "circuitpython": [...]}.
     # A bundle member's manifest keeps the requires a firmware freezes; the
@@ -720,6 +721,7 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
         if host_files:
             host_name = name + HOST_SUFFIX
             host_root = _claim(tree, host_name, f"{name}/ host-only modules")
+            tree.desktop_only.add(host_name)
             (host_root / name).mkdir()
             for file_name in host_files:
                 path = source / name / file_name
@@ -740,6 +742,7 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
             desktop_requires.append(host_name)
 
     desktop = _claim(tree, "omnipython-desktop", "lib/ host-only modules, utils/")
+    tree.desktop_only.add("omnipython-desktop")
     desktop_payloads: list[str] = []
     for name, modules in host_only.items():
         if not modules:
@@ -1715,6 +1718,7 @@ def assemble_boards(root: Path, boards: dict[str, Path], version: str, tree: Tre
         if DESKTOP_BOARD_PACKAGE in tree.packages:
             raise BuildError(f"two packages are named {DESKTOP_BOARD_PACKAGE!r}")
         tree.packages[DESKTOP_BOARD_PACKAGE] = f"{DESKTOP_BOARD_DIR}/"
+        tree.desktop_only.add(DESKTOP_BOARD_PACKAGE)
         destination = tree.path / DESKTOP_BOARD_PACKAGE
         destination.mkdir(parents=True)
         payloads = []
@@ -2337,6 +2341,8 @@ def compile_index(
                     body["target"] = tree.targets[name]
                 if tree.stands_in_for.get(name):
                     body["stands_in_for"] = tree.stands_in_for[name]
+                if name in tree.desktop_only:
+                    body["desktop_only"] = True
                 bodies[kind][name] = body
             entries.append(
                 {
@@ -2753,6 +2759,7 @@ def render_installers(root: Path) -> dict[Path, str]:
         body = {
             "urls": [[f, f"github:{GITHUB_REPO}/{DESKTOP_BOARD_DIR}/{f}"] for f in files],
             "deps": [["omnipython-desktop", "latest"]],
+            "desktop_only": True,
             "description": "The board config for every desktop, browser and Android host",
             "generated": "by tools/libbuild.py installers",
         }

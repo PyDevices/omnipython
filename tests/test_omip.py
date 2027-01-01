@@ -2044,6 +2044,66 @@ class MicroPythonRun(Indexes):
         # One package of that name in the folder: the Python files a folder import would find are gone.
         self.assertEqual(self.landed(), ["gfx/__init__.mpy", "gfx/_font.mpy"])
 
+    def test_python_install_keeps_a_native_module_until_forced(self):
+        native = b"M\x06\x2b\x1fxtensawin"
+        self.target.mkdir()
+        gifio = self.target / "gifio.mpy"
+        gifio.write_bytes(native)
+        install = "import omip\nprint('RESULT', omip.install('gifio', index=%r, target=%r, prompt=False))\n" % (
+            self.ours_url, str(self.target)
+        )
+        for path, data in (("gifio.mpy", "M\x06\x00\x1fbytecode"), ("gifio.py", "PYTHON = True\n")):
+            with self.subTest(path=path):
+                write_package(self.ours_dir, "gifio", {"other.py": "", path: data})
+                out = self.run_mp(install)
+                self.assertIn("would replace native", out)
+                self.assertIn("force=True", out)
+                self.assertEqual(gifio.read_bytes(), native)
+                self.assertEqual(sorted(p.name for p in self.target.iterdir()), ["gifio.mpy"])
+
+        write_package(self.ours_dir, "gifio", {"gifio.mpy": "M\x06\x2b\x1fupgrade"})
+        self.assertIn("RESULT True", self.run_mp(install))
+        self.assertEqual(gifio.read_bytes(), b"M\x06\x2b\x1fupgrade")
+        write_package(self.ours_dir, "gifio", {"gifio.mpy": "M\x06\x00\x1fbytecode"})
+        write_package(self.ours_dir, "viewer", {"viewer.py": ""}, deps=[["gifio", "latest"]])
+        forced_viewer = install.replace("'gifio'", "'viewer'").replace("prompt=False", "prompt=False, force=True")
+        self.assertIn("Installing gifio would replace native", self.run_mp(forced_viewer))
+        self.assertEqual(gifio.read_bytes(), b"M\x06\x2b\x1fupgrade")
+        self.assertIn("RESULT True", self.run_mp(install.replace("prompt=False", "prompt=False, force=True")))
+        self.assertEqual(gifio.read_bytes(), b"M\x06\x00\x1fbytecode")
+
+    def test_desktop_only_package_requires_a_host_port_or_force(self):
+        write_package(self.ours_dir, "desktop-tool", {"desktop_tool.py": ""},
+                      deps=[["desktop-support", "latest"]], desktop_only=True)
+        write_package(self.ours_dir, "desktop-support", {"desktop_support.py": ""}, desktop_only=True)
+        install = "print('RESULT', omip.install('desktop-tool', index=%r, target=%r, prompt=False))\n" % (
+            self.ours_url, str(self.target)
+        )
+        host = "import omip\n"
+        esp32 = host + """
+import sys
+class BoardSys:
+    platform = "esp32"
+    def __getattr__(self, name):
+        return getattr(sys, name)
+omip.sys = BoardSys()
+"""
+        out = self.run_mp(esp32 + install)
+        self.assertIn("desktop-tool is desktop-only", out)
+        self.assertIn("esp32", out)
+        self.assertEqual(self.landed(), [])
+        # Stock unix MicroPython reports the host OS as sys.platform.
+        self.assertIn("RESULT True", self.run_mp(host + install))
+        self.assertIn("RESULT True", self.run_mp(esp32 + install.replace("prompt=False", "prompt=False, force=True")))
+        browser = esp32.replace("esp32", "webassembly") + """
+def wasm_open(path, mode="r"):
+    if mode == "rb" and path.endswith(".mpy"):
+        raise OSError(44)
+    return open(path, mode)
+omip.open = wasm_open
+"""
+        self.assertIn("RESULT True", self.run_mp(browser + install))
+
     def test_a_native_only_package_with_no_build_that_fits_stops(self):
         version, arch = self.native_here()
         write_native(self.ours_dir, "pngcodec", {}, {version: {"rv64imc" if arch != "rv64imc" else "x64": {"pngcodec.mpy": "native"}}})
