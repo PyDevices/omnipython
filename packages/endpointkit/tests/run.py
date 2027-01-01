@@ -10,6 +10,7 @@
 pytest collects ``test_all`` from here too.
 """
 
+import json
 import os
 import sys
 
@@ -718,10 +719,15 @@ def t_auto_choices():
     old = ["usb-a:peer", "usb-b:peer"]
     check(r.chosen(kind) == old and not r.last_auto(kind), "saved choices keep their order on first scan")
 
-    new = speaker("usb-c")
+    new = _DevicePart(kind, "usb-c", endpointkit.USE, device="usb:usb-c")
+    new.transport = "usb"
+    items, new.items = new.items, []
+    r.register(new)
+    new.items = items
+    r.poll()
     change = r.last_auto(kind)
     check(change == ("usb-c:peer", old) and r.chosen(kind) == ["usb-c:peer"] + old,
-          "a new device on the first scan is promoted with its undo choice")
+          "a new device after the first scan is promoted with its undo choice")
     check(len(snapshots) == 1 and snapshots[0]["selection"][kind] == r.chosen(kind),
           "promotion saves the ordered choice")
     check(events.count((r.AUTO, kind)) == 1 and r.AUTO == endpointkit.AUTO == "auto",
@@ -783,7 +789,9 @@ def t_auto_undo_survives_restart():
         plugged.items = []
         restored.poll()
         replugged = Registry(path)
-        replugged.register(headset())
+        replugged.register(plugged)
+        plugged.items = items
+        replugged.poll()
         check(replugged.chosen(kind) == [declined] + previous,
               "an observed unplug clears the saved decline so a replug promotes the headset")
 
@@ -792,7 +800,10 @@ def t_auto_undo_survives_restart():
         check(replugged.chosen(kind) == [declined], "a manual pick chooses the declined headset")
         replugged.select(kind, previous)
         picked = Registry(path)
-        picked.register(headset())
+        plugged.items = []
+        picked.register(plugged)
+        plugged.items = items
+        picked.poll()
         check(picked.chosen(kind) == [declined] + previous,
               "picking by hand clears the saved decline for future automatic choices")
     finally:
@@ -800,6 +811,76 @@ def t_auto_undo_survives_restart():
             os.remove(path)
         except OSError:
             pass
+
+
+
+def t_saved_choice_during_arrival():
+    kind = "audio.out"
+    usb = "usb-headset:peer"
+    path = tmpfile("boot")
+    real_open = open
+    try:
+        for saved in (["built-in:peer"], [usb, "built-in:peer"], []):
+            for when in ("before", "during", "first scan"):
+                with open(path, "w") as f:
+                    json.dump({"selection": {kind: saved}, "enabled": {kind: saved}}, f)
+                with open(path) as f:
+                    snapshot = f.read()
+                r = Registry()
+                headset = _DevicePart(kind, "usb-headset", endpointkit.USE, device="usb:headset")
+                headset.transport = "usb"
+
+                def arrive(*args):
+                    endpointkit.open = real_open
+                    r.register(headset)
+                    return real_open(*args)
+
+                if when == "before":
+                    r.register(headset)
+                elif when == "during":
+                    endpointkit.open = arrive
+                r.set_store(path)
+                if when == "first scan":
+                    r.register(headset)
+                check(r.chosen(kind) == saved and r.last_auto(kind) is None,
+                      "%s: boot keeps %r, with no automatic choice" % (when, saved))
+                check(r.enabled(kind) == saved, "%s: boot keeps the saved ticks" % when)
+                with open(path) as f:
+                    check(f.read() == snapshot, "%s: boot leaves the file alone" % when)
+                if usb not in saved:
+                    items, headset.items = headset.items, []
+                    r.poll()
+                    headset.items = items
+                    r.poll()
+                    check(r.last_auto(kind) == (usb, saved),
+                          "%s: a later replug can be undone to the saved choice" % when)
+    finally:
+        endpointkit.open = real_open
+        os.remove(path)
+
+
+
+def t_arrival_during_missing_store():
+    path = tmpfile("missing")
+    kind = "audio.out"
+    r = Registry()
+    headset = _DevicePart(kind, "usb-headset", endpointkit.USE, device="usb:headset")
+    headset.transport = "usb"
+    real_open = open
+
+    def arrive(*args):
+        endpointkit.open = real_open
+        r.register(headset)
+        return real_open(*args)
+
+    endpointkit.open = arrive
+    try:
+        r.set_store(path)
+        check(r.last_auto(kind) == ("usb-headset:peer", []),
+              "an arrival during a missing store read still takes effect")
+    finally:
+        endpointkit.open = real_open
+        os.remove(path)
 
 
 def t_auto_input_kinds():
@@ -852,7 +933,11 @@ def t_auto_keeps_bluetooth_sink():
 def t_auto_preserves_pending_restore():
     r = Registry()
     r.set_store({"selection": {"audio.out": ["late:peer"]}})
-    r.register(_DevicePart("audio.out", "first", endpointkit.USE, endpointkit.CONNECTED))
+    first = _DevicePart("audio.out", "first", endpointkit.USE, endpointkit.CONNECTED)
+    items, first.items = first.items, []
+    r.register(first)
+    first.items = items
+    r.poll()
     late = _DevicePart("audio.out", "late", endpointkit.USE)
     late.remember = False
     late.items = []

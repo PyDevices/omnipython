@@ -144,15 +144,16 @@ for an explicit pick.
 Gamepads, keyboards and pointers keep their input rules.
 The registry leaves their choices alone.
 
-The first scan can promote a device already plugged in at startup. A device
-already in the saved choice keeps its place when it returns. Unplugging
-leaves the choice saved. Output falls through to the next connected choice
+The first scan can promote a device already plugged in at startup if the
+kind has no saved choice. A saved choice keeps its order on the first scan,
+even if it leaves out a plugged-in device. A later arrival can still be
+chosen automatically. Unplugging leaves the choice saved. Output falls through to the next connected choice
 or to built-in audio. Input falls back to built-in audio until the chosen
 microphone returns.
 
 Subscribe to `AUTO` to hear when the registry makes an automatic choice.
 `registry.last_auto(kind)` gives you the new endpoint ID and the previous
-list of IDs, or None before the first automatic choice. Undo with
+list of IDs, or None if there is no automatic choice to undo. Undo with
 `registry.select(kind, previous_ids)`. With a store set, Undo also remembers
 the declined endpoint across restarts. It is eligible for automatic selection
 again once you choose it yourself or the registry sees it unplugged.
