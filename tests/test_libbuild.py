@@ -323,7 +323,10 @@ for name in names:
                 for kind in ("py", "6", *CP_CHANNELS):
                     for stem in ("latest", version):
                         body = json.loads((self.untested / "package" / kind / name / f"{stem}.json").read_text())
-                        self.assertLessEqual(set(body), {"v", "hashes", "version", "deps", "upstream", "circuitpython", "micropython", "stands_in_for", "native", "native_v2"})
+                        self.assertLessEqual(set(body), {
+                            "v", "hashes", "version", "deps", "upstream", "circuitpython",
+                            "micropython", "stands_in_for", "desktop_only", "native", "native_v2",
+                        })
                         self.assertEqual(body["version"], version)
                 py = self.paths(name)
                 self.assertTrue(py or self.deps(name))
@@ -450,6 +453,13 @@ for name in names:
     def test_desktop_brings_omnipython_with_it(self):
         families = set(libbuild.family_names(ROOT, _split())) - libbuild.UMBRELLA_ALIASES - {"bledev"}
         self.assertEqual(set(self.deps("omnipython-desktop")), families | {"omnipython", "midiports-desktop", "endpointkit"})
+
+    def test_the_index_marks_desktop_only_packages_on_every_channel(self):
+        for channel in ("py", "6", "10.x", "11.x"):
+            with self.subTest(channel=channel):
+                for name in ("omnipython-desktop", "midiports-desktop", "desktop"):
+                    self.assertIs(self.package(name, channel).get("desktop_only"), True, name)
+                self.assertNotIn("desktop_only", self.package("omnipython", channel))
 
     def test_standalone_index_deps_do_not_freeze_pygraphics(self):
         for name in ("vtterm", "pdwidgets"):

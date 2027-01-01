@@ -448,7 +448,7 @@ class _Plan:
         # Where libraries go: the target, unless the package asked for names
         # its own folder and the target isn't a library folder (see _walk).
         self.libs = target
-        # force applies to the package named, and its CircuitPython config: what they need is installed as ever.
+        # Firmware and native files are overridden only for the package named.
         self.force = force
         self.forced = []
         self.url_base = url_base
@@ -1192,6 +1192,11 @@ def _walk(plan, spec, version, indexes, owner=None):
             print("Keeping %s %s: %s is a pre-release" % (spec, kept[0], entry[4]))
             plan.versions[spec] = (kept[0], plan.libs)
             return None
+    if body.get("desktop_only") and not plan.force and (_MP or _CP) and sys.platform not in (
+        "unix", "linux", "darwin", "freebsd", "win32", "android", "webassembly", "emscripten",
+    ):
+        raise OSError("%s is desktop-only and cannot be installed on %s. Use force=True to allow it"
+                      % (spec, sys.platform))
     plan.versions[spec] = (entry[4], entry[1])
     hashes = body.get("hashes", ())
     urls = body.get("urls", ())
@@ -1323,6 +1328,25 @@ def _remove(path):
         os.remove(path)
     except OSError:
         pass
+
+
+def _native_file(path):
+    try:
+        with open(path, "rb") as f:
+            head = f.read(4)
+    except OSError as exc:
+        # Emscripten's filesystem can report its libc's ENOENT (44).
+        if exc.args and (exc.args[0] == 2 or exc.args[0] == 44 and sys.platform in ("webassembly", "emscripten")):
+            return False
+        raise
+    return len(head) == 4 and head[:1] == b"M" and bool((head[2] >> 2) & 0x2F)
+
+
+def _protect_native(plan, entry, path, part=None):
+    spec = entry[0]
+    if not _forced(plan, spec) and _native_file(path) and (part is None or not _native_file(part)):
+        raise OSError("Installing %s would replace native %s. Install %s with force=True to allow it"
+                      % (spec, path, spec))
 
 
 def _replace(part, dest):
@@ -2380,9 +2404,10 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
             CircuitPython majors in `CP_MPY_MAJORS`. Other platforms always
             take `.py`.
         prompt (bool): Whether `connect` may ask for Wi-Fi details.
-        force (bool): Install the package even when the firmware has it frozen
-            in, or has the module it stands in for. What it needs is still
-            skipped where the firmware has it: name one to force it too.
+        force (bool): Allow desktop-only packages on a microcontroller. Also
+            let the named package replace native files with Python and install
+            even when the firmware has it or the module it stands in for.
+            Name a dependency itself to override its native or firmware copy.
         url_base (str): Where a package JSON given by URL finds the files its
             `urls` name relatively, in place of the JSON's own folder. A web
             page passes its own address when its package files sit beside it.
@@ -2477,8 +2502,11 @@ def _apply(plan):
     todo = []
     replacing = 0
     for item in plan.files:
-        path, _, short, owner, _ = item
+        path, _, short, owner, entry = item
         dest = _in(plan.folder(owner), path)
+        if path.endswith(".py"):
+            # The source would load first, and recording it can remove its compiled sibling.
+            _protect_native(plan, entry, dest[:-3] + ".mpy")
         if short and _matches(dest, short):
             print("Exists:", dest)
             continue
@@ -2519,6 +2547,8 @@ def _apply(plan):
                 continue
             if part:
                 staged.append((part, entry))
+                if path.endswith(".mpy"):
+                    _protect_native(plan, entry, part[:-5], part)
     except BaseException:
         for part, _ in staged:
             _remove(part)
