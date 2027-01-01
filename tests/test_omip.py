@@ -2120,7 +2120,7 @@ omip.open = wasm_open
         script = self.requirement_install()
         out = self.run_mp(script)
         self.assertIn("support needs sys.CAN, which this board lacks. Use force=True to install anyway", out)
-        self.assertFalse(self.target.exists())
+        self.assertEqual(self.landed(), [])
         self.assertIn("RESULT True", self.run_mp(script.replace("prompt=False", "prompt=False, force=True")))
         self.assertEqual(self.landed(), ["support.py", "tool.py"])
 
@@ -2467,7 +2467,7 @@ class CircuitPythonRun(Indexes):
         write_package(self.ours_dir, "tool", {"tool.py": ""}, requires=["sys.platform", "_omip_missing"])
         out = self.run_cp(self.script("tool"))
         self.assertIn("tool needs _omip_missing, which this board lacks", out)
-        self.assertFalse(self.target.exists())
+        self.assertEqual(self.landed(), [])
 
     def test_takes_adafruits_libraries_in_place_of_micropythons(self):
         out = self.run_cp(self.script())

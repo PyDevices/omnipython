@@ -2480,16 +2480,13 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
     if romfs is not None:
         print("Skipping %s: %s is in %s" % (package, romfs[0], romfs[1]))
         return True
-    if not (_MP or _CP):
-        _check_writable(target)
+    _check_writable(target)
     if not connect(prompt) and _CP and (not prompt or _never_ask):
         raise OSError("Not online: the Wi-Fi join failed and this install may not ask for another network")
 
     plan = _Plan(_channel(mpy), target, force, url_base)
     indexes = [index.rstrip("/")] if index else _indexes()
     _walk(plan, package, version, indexes)
-    if _MP or _CP:
-        _check_writable(target)
     if not _apply(plan):
         return False
     if plan.files or plan.empty:
