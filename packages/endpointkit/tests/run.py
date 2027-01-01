@@ -21,7 +21,6 @@ except (NameError, IndexError):
 sys.path.insert(0, os.getcwd() + "/packages/endpointkit")
 sys.path.insert(0, os.getcwd() + "/lib")
 
-import boarddev  # noqa: E402
 import endpointkit  # noqa: E402
 from endpointkit import Registry  # noqa: E402
 from endpointkit.fake import FakeProvider, bench  # noqa: E402
@@ -684,9 +683,11 @@ def t_auto_settings():
         check(snapshots[-1]["auto"] == {
             "audio.out": False, "midi.out": True, "gamepad": False, "keys": False,
         }, "decoded settings merge and saves include all switches")
+        # Other tests can reimport boarddev while Registry keeps its original module.
+        boarddev = endpointkit.boarddev
         env_int = boarddev.env_int
         try:
-            boarddev.env_int = lambda name, default: 0 if name == "PLUG_AND_PLAY" else default
+            boarddev.env_int = lambda name, default: 0 if name == "PLUG_AND_PLAY" else env_int(name, default)
             off = Registry(path)
             check(not any(off.auto(kind) for kind in endpointkit.KINDS),
                   "the board setting overrides the per-kind switches")
