@@ -22,6 +22,11 @@ configs.
 |--------|----------|-------|
 | `display_drv` | yes | Display backend |
 | `host_read`, `touch_read`, … | when present | Neutral callables consumed by the app's chosen coordinator |
+| `usb_host_port` | optional | Override automatic USB host startup in `appdev.hid`. `True` starts at the port's normal speed, `"full_speed"` forces full speed, and `False` leaves startup to the application. An already running host is followed at its current speed. Omit the setting to use `USB_HOST_APART`. |
+
+Enable automatic startup only when the firmware leaves the native USB
+controller available to the host and the REPL has its own port. On a board
+with USB host support, any other `usb_host_port` value raises `ValueError`.
 
 ## Optional end-device roles
 
