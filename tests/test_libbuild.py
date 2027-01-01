@@ -510,7 +510,8 @@ for name in names:
             "canio": ["machine.CAN"],
             "camera_sensors": ["cameraio"],
             "imx219": ["cameraio"],
-            **dict.fromkeys(("usb-core", *hosts), ["_usbhost"]),
+            # The class drivers import usb.core, which CircuitPython has natively.
+            "usb-core": ["_usbhost"],
         }
         names = {entry["name"] for entry in self.everything["packages"]}
         self.assertEqual({name for name in names if name.startswith("usbdev-host-")}, set(hosts))
@@ -519,7 +520,7 @@ for name in names:
             for name, requires in expected.items():
                 with self.subTest(channel=channel, name=name):
                     self.assertEqual(self.package(name, channel)["requires"], requires)
-            for name in ("appdev", "omnipython-stock", "usb_hid", *devices):
+            for name in ("appdev", "omnipython-stock", "usb_hid", *hosts, *devices):
                 with self.subTest(channel=channel, name=name):
                     self.assertNotIn("requires", self.package(name, channel))
                     self.assertNotIn("exec_heap", self.package(name, channel))

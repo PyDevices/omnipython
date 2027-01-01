@@ -1,5 +1,4 @@
 {
-  "requires": ["_usbhost"],
   "urls": [
     ["usbdev/host/cdc.py", "github:PyDevices/omnipython/packages/usb/usbdev-host-cdc/usbdev/host/cdc.py"],
     ["usbdev/host/_chips.py", "github:PyDevices/omnipython/packages/usb/usbdev-host-cdc/usbdev/host/_chips.py"]
