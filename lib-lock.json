@@ -11,6 +11,26 @@
     "omnipython-desktop": {
       "description": "Complete OmniPython desktop stack and board configuration"
     },
+    "canio": {
+      "description": "CircuitPython-compatible CAN on MicroPython",
+      "requires": ["machine.CAN"]
+    },
+    "camera_sensors": {
+      "description": "Camera detection for cameraio",
+      "requires": ["cameraio"]
+    },
+    "imx219": {
+      "description": "Sony IMX219 sensor tables for cameraio",
+      "requires": ["cameraio"]
+    },
+    "gamelibs": {
+      "description": "Gamekit and its game engine libraries",
+      "exec_heap": 46200
+    },
+    "gamelibs-compat": {
+      "description": "Gamekit compatibility modules",
+      "exec_heap": 46200
+    },
     "bledev": {
       "description": "Portable async Bluetooth Low Energy for OmniPython, over aioble on boards",
       "upstream": ["aioble"],
@@ -44,7 +64,8 @@
       "repository": "PyDevices/omnipython-builds",
       "ref": "picotts-v0.1.0",
       "description": "SVOX Pico text to speech as a native module for stock MicroPython",
-      "native": "modules/picotts"
+      "native": "modules/picotts",
+      "exec_heap": 144880
     },
     "ttfio": {
       "repository": "PyDevices/omnipython-builds",
@@ -97,7 +118,8 @@
       "repository": "PyDevices/audioinstruments",
       "ref": "v0.6.0",
       "description": "Playable synthesizers, organs, electric pianos and drum machines on audiodsp; import as audioinstruments",
-      "deps": ["audiocomponent"]
+      "deps": ["audiocomponent"],
+      "requires": ["ulab.numpy"]
     },
     "audioeffects": {
       "repository": "PyDevices/audioeffects",
@@ -118,7 +140,13 @@
       "description": "Every library the apps share; each is a package of its own too",
       "bundle": true,
       "apps": "apps",
-      "circuitpython": ["adafruit_requests"]
+      "circuitpython": ["adafruit_requests"],
+      "member_requirements": {
+        "applibs.app": {"requires": ["lvgl"]},
+        "applibs.media": {"requires": ["lvgl"]},
+        "soundmodule": {"requires": ["ulab.numpy"], "exec_heap": 41204}
+      },
+      "app_requirements": {"requires": ["lvgl"]}
     }
   }
 }

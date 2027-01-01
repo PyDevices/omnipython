@@ -823,7 +823,8 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
         encoding="utf-8",
     )
     tree.lock_deps["omnipython-desktop"] = (
-        *(name for name in families if name != "bledev" and name not in UMBRELLA_ALIASES),
+        # The board CAN wrapper imports machine.CAN, which desktop ports lack.
+        *(name for name in families if name not in ("bledev", "canio") and name not in UMBRELLA_ALIASES),
         "endpointkit",
     )
 
@@ -2228,15 +2229,28 @@ def _merge_bundle_cycles(
         for channel in bodies.values():
             package = channel[keeper]
             for name in group:
-                kept = set(channel[name]) - {"v", "hashes", "upstream", "circuitpython", "version", "deps"}
+                kept = set(channel[name]) - {
+                    "v", "hashes", "upstream", "circuitpython", "version", "deps", "requires", "exec_heap",
+                }
                 if kept:
                     raise BuildError(f"{name} can't share a payload with {keeper}: it also has {sorted(kept)}")
             for key in ("hashes", "upstream", "circuitpython"):
                 combined = list(dict.fromkeys(tuple(item) for name in group for item in channel[name].get(key, ())))
                 if combined:
                     package[key] = combined
+            compatibility = {}
+            required = list(dict.fromkeys(feature for name in group for feature in channel[name].get("requires", ())))
+            if required:
+                compatibility["requires"] = required
+            heap = max(channel[name].get("exec_heap", 0) for name in group)
+            if heap:
+                compatibility["exec_heap"] = heap
+            # An alias can be the named install, so omip must check it too.
+            package.update(compatibility)
             for alias in aliases:
-                channel[alias] = {"v": PACKAGE_JSON_VERSION, "hashes": [], "version": package["version"]}
+                channel[alias] = {
+                    "v": PACKAGE_JSON_VERSION, "hashes": [], "version": package["version"], **compatibility,
+                }
         for alias in aliases:
             deps[alias] = [keeper]
             floors[alias] = {}
