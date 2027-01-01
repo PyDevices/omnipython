@@ -172,6 +172,10 @@ class Pinned:
     # lists pngio, which its native module saves and loads PNG files through.
     deps: tuple[str, ...] = ()
 
+    requirements: dict = field(default_factory=dict)
+    member_requirements: dict[str, dict] = field(default_factory=dict)
+    app_requirements: dict = field(default_factory=dict)
+
     @property
     def version(self) -> str:
         # A repository that releases several packages tags each ``<name>-vX.Y.Z``.
@@ -199,6 +203,30 @@ def _lock_deps(name: str, deps, bundle: bool) -> tuple[str, ...]:
     return tuple(deps)
 
 
+def _requirements(body: dict, where: str) -> dict:
+    """Read the optional firmware and executable heap requirements."""
+    requires = body.get("requires", [])
+    if not isinstance(requires, list) or any(
+        not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?", name)
+        for name in requires
+    ):
+        raise BuildError(f"{where}: requires must be a list of module or module.attribute names")
+    heap = body.get("exec_heap")
+    if "exec_heap" in body and (type(heap) is not int or heap <= 0):
+        raise BuildError(f"{where}: exec_heap must be a positive byte count")
+    result = {}
+    if requires:
+        result["requires"] = requires
+    if heap:
+        result["exec_heap"] = heap
+    return result
+
+
+def _package_requirements(source: Path) -> dict:
+    path = source / "package.json"
+    return _requirements(json.loads(path.read_text(encoding="utf-8")), str(path)) if path.is_file() else {}
+
+
 def read_lock(root: Path) -> Lock:
     path = root / LOCKFILE
     try:
@@ -216,7 +244,8 @@ def read_lock(root: Path) -> Lock:
             raise BuildError(f"{LOCKFILE} repo.{name} has no description")
     pinned = {}
     for name, entry in data.get("pinned", {}).items():
-        extra = sorted(set(entry) - {"repository", "ref", "description", "pypi", "bundle", "circuitpython", "apps", "native", "native_siblings", "deps"})
+        extra = sorted(set(entry) - {"repository", "ref", "description", "pypi", "bundle", "circuitpython", "apps", "native", "native_siblings", "deps", "requires", "exec_heap",
+                                      "member_requirements", "app_requirements"})
         if extra:
             raise BuildError(f"{LOCKFILE} pinned.{name} has unknown keys: {', '.join(extra)}")
         for key in ("repository", "ref", "description"):
@@ -234,6 +263,13 @@ def read_lock(root: Path) -> Lock:
         native_siblings = entry.get("native_siblings", False)
         if not isinstance(native_siblings, bool) or (native_siblings and not native):
             raise BuildError(f"{LOCKFILE} pinned.{name}.native_siblings is true or false and needs a native folder")
+        where = f"{LOCKFILE} pinned.{name}"
+        members = entry.get("member_requirements", {})
+        app_requirements = entry.get("app_requirements", {})
+        if not isinstance(members, dict) or not all(isinstance(value, dict) for value in members.values()) or (members and not bundle):
+            raise BuildError(f"{where}.member_requirements must map bundle members to requirement objects")
+        if not isinstance(app_requirements, dict) or (app_requirements and not apps):
+            raise BuildError(f"{where}.app_requirements needs a bundle's apps folder and a requirement object")
         pinned[name] = Pinned(
             name,
             entry["repository"],
@@ -246,6 +282,11 @@ def read_lock(root: Path) -> Lock:
             native=native,
             native_siblings=native_siblings,
             deps=_lock_deps(name, entry.get("deps", []), bundle),
+            requirements=_requirements(entry, where),
+            member_requirements={
+                member: _requirements(body, f"{where}.member_requirements.{member}") for member, body in members.items()
+            },
+            app_requirements=_requirements(app_requirements, f"{where}.app_requirements"),
         )
     return Lock(repo, pinned)
 
@@ -525,6 +566,7 @@ class Tree:
     circuitpython: dict[str, tuple[str, ...]] = field(default_factory=dict)  # lib-lock.json's repo.<name>.circuitpython
     stands_in_for: dict[str, str] = field(default_factory=dict)  # a pinned repository's package.json "stands_in_for"
     desktop_only: set[str] = field(default_factory=set)
+    requirements: dict[str, dict] = field(default_factory=dict)
     # What a package's index JSON says it needs, in place of what its
     # manifest.py requires: {"deps": [...], "upstream": [...], "circuitpython": [...]}.
     # A bundle member's manifest keeps the requires a firmware freezes; the
@@ -616,6 +658,8 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
     host_only = {name: _host_only(root, name, section) for name, section in split.items() if not section.get("top-level")}
 
     for name, section in lock.repo.items():
+        if requirements := _requirements(section, f"{LOCKFILE} repo.{name}"):
+            tree.requirements[name] = requirements
         if section.get("upstream"):
             tree.upstream[name] = tuple(section["upstream"])
         if section.get("circuitpython"):
@@ -637,6 +681,7 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
     for name in families:
         destination = _claim(tree, name, f"packages/{name}/")
         assemble_family(root, name, destination, available, version, library, local)
+        tree.requirements.setdefault(name, {}).update(_package_requirements(package_source(root, name)))
     available.difference_update((UMBRELLA_FILE, *UMBRELLA_MODULES))
     if available:
         raise BuildError(f"lib/ modules missing from family manifests: {', '.join(sorted(available))}")
@@ -691,6 +736,7 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
                     f"not listed in {MIP_SPLIT_FILE}; add [{required}] with top-level = true"
                 )
         destination = _claim(tree, name, source.relative_to(root).as_posix() + "/")
+        tree.requirements.setdefault(name, {}).update(_package_requirements(source))
         tree.lock_deps[name] = tuple(split[name].get("index-deps", ()))
         version_file = source / "VERSION"
         package_version = version
@@ -949,6 +995,10 @@ def _claim(tree: Tree, name: str, origin: str) -> Path:
 def assemble_bundle(pinned: Pinned, source_root: Path, tree: Tree, library: str, local: frozenset[str]) -> None:
     """Each package in the repository's lib/ on its own, and one named for the bundle that requires them all."""
     members = bundle_members(pinned, source_root)
+    unknown = pinned.member_requirements.keys() - members.keys()
+    if unknown:
+        raise BuildError(f"{pinned.name}: requirements name unknown bundle members: {', '.join(sorted(unknown))}")
+    tree.requirements.update(pinned.member_requirements)
     tree.bundle_members.append(frozenset(members))
     needs, minimums = _bundle_needs(pinned, source_root, members)
     tree.minimums.update(minimums)
@@ -1250,6 +1300,7 @@ def assemble_apps(pinned: Pinned, source_root: Path, tree: Tree, library: str, l
             encoding="utf-8",
         )
         tree.needs[package] = app_needs(body, name, pinned, set(apps), members, tree, where)
+        tree.requirements[package] = pinned.app_requirements
         tree.targets[package] = pinned.apps
         if data:
             tree.data[package] = data
@@ -1309,6 +1360,8 @@ def assemble_games(source: Path, tree: Tree, library: str, local: frozenset[str]
 
 
 def assemble_pinned(pinned: Pinned, source_root: Path, tree: Tree, library: str, local: frozenset[str]) -> None:
+    if pinned.requirements:
+        tree.requirements[pinned.name] = pinned.requirements
     if pinned.bundle:
         assemble_bundle(pinned, source_root, tree, library, local)
         return
@@ -2343,6 +2396,7 @@ def compile_index(
                     body["stands_in_for"] = tree.stands_in_for[name]
                 if name in tree.desktop_only:
                     body["desktop_only"] = True
+                body.update(tree.requirements.get(name, {}))
                 bodies[kind][name] = body
             entries.append(
                 {

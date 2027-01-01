@@ -536,6 +536,11 @@ class CPythonInstall(Indexes):
         kwargs.setdefault("prompt", False)
         return self.omip.install(*args, **kwargs)
 
+    def test_cpython_ignores_firmware_requirements(self):
+        write_package(self.ours_dir, "tool", {"tool.py": ""}, requires=["_omip_missing"])
+        self.assertTrue(self.install("tool"))
+        self.assertEqual(self.landed(), ["tool.py"])
+
     def test_a_requirement_checks_the_builtin_instead_of_the_stand_in(self):
         write_package(self.ours_dir, "pyg", {"pyg.py": ""}, stands_in_for="pygmod")
         write_package(self.ours_dir, "meter", {"meter.py": ""}, deps=[["pyg", ">=0.1.7.dev0"]])
@@ -2104,6 +2109,80 @@ omip.open = wasm_open
 """
         self.assertIn("RESULT True", self.run_mp(browser + install))
 
+    def requirement_install(self):
+        return "import omip\nprint('RESULT', omip.install('tool', index=%r, target=%r, prompt=False))\n" % (
+            self.ours_url, str(self.target)
+        )
+
+    def test_missing_dependency_requirement_stops_before_writing(self):
+        write_package(self.ours_dir, "tool", {"tool.py": ""}, deps=[["support", "latest"]])
+        write_package(self.ours_dir, "support", {"support.py": ""}, requires=["sys.platform", "sys.CAN"])
+        script = self.requirement_install()
+        out = self.run_mp(script)
+        self.assertIn("support needs sys.CAN, which this board lacks. Use force=True to install anyway", out)
+        self.assertFalse(self.target.exists())
+        self.assertIn("RESULT True", self.run_mp(script.replace("prompt=False", "prompt=False, force=True")))
+        self.assertEqual(self.landed(), ["support.py", "tool.py"])
+
+    def test_a_requirement_cannot_come_from_the_install_target(self):
+        write_package(self.ours_dir, "tool", {"tool.py": ""}, requires=["firmware_feature"])
+        self.target.mkdir()
+        (self.target / "firmware_feature.py").write_text("available = True\n", encoding="utf-8")
+        out = self.run_mp(
+            "import sys\nsys.path.insert(0, %r)\nimport firmware_feature\n" % str(self.target)
+            + self.requirement_install()
+        )
+        self.assertIn("tool needs firmware_feature, which this board lacks", out)
+        self.assertEqual(self.landed(), ["firmware_feature.py"])
+
+    def test_a_failed_firmware_import_leaves_no_partial_module(self):
+        write_package(self.ours_dir, "tool", {"tool.py": ""}, requires=["firmware_feature"])
+        script = """
+import builtins, omip, sys
+original = builtins.__import__
+def probe(name, *args):
+    if name == "firmware_feature":
+        sys.modules[name] = sys
+        raise ImportError("probe failed")
+    return original(name, *args)
+builtins.__import__ = probe
+call = compile(%r, "<install>", "exec")
+try:
+    exec(call)
+except OSError as exc:
+    print(exc)
+print("PARTIAL", "firmware_feature" in sys.modules)
+""" % self.requirement_install()
+        out = self.run_mp(script)
+        self.assertIn("tool needs firmware_feature, which this board lacks", out)
+        self.assertIn("PARTIAL False", out)
+        out = self.run_mp('import sys\nsys.modules["firmware_feature"] = None\n' + self.requirement_install())
+        self.assertIn("tool needs firmware_feature, which this board lacks", out)
+
+    def test_exec_heap_warns_only_below_the_largest_block(self):
+        write_package(self.ours_dir, "tool", {"tool.py": ""}, exec_heap=40000)
+        script = """
+import sys, omip
+class Heap:
+    HEAP_EXEC = 1
+    def idf_heap_info(self, cap):
+        assert cap == self.HEAP_EXEC
+        return [(100000, 80000, 16000, 0), (90000, 60000, 39999, 0)]
+sys.modules["esp32"] = Heap()
+class BoardSys:
+    platform = "esp32"
+    def __getattr__(self, name):
+        return getattr(sys, name)
+omip.sys = BoardSys()
+""" + self.requirement_install()
+        out = self.run_mp(script)
+        self.assertIn("Warning: tool needs 40000 bytes of executable heap; largest free block is 39999 bytes", out)
+        self.assertIn("RESULT True", out)
+        for script in (script.replace("39999", "40000"), script.replace("omip.sys = BoardSys()", "")):
+            out = self.run_mp(script)
+            self.assertNotIn("Warning:", out)
+            self.assertIn("RESULT True", out)
+
     def test_a_native_only_package_with_no_build_that_fits_stops(self):
         version, arch = self.native_here()
         write_native(self.ours_dir, "pngcodec", {}, {version: {"rv64imc" if arch != "rv64imc" else "x64": {"pngcodec.mpy": "native"}}})
@@ -2383,6 +2462,12 @@ class CircuitPythonRun(Indexes):
     def major(self):
         out = self.run_cp('import sys\nprint("MAJOR %d.x" % sys.implementation.version[0])\n')
         return out.split("MAJOR ")[1].split()[0]
+
+    def test_missing_firmware_requirement_on_circuitpython(self):
+        write_package(self.ours_dir, "tool", {"tool.py": ""}, requires=["sys.platform", "_omip_missing"])
+        out = self.run_cp(self.script("tool"))
+        self.assertIn("tool needs _omip_missing, which this board lacks", out)
+        self.assertFalse(self.target.exists())
 
     def test_takes_adafruits_libraries_in_place_of_micropythons(self):
         out = self.run_cp(self.script())

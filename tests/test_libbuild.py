@@ -97,7 +97,10 @@ class BuiltRepository(unittest.TestCase):
         mpy_cross.write_text(FAKE_MPY_CROSS, encoding="utf-8")
         mpy_cross.chmod(mpy_cross.stat().st_mode | stat.S_IEXEC)
         lock = json.loads((ROOT / "lib-lock.json").read_text(encoding="utf-8"))
-        lock["pinned"] = {"pygraphics": {"repository": "test/pygraphics", "ref": "v1.0.0", "description": "Graphics"}}
+        lock["pinned"] = {"pygraphics": {
+            "repository": "test/pygraphics", "ref": "v1.0.0", "description": "Graphics",
+            "requires": ["sys.platform"], "exec_heap": 4096,
+        }}
         lock["pinned"]["applibs"] = {"repository": "test/apps", "ref": "v1.0.0", "description": "Apps libraries", "bundle": True}
         graphics = cls.scratch / "graphics" / "lib" / "pygraphics"
         graphics.mkdir(parents=True)
@@ -325,7 +328,7 @@ for name in names:
                         body = json.loads((self.untested / "package" / kind / name / f"{stem}.json").read_text())
                         self.assertLessEqual(set(body), {
                             "v", "hashes", "version", "deps", "upstream", "circuitpython",
-                            "micropython", "stands_in_for", "desktop_only", "native", "native_v2",
+                            "micropython", "stands_in_for", "desktop_only", "native", "native_v2", "requires", "exec_heap",
                         })
                         self.assertEqual(body["version"], version)
                 py = self.paths(name)
@@ -460,6 +463,13 @@ for name in names:
                 for name in ("omnipython-desktop", "midiports-desktop", "desktop"):
                     self.assertIs(self.package(name, channel).get("desktop_only"), True, name)
                 self.assertNotIn("desktop_only", self.package("omnipython", channel))
+
+    def test_firmware_and_heap_metadata_from_the_pin_reaches_every_channel(self):
+        for channel in ("py", "6", *CP_CHANNELS):
+            with self.subTest(channel=channel):
+                body = self.package("pygraphics", channel)
+                self.assertEqual(body["requires"], ["sys.platform"])
+                self.assertEqual(body["exec_heap"], 4096)
 
     def test_standalone_index_deps_do_not_freeze_pygraphics(self):
         for name in ("vtterm", "pdwidgets"):

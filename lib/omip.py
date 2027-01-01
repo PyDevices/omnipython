@@ -1116,6 +1116,50 @@ def _pinned_copy(plan, spec):
     return False
 
 
+def _has_requirement(requirement):
+    """Look for a firmware feature without importing a file from the install target."""
+    name, _, attribute = requirement.partition(".")
+    before = sys.modules.get(name)
+    if before is None and name in sys.modules:
+        return False
+    if before is not None and not (hasattr(before, "__file__") or hasattr(before, "__path__")):
+        return not attribute or hasattr(before, attribute)
+    path = sys.path[:]
+    sys.path[:] = _firmware_paths(path)
+    if before is not None:
+        del sys.modules[name]
+    found = False
+    try:
+        module = __import__(name)
+        found = not attribute or hasattr(module, attribute)
+        return found
+    except Exception:
+        return False
+    finally:
+        sys.path[:] = path
+        if not found:
+            sys.modules.pop(name, None)
+        if before is not None:
+            sys.modules[name] = before
+
+
+def _check_requirements(plan, spec, body):
+    if not plan.force:
+        for requirement in body.get("requires", ()):
+            if not _has_requirement(requirement):
+                raise OSError("%s needs %s, which this board lacks. Use force=True to install anyway" % (spec, requirement))
+    needed = body.get("exec_heap")
+    if needed and _MP and sys.platform == "esp32":
+        try:
+            import esp32
+
+            largest = max((heap[2] for heap in esp32.idf_heap_info(esp32.HEAP_EXEC)), default=0)
+        except (ImportError, AttributeError, OSError):
+            return
+        if largest < needed:
+            print("Warning: %s needs %d bytes of executable heap; largest free block is %d bytes" % (spec, needed, largest))
+
+
 def _walk(plan, spec, version, indexes, owner=None):
     """Read spec's JSON and everything it needs into plan. Returns the index it was found on.
 
@@ -1225,6 +1269,8 @@ def _walk(plan, spec, version, indexes, owner=None):
         elif drop:
             hashes = [h for h in hashes if not _in_modules(h[0], drop)]
             urls = [u for u in urls if not _in_modules(u[0], drop)]
+    if (_MP or _CP) and (hashes or urls or (empty and not pinned_copy)):
+        _check_requirements(plan, spec, body)
     if hashes or urls:
         plan.records.append(entry)
     elif empty and not pinned_copy:
@@ -2404,8 +2450,9 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
             CircuitPython majors in `CP_MPY_MAJORS`. Other platforms always
             take `.py`.
         prompt (bool): Whether `connect` may ask for Wi-Fi details.
-        force (bool): Allow desktop-only packages on a microcontroller. Also
-            let the named package replace native files with Python and install
+        force (bool): Allow desktop-only packages on a microcontroller and
+            packages whose firmware requirements are missing. Also let the
+            named package replace native files with Python and install
             even when the firmware has it or the module it stands in for.
             Name a dependency itself to override its native or firmware copy.
         url_base (str): Where a package JSON given by URL finds the files its
@@ -2433,13 +2480,16 @@ def install(package, index=None, target=None, version=None, mpy=True, prompt=Tru
     if romfs is not None:
         print("Skipping %s: %s is in %s" % (package, romfs[0], romfs[1]))
         return True
-    _check_writable(target)
+    if not (_MP or _CP):
+        _check_writable(target)
     if not connect(prompt) and _CP and (not prompt or _never_ask):
         raise OSError("Not online: the Wi-Fi join failed and this install may not ask for another network")
 
     plan = _Plan(_channel(mpy), target, force, url_base)
     indexes = [index.rstrip("/")] if index else _indexes()
     _walk(plan, package, version, indexes)
+    if _MP or _CP:
+        _check_writable(target)
     if not _apply(plan):
         return False
     if plan.files or plan.empty:
