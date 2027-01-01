@@ -153,8 +153,9 @@ microphone returns.
 Subscribe to `AUTO` to hear when the registry makes an automatic choice.
 `registry.last_auto(kind)` gives you the new endpoint ID and the previous
 list of IDs, or None before the first automatic choice. Undo with
-`registry.select(kind, previous_ids)`. The device stays where you put it
-while it remains listed.
+`registry.select(kind, previous_ids)`. With a store set, Undo also remembers
+the declined endpoint across restarts. It is eligible for automatic selection
+again once you choose it yourself or the registry sees it unplugged.
 
 Use the same registry to save preferences for a device by its stable id.
 Call `registry.set_device_setting(device_id, key, value)` with a JSON
@@ -223,10 +224,11 @@ individually. An unknown device or a device that doesn't need pairing raises
 `ValueError`.
 
 The JSON store has `auto` and `enabled` maps beside `selection`, all keyed by kind.
+When there are declined endpoints, a `declined` map holds their IDs by kind.
 Older stores enable their saved choices when loaded. The provider's
 retention rules apply to both maps in a file store.
 
-Pass a decoded store with `selection`, `enabled`, `auto` and `devices` to
+Pass a decoded store with `selection`, `enabled`, `auto`, `declined` and `devices` to
 `set_store` to restore state from your own storage. It adds the saved
 ticks to the current ones, including ticks for absent endpoints. Choices
 that conflict are skipped while their saved ticks are kept. Pass

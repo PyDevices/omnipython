@@ -522,6 +522,8 @@ class Registry:
         self._plug_and_play = boarddev.env_int("PLUG_AND_PLAY", 1) != 0
         self._auto = {}
         self._last_auto = {}
+        self._auto_undo = {}  # kind -> (device, choice before its automatic switches)
+        self._declined = {}  # kind -> endpoint id declined with Undo
         self._device_settings = {}
         self._device_rows = {}  # device id -> (last name, endpoint ids, transport)
         self._batch_depth = 0
@@ -980,6 +982,8 @@ class Registry:
         The providers start the new endpoints and stop the old ones, the
         choice is saved and its endpoints enabled. While a pin is in
         force the choice is saved but the pin's endpoints stay in use.
+        Restoring the choice from `last_auto` declines the automatic endpoint
+        until it is chosen explicitly or disappears from the provider's list.
 
         Args:
             confirm (bool): go ahead even when the choice stops other
@@ -997,10 +1001,18 @@ class Registry:
         ids = self._make_room(kind, self._ids(kind, ids), confirm)
         enabled = self.enabled(kind)
         self._enabled[kind] = _with_ids(enabled, ids)
-        self._chosen[kind] = ids
         if explicit:
+            undo = self._auto_undo.pop(kind, None)
+            if self._declined.get(kind) in ids:
+                self._declined.pop(kind, None)
+            if undo is not None:
+                endpoint_id, previous = self._last_auto[kind]
+                if (endpoint_id in self._chosen.get(kind, ()) and endpoint_id not in ids
+                        and (ids == previous or ids == undo[1]) and self.find(endpoint_id) is not None):
+                    self._declined[kind] = endpoint_id
             self._restored_choices.pop(kind, None)
             self._mark_explicit(kind, ids)
+        self._chosen[kind] = ids
         self._save()
         self._settle(kind)
         if explicit and enabled != self._enabled[kind] and any(
@@ -1099,7 +1111,7 @@ class Registry:
             self._notify(DEVICES, None)
 
     def set_store(self, path, *, on_save=None):
-        """Restore choices, enabled ids and device settings without saving.
+        """Restore choices, enabled ids, declined arrivals and device settings without saving.
 
         Args:
             path (str or dict): a JSON file path or a decoded store. A file
@@ -1126,6 +1138,12 @@ class Registry:
         self._auto = dict(previous_auto) if decoded else {}
         if isinstance(auto, dict):
             self._auto.update({kind: on for kind, on in auto.items() if isinstance(kind, str) and isinstance(on, bool)})
+        declined = saved.get("declined")
+        if not decoded:
+            self._declined.clear()
+        if isinstance(declined, dict):
+            self._declined.update({kind: i for kind, i in declined.items()
+                                   if isinstance(kind, str) and isinstance(i, str)})
         for kind in KINDS:
             default = kind in _AUTO_KINDS
             if self._plug_and_play and previous_auto.get(kind, default) != self._auto.get(kind, default):
@@ -1246,6 +1264,9 @@ class Registry:
         else:
             previous = {kind: self._chosen[kind] for kind in choices if kind in self._chosen}
             self._chosen.update(choices)
+        for kind in choices:
+            if on and self._declined.get(kind) in self._chosen[kind]:
+                self._declined.pop(kind, None)
         try:
             self._save()
         except Exception:
@@ -1253,6 +1274,8 @@ class Registry:
                 self._enabled.update(changed)
                 self._chosen.update(previous)
             raise
+        for kind in choices:
+            self._auto_undo.pop(kind, None)
         for kind, ids in by_kind.items():
             self._mark_explicit(kind, ids)
         for kind in choices:
@@ -1418,9 +1441,10 @@ class Registry:
             return False
         chosen = previous
         latest = None
+        declined = self._declined.get(kind)
         with self.batch():
             for ep in arrivals:
-                if ep.id in previous or ep.id in chosen:
+                if ep.id == declined or ep.id in previous or ep.id in chosen:
                     continue
                 if kind == "audio.in":
                     want = [ep.id]
@@ -1433,12 +1457,15 @@ class Registry:
                 except Conflict:
                     continue
                 chosen = want
-                latest = ep.id
+                latest = ep
             if latest is None:
                 return False
             if (AUTO, kind) in self._batch_events:
                 previous = self._last_auto[kind][1]
-            self._last_auto[kind] = (latest, previous)
+            # One Undo can cover successive choices for the same device.
+            device, original = self._auto_undo.get(kind, (None, previous))
+            self._auto_undo[kind] = (latest.device, original if device == latest.device else previous)
+            self._last_auto[kind] = (latest.id, previous)
             self._notify(AUTO, kind)
         return True
 
@@ -1494,6 +1521,10 @@ class Registry:
                 self._apply(ep, False)
                 self._applied[kind] = [i for i in self._applied[kind] if i != ep.id]
         self._found[provider.name] = new
+        # An empty startup scan may precede discovery. Clear on an observed departure.
+        if any(ep.id == self._declined.get(kind) for ep in gone):
+            del self._declined[kind]
+            self._save()
         devices_changed = bool(transport) and old_devices != _device_rows(new)
         if devices_changed:
             self._remember_device_rows()
@@ -1534,6 +1565,8 @@ class Registry:
         if callback or self._store:
             by_name = {p.name: p for p in self._providers}
             data = {"devices": _copy_settings(settings) if callback else settings, "auto": dict(self._auto)}
+            if self._declined:
+                data["declined"] = dict(self._declined)
             for key, source in (("selection", self._chosen), ("enabled", self._enabled)):
                 data[key] = {kind: [i for i in ids if callback or _kept(by_name, i)] for kind, ids in source.items()}
             saved_ticks = {i for ids in data["enabled"].values() for i in ids}
