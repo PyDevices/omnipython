@@ -797,7 +797,7 @@ def _pick_native(spec, native, hashes, urls, needed):
     # ARM loads native code built for armv6m up to its own architecture.
     for n in range(arch, 3, -1) if 4 <= arch <= 8 else (arch,):
         if representation and n and n < len(_ARCHS) and representation in builds.get(_ARCHS[n], {}):
-            print("Installing %s native, built for %s (.mpy %s)" % (spec, _ARCHS[n], version))
+            print("Selected %s native, built for %s (.mpy %s)" % (spec, _ARCHS[n], version))
             return builds[_ARCHS[n]][representation], ()
     if _MP:
         object_tag = ("object representation %s" % representation

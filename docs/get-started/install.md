@@ -417,7 +417,7 @@ and the MIMXRT boards that report armv7emsp get armv6m instead: their firmware
 can't load hard-float code. It says which it installed:
 
 ```text
-Installing pygraphics native, built for xtensawin (.mpy 6.3)
+Selected pygraphics native, built for xtensawin (.mpy 6.3)
 ```
 
 A board none fits, or a firmware of another `.mpy` version, gets the Python

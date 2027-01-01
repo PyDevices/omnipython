@@ -2007,9 +2007,22 @@ class MicroPythonRun(Indexes):
         self.gfx({version: {arch: {"gfx/__init__.mpy": "native", "gfx/_font.mpy": "font"}, "nowhere": {"gfx/__init__.mpy": "other"}}})
         out = self.install_gfx()
         self.assertIn("RESULT True", out, out)
-        self.assertIn("Installing gfx native, built for %s (.mpy %s)" % (arch, version), out)
+        self.assertIn("Selected gfx native, built for %s (.mpy %s)" % (arch, version), out)
         self.assertEqual(self.landed(), ["gfx/__init__.mpy", "gfx/_font.mpy"])
         self.assertEqual((self.target / "gfx" / "__init__.mpy").read_text(), "native")
+
+    def test_a_native_reinstall_reuses_files_and_reports_them_as_existing(self):
+        version, arch = self.native_here()
+        self.gfx({version: {arch: {"gfx/__init__.mpy": "native"}}})
+        self.assertIn("RESULT True", self.install_gfx())
+        before = [request for request in self.ours.requests if "/file/" in request]
+        self.assertEqual(len(before), 1)
+
+        out = self.install_gfx()
+        self.assertIn("RESULT True", out)
+        self.assertEqual([request for request in self.ours.requests if "/file/" in request], before)
+        self.assertIn("Exists: %s/gfx/__init__.mpy" % self.target, out)
+        self.assertNotIn("Installing gfx native", out)
 
     def test_with_no_build_that_fits_the_python_installs_and_it_says_so(self):
         version, arch = self.native_here()
