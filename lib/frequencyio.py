@@ -85,12 +85,13 @@ class FrequencyIn:
             return 0
         if self._counter is not None:
             self._counter.value(0)
-            start = time.ticks_ms()
+            start = time.ticks_us()
             elapsed = 0
-            while elapsed < self._capture_period:
-                elapsed = time.ticks_diff(time.ticks_ms(), start)
+            while elapsed < self._capture_period * 1000:
+                elapsed = time.ticks_diff(time.ticks_us(), start)
             count = self._counter.value()
-            return int(round(count * 1000 / elapsed))
+            elapsed = time.ticks_diff(time.ticks_us(), start)
+            return int(round(count * 1000000 / elapsed))
         timeout = self._capture_period * 1000
         # Sync to a falling edge first so the measured low and high pulses are complete.
         if machine.time_pulse_us(self._pin, 1, timeout) < 0:

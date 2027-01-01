@@ -62,8 +62,8 @@ def _load(counter=True, time_pulse_us=None):
     machine = types.SimpleNamespace(Pin=_Pin, time_pulse_us=pulse_fn)
     if counter:
         machine.Counter = _make_singleton_counter()
-    ticks = iter(range(1000))
-    clock = types.SimpleNamespace(ticks_ms=lambda: next(ticks), ticks_diff=lambda a, b: a - b)
+    ticks = iter(range(1000000))
+    clock = types.SimpleNamespace(ticks_us=lambda: next(ticks), ticks_diff=lambda a, b: a - b)
     spec = importlib.util.spec_from_file_location("frequencyio_test", Path(__file__).resolve().parents[1] / "lib/frequencyio.py")
     module = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, {"machine": machine, "time": clock}):
@@ -87,6 +87,31 @@ class FrequencyInTest(unittest.TestCase):
             _ = signal.value
         with self.assertRaises(ValueError):
             signal.capture_period = 10
+
+    def test_counter_window_starts_mid_millisecond(self):
+        module = _load()
+        now = [500]
+        reset = [0]
+
+        def ticks_us():
+            current = now[0]
+            now[0] += 1
+            return current
+
+        module.time = types.SimpleNamespace(
+            ticks_us=ticks_us,
+            ticks_ms=lambda: ticks_us() // 1000,
+            ticks_diff=lambda a, b: a - b,
+        )
+        with module.FrequencyIn(5, 10) as signal:
+            def value(count=None):
+                if count is not None:
+                    reset[0] = now[0]
+                    return 0
+                return (now[0] - reset[0]) // 1000
+
+            signal._counter.value = value
+            self.assertEqual(signal.value, 1000)
 
     def test_counter_skips_user_owned_unit_and_allocates_distinct_units(self):
         module = _load()
