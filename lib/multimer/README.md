@@ -61,6 +61,13 @@ _thread.stack_size(12 * 1024)
 _thread.start_new_thread(draw_loop, ())
 ```
 
+On a board without PSRAM, each thread's stack comes from the internal RAM that
+Wi-Fi also uses, so the larger size means fewer threads. On an ESP32-S3 without
+PSRAM running MicroPython v1.30.0, with the Wi-Fi interface active, 5 threads
+started at 5 KB and 2 at 12 KB before `OSError: can't create thread`. A program
+that needs more can set a smaller size after arming its first timer, at the
+risk that a callback landing on one of those threads overflows its stack.
+
 Calling `_thread.stack_size()` with no argument sets the default back to 5 KB
 as it returns it. To read it and keep it, pass the value back:
 `size = _thread.stack_size(); _thread.stack_size(size)`.
