@@ -194,6 +194,17 @@ def _hold_after_one_pass(work_ms, **kwargs):
 
 
 class TestPacing(unittest.TestCase):
+    def test_gamepads_are_pumped_before_lvgl_reads_its_pointer(self):
+        clock = _Clock()
+        lv, _ = _mock_lv(clock, 0)
+        order = []
+        lv.timer_handler = lambda: order.append("pointer")
+        loop = _event_loop_class(lv, clock)()
+        loop._input_pump = lambda: order.append("gamepad")
+        loop.enable()
+        loop.task_handler()
+        self.assertEqual(order, ["gamepad", "pointer"])
+
     def test_slow_pass_leaves_the_application_a_share_of_the_thread(self):
         app_ms, passes, elapsed = _run(10, 60, 1000)
         self.assertGreater(passes, 0, "the loop never let LVGL run at all")

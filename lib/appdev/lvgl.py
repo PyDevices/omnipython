@@ -775,6 +775,7 @@ class event_loop:
             self.max_yield_ms = int(max_yield_ms)
 
         self.refresh_cb = refresh_cb
+        self._input_pump = None
         self.exception_sink = exception_sink if exception_sink else self.default_exception_sink
         # Start paused; ``enable()`` arms the timer. Nothing may run LVGL
         # before the draw buffers exist (on an ESP32-P4 even a no-op callback
@@ -839,6 +840,10 @@ class event_loop:
         _lv_pass_depth += 1
         try:
             if _LV_NESTING is None or _LV_NESTING.value == 0:
+                if self._input_pump is not None:
+                    self._input_pump()
+                    if self._pause or _lv_deinit_pending:
+                        return None
                 nxt = lv.timer_handler()
                 if self.refresh_cb:
                     self.refresh_cb()
@@ -990,6 +995,9 @@ def _wire():
         app.on_device(_device_changed)
         if loop_inst is None:
             loop_inst = event_loop(period_ms=LVGL_PERIOD_MS)
+        # LVGL reads mice and keyboards itself while it owns input polling.
+        # Pump gamepads before their mouse is read in this same pass.
+        loop_inst._input_pump = app._poll_hid if getattr(app, "hid", None) is not None else None
         _ensure_host_pump()
     finally:
         if loop_inst is not None:
@@ -1131,7 +1139,7 @@ def _make_mouse_cb(device):
     button presses, and the wheel scrolls what was last pressed."""
     st = {"x": device.x, "y": device.y, "pressed": False, "wheel": 0}
 
-    def _mouse_cb(event, indev, data):
+    def _mouse_cb(event, indev=None, data=None):
         if event is not None:
             t = event.type
             if t == inputevents.MOUSEMOTION:
@@ -1139,10 +1147,13 @@ def _make_mouse_cb(device):
             elif (t == inputevents.MOUSEBUTTONDOWN or t == inputevents.MOUSEBUTTONUP) and event.button == 1:
                 st["x"], st["y"] = event.pos
                 st["pressed"] = t == inputevents.MOUSEBUTTONDOWN
-            elif t == inputevents.MOUSEWHEEL:
+            elif t == inputevents.MOUSEWHEEL and data is not None:
                 # A wheel turned away from you scrolls up, as LVGL's own
                 # mouse drivers count it.
                 st["wheel"] -= event.y
+        # App.poll() can consume a release before LVGL reads again.
+        if data is None:
+            return
         data.point = lv.point_t({"x": st["x"], "y": st["y"]})
         data.state = lv.INDEV_STATE.PRESSED if st["pressed"] else lv.INDEV_STATE.RELEASED
         if event is None:
@@ -1170,7 +1181,9 @@ _PARKED = (-1, -1)
 def _make_touch_cb(device):
     """Build a pointer event_cb that updates only ``device``'s touch state."""
 
-    def _touch_cb(event, indev, data):
+    def _touch_cb(event, indev=None, data=None):
+        if event is None and data is None:
+            return
         st = _touch_state_for(device)
         if event is None:
             # Nothing down, nothing queued and the pointer parked: LVGL keeps
@@ -1208,6 +1221,8 @@ def _make_touch_cb(device):
             # A pointer that has never moved with the button up is a touch
             # screen, and so is any lift the OS says came from a finger.
             st["park"] = 3 if (getattr(event, "touch", False) or not st["mouse"]) else 0
+        if data is None:
+            return
         data.point = lv.point_t({"x": st["x"], "y": st["y"]})
         data.state = lv.INDEV_STATE.PRESSED if st["pressed"] else lv.INDEV_STATE.RELEASED
 

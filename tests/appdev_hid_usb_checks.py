@@ -31,7 +31,7 @@ def _copy(src, dst):
 
 
 _PARTS = (("usb-core", "usb/core.py"), ("usb-core", "usb/util.py"), ("usbdev-host-endpoints", "usbdev/host/endpoints.py"),
-          ("usbdev-host-hid", "usbdev/host/hid.py"))
+          ("usbdev-host-hid", "usbdev/host/hid.py"), ("usbdev-host-hid", "usbdev/host/hid_generic.py"))
 
 FAILS = []
 
@@ -66,6 +66,13 @@ BOOT_KEYBOARD = _config(bytes([9, 4, 0, 0, 1, 3, 1, 1, 0]), bytes([9, 0x21, 0x11
 # A boot mouse: the same, with the mouse protocol and a 4-byte endpoint.
 BOOT_MOUSE = _config(bytes([9, 4, 0, 0, 1, 3, 1, 2, 0]), bytes([9, 0x21, 0x11, 1, 0, 1, 0x22, 52, 0]),
                      bytes([7, 5, 0x81, 3, 4, 0, 10]))
+
+
+# HID gamepad with one unsigned 8-bit X axis.
+PAD_REPORT = bytes.fromhex("05010905a1010930150026ff00750895018102c0")
+PAD_CONFIG = _config(bytes([9, 4, 0, 0, 1, 3, 0, 0, 0]),
+                     bytes([9, 0x21, 0x11, 1, 0, 1, 0x22, len(PAD_REPORT), 0]),
+                     bytes([7, 5, 0x81, 3, 8, 0, 10]))
 
 
 class Gadget:
@@ -142,6 +149,8 @@ class FakeUsbHost:
             reply = gadget.device_descriptor()
         elif request_type == 0x80 and kind == 3:
             reply = {0: bytes([4, 3, 9, 4]), 2: _utf16(gadget.product)}[number]
+        elif request_type == 0x81 and kind == 0x22 and gadget.config == PAD_CONFIG:
+            reply = PAD_REPORT
         else:
             raise OSError(32, "stall")
         n = min(len(reply), len(buf))
@@ -184,6 +193,8 @@ class Display:
 
 class StandInApp:
     """The parts of an App the follower uses."""
+
+    gamepad_pointer = True
 
     def __init__(self):
         self.primary = Display()
@@ -411,6 +422,19 @@ def main():
     look(f)
     check(len(app.of(MOUSE)) == 1 and len(app.of(KEYPAD)) == 1, "a keyboard and a mouse at once: both")
 
+    pad = Gadget(0x0946, "Gamepad", PAD_CONFIG)
+    pad.reports.append(b"\xff")
+    pad_id = fake.plug(pad)
+    look(f)
+    check(len(pad.reports) == 1, "the look lists a gamepad without reading its report")
+    evs = f._poll_pads()
+    check([e.type for e in evs] == [inputevents.JOYDEVICEADDED, inputevents.JOYAXISMOTION]
+          and evs[1].axis == 0 and evs[1].value == 1.0, "a USB HID report gives a scaled stick event: %r" % (evs,))
+    fake.pull(pad_id)
+    look(f)
+    evs = f._poll_pads()
+    check([e.type for e in evs] == [inputevents.JOYDEVICEREMOVED], "unplugging a gamepad gives a removal event")
+
     # -- close ----------------------------------------------------------------------
     f.close()
     check(not f.open and not app.devices, "close takes both off the App")
@@ -424,6 +448,8 @@ os.mkdir(_tree)
 try:
     for _d in ("/usb", "/usbdev", "/usbdev/host"):
         os.mkdir(_tree + _d)
+    # Take the checkout's USB stack even if PyUSB is installed.
+    open(_tree + "/usb/__init__.py", "w").close()
     for _pkg, _path in _PARTS:
         _copy(_root + "/packages/usb/" + _pkg + "/" + _path, _tree + "/" + _path)
     for _p in (_root + "/utils", _tree, _root + "/packages/endpointkit", _root + "/lib"):
@@ -444,6 +470,10 @@ try:
 
     main()
 finally:
+    try:
+        os.remove(_tree + "/usb/__init__.py")
+    except OSError:
+        pass
     for _pkg, _path in _PARTS:
         try:
             os.remove(_tree + "/" + _path)

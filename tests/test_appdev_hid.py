@@ -190,8 +190,8 @@ class _Endpoint:
 
 class _Registry:
     def __init__(self):
-        self.listed = {"keys": [], "pointer": []}
-        self.chosen = {"keys": [], "pointer": []}
+        self.listed = {"keys": [], "pointer": [], "gamepad": []}
+        self.chosen = {"keys": [], "pointer": [], "gamepad": []}
         self.listeners = []
         self.polls = 0
 
@@ -290,6 +290,9 @@ class FollowerTest(unittest.TestCase):
         usbdev = types.ModuleType("usbdev")
         host = types.ModuleType("usbdev.host")
         host.hid, host.endpoints = self.hid, self.endpoints
+        host.hid_generic = types.SimpleNamespace(
+            Gamepad=lambda dev, interface: _HidDevice(dev, "gamepad", interface),
+            BUTTON_DOWN=6, BUTTON_UP=7, AXIS=8, HAT=9)
         usbdev.host = host
         patches.append(mock.patch.dict(sys.modules, {"usb": usb, "usbdev": usbdev, "usbdev.host": host}))
         for p in patches:
@@ -323,6 +326,69 @@ class FollowerTest(unittest.TestCase):
         self.assertEqual(self.reg.polls, 1, "the first look lists what was plugged in before")
         self.follower._look()
         self.assertEqual(self.reg.polls, 1, "no plug, no poll")
+
+    def test_usb_pad_events_reach_the_app_and_face_buttons_click(self):
+        events = inputevents
+        heard = []
+        self.app.on([events.JOYDEVICEADDED, events.JOYDEVICEREMOVED], heard.append)
+        ep = self.plug("pad", "gamepad", (8, 0x10030, 0.5), (9, 0, 1), (6, 4, 0), (7, 4, 0))
+        pad = self.follower.open["pad"][0]
+        pad.scaled = lambda usage: 0.5
+        self.assertEqual(len(ep.dev.queue), 4, "the one-second look does not read the pad")
+        with mock.patch.object(appdev_hid.multimer, "ticks_ms", side_effect=[100, 180]):
+            added, axis, hat, down, up, click, release = self.app.poll()
+            (motion,) = self.app.poll()
+        self.assertEqual(_types([added, axis, hat, down, up, click, release, motion]), [
+            events.JOYDEVICEADDED, events.JOYAXISMOTION, events.JOYHATMOTION,
+            events.JOYBUTTONDOWN, events.JOYBUTTONUP, events.MOUSEBUTTONDOWN,
+            events.MOUSEBUTTONUP, events.MOUSEMOTION,
+        ])
+        self.assertEqual((axis.axis, axis.value, hat.hat, hat.value), (0, 0.5, 0, (1, 1)))
+        self.assertEqual((down.button, up.button, click.button, release.button), (3, 3, 1, 1))
+        self.assertEqual(motion.rel, (30, -25), "40 ms cap and diagonal hat, clipped at the top")
+        self.pull(ep)
+        (removed,) = self.app.poll()
+        self.assertEqual(heard, [added, removed])
+        self.assertEqual(removed.type, events.JOYDEVICEREMOVED)
+        self.assertTrue(all(e.instance_id == added.instance_id for e in (axis, hat, down, up, removed)))
+        self.assertTrue(pad.closed)
+
+    def test_bluetooth_pad_can_send_only_joy_events(self):
+        self.app.gamepad_pointer = False
+        pad = types.SimpleNamespace(axes={0x10031: -0.6}, hats={0: 3}, buttons={1})
+        bthid = types.ModuleType("bthid")
+        bthid.registered = lambda: True
+        link = types.SimpleNamespace(chosen={})
+        bthid.links = lambda: [link]
+        bthid.pad = mock.Mock(return_value=pad)
+        events = inputevents
+        with mock.patch.dict(sys.modules, {"endpointkit.providers.bthid": bthid}):
+            self.follower._look()
+            self.assertEqual(self.app.poll(), [])
+            bthid.pad.assert_not_called()
+            link.chosen["gamepad"] = ["bt"]
+            self.follower.update()
+            added, axis, hat, down = self.app.poll()
+            self.assertEqual(self.app.devices, [])
+            pad.buttons.clear()
+            (up,) = self.app.poll()
+            bthid.pad.return_value = None
+            (removed,) = self.app.poll()
+        self.assertEqual(_types([added, axis, hat, down, up, removed]), [
+            events.JOYDEVICEADDED, events.JOYAXISMOTION, events.JOYHATMOTION,
+            events.JOYBUTTONDOWN, events.JOYBUTTONUP, events.JOYDEVICEREMOVED,
+        ])
+        self.assertEqual((axis.axis, axis.value, hat.value, down.button), (1, -0.6, (1, -1), 0))
+        self.assertEqual(added.instance_id, removed.instance_id)
+
+    def test_auto_off_follows_only_chosen_usb_devices_of_each_kind(self):
+        self.reg.auto = lambda kind: False
+        for kind in ("keys", "pointer", "gamepad"):
+            ep = self.plug(kind, kind)
+            self.assertNotIn(kind, self.follower.open)
+            self.reg.chosen[kind] = [ep]
+            self.follower.update()
+            self.assertIn(kind, self.follower.open)
 
     def test_a_mouse_comes_and_goes(self):
         ep = self.plug("m", "pointer", (5, 0x01, 3, 4, 0), (5, 0x00, 0, 0, 0))
@@ -498,6 +564,17 @@ class FirstLookDuringAnImportTest(unittest.TestCase):
         if App.current() is not None:
             App.current()._perform_teardown()
 
+    def test_plug_and_play_off_does_not_start_or_follow(self):
+        with mock.patch.object(appdev_hid.boarddev, "env_int", return_value=0), \
+                mock.patch.object(appdev_hid, "_register_usb") as register:
+            follower = appdev_hid.Follower(self.app, registry=_Registry())
+            self.addCleanup(follower.close)
+            follower._look()
+            follower.update()
+        register.assert_not_called()
+        self.assertIsNone(follower._timer)
+        self.assertEqual(self.app.devices, [])
+
     def test_the_first_look_follows_the_port(self):
         follower = appdev_hid.Follower(self.app, registry=_Registry(), look_ms=100000)
         self.addCleanup(follower.close)
@@ -630,6 +707,55 @@ class DisplayDriverMouseTest(unittest.TestCase):
         if event is not None:
             cb(None, None, data)  # _read_cb's idle write after each event
         return (data.point.x, data.point.y), data.state, data.enc_diff
+
+    def test_the_program_can_poll_lvgl_bound_pointers(self):
+        app = App(_BoardConfig)
+        self.addCleanup(app._perform_teardown)
+        mouse = Mouse(app.primary)
+        samples = iter(((12, 18), ()))
+        touch = appdev.Touch(lambda: next(samples, ()), display=app.primary)
+        indevs = [mock.Mock(), mock.Mock()]
+        for indev in indevs:
+            indev.get_read_timer.return_value = None
+        self.ns.update({name: getattr(appdev, name)
+                        for name in ("POINTER", "ENCODER", "KEYPAD", "HOST")})
+        self.ns.update(LVGL_PERIOD_MS=10, _PARKED=(-1, -1), _gesture_slots={},
+                       _make_cursor=lambda display: _Cursor(),
+                       _configure_gesture_recognizers=mock.Mock(), _gesture_feed=mock.Mock())
+        lv = self.ns["lv"]
+        lv.indev_create = mock.Mock(side_effect=indevs)
+        lv.INDEV_TYPE = types.SimpleNamespace(POINTER="pointer")
+        lv.group_get_default = lambda: None
+        for name in ("_touch_state_for", "_make_touch_cb", "create_devices"):
+            exec(compile(_function_source(name), str(DISPLAY_DRIVER), "exec"), self.ns)
+        for device in (mouse, touch):
+            app.register(device)
+        self.ns["create_devices"](app.devices, "display")
+
+        mouse.feed(1, 3, 1)
+        events = app.poll()
+        self.assertEqual(_types(events), [inputevents.MOUSEMOTION, inputevents.MOUSEBUTTONDOWN,
+                                         inputevents.MOUSEBUTTONDOWN])
+        self.assertEqual([event.pos for event in events], [(53, 26), (53, 26), (12, 18)])
+
+        mouse.feed(0)
+        for indev, pos in zip(indevs, ((53, 26), (12, 18))):
+            read = indev.set_read_cb.call_args.args[0]
+            data = types.SimpleNamespace()
+            read(indev, data)
+            self.assertEqual((data.point.x, data.point.y, data.state), (*pos, "released"))
+
+        indev = indevs[0]
+        read = indev.set_read_cb.call_args.args[0]
+        data = types.SimpleNamespace()
+        mouse.feed(1)
+        read(indev, data)
+        self.assertEqual(data.state, "pressed")
+        mouse.feed(0, 2, 0, 1)
+        self.assertEqual(_types(app.poll()), [inputevents.MOUSEMOTION, inputevents.MOUSEBUTTONUP,
+                                             inputevents.MOUSEWHEEL])
+        read(indev, data)
+        self.assertEqual((data.point.x, data.point.y, data.state, data.enc_diff), (55, 26, "released", 0))
 
     def test_the_pointer_starts_where_the_mouse_is_and_follows_it(self):
         mouse = Mouse(_Display())

@@ -506,6 +506,64 @@ class Encoder(Device):
         return eventlist
 
 
+# Pygame's hat y points up. Stick y and the display's y point down.
+_HAT = ((0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 0))
+_PAD_AXES = (0x10030, 0x10031, 0x10032, 0x10033, 0x10034, 0x10035, 0x10036,
+             0x10037, 0x10038, 0x200BA, 0x200BB, 0x200C4, 0x200C5, 0x200C8)
+_FACE_BUTTONS = (1, 2, 3, 4)
+
+
+class _HidPad:
+    def __init__(self, source, instance_id):
+        self.source = source
+        self.instance_id = instance_id
+        self.axes = {}
+        self.hats = {}
+        self.buttons = set()
+
+    def axis(self, usage, value, out):
+        if value is not None and value != self.axes.get(usage) and usage in _PAD_AXES:
+            self.axes[usage] = value
+            out.append(inputevents.JoyAxisMotion(
+                inputevents.JOYAXISMOTION, self.instance_id, _PAD_AXES.index(usage), value))
+
+    def hat(self, index, direction, out):
+        if self.hats.get(index) != direction:
+            self.hats[index] = direction
+            out.append(inputevents.JoyHatMotion(
+                inputevents.JOYHATMOTION, self.instance_id, index, _HAT[direction]))
+
+    def button(self, number, down, out):
+        if down:
+            self.buttons.add(number)
+            out.append(inputevents.JoyButtonDown(inputevents.JOYBUTTONDOWN, self.instance_id, number - 1))
+        else:
+            self.buttons.discard(number)
+            out.append(inputevents.JoyButtonUp(inputevents.JOYBUTTONUP, self.instance_id, number - 1))
+
+    def snapshot(self, out):
+        for usage, value in self.source.axes.items():
+            self.axis(usage, value, out)
+        for index, direction in self.source.hats.items():
+            self.hat(index, direction, out)
+        for number in self.buttons - self.source.buttons:
+            self.button(number, False, out)
+        for number in self.source.buttons - self.buttons:
+            self.button(number, True, out)
+
+    def pointer(self):
+        direction = self.hats.get(0, -1)
+        if direction != -1:
+            x, y = _HAT[direction]
+            return x, -y
+        x = self.axes.get(_PAD_AXES[0], 0)
+        y = self.axes.get(_PAD_AXES[1], 0)
+        return x if abs(x) >= 0.25 else 0, y if abs(y) >= 0.25 else 0
+
+    def clicking(self):
+        return any(number in self.buttons for number in _FACE_BUTTONS)
+
+
 class Joystick(Device):
     """Joystick adapter mapped to SDL Joy* events."""
 

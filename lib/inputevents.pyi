@@ -17,6 +17,8 @@ JOYBALLMOTION: int
 JOYHATMOTION: int
 JOYBUTTONDOWN: int
 JOYBUTTONUP: int
+JOYDEVICEADDED: int
+JOYDEVICEREMOVED: int
 FINGERDOWN: int
 FINGERUP: int
 FINGERMOTION: int
@@ -91,6 +93,15 @@ class JoyBallMotion(NamedTuple):
     instance_id: int
     ball: int
     rel: tuple[int, int]
+
+class JoyDeviceAdded(NamedTuple):
+    type: int
+    device_index: int
+    instance_id: int
+
+class JoyDeviceRemoved(NamedTuple):
+    type: int
+    instance_id: int
 
 class Finger(NamedTuple):
     type: int

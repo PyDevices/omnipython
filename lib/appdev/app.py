@@ -263,6 +263,8 @@ class App:
                 boarddev.log("appdev.app", "Stopping the previous application's timers failed.", exc, quiet=True)
         App._current = self
         self.devices = []
+        self._gamepad_pointer = True
+        self.hid = None
         self._device_listeners = []
         self._event_callbacks = {}
         self._subscriptions = []
@@ -484,6 +486,17 @@ class App:
         self.joystick_dev = joystick
         return joystick
 
+    @property
+    def gamepad_pointer(self):
+        """Whether followed gamepads also move and click the mouse. Defaults to True."""
+        return self._gamepad_pointer
+
+    @gamepad_pointer.setter
+    def gamepad_pointer(self, enabled):
+        self._gamepad_pointer = bool(enabled)
+        if self.hid is not None and self.hid.app is self:
+            self.hid._fit_mouse()
+
     def register(self, dev):
         dev.app = self
         if dev not in self.devices:
@@ -690,19 +703,30 @@ class App:
             self._app_drives_poll = True
             multimer.pump()
         multimer.run_deadline_hook()
-        eventlist = []
+        eventlist = self._poll_hid() or []
         for device in tuple(self.devices):
             dev_events = device.poll()
             if dev_events:
                 eventlist.extend(dev_events)
-                for event in dev_events:
-                    if event.type == inputevents.QUIT:
-                        self._handle_quit()
-                    callbacks = self._event_callbacks.get(event.type)
-                    if callbacks:
-                        for cb in tuple(callbacks):
-                            cb(event)
+                self._dispatch_events(dev_events)
         return eventlist
+
+    def _poll_hid(self):
+        if self.hid is not None and self.hid.app is self:
+            events = self.hid._poll_pads()
+            if events:
+                self._dispatch_events(events)
+                return events
+        return None
+
+    def _dispatch_events(self, events):
+        for event in events:
+            if event.type == inputevents.QUIT:
+                self._handle_quit()
+            callbacks = self._event_callbacks.get(event.type)
+            if callbacks:
+                for cb in tuple(callbacks):
+                    cb(event)
 
     # -- lifecycle --------------------------------------------------------
 

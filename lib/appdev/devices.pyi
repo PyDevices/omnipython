@@ -31,6 +31,8 @@ _Event: TypeAlias = (
     | inputevents.JoyButtonUp
     | inputevents.JoyButtonDown
     | inputevents.JoyHatMotion
+    | inputevents.JoyDeviceAdded
+    | inputevents.JoyDeviceRemoved
     | inputevents.JoyBallMotion
     | inputevents.Finger
 )
