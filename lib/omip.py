@@ -2115,7 +2115,7 @@ def outdated(pre=False, prompt=True):
     return result
 
 
-def _held(needs, runs, pins, ahead):
+def _held(needs, runs, pins=(), ahead=()):
     """Why a dependency holds a release back, or False.
 
     Copies in the library folder can be updated along with the release.
