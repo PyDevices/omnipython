@@ -1,5 +1,7 @@
 # Direct MicroPython WebAssembly
 
+To edit and run your own program in the browser, open [PyDevices Workbench](https://workbench.pydevices.com/?vm=1).
+
 The direct browser runtime is a reproducible MicroPython v1.28.0 WebAssembly
 variant. Its compiled `_wasm_bridge`
 owns browser integration; Python never imports `js`, uses DOM proxies, or

@@ -16,6 +16,8 @@ display_drv.fill_rect(w // 2 + 8, h // 2 + 8, w // 2 - 24, h // 2 - 24, 0x001F)
 display_drv.show()
 ```
 
+In [PyDevices Workbench](https://workbench.pydevices.com/?vm=1), replace the contents of `main.py` with this program and press **Run**.
+
 Save it as `hello.py` and run it with `python -i hello.py` on a desktop, or
 copy it to a board and run it there. The `-i` leaves Python at its prompt when
 the program ends, so the window stays open until you leave the prompt

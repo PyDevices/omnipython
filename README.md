@@ -21,7 +21,7 @@ omip.install("github:PyDevices/omnipython/board_configs/fbdisplay/esp32-p4-wifi6
 
 The first is for a desktop. The second installs one board's config on that
 board, and OmniPython with it; [Install](docs/get-started/install.md) has every
-board and channel.
+board and channel. To try the example below in a browser, open [PyDevices Workbench](https://workbench.pydevices.com/?vm=1).
 
 ```python
 from board_config import display_drv
