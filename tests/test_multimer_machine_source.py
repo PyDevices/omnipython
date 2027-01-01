@@ -16,6 +16,7 @@ import random
 import sys
 import types
 import unittest
+from unittest import mock
 
 import _env  # noqa: F401
 
@@ -819,7 +820,7 @@ class TestNrfStackRoom(TestNrfTimer):
             self.src._stack_limit = None
             self.src._hw = None
             self.src._find_stack_limit = lambda: 1234
-            self.src._platform = "esp32"
+            self.src._platform = "stm32"
             self.src.start(lambda safe=False: None)
             self.assertIsNone(self.src._stack_limit)
         finally:
@@ -840,6 +841,45 @@ class TestNrfInterruptRunsNoDelivery(unittest.TestCase):
         result = run([mp, "multimer_nrf_irq_probe.py", LIB], timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("inside: 0 after: 1", result.stdout)
+
+
+class FakeThread(types.ModuleType):
+    """``_thread.stack_size``: returns the previous size, 0 for the default."""
+
+    def __init__(self, size=0):
+        super().__init__("_thread")
+        self.size = size
+
+    def stack_size(self, size=0):
+        previous, self.size = self.size, size
+        return previous
+
+
+class TestThreadStack(unittest.TestCase):
+    """On esp32 a callback can land on a thread with a 5 KB stack."""
+
+    def start(self, platform, size=0):
+        src = _load_source()
+        src._platform = platform
+        thread = FakeThread(size)
+        with mock.patch.dict(sys.modules, {"_thread": thread}):
+            src.start(lambda safe=False: None)
+        return thread.size
+
+    def test_esp32_raises_the_default(self):
+        self.assertEqual(self.start("esp32"), 12 * 1024)
+
+    def test_esp32_never_lowers_a_larger_size(self):
+        self.assertEqual(self.start("esp32", 20 * 1024), 20 * 1024)
+
+    def test_other_ports_are_left_alone(self):
+        self.assertEqual(self.start("rp2"), 0)
+
+    def test_a_build_without_threads_still_starts(self):
+        src = _load_source()
+        src._platform = "esp32"
+        with mock.patch.dict(sys.modules, {"_thread": None}):
+            src.start(lambda safe=False: None)
 
 
 if __name__ == "__main__":

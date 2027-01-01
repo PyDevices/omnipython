@@ -71,6 +71,12 @@ of allocating one in the middle of whatever the program was allocating), and
 it contains no jump: the VM runs pending scheduled callbacks at every jump,
 so one inside the interrupt would run the whole delivery there, I2C reads and
 drawing included.
+
+**On esp32 threads get a bigger stack.** A delivery runs on whichever Python
+thread reaches the scheduler first, on top of what that thread already has on
+its stack, and a ``_thread`` there gets 5 KB by default. A callback that reads
+a socket overflows it and the board resets (omnipython#1789), so ``start()``
+raises the default for threads started from then on.
 """
 
 from sys import platform as _platform
@@ -97,6 +103,9 @@ wakes_blocking = True
 # it raises and carries on: the dispatcher keeps a KeyboardInterrupt or
 # SystemExit for later.
 protected = True
+
+# The least stack, in bytes, a new esp32 thread is given.
+_THREAD_STACK = 12 * 1024
 
 # Re-init only when the armed fire is more than this many ms away...
 _PRE_MS = 2
@@ -339,10 +348,24 @@ def _guard_stack():
     _stack_limit = _find_stack_limit()
 
 
+def _raise_thread_stack():
+    """Raise ``_thread``'s default stack to ``_THREAD_STACK``, never lower it."""
+    try:
+        import _thread
+
+        previous = _thread.stack_size(_THREAD_STACK)
+    except (ImportError, AttributeError):
+        return  # a build without threads
+    if previous > _THREAD_STACK:
+        _thread.stack_size(previous)
+
+
 def start(wake):
     global _wake, _hw
     _wake = wake
     if _hw is None:
+        if _platform == "esp32":
+            _raise_thread_stack()
         last = None
         make = _HW if hasattr(_HW, "init") else _NrfTimer
         # On the main thread only: a thread's stack is smaller, and deliveries
