@@ -668,6 +668,34 @@ def _clear_midi():
         del endpoints._added[direction][:]
 
 
+def t_midi_registration_notifies_after_the_reader_can_open():
+    from midiports import endpoints
+
+    for register in (endpoints.register, endpoints.add_backend):
+        registry = Registry()
+        backend = FakeMidiBackend()
+        backend.ports = backend.ports[:1]
+        opened = []
+
+        def reopen(event, kind):
+            if event == endpointkit.AUTO:
+                opened.append((registry.last_auto(kind), endpoints.merged_in().read()))
+
+        registry.subscribe("midi.in", reopen)
+        try:
+            if register is endpoints.add_backend:
+                register(backend, registry)
+            else:
+                register(registry, backend)
+            check(opened == [(("fakemidi-midi-in:Keys", []), b"\x90\x3c\x40")],
+                  "%s makes an automatically chosen input readable in its callback: %r"
+                  % (register.__name__, opened))
+        finally:
+            for provider in registry.providers():
+                registry.unregister(provider)
+            _clear_midi()
+
+
 def t_in_process_midi():
     from midiports import endpoints
 

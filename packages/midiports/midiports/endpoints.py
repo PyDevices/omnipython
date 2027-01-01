@@ -447,42 +447,45 @@ def register(registry=None, backend=None):
     """
     if not _providers:
         registry = registry or endpointkit.registry
-        _also[IN], _also[OUT] = [], []
-        links = []
-        sessions = None
-        if backend is None and sys.platform not in ("webassembly", "emscripten"):
-            from . import rtpsessions
+        # A choice can notify readers during registration. Publish the complete
+        # provider list before they reopen their MIDI ports.
+        with registry.batch():
+            _also[IN], _also[OUT] = [], []
+            links = []
+            sessions = None
+            if backend is None and sys.platform not in ("webassembly", "emscripten"):
+                from . import rtpsessions
 
-            if rtpsessions.possible():
-                sessions = rtpsessions
-        if backend is None and _backend() is None:
-            from . import onboard
+                if rtpsessions.possible():
+                    sessions = rtpsessions
+            if backend is None and _backend() is None:
+                from . import onboard
 
-            if sys.platform not in onboard.HOSTS:
-                links = onboard.links(registry)
-                if not links:
-                    if not _backends and sessions is None:
-                        raise OSError("no MIDI on this board: no USB device, Bluetooth LE or midi_uart role")
-                    _providers[IN] = _providers[OUT] = None
-                    _sessions(registry, sessions)
-                    return None, None
-                backend = links.pop(0)
-        _providers[IN] = registry.register(HostMidi(IN, backend))
-        _providers[OUT] = registry.register(HostMidi(OUT, backend))
-        for link in links:
-            _also[IN].append(registry.register(HostMidi(IN, link)))
-            _also[OUT].append(registry.register(HostMidi(OUT, link)))
-        _sessions(registry, sessions)
-        if backend is None and sys.platform in ("webassembly", "emscripten"):
-            from . import tabs
+                if sys.platform not in onboard.HOSTS:
+                    links = onboard.links(registry)
+                    if not links:
+                        if not _backends and sessions is None:
+                            raise OSError("no MIDI on this board: no USB device, Bluetooth LE or midi_uart role")
+                        _providers[IN] = _providers[OUT] = None
+                        _sessions(registry, sessions)
+                        return None, None
+                    backend = links.pop(0)
+            _providers[IN] = registry.register(HostMidi(IN, backend))
+            _providers[OUT] = registry.register(HostMidi(OUT, backend))
+            for link in links:
+                _also[IN].append(registry.register(HostMidi(IN, link)))
+                _also[OUT].append(registry.register(HostMidi(OUT, link)))
+            _sessions(registry, sessions)
+            if backend is None and sys.platform in ("webassembly", "emscripten"):
+                from . import tabs
 
-            _also[IN].append(registry.register(HostMidi(IN, tabs)))
-            _also[OUT].append(registry.register(HostMidi(OUT, tabs)))
+                _also[IN].append(registry.register(HostMidi(IN, tabs)))
+                _also[OUT].append(registry.register(HostMidi(OUT, tabs)))
 
-            from . import webble
+                from . import webble
 
-            _also[IN].append(registry.register(HostMidi(IN, webble)))
-            _also[OUT].append(registry.register(HostMidi(OUT, webble)))
+                _also[IN].append(registry.register(HostMidi(IN, webble)))
+                _also[OUT].append(registry.register(HostMidi(OUT, webble)))
     return _providers[IN], _providers[OUT]
 
 
@@ -509,12 +512,14 @@ def add_backend(backend, registry=None):
             return found
     registry = registry or endpointkit.registry
     found = {IN: None, OUT: None}
-    for direction in getattr(backend, "DIRECTIONS", (IN, OUT)):
-        provider = registry.register(HostMidi(direction, backend))
-        _added[direction].append(provider)
-        found[direction] = provider
-    found = (found[IN], found[OUT])
-    _backends.append((backend, found))
+    # An automatic choice can reopen merged_in as soon as it is notified.
+    with registry.batch():
+        for direction in getattr(backend, "DIRECTIONS", (IN, OUT)):
+            provider = registry.register(HostMidi(direction, backend))
+            _added[direction].append(provider)
+            found[direction] = provider
+        found = (found[IN], found[OUT])
+        _backends.append((backend, found))
     return found
 
 
