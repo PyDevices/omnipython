@@ -1,3 +1,13 @@
+## v0.11.1.dev3 (2027-01-01)
+
+- endpointkit: save empty choices only when explicitly cleared (#1854)
+- Identify the Workbench Run control in the first-program guide (#1855)
+- omip: honor dependencies installed ahead of firmware (#1852)
+- endpointkit: keep saved connections through startup (#1853)
+- multimer: how many threads fit at 12 KB on an ESP32 without PSRAM (#1850)
+- endpointkit: remember a device declined with Undo after a restart (#1848)
+- USB: one install line for the HID examples; CircuitPython host in the guide (#1846)
+
 ## v0.11.1.dev2 (2027-01-01)
 
 - midiports: make new providers available before callbacks (#1844)
