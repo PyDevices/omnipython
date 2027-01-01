@@ -230,7 +230,8 @@ individually. An unknown device or a device that doesn't need pairing raises
 The JSON store has `auto` and `enabled` maps beside `selection`, all keyed by kind.
 When there are declined endpoints, a `declined` map holds their IDs by kind.
 Older stores enable their saved choices when loaded. The provider's
-retention rules apply to both maps in a file store.
+retention rules apply to both maps in a file store. A choice keeps its
+selection entry even when none of its IDs can be saved.
 
 Pass a decoded store with `selection`, `enabled`, `auto`, `declined` and `devices` to
 `set_store` to restore state from your own storage. It adds the saved

@@ -893,7 +893,11 @@ def t_store_omits_incidental_empty_choices():
         r.register(rejected)
         r.select(kind, "temporary:jack")
         with open(path) as f:
-            check(kind not in json.load(f)["selection"], "filtering an unsaved endpoint leaves no saved choice")
+            check(json.load(f)["selection"].get(kind) == [], "an explicit choice stays saved after filtering its ids")
+        restored = Registry(path)
+        restored.register(headset())
+        check(restored.chosen(kind) == [] and restored.last_auto(kind) is None,
+              "a filtered explicit choice wins over boot discovery")
 
         for late in (False, True):
             with open(path, "w") as f:

@@ -1636,8 +1636,6 @@ class Registry:
                 data["declined"] = dict(self._declined)
             for key, source in (("selection", self._chosen), ("enabled", self._enabled)):
                 data[key] = {kind: [i for i in ids if callback or _kept(by_name, i)] for kind, ids in source.items()}
-            data["selection"] = {kind: ids for kind, ids in data["selection"].items()
-                                 if ids or not self._chosen[kind]}
             saved_ticks = {i for ids in data["enabled"].values() for i in ids}
             rows = {device_id: [name, sorted(saved_ticks.intersection(ids)), transport]
                     for device_id, (name, ids, transport) in self._device_rows.items()
