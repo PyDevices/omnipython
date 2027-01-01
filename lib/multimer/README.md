@@ -61,6 +61,10 @@ _thread.stack_size(12 * 1024)
 _thread.start_new_thread(draw_loop, ())
 ```
 
+Calling `_thread.stack_size()` with no argument sets the default back to 5 KB
+as it returns it. To read it and keep it, pass the value back:
+`size = _thread.stack_size(); _thread.stack_size(size)`.
+
 **Everything else — the wake sources per host, `hold()`, `schedule()`,
 `keepalive`, `repl()` for hosts with no prompt, and the introspection — is in
 [docs/guides/timers.md](https://github.com/PyDevices/omnipython/blob/main/docs/guides/timers.md).**
