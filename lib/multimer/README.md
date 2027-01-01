@@ -46,6 +46,21 @@ Callbacks run on the main thread at a safe point on every host; the script
 can end and the timers keep firing at the prompt. Importing `multimer`
 touches nothing until the first timer is armed.
 
+### Threads on ESP32
+
+A callback on a board can run on any Python thread, on top of that thread's
+stack, and a `_thread` on ESP32 gets only 5 KB by default. So when the first
+timer is armed, multimer raises `_thread`'s default to 12 KB (a larger setting
+is left alone). A thread started before that keeps the smaller stack. If you
+start one that early, set the size yourself first:
+
+```python
+import _thread
+
+_thread.stack_size(12 * 1024)
+_thread.start_new_thread(draw_loop, ())
+```
+
 **Everything else — the wake sources per host, `hold()`, `schedule()`,
 `keepalive`, `repl()` for hosts with no prompt, and the introspection — is in
 [docs/guides/timers.md](https://github.com/PyDevices/omnipython/blob/main/docs/guides/timers.md).**

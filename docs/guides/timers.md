@@ -74,7 +74,9 @@ way.
 A callback runs on the main thread, at a safe point: between two bytecodes
 where the host can interrupt (a board, a signal, a pending call), otherwise
 at the next idle point (`sleep_ms`, `pump()`, the REPL waiting for a key, an
-`await`). It never runs on another thread and never inside a C call.
+`await`). It never runs on another thread and never inside a C call. The
+exception is a board running your own `_thread`: a callback can run on it, on
+top of its stack (see [threads on ESP32](https://github.com/PyDevices/omnipython/tree/main/lib/multimer#threads-on-esp32)).
 
 A callback never interrupts another callback. A callback that is still
 running when its next slot comes is not re-entered; the slot is skipped and

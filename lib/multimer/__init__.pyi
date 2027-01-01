@@ -147,7 +147,12 @@ def ticks_us() -> int:
     """A wrapping microsecond tick counter."""
 
 def every(ms: float, callback: Callable[[Timer], Any], *, name: str | None = None) -> Timer:
-    """A periodic `Timer` firing `callback(timer)` every `ms`."""
+    """A periodic `Timer` firing `callback(timer)` every `ms`.
+
+    On ESP32 the first timer raises `_thread`'s default stack to 12 KB. A
+    thread started before it keeps 5 KB, too little for a callback that lands
+    on it: call `_thread.stack_size(12 * 1024)` before starting that thread.
+    """
 
 def after(ms: float, callback: Callable[[Timer], Any], *, name: str | None = None) -> Timer:
     """A one-shot `Timer` firing `callback(timer)` once, after `ms`."""
