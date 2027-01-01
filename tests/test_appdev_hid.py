@@ -190,8 +190,8 @@ class _Endpoint:
 
 class _Registry:
     def __init__(self):
-        self.listed = {"keys": [], "pointer": []}
-        self.chosen = {"keys": [], "pointer": []}
+        self.listed = {"keys": [], "pointer": [], "gamepad": []}
+        self.chosen = {"keys": [], "pointer": [], "gamepad": []}
         self.listeners = []
         self.polls = 0
 
@@ -290,6 +290,9 @@ class FollowerTest(unittest.TestCase):
         usbdev = types.ModuleType("usbdev")
         host = types.ModuleType("usbdev.host")
         host.hid, host.endpoints = self.hid, self.endpoints
+        host.hid_generic = types.SimpleNamespace(
+            Gamepad=lambda dev, interface: _HidDevice(dev, "gamepad", interface),
+            BUTTON_DOWN=6, BUTTON_UP=7, AXIS=8, HAT=9)
         usbdev.host = host
         patches.append(mock.patch.dict(sys.modules, {"usb": usb, "usbdev": usbdev, "usbdev.host": host}))
         for p in patches:
@@ -323,6 +326,69 @@ class FollowerTest(unittest.TestCase):
         self.assertEqual(self.reg.polls, 1, "the first look lists what was plugged in before")
         self.follower._look()
         self.assertEqual(self.reg.polls, 1, "no plug, no poll")
+
+    def test_usb_pad_events_reach_the_app_and_face_buttons_click(self):
+        events = inputevents
+        heard = []
+        self.app.on([events.JOYDEVICEADDED, events.JOYDEVICEREMOVED], heard.append)
+        ep = self.plug("pad", "gamepad", (8, 0x10030, 0.5), (9, 0, 1), (6, 4, 0), (7, 4, 0))
+        pad = self.follower.open["pad"][0]
+        pad.scaled = lambda usage: 0.5
+        self.assertEqual(len(ep.dev.queue), 4, "the one-second look does not read the pad")
+        with mock.patch.object(appdev_hid.multimer, "ticks_ms", side_effect=[100, 180]):
+            added, axis, hat, down, up, click, release = self.app.poll()
+            (motion,) = self.app.poll()
+        self.assertEqual(_types([added, axis, hat, down, up, click, release, motion]), [
+            events.JOYDEVICEADDED, events.JOYAXISMOTION, events.JOYHATMOTION,
+            events.JOYBUTTONDOWN, events.JOYBUTTONUP, events.MOUSEBUTTONDOWN,
+            events.MOUSEBUTTONUP, events.MOUSEMOTION,
+        ])
+        self.assertEqual((axis.axis, axis.value, hat.hat, hat.value), (0, 0.5, 0, (1, 1)))
+        self.assertEqual((down.button, up.button, click.button, release.button), (3, 3, 1, 1))
+        self.assertEqual(motion.rel, (30, -25), "40 ms cap and diagonal hat, clipped at the top")
+        self.pull(ep)
+        (removed,) = self.app.poll()
+        self.assertEqual(heard, [added, removed])
+        self.assertEqual(removed.type, events.JOYDEVICEREMOVED)
+        self.assertTrue(all(e.instance_id == added.instance_id for e in (axis, hat, down, up, removed)))
+        self.assertTrue(pad.closed)
+
+    def test_bluetooth_pad_can_send_only_joy_events(self):
+        self.app.gamepad_pointer = False
+        pad = types.SimpleNamespace(axes={0x10031: -0.6}, hats={0: 3}, buttons={1})
+        bthid = types.ModuleType("bthid")
+        bthid.registered = lambda: True
+        link = types.SimpleNamespace(chosen={})
+        bthid.links = lambda: [link]
+        bthid.pad = mock.Mock(return_value=pad)
+        events = inputevents
+        with mock.patch.dict(sys.modules, {"endpointkit.providers.bthid": bthid}):
+            self.follower._look()
+            self.assertEqual(self.app.poll(), [])
+            bthid.pad.assert_not_called()
+            link.chosen["gamepad"] = ["bt"]
+            self.follower.update()
+            added, axis, hat, down = self.app.poll()
+            self.assertEqual(self.app.devices, [])
+            pad.buttons.clear()
+            (up,) = self.app.poll()
+            bthid.pad.return_value = None
+            (removed,) = self.app.poll()
+        self.assertEqual(_types([added, axis, hat, down, up, removed]), [
+            events.JOYDEVICEADDED, events.JOYAXISMOTION, events.JOYHATMOTION,
+            events.JOYBUTTONDOWN, events.JOYBUTTONUP, events.JOYDEVICEREMOVED,
+        ])
+        self.assertEqual((axis.axis, axis.value, hat.value, down.button), (1, -0.6, (1, -1), 0))
+        self.assertEqual(added.instance_id, removed.instance_id)
+
+    def test_auto_off_follows_only_chosen_usb_devices_of_each_kind(self):
+        self.reg.auto = lambda kind: False
+        for kind in ("keys", "pointer", "gamepad"):
+            ep = self.plug(kind, kind)
+            self.assertNotIn(kind, self.follower.open)
+            self.reg.chosen[kind] = [ep]
+            self.follower.update()
+            self.assertIn(kind, self.follower.open)
 
     def test_a_mouse_comes_and_goes(self):
         ep = self.plug("m", "pointer", (5, 0x01, 3, 4, 0), (5, 0x00, 0, 0, 0))
@@ -497,6 +563,17 @@ class FirstLookDuringAnImportTest(unittest.TestCase):
     def tearDown(self):
         if App.current() is not None:
             App.current()._perform_teardown()
+
+    def test_plug_and_play_off_does_not_start_or_follow(self):
+        with mock.patch.object(appdev_hid.boarddev, "env_int", return_value=0), \
+                mock.patch.object(appdev_hid, "_register_usb") as register:
+            follower = appdev_hid.Follower(self.app, registry=_Registry())
+            self.addCleanup(follower.close)
+            follower._look()
+            follower.update()
+        register.assert_not_called()
+        self.assertIsNone(follower._timer)
+        self.assertEqual(self.app.devices, [])
 
     def test_the_first_look_follows_the_port(self):
         follower = appdev_hid.Follower(self.app, registry=_Registry(), look_ms=100000)

@@ -131,7 +131,9 @@ Register devices with `app.register(dev)` or the constructor helpers
 (`appdev.App(..., touch_read=...)`, `app.add_keypad(read=...)`, etc.).
 `app.on_device(callback)` calls `callback(dev, added)` as one comes or goes.
 
-### Mice and keyboards on a board
+(mice-and-keyboards-on-a-board)=
+
+### Mice, keyboards and gamepads on a board
 
 On a board, an `App` made from a board config follows the mice and keyboards
 plugged into its USB host port, and the Bluetooth ones chosen
@@ -141,6 +143,17 @@ gets touch, and `appdev.lvgl` gives LVGL a pointer with a cursor and a
 keypad. Pull the last one out and the device goes again. You write nothing for
 this: `appdev.hid` does it, and `app.hid.mouse` and `app.hid.keyboard` are the
 devices it adds.
+
+Gamepads send `JOYDEVICEADDED`, `JOYDEVICEREMOVED`, `JOYAXISMOTION`,
+`JOYHATMOTION` and `JOYBUTTONDOWN`/`JOYBUTTONUP`. Use `instance_id` to track
+each pad until it disconnects. Buttons, axes and hats are numbered from zero,
+and a hat's y value is positive for up. The left stick or first hat moves the
+pointer, and any of the first four buttons left-clicks. Set
+`app.gamepad_pointer = False` to use the joystick events alone.
+
+Choose devices to follow in each of the three input kinds. With automatic
+following on and no choice for a kind, the App uses every USB input of that
+kind. Set `PLUG_AND_PLAY = 0` in `settings.toml` to turn off the follower.
 
 The host port is followed on an ESP32-P4, an ESP32-S31 and the Arduino GIGA,
 whose host has a port of its own, and on any board where something already

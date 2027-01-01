@@ -29,6 +29,8 @@ JOYBALLMOTION = const(0x601)
 JOYHATMOTION = const(0x602)
 JOYBUTTONDOWN = const(0x603)
 JOYBUTTONUP = const(0x604)
+JOYDEVICEADDED = const(0x605)
+JOYDEVICEREMOVED = const(0x606)
 # SDL2 touch-finger events (SDL_FINGERDOWN/UP/MOTION).
 FINGERDOWN = const(0x700)
 FINGERUP = const(0x701)
@@ -65,6 +67,8 @@ JoyButtonUp = namedtuple("JoyButtonUp", "type instance_id button")  # noqa: PYI0
 JoyButtonDown = namedtuple("JoyButtonDown", "type instance_id button")  # noqa: PYI024
 JoyHatMotion = namedtuple("JoyHatMotion", "type instance_id hat value")  # noqa: PYI024
 JoyBallMotion = namedtuple("JoyBallMotion", "type instance_id ball rel")  # noqa: PYI024
+JoyDeviceAdded = namedtuple("JoyDeviceAdded", "type device_index instance_id")  # noqa: PYI024
+JoyDeviceRemoved = namedtuple("JoyDeviceRemoved", "type instance_id")  # noqa: PYI024
 Finger = namedtuple("Finger", "type pos finger_id window")  # noqa: PYI024
 
 

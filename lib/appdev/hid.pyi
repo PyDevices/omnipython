@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Mice and keyboards on a board's USB host port and over Bluetooth, as appdev devices."""
+"""Follow USB and Bluetooth mice, keyboards and gamepads on a board."""
 
 from typing import Any
 
@@ -19,7 +19,7 @@ def follow(app: App) -> Follower | None: ...
 def follower() -> Follower | None: ...
 
 class Follower:
-    """Adds a `Mouse` and a `Keyboard` to an App while mice and keyboards are in use."""
+    """Add active mice, keyboards and gamepads to an App."""
 
     app: App | None
     registry: Any

@@ -775,6 +775,7 @@ class event_loop:
             self.max_yield_ms = int(max_yield_ms)
 
         self.refresh_cb = refresh_cb
+        self._input_pump = None
         self.exception_sink = exception_sink if exception_sink else self.default_exception_sink
         # Start paused; ``enable()`` arms the timer. Nothing may run LVGL
         # before the draw buffers exist (on an ESP32-P4 even a no-op callback
@@ -839,6 +840,10 @@ class event_loop:
         _lv_pass_depth += 1
         try:
             if _LV_NESTING is None or _LV_NESTING.value == 0:
+                if self._input_pump is not None:
+                    self._input_pump()
+                    if self._pause or _lv_deinit_pending:
+                        return None
                 nxt = lv.timer_handler()
                 if self.refresh_cb:
                     self.refresh_cb()
@@ -990,6 +995,9 @@ def _wire():
         app.on_device(_device_changed)
         if loop_inst is None:
             loop_inst = event_loop(period_ms=LVGL_PERIOD_MS)
+        # LVGL reads mice and keyboards itself while it owns input polling.
+        # Pump gamepads before their mouse is read in this same pass.
+        loop_inst._input_pump = app._poll_hid if getattr(app, "hid", None) is not None else None
         _ensure_host_pump()
     finally:
         if loop_inst is not None:

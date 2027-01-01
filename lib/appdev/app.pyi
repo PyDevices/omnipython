@@ -72,6 +72,7 @@ class App:
     encoder_dev: Encoder | None
     joystick_dev: Joystick | None
     hid: Follower | None
+    gamepad_pointer: bool
     # board_config is a module or object whose attributes (display_drv, host_read,
     # touch_read, keypad_read, encoder_read, joystick_driver, ...) are all optional;
     # displays are duck-typed drivers (show, quit, needs_refresh and the like).

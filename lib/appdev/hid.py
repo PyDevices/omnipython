@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Brad Barnett
 #
 # SPDX-License-Identifier: MIT
-"""Mice and keyboards on a board's USB host port and over Bluetooth, as appdev devices.
+"""Follow USB and Bluetooth mice, keyboards and gamepads on a board.
 
 An `App <appdev.App>` made from a board config follows them for you: plug a
 mouse or a keyboard into the host port, or choose a Bluetooth one, and the
@@ -13,16 +13,20 @@ the device goes again.
 
 Every mouse in use moves the one `Mouse`, and every keyboard types on the
 one `Keyboard`. The ones in use are those chosen under endpointkit's
-``pointer`` and ``keys`` kinds, or, while none is chosen, every one
-plugged into the host port. A Bluetooth one is read while it's chosen,
+``pointer`` and ``keys`` kinds, or every one plugged into the host port
+when automatic following is on and none is chosen. A Bluetooth one is read while it's chosen,
 once ``endpointkit.providers.bthid`` is registered (applibs.app's Shell registers it, with the devices
 paired before).
+
+Gamepads send joystick events, and also move and click the mouse while
+``App.gamepad_pointer`` is True. USB devices are followed automatically
+while none is chosen and the kind's automatic selection is on.
 
 The host port is followed on boards in `USB_HOST_APART` or on a board
 whose host something has already started. If a USB host is using the same
 controller, startup waits and tries again on the next look. Finding a
 device is a look at the host's plug counters once a second, and nothing is
-read until a mouse or keyboard is in use. A computer's mouse and keyboard
+read until an input is in use. A computer's mouse and keyboard
 come through its window (``HOST``) instead, and nothing here runs there.
 """
 
@@ -34,9 +38,9 @@ import sys
 import inputevents
 import multimer
 
-from .devices import Keyboard, Mouse
+from .devices import Keyboard, Mouse, _HidPad
 
-#: How often to look for a mouse or keyboard plugged in, pulled out or chosen, in ms.
+#: How often to look for an input plugged in, pulled out or chosen, in ms.
 LOOK_MS = 1000
 
 #: Chips eligible for automatic USB host startup and whether to use full speed.
@@ -51,6 +55,7 @@ _ENODEV = getattr(errno, "ENODEV", 19)
 _LED_CAPS = 0x02  # in a HID keyboard's LED output report
 # Event button numbers (1 left, 2 middle, 3 right) as HID report bits.
 _BUTTON_BITS = {1: 0x01, 2: 0x04, 3: 0x02}
+_KINDS = ("keys", "pointer", "gamepad")
 
 _follower = []
 
@@ -149,7 +154,7 @@ def usb_registered(registry):
 
 
 def follow(app):
-    """Follow the board's mice and keyboards for *app*: the one `Follower`,
+    """Follow the board's HID inputs for *app*: the one `Follower`,
     made the first time and handed to each App after. None on a computer
     or in a browser."""
     if not on_board():
@@ -167,7 +172,7 @@ def follower():
 
 
 class Follower:
-    """Adds a `Mouse` and a `Keyboard` to an App while mice and keyboards are in use.
+    """Add active mice, keyboards and gamepads to an App.
 
     Args:
         app (appdev.App): the App the devices are registered with.
@@ -188,7 +193,13 @@ class Follower:
         self._gone = {}  # endpoint id -> the usb.core.Device that went away under it
         self._usb = False
         self._core = self._endpoints = self._hid = None
-        self._bthid = None
+        self._bthid = self._generic = None
+        self._bt_kinds = ()
+        self._pads = {}
+        self._pad_events = []
+        self._next_pad = -1
+        self._pad_click = self._usb_buttons = 0
+        self._pointer_at = None
         self._counters = None
         self._bt_buttons = 0
         self._listening = self._changed  # kept: endpointkit unsubscribes by identity
@@ -196,8 +207,11 @@ class Follower:
         self._timer = None
         self._later = None
         self._waiting = False  # an update is due on self._later
+        self._enabled = boarddev.env_int("PLUG_AND_PLAY", 1) != 0
         self._started = False
         self.bind(app)
+        if not self._enabled:
+            return
         # The host port starts at the first look, not here: the App's first
         # frame doesn't wait for it. What that look runs is imported here,
         # though: on a board the look is a scheduled callback, which can run
@@ -226,6 +240,14 @@ class Follower:
         """Register the devices in use with *app* instead of the App before
         it; None leaves them with no App until the next one."""
         old = self.app
+        if old is not app:
+            for ep_id in list(self._pads):
+                if ep_id is not None:
+                    self._close(ep_id)
+            self._pads.clear()
+            self._pad_events.clear()
+            self._sync_click()
+            self._pointer_at = None
         for dev in (self.mouse, self.keyboard):
             if dev is not None and old is not None and dev in old.devices:
                 old.unregister(dev)
@@ -243,8 +265,8 @@ class Follower:
     def _subscribe(self):
         if not self._subscribed:
             reg = self._reg()
-            reg.subscribe("keys", self._listening)
-            reg.subscribe("pointer", self._listening)
+            for kind in _KINDS:
+                reg.subscribe(kind, self._listening)
             self._subscribed = True
 
     def _changed(self, event, kind):
@@ -261,6 +283,8 @@ class Follower:
         self.update()
 
     def _look(self, timer=None):
+        if not self._enabled:
+            return
         if not self._started:
             self._start()
         if self._bthid is None:
@@ -280,39 +304,58 @@ class Follower:
             self._counters = counters
         # The registry's poll lists a USB device that came or went, and keeps
         # a chosen Bluetooth one connected.
-        if moved or self._bt_in_use("keys") or self._bt_in_use("pointer"):
+        if moved or self._bt_kinds:
             self._reg().poll()
-        if self._gone or moved:
+        if moved:
             self.update()
 
     # -- what's in use ----------------------------------------------------------
 
     def usb_in_use(self, kind):
-        """The *kind* endpoints on the host port in use (``keys`` or ``pointer``):
-        the chosen ones, or every one plugged in while nothing is chosen."""
+        """The USB endpoints chosen for *kind*, or every one plugged in
+        while none is chosen and the kind allows automatic following."""
         if not self._usb:
             return []
         reg = self._reg()
-        found = reg.selected(kind) if reg.selection(kind) else reg.endpoints(kind)
+        auto = getattr(reg, "auto", None)
+        if reg.selection(kind) or (auto is not None and not auto(kind)):
+            found = reg.selected(kind)
+        else:
+            found = reg.endpoints(kind)
         return [ep for ep in found if self._endpoints.device(ep) is not None]
 
     def _bt_in_use(self, kind):
-        bthid = self._bthid
-        return bthid is not None and any(link.chosen.get(kind) for link in bthid.links())
+        return kind in self._bt_kinds
 
     def update(self):
-        """Open the USB mice and keyboards that came into use, close the ones
-        that left, and add or remove the App's `Mouse` and `Keyboard` to match."""
+        """Open and close USB inputs and update the App's devices to match."""
+        if not self._enabled:
+            return
         if self._usb:
             self._update_usb()
-        kinds = [k for _, k in self.open.values()]
-        self.mouse = self._fit(self.mouse, "pointer" in kinds or self._bt_in_use("pointer"), self._make_mouse)
-        self.keyboard = self._fit(self.keyboard, "keys" in kinds or self._bt_in_use("keys"), self._make_keyboard)
+        bthid = self._bthid
+        if bthid is not None:
+            links = bthid.links()
+            self._bt_kinds = tuple(kind for kind in _KINDS if any(link.chosen.get(kind) for link in links))
+        self._fit_mouse()
+        self.keyboard = self._fit(self.keyboard, self._in_use("keys"), self._make_keyboard)
+
+    def _in_use(self, kind):
+        return self._bt_in_use(kind) or any(k == kind for _, k in self.open.values())
+
+    def _fit_mouse(self):
+        self._sync_click()
+        pointer = self._pads and self.app is not None and self.app.gamepad_pointer
+        if not pointer:
+            self._pointer_at = None
+        self.mouse = self._fit(self.mouse, pointer or self._in_use("pointer"), self._make_mouse)
 
     def _update_usb(self):
         hid = self._hid
         want = {}
-        for kind in ("keys", "pointer"):
+        for kind in _KINDS:
+            if kind == "gamepad" and self.app is None:
+                continue
             for ep in self.usb_in_use(kind):
                 want[ep.id] = (ep, kind)
         for ep_id in list(self._gone):
@@ -328,9 +371,19 @@ class Follower:
             if ep_id in self.open or ep_id in self._gone:
                 continue
             dev = self._endpoints.device(ep)
-            protocol = hid.MOUSE if kind == "pointer" else hid.KEYBOARD
+            interface = self._endpoints.interface(ep)
             try:
-                self.open[ep_id] = (hid.Device(dev, protocol, interface=self._endpoints.interface(ep)), kind)
+                if kind == "gamepad":
+                    if self._generic is None:
+                        from usbdev.host import hid_generic
+
+                        self._generic = hid_generic
+                    device = self._generic.Gamepad(dev, interface=interface)
+                    self._add_pad(ep_id, device)
+                else:
+                    protocol = hid.MOUSE if kind == "pointer" else hid.KEYBOARD
+                    device = hid.Device(dev, protocol, interface=interface)
+                self.open[ep_id] = (device, kind)
             except OSError as e:  # usb.core's USBError, or the host's own for a device gone
                 if e.errno != _ENODEV:
                     boarddev.log("appdev.hid", "%s won't start." % ep.label, e)
@@ -361,6 +414,72 @@ class Follower:
     def _make_keyboard(self):
         return Keyboard(read=self._read_keyboards, on_caps=self._caps)
 
+    def _add_pad(self, ep_id, source):
+        pad = _HidPad(source, self._next_pad)
+        self._next_pad -= 1
+        self._pad_events.append(inputevents.JoyDeviceAdded(
+            inputevents.JOYDEVICEADDED, len(self._pads), pad.instance_id))
+        self._pads[ep_id] = pad
+        return pad
+
+    def _remove_pad(self, ep_id):
+        pad = self._pads.pop(ep_id)
+        self._pad_events.append(inputevents.JoyDeviceRemoved(inputevents.JOYDEVICEREMOVED, pad.instance_id))
+
+    def _poll_pads(self):
+        if not (self._pads or self._pad_events or self._bt_in_use("gamepad")):
+            return None
+        if self._bt_in_use("gamepad"):
+            source = self._bthid.pad()
+        else:
+            source = None
+        bt = self._pads.get(None)
+        if source is not (bt.source if bt is not None else None):
+            if bt is not None:
+                self._remove_pad(None)
+            bt = self._add_pad(None, source) if source is not None else None
+            self._fit_mouse()
+        if bt is not None:
+            bt.snapshot(self._pad_events)
+        if self._pads:
+            for ep_id in list(self._pads):
+                if ep_id is not None:
+                    self._read_pad(ep_id)
+            self._sync_click()
+        events, self._pad_events = self._pad_events, []
+        return events
+
+    def _read_pad(self, ep_id):
+        pad = self._pads.get(ep_id)
+        if pad is None:
+            return
+        generic = self._generic
+        try:
+            # Read at most a batch so a busy pad leaves time for the rest of the App.
+            for _ in range(32):
+                event = pad.source.read(-1)
+                if event is None:
+                    break
+                kind, index, value = event
+                if kind == generic.AXIS:
+                    pad.axis(index, pad.source.scaled(index), self._pad_events)
+                elif kind == generic.HAT:
+                    pad.hat(index, value, self._pad_events)
+                else:
+                    pad.button(index, kind == generic.BUTTON_DOWN, self._pad_events)
+                    self._sync_click()
+        except OSError as e:
+            self._usb_lost(ep_id, pad.source, e)
+
+    def _sync_click(self):
+        click = 0
+        if self._pads and self.app is not None and self.app.gamepad_pointer:
+            click = int(any(pad.clicking() for pad in self._pads.values()))
+        if click != self._pad_click:
+            self._pad_click = click
+            if self.mouse is not None:
+                self.mouse.feed(self._usb_buttons | self._bt_buttons | click)
+
     # -- reading ------------------------------------------------------------------
 
     def _read_usb(self, kind, take):
@@ -375,14 +494,19 @@ class Follower:
                         break
                     take(ev)
             except OSError as e:  # usb.core's USBError, or the host's own for a device gone
-                self._gone[ep_id] = dev.dev
-                self._close(ep_id)
-                if e.errno != _ENODEV:
-                    boarddev.log("appdev.hid", "The USB %s stopped." % ("mouse" if kind == "pointer" else "keyboard"), e)
+                self._usb_lost(ep_id, dev, e)
+
+    def _usb_lost(self, ep_id, dev, error):
+        self._gone[ep_id] = dev.dev
+        self._close(ep_id)
+        self._changed(None, None)
+        if error.errno != _ENODEV:
+            boarddev.log("appdev.hid", "The USB input stopped.", error)
 
     def _take_mouse(self, ev):
         if ev[0] == self._hid.MOUSE_EVENT:
-            self.mouse.feed(ev[1], ev[2], ev[3], ev[4])
+            self._usb_buttons = ev[1]
+            self.mouse.feed(self._usb_buttons | self._bt_buttons | self._pad_click, ev[2], ev[3], ev[4])
 
     def _take_key(self, ev):
         hid = self._hid
@@ -397,16 +521,28 @@ class Follower:
             for e in self._bthid.read("pointer"):
                 t = e.type
                 if t == inputevents.MOUSEMOTION:
-                    mouse.feed(self._bt_buttons, e.rel[0], e.rel[1])
+                    mouse.feed(self._usb_buttons | self._bt_buttons | self._pad_click, e.rel[0], e.rel[1])
                 elif t == inputevents.MOUSEBUTTONDOWN or t == inputevents.MOUSEBUTTONUP:
                     bit = _BUTTON_BITS.get(e.button, 0)
                     if t == inputevents.MOUSEBUTTONDOWN:
                         self._bt_buttons |= bit
                     else:
                         self._bt_buttons &= ~bit
-                    mouse.feed(self._bt_buttons)
+                    mouse.feed(self._usb_buttons | self._bt_buttons | self._pad_click)
                 elif t == inputevents.MOUSEWHEEL and e.y:
-                    mouse.feed(self._bt_buttons, 0, 0, e.y)
+                    mouse.feed(self._usb_buttons | self._bt_buttons | self._pad_click, 0, 0, e.y)
+
+        if self._pads and self.app is not None and self.app.gamepad_pointer:
+            now = multimer.ticks_ms()
+            previous = self._pointer_at
+            self._pointer_at = now
+            elapsed = min(40, multimer.ticks_diff(now, previous)) if previous is not None else 0
+            if elapsed:
+                for pad in self._pads.values():
+                    x, y = pad.pointer()
+                    if x or y:
+                        self.mouse.feed(self._usb_buttons | self._bt_buttons | self._pad_click,
+                                        round(0.75 * elapsed * x), round(0.75 * elapsed * y))
 
     def _read_keyboards(self):
         if self.open:
@@ -426,16 +562,19 @@ class Follower:
 
     def _close(self, ep_id):
         dev, kind = self.open.pop(ep_id)
-        if kind == "pointer" and self.mouse is not None and self.mouse.buttons:
-            self.mouse.feed(0)  # let go of what a mouse pulled out mid-press held
+        if kind == "gamepad":
+            self._remove_pad(ep_id)
+            self._sync_click()
+        elif kind == "pointer" and self.mouse is not None:
+            self._usb_buttons = 0
+            self.mouse.feed(self._bt_buttons | self._pad_click)
         try:
             dev.close()
         except OSError:
             pass  # a device pulled out has nothing to release
 
     def close(self):
-        """Stop following: close every USB mouse and keyboard, take the
-        devices off the App, and stop the look."""
+        """Stop following: close every USB input and take the devices off the App."""
         for timer in (self._timer, self._later):
             if timer is not None:
                 timer.deinit()
@@ -446,9 +585,9 @@ class Follower:
             self._subscribed = False
         for ep_id in list(self.open):
             self._close(ep_id)
+        self._enabled = False
+        self._bt_kinds = ()
+        self.bind(None)
         self._gone.clear()
-        for dev in (self.mouse, self.keyboard):
-            if dev is not None and self.app is not None and dev in self.app.devices:
-                self.app.unregister(dev)
         if _follower and _follower[0] is self:
             _follower.clear()
