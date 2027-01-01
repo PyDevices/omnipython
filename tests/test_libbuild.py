@@ -23,6 +23,7 @@ import tempfile
 import tomllib
 import unittest
 from contextlib import redirect_stdout
+from dataclasses import replace
 from graphlib import TopologicalSorter
 from io import StringIO
 from unittest import mock
@@ -97,14 +98,23 @@ class BuiltRepository(unittest.TestCase):
         mpy_cross.write_text(FAKE_MPY_CROSS, encoding="utf-8")
         mpy_cross.chmod(mpy_cross.stat().st_mode | stat.S_IEXEC)
         lock = json.loads((ROOT / "lib-lock.json").read_text(encoding="utf-8"))
-        lock["pinned"] = {"pygraphics": {
-            "repository": "test/pygraphics", "ref": "v1.0.0", "description": "Graphics",
+        pins = lock["pinned"]
+        stock_pins = ("pygraphics", "pngio")
+        lock["pinned"] = {
+            name: {
+                "repository": f"test/{name}", "ref": "v1.0.0", "description": pins[name]["description"],
+                **{key: pins[name][key] for key in ("deps", "requires", "exec_heap") if key in pins[name]},
+            }
+            for name in stock_pins
+        }
+        lock["pinned"]["applibs"] = {
+            "repository": "test/apps", "ref": "v1.0.0", "description": "Apps libraries", "bundle": True,
             "requires": ["sys.platform"], "exec_heap": 4096,
-        }}
-        lock["pinned"]["applibs"] = {"repository": "test/apps", "ref": "v1.0.0", "description": "Apps libraries", "bundle": True}
-        graphics = cls.scratch / "graphics" / "lib" / "pygraphics"
-        graphics.mkdir(parents=True)
-        (graphics / "__init__.py").write_text("", encoding="utf-8")
+        }
+        for name in stock_pins:
+            package = cls.scratch / name / "lib" / name
+            package.mkdir(parents=True)
+            (package / "__init__.py").write_text("", encoding="utf-8")
         chat = cls.scratch / "apps" / "lib" / "chatclient"
         chat.mkdir(parents=True)
         (chat / "__init__.py").write_text('"""Chat client."""\n', encoding="utf-8")
@@ -112,14 +122,17 @@ class BuiltRepository(unittest.TestCase):
         lock_dir = cls.scratch / "lock"
         lock_dir.mkdir()
         (lock_dir / "lib-lock.json").write_text(json.dumps(lock), encoding="utf-8")
+        cls.sources = ["--source", f"applibs={cls.scratch / 'apps'}"]
+        for name in stock_pins:
+            cls.sources.extend(("--source", f"{name}={cls.scratch / name}"))
         cls.out = cls.scratch / "out"
         cls.version = "9.8.7.dev6"
         # Given out of order: the channels come out by major all the same.
         cp_crosses = [arg for major in (11, 10) for arg in ("--cp-mpy-cross", str(fake_cp_mpy_cross(cls.scratch, major)))]
         with redirect_stdout(StringIO()) as cls.report:
             status = libbuild.main(
-                ["build", "--out", str(cls.out), "--version", cls.version, "--lock", str(lock_dir), "--source", f"pygraphics={cls.scratch / 'graphics'}", "--source", f"applibs={cls.scratch / 'apps'}", "--mpy-cross", str(mpy_cross), *cp_crosses]
-                + ["--base-url", "http://example.invalid/lib"]
+                ["build", "--out", str(cls.out), "--version", cls.version, "--lock", str(lock_dir),
+                 *cls.sources, "--mpy-cross", str(mpy_cross), *cp_crosses, "--base-url", "http://example.invalid/lib"]
             )
         assert status == 0, cls.report.getvalue()
         cls.index = json.loads((cls.out / "index" / "index.json").read_text(encoding="utf-8"))
@@ -137,7 +150,7 @@ class BuiltRepository(unittest.TestCase):
             return self.drivers[name].version
         if name in self.boards:
             return libbuild.read_manifest("omnipython-lib", self.out / "library", name, None)._metadata[0]["version"]
-        return "1.0.0" if name in ("pygraphics", "applibs", "chatclient") else _folder_version(name) if name in INDEPENDENT_PACKAGES else self.version
+        return "1.0.0" if name in ("pygraphics", "pngio", "applibs", "chatclient") else _folder_version(name) if name in INDEPENDENT_PACKAGES else self.version
 
     def cp_configs(self):
         return {p["name"] for p in self.everything["packages"] if p.get("interpreter") == "circuitpython"}
@@ -150,6 +163,19 @@ class BuiltRepository(unittest.TestCase):
 
     def paths(self, name, kind="py"):
         return [path for path, _ in self.package(name, kind)["hashes"]]
+
+    def test_the_stock_install_tree_has_no_firmware_requirements(self):
+        for channel in ("py", "6", *CP_CHANNELS):
+            with self.subTest(channel=channel):
+                pending = ["omnipython-stock"]
+                seen = set()
+                for name in pending:
+                    if name in seen:
+                        continue
+                    seen.add(name)
+                    body = self.package(name, channel)
+                    self.assertNotIn("requires", body, name)
+                    pending.extend(dep for dep, _ in body.get("deps", ()))
 
     def test_stock_channels_include_only_their_interpreter_files(self):
         name = "omnipython-stock"
@@ -274,7 +300,7 @@ for name in names:
 
     def test_every_package_this_repository_publishes_is_in_the_index(self):
         split = _split()
-        expected = {"omnipython", "omnipython-desktop", "pygraphics", "applibs", "chatclient", "omnipython-stock"}
+        expected = {"omnipython", "omnipython-desktop", "pygraphics", "pngio", "applibs", "chatclient", "omnipython-stock"}
         expected.update(libbuild.family_names(ROOT, split))
         expected.update(name for name, section in split.items() if section.get("top-level"))
         expected.update(name + "-desktop" for name, section in split.items() if section.get("top-level") and section.get("host-only"))
@@ -458,7 +484,7 @@ for name in names:
         self.assertIn("displaydev/auto.py", device)
 
     def test_desktop_brings_omnipython_with_it(self):
-        families = set(libbuild.family_names(ROOT, _split())) - libbuild.UMBRELLA_ALIASES - {"bledev"}
+        families = set(libbuild.family_names(ROOT, _split())) - libbuild.UMBRELLA_ALIASES - {"bledev", "canio"}
         self.assertEqual(set(self.deps("omnipython-desktop")), families | {"omnipython", "midiports-desktop", "endpointkit"})
 
     def test_the_index_marks_desktop_only_packages_on_every_channel(self):
@@ -471,9 +497,33 @@ for name in names:
     def test_firmware_and_heap_metadata_from_the_pin_reaches_every_channel(self):
         for channel in ("py", "6", *CP_CHANNELS):
             with self.subTest(channel=channel):
-                body = self.package("pygraphics", channel)
+                body = self.package("applibs", channel)
                 self.assertEqual(body["requires"], ["sys.platform"])
                 self.assertEqual(body["exec_heap"], 4096)
+
+    def test_firmware_requirements_reach_the_portable_and_compiled_index(self):
+        hosts = (
+            "usbdev-host-audio", "usbdev-host-cdc", "usbdev-host-dfu", "usbdev-host-endpoints",
+            "usbdev-host-hid", "usbdev-host-msc", "usbdev-host-mtp", "usbdev-host-net", "usbdev-host-video",
+        )
+        expected = {
+            "canio": ["machine.CAN"],
+            "camera_sensors": ["cameraio"],
+            "imx219": ["cameraio"],
+            **dict.fromkeys(("usb-core", *hosts), ["_usbhost"]),
+        }
+        names = {entry["name"] for entry in self.everything["packages"]}
+        self.assertEqual({name for name in names if name.startswith("usbdev-host-")}, set(hosts))
+        devices = [name for name in names if name.startswith("usbdev-device-")]
+        for channel in ("py", "6", *CP_CHANNELS):
+            for name, requires in expected.items():
+                with self.subTest(channel=channel, name=name):
+                    self.assertEqual(self.package(name, channel)["requires"], requires)
+            for name in ("appdev", "omnipython-stock", "usb_hid", *devices):
+                with self.subTest(channel=channel, name=name):
+                    self.assertNotIn("requires", self.package(name, channel))
+                    self.assertNotIn("exec_heap", self.package(name, channel))
+        self.assertIn("appdev/lvgl.py", self.paths("appdev"))
 
     def test_standalone_index_deps_do_not_freeze_pygraphics(self):
         for name in ("vtterm", "pdwidgets"):
@@ -581,7 +631,8 @@ for name in names:
         lock_dir = self.scratch / "lock"
         out = self.scratch / "tree-only"
         with redirect_stdout(StringIO()), mock.patch.dict(os.environ, {"PATH": "", "MPY_CROSS": ""}):
-            status = libbuild.main(["build", "--tree-only", "--out", str(out), "--version", self.version, "--lock", str(lock_dir), "--source", f"pygraphics={self.scratch / 'graphics'}", "--source", f"applibs={self.scratch / 'apps'}"])
+            status = libbuild.main(["build", "--tree-only", "--out", str(out), "--version", self.version,
+                                    "--lock", str(lock_dir), *self.sources])
         self.assertEqual(status, 0)
         self.assertFalse((out / "index").exists())
         self.assertEqual(
@@ -1179,6 +1230,22 @@ class Bundle(unittest.TestCase):
         bundle = json.loads((out / "package" / "6" / "all" / "latest.json").read_text())
         self.assertEqual(bundle["hashes"], [])
         self.assertEqual(bundle["deps"], [["one", "1.2.3"], ["three", "1.2.3"], ["two", "1.2.3"]])
+
+    def test_apps_and_their_libraries_declare_their_firmware_requirements(self):
+        pin = libbuild.read_lock(ROOT).pinned["applibs"]
+        fixture = replace(self.with_apps(), app_requirements=pin.app_requirements,
+                          member_requirements=pin.member_requirements)
+        for name in ("applibs/app", "applibs/media", "soundmodule"):
+            self.member(name)
+        libbuild.assemble_pinned(fixture, self.scratch / "src", self.tree, "lib", self.local)
+        out = self.scratch / "index"
+        libbuild.compile_index(self.tree, out, [], "lib", None, 8)
+        for name in ("applibs.app", "applibs.media", "app-clock", "app-perch"):
+            package = json.loads((out / "package" / "py" / name / "latest.json").read_text())
+            self.assertEqual(package["requires"], ["lvgl"], name)
+        soundmodule = json.loads((out / "package/py/soundmodule/latest.json").read_text())
+        self.assertEqual(soundmodule["requires"], ["ulab.numpy"])
+        self.assertEqual(soundmodule["exec_heap"], 41204)
 
     def namespace(self):
         """lib/kit with no __init__.py, holding the subpackages kit.ui and kit.app."""
@@ -1888,6 +1955,13 @@ class NativeRelease(unittest.TestCase):
 
 
 class Lockfile(unittest.TestCase):
+    def test_pins_and_game_packages_declare_the_measured_requirements(self):
+        lock = libbuild.read_lock(ROOT)
+        self.assertEqual(lock.pinned["picotts"].requirements, {"exec_heap": 144880})
+        self.assertEqual(lock.pinned["audioinstruments"].requirements, {"requires": ["ulab.numpy"]})
+        for name in ("gamelibs", "gamelibs-compat"):
+            self.assertEqual(lock.repo[name]["exec_heap"], 46200)
+
     def test_every_pinned_package_names_a_repository_and_a_tag(self):
         lock = libbuild.read_lock(ROOT)
         self.assertTrue(lock.pinned)

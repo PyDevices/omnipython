@@ -1,4 +1,5 @@
 {
+  "requires": ["_usbhost"],
   "urls": [
     ["usbdev/host/endpoints.py", "github:PyDevices/omnipython/packages/usb/usbdev-host-endpoints/usbdev/host/endpoints.py"]
   ],

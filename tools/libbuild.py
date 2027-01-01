@@ -823,7 +823,8 @@ def assemble_repo_packages(root: Path, lock: Lock, version: str, tree: Tree, lib
         encoding="utf-8",
     )
     tree.lock_deps["omnipython-desktop"] = (
-        *(name for name in families if name != "bledev" and name not in UMBRELLA_ALIASES),
+        # The board CAN wrapper imports machine.CAN, which desktop ports lack.
+        *(name for name in families if name not in ("bledev", "canio") and name not in UMBRELLA_ALIASES),
         "endpointkit",
     )
 

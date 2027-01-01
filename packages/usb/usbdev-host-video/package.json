@@ -1,4 +1,5 @@
 {
+  "requires": ["_usbhost"],
   "urls": [
     ["usbdev/host/video.py", "github:PyDevices/omnipython/packages/usb/usbdev-host-video/usbdev/host/video.py"],
     ["usbdev/host/_uvc.py", "github:PyDevices/omnipython/packages/usb/usbdev-host-video/usbdev/host/_uvc.py"]

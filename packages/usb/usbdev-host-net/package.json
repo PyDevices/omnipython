@@ -1,4 +1,5 @@
 {
+  "requires": ["_usbhost"],
   "urls": [
     ["usbdev/host/net.py", "github:PyDevices/omnipython/packages/usb/usbdev-host-net/usbdev/host/net.py"]
   ],
