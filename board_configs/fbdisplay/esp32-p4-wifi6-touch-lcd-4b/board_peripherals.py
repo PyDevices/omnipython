@@ -2,7 +2,13 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Lazy constructors for contract_proof board peripherals. PERIPHERALS = lazy roles only."""
+"""Lazy constructors for contract_proof board peripherals. PERIPHERALS = lazy roles only.
+
+Stock MicroPython's ``machine.I2S`` has no ``mck=``, so there the speaker's
+ES8311 runs from the bit clock instead of the MCLK pin
+(``ES8311(bclk_clock=True)``). Firmware whose I2S takes ``mck=`` drives MCLK
+on GPIO13 as usual. The microphone's ES7210 is not changed for stock.
+"""
 import boarddev
 import sys
 
@@ -123,6 +129,7 @@ _pa = None
 _mclk = None
 _mclk_rate = _RATE
 _i2c_own = None
+_has_mck = None
 
 
 def load_peripherals(ns):
@@ -156,6 +163,31 @@ def _pump_clock_running():
     except ImportError:
         return False
     return pump.clock_running()
+
+
+def _mck_supported():
+    """Whether this firmware's ``machine.I2S`` takes ``mck=``. Stock MicroPython's doesn't.
+
+    Asked once, and before any stream is open: constructing I2S(0) while it
+    is in use deinitialises the live instance, and it takes GPIO13 from
+    whatever drives it, such as the microphone's PWM clock. A stream can only
+    be open after ``_i2s()`` has asked, and a firmware with the audio pump
+    driver is an OmniPython build, whose I2S takes ``mck=``, so neither it nor
+    a running pump channel probes.
+    """
+    global _has_mck
+    if _has_mck is None:
+        if _pump_clock_running() or _duplex_pump() is not None:
+            _has_mck = True
+        else:
+            from machine import I2S, Pin
+
+            try:
+                I2S(0, sck=Pin(_SCLK), ws=Pin(_LRCK), sd=Pin(_DSDIN), mck=Pin(_MCLK), mode=I2S.TX, bits=16, format=I2S.MONO, rate=8000, ibuf=2048).deinit()
+                _has_mck = True
+            except TypeError:
+                _has_mck = False
+    return _has_mck
 
 
 def _ensure_mclk(multiplier=_MCLK_FS, rate=None):
@@ -195,8 +227,12 @@ def _stop_mclk():
 def _codec():
     from es8311 import ES8311
 
-    _ensure_mclk(_MCLK_FS)
-    codec = ES8311(_i2c(), mclk_multiplier=_MCLK_FS)
+    # Without mck= in machine.I2S there is no MCLK to bootstrap: the codec
+    # takes its master clock from BCLK instead.
+    bclk_clock = not _mck_supported()
+    if not bclk_clock:
+        _ensure_mclk(_MCLK_FS)
+    codec = ES8311(_i2c(), mclk_multiplier=_MCLK_FS, bclk_clock=bclk_clock)
     # Enable path before I2S starts (PCMOutput opens the stream next).
     codec.enable_output(True)
     codec.dac_mute(False)
@@ -212,21 +248,28 @@ def _input_codec():
 
 
 def _i2s(mode, sd_pin, ibuf, fmt):
-    """Open I2S and move MCLK off PWM onto the I2S PLL (same as BCLK/LRCK)."""
+    """Open I2S and move MCLK off PWM onto the I2S PLL (same as BCLK/LRCK).
+
+    Where machine.I2S has no ``mck=`` the port opens without it, and a PWM
+    already running on GPIO13 (the microphone's clock) is left alone.
+    """
     from machine import I2S, Pin
 
-    _stop_mclk()
+    kwargs = {}
+    if _mck_supported():
+        _stop_mclk()
+        kwargs["mck"] = Pin(_MCLK)
     return I2S(
         0,
         sck=Pin(_SCLK),
         ws=Pin(_LRCK),
         sd=Pin(sd_pin),
-        mck=Pin(_MCLK),
         mode=mode,
         bits=fmt.bits,
         format=I2S.STEREO if fmt.channels == 2 else I2S.MONO,
         rate=fmt.rate,
         ibuf=ibuf,
+        **kwargs,
     )
 
 
