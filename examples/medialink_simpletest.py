@@ -5,9 +5,8 @@
 
 Two medialink links talk over UDP on this device's own network address:
 one sends a short tone, squeezed to a quarter of its size with ADPCM, and
-the other receives it and unpacks it. Then a send to a port where nobody
-listens fails at once, as every send to an absent peer does unless you ask
-for retries.
+the other receives it and unpacks it. Then a hello to a port where nobody
+listens raises `PeerUnreachable` after two attempts.
 
 Needs: medialink, on any MicroPython, CircuitPython or CPython with a
 network stack.
@@ -53,7 +52,7 @@ for frame in frames:
     sound = medialink.ADPCM.decode(frame.payload)
     print("Received frame %d: %d bytes of sound" % (frame.seq, len(sound)))
 
-# Ask a port where nobody listens for a hello. It fails on the first try.
+# Ask a port where nobody listens for a hello.
 try:
     sender.connect(("127.0.0.1", 47812))
 except medialink.PeerUnreachable as error:

@@ -14,8 +14,8 @@ A `Link` sits on a transport and does three things over it:
   frames, since a screen wants the latest picture, not a backlog.
 * **Control.** Hello, goodbye, and the floor are acknowledged. A control
   message the peer doesn't acknowledge is sent again ``retries`` times, and
-  then `PeerUnreachable` is raised. ``retries`` defaults to 0, so a
-  peer that isn't there fails the first send.
+  then `PeerUnreachable` is raised. ``retries`` defaults to 0.
+  ``connect()`` tries at least one retry unless you pass a count to it.
 * **Events**: ``send_event(data)`` hands the peer a few bytes, acknowledged
   like any control message, and ``events()`` hands back what arrived. A
   doorbell's ring is one.
@@ -147,9 +147,13 @@ class Link:
     def connect(self, address, retries=None):
         """Say hello to the peer at ``address`` and wait for its answer.
 
-        Raises `PeerUnreachable` if it doesn't answer.
+        With no explicit count, use the link's retry count or one,
+        whichever is greater. Pass ``retries=0`` for a single attempt.
+        Raises `PeerUnreachable` if no attempt gets an answer.
         """
         self.peer = address
+        if retries is None:
+            retries = max(1, self.retries)
         self._control(_p.HELLO, retries=retries)
         return self
 

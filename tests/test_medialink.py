@@ -177,7 +177,13 @@ class TheCodecs(unittest.TestCase):
 
 
 class APeerThatIsNotThere(unittest.TestCase):
-    def test_fails_at_once_by_default(self):
+    def test_an_absent_peer_fails_after_one_retry_by_default(self):
+        self.check_absent_peer(2)
+
+    def test_zero_retries_fails_after_one_try(self):
+        self.check_absent_peer(1, retries=0)
+
+    def check_absent_peer(self, attempts, **kwargs):
         network = Network()
         link = medialink.Link(Pipe(network, "a"), ack_timeout_ms=50)
         sent = []
@@ -185,8 +191,8 @@ class APeerThatIsNotThere(unittest.TestCase):
         link.transport.send = lambda data, address: (sent.append(data), original(data, address))
         start = time.monotonic()
         with self.assertRaises(medialink.PeerUnreachable):
-            link.connect("nobody")
-        self.assertEqual(len(sent), 1)
+            link.connect("nobody", **kwargs)
+        self.assertEqual(len(sent), attempts)
         self.assertLess(time.monotonic() - start, 0.5)
 
     def test_retries_n_times_then_fails(self):
@@ -887,6 +893,29 @@ class ACaptureWithNoSamples(unittest.TestCase):
 
 
 class OverUDP(unittest.TestCase):
+    def test_hello_recovers_when_the_first_datagram_is_dropped(self):
+        a = medialink.Link(UDPTransport(0), ack_timeout_ms=100)
+        self.addCleanup(a.transport.close)
+        b = medialink.Link(UDPTransport(0))
+        self.addCleanup(b.transport.close)
+        serve = Serve(b)
+        self.addCleanup(serve.stop)
+        send = a.transport.send
+        dropped = []
+
+        def drop_first(data, address):
+            if not dropped:
+                dropped.append(data)
+                return
+            send(data, address)
+
+        a.transport.send = drop_first
+        a.connect(("127.0.0.1", b.transport.port))
+
+        self.assertEqual(len(dropped), 1)
+        self.assertEqual(a.stats["retries"], 1)
+        self.assertTrue(a.alive)
+
     def test_hello_and_a_frame_on_localhost(self):
         a = medialink.Link(UDPTransport(0))
         b = medialink.Link(UDPTransport(0))

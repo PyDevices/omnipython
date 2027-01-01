@@ -82,6 +82,40 @@ def _restart(bc, kept):
 
 
 class Recall(unittest.TestCase):
+    def test_a_linked_speaker_with_a_memoryview_peer_is_not_called_again(self):
+        class BoardPeer:
+            # Model a board peer that compares unequal to bytes.
+            def __init__(self, view):
+                self.view = view
+
+            def __bytes__(self):
+                return bytes(self.view)
+
+        view = memoryview(SPEAKER)
+        for peer in (view, BoardPeer(view)):
+            with self.subTest(peer_type=type(peer)):
+                bc = _module([SPEAKER])
+                registry = endpointkit.Registry()
+                provider = registry.register(BluetoothOut(module=bc))
+                provider.source = bc.AudioSource(provider.finder.radio())
+                provider.source.connected = True
+                provider.source.peer = peer
+
+                registry.poll()
+
+                self.assertEqual(registry.chosen("audio.out"), ["bt-out:" + SPEAKER.hex()])
+                self.assertEqual(bc.calls, [])
+
+    def test_a_connected_source_without_a_peer_calls_the_chosen_speaker(self):
+        bc = _module([SPEAKER])
+        provider = BluetoothOut(module=bc)
+        provider.source = bc.AudioSource(provider.finder.radio())
+        provider.source.connected = True
+
+        provider.apply(provider.recall(SPEAKER.hex()), True)
+
+        self.assertEqual(bc.calls, [SPEAKER])
+
     def test_kept_paired_speaker_connects_without_a_scan(self):
         bc = _module([PHONE, SPEAKER])
         registry = _restart(bc, "bt-out:2cfdb4db4863")

@@ -448,7 +448,8 @@ class BluetoothOut(endpointkit.Provider):
             self._calling = bytes.fromhex(endpoint.local_id)
             self._called_at = _ticks_ms()
             self._wait_ms = RECALL_MS
-            if not self.source.connected or self.source.peer != self._calling:
+            peer = self.source.peer if self.source.connected else None
+            if peer is None or bytes(peer) != self._calling:
                 self.source.connect(self._calling)
             return
         self._calling = None
