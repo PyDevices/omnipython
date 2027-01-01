@@ -59,6 +59,41 @@ def _open_i2s(factory):
         ) from None
 
 
+# ESP-IDF sizes each DMA buffer at 256 frames (MicroPython's
+# ports/esp32/machine_i2s.c, DMA_BUF_LEN_IN_I2S_FRAMES) and keeps ``ibuf //
+# (256 * frame_bytes)`` of them, at least two (get_dma_buf_count).
+_DMA_FRAMES = 256
+
+
+def _dma_geometry(i2s, format):
+    """``(ring_ms, buffer_ms)`` of an ESP32 ``machine.I2S`` TX ring, or ``(0, 0)``.
+
+    The ring is ``ibuf`` bytes cut into 256-frame DMA buffers, and the channel
+    plays it round from the moment ``machine.I2S()`` enables it. Only the esp32
+    port works this way, and only it prints ``ibuf=`` that fixes the size; any
+    other port or object gives ``(0, 0)``, which leaves the byte clock as it was.
+    """
+    if sys.platform != "esp32":
+        return 0, 0
+    try:
+        text = repr(i2s)
+    except Exception:
+        return 0, 0
+    at = text.find("ibuf=")
+    if at < 0:
+        return 0, 0
+    digits = ""
+    for ch in text[at + 5 :]:
+        if not ("0" <= ch <= "9"):
+            break
+        digits += ch
+    if not digits or not format.rate or not format.frame_size:
+        return 0, 0
+    buffers = max(int(digits) // (_DMA_FRAMES * format.frame_size), 2)
+    buffer_ms = _DMA_FRAMES * 1000 // format.rate
+    return buffers * _DMA_FRAMES * 1000 // format.rate, buffer_ms
+
+
 def _close_i2s(i2s):
     if hasattr(i2s, "deinit"):
         i2s.deinit()
@@ -100,6 +135,10 @@ class I2SPCMOutput(PCMOutput):
         self._poll = None
         self._clock_start_ms = None
         self._written_bytes = 0
+        self._enabled_ms = None
+        self._ring_ms = 0
+        self._buffer_ms = 0
+        self._lead_ms = 0
         #: Estimated bytes of silence the DAC played because a write came after
         #: the byte clock ran dry (see `queued_size`); resets on open. `drain()`
         #: ends a stream, so the quiet after it isn't counted. Can miss short stalls.
@@ -119,12 +158,17 @@ class I2SPCMOutput(PCMOutput):
         return self._i2s
 
     def _open(self):
+        # ``machine.I2S()`` enables its channel, and the DMA starts playing
+        # silence, somewhere inside this call.
+        self._enabled_ms = ticks_ms()
         self._i2s = _open_i2s(self._i2s_factory)
         if hasattr(self._i2s, "open"):
             self._i2s.open()
         self._poll = _arm_i2s_asyncio(self._i2s)
+        self._ring_ms, self._buffer_ms = _dma_geometry(self._i2s, self.format)
         self.lost_bytes = 0
         self._clock_start_ms = None
+        self._lead_ms = 0
 
     def _close(self):
         i2s = self._i2s
@@ -144,9 +188,13 @@ class I2SPCMOutput(PCMOutput):
 
         ``machine.I2S`` can't say how full its DMA ring is, so this is a
         byte clock: bytes written minus the rate times the time since the
-        first write. While the stream is kept fed it holds. On an ESP32-P4,
-        refilled every 10-40 ms for 90 s, it stayed within 11 ms of what a
-        refill found had played (median 1 ms), with no drift. Each time the
+        DAC began playing the stream. On an ESP32 that is not the first
+        write: the DMA ring plays silence for ``ibuf`` bytes' worth of time
+        from the moment the channel is enabled before it reaches the first
+        data (see `_first_lead_ms`), and the clock allows for it. While the
+        stream is kept fed it holds. On an ESP32-P4, refilled every 10-40 ms
+        for 90 s, it stayed within 11 ms of what a refill found had played
+        (median 1 ms), with no drift. Each time the
         ring runs dry, the clock clamps at zero and doesn't match the DMA
         exactly when it restarts. Over a long stream with frequent
         underruns it can read well above the real fill: in a 60 s intercom
@@ -159,7 +207,8 @@ class I2SPCMOutput(PCMOutput):
     def _backlog(self):
         if self._clock_start_ms is None:
             return 0
-        elapsed = ticks_diff(ticks_ms(), self._clock_start_ms)
+        # The DAC plays nothing of this stream until `_lead_ms` has passed.
+        elapsed = max(ticks_diff(ticks_ms(), self._clock_start_ms) - self._lead_ms, 0)
         return self._written_bytes - elapsed * self.format.rate * self.format.frame_size // 1000
 
     def _drain(self):
@@ -185,6 +234,28 @@ class I2SPCMOutput(PCMOutput):
         if self._clock_start_ms is None:
             self._clock_start_ms = ticks_ms()
             self._written_bytes = 0
+            self._lead_ms = self._first_lead_ms(self._clock_start_ms)
+            self._enabled_ms = None
+
+    def _first_lead_ms(self, now):
+        """Milliseconds from the first write until the DAC plays it.
+
+        The channel runs from the moment it is enabled, and its DMA ring
+        plays silence round once before it reaches data written to the
+        buffer that was free first: ESP-IDF hands a writer the oldest free
+        buffer, and a new channel frees them one at a time as each is
+        played (esp-idf ``i2s_common.c``: ``i2s_dma_tx_callback`` pushes a
+        buffer to ``msg_queue`` when it finishes, ``i2s_channel_write`` takes
+        from it). So the first sound comes ``ring_ms`` after the channel was
+        enabled, not after the first write. A write that comes later finds
+        more buffers free and so waits less, down to one buffer.
+        """
+        if not self._ring_ms or self._enabled_ms is None:
+            # Not a ring we can size, or a later stream on a channel that has
+            # played out: every buffer is free, so the next one to play is next.
+            return self._buffer_ms
+        idle = ticks_diff(now, self._enabled_ms)
+        return max(self._ring_ms - idle, self._buffer_ms)
 
     def _write(self, buf):
         self._start()
