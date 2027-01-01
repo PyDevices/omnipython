@@ -10,6 +10,11 @@
 # CircuitPython's and Blinka's `digitalio`): its
 # package is the pure-Python version for other firmware, and a board
 # needn't require it. See CONTRIBUTING.md.
+#
+# The package index publishes this file from main as soon as it merges, but
+# builds it with tools/libbuild.py from the last OmniPython release, which
+# refuses keys it doesn't know. Release a libbuild that reads a new key
+# before the key appears here.
 
 # Files under drivers/ that are not packages: CircuitPython-only copies,
 # work in progress, and the community folder.
