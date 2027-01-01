@@ -132,7 +132,8 @@ class BuiltRepository(unittest.TestCase):
         with redirect_stdout(StringIO()) as cls.report:
             status = libbuild.main(
                 ["build", "--out", str(cls.out), "--version", cls.version, "--lock", str(lock_dir),
-                 *cls.sources, "--mpy-cross", str(mpy_cross), *cp_crosses, "--base-url", "http://example.invalid/lib"]
+                 *cls.sources, "--mpy-cross", str(mpy_cross), *cp_crosses, "--games-source", str(cls.games_source()),
+                 "--base-url", "http://example.invalid/lib"]
             )
         assert status == 0, cls.report.getvalue()
         cls.index = json.loads((cls.out / "index" / "index.json").read_text(encoding="utf-8"))
@@ -142,10 +143,38 @@ class BuiltRepository(unittest.TestCase):
         cls.drivers = libbuild.read_drivers(ROOT)
 
     @classmethod
+    def games_source(cls):
+        source = cls.scratch / "games-source"
+        game = source / "games" / "test_game"
+        game.mkdir(parents=True)
+        (source / "VERSION").write_text("0.11.0\n")
+        (source / "mip-split.toml").write_text(
+            '[gamelibs]\ntop-level = true\n[gamelibs-compat]\ntop-level = true\nindex-deps = ["gamelibs"]\n'
+        )
+        for folder, module in (("lib", "gamekit.py"), ("packages/gamelibs-compat", "pgzrun.py")):
+            package = source / folder
+            package.mkdir(parents=True)
+            (package / "manifest.py").write_text(
+                f'metadata(version="0.11.0", description="Game libraries")\nmodule("{module}")\n'
+            )
+            (package / module).write_text('__version__ = "1.2.1"\n')
+        (game / "app.json").write_text('{"name":"test_game","script":"entry"}')
+        for name in ("entry.py", "helper.py"):
+            (game / name).write_text("pass\n")
+        (game / "package.json").write_text(json.dumps({
+            "target": "games",
+            "deps": [["gamelibs", "0.11.0"]],
+            "urls": [[f"test_game/{name}", name] for name in ("entry.py", "helper.py")],
+        }))
+        return source
+
+    @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.scratch, ignore_errors=True)
 
     def version_of(self, name):
+        if name in {"gamelibs", "gamelibs-compat", "games", "game-test-game"}:
+            return "0.11.0"
         if name in self.drivers:
             return self.drivers[name].version
         if name in self.boards:
@@ -301,6 +330,7 @@ for name in names:
     def test_every_package_this_repository_publishes_is_in_the_index(self):
         split = _split()
         expected = {"omnipython", "omnipython-desktop", "pygraphics", "pngio", "applibs", "chatclient", "omnipython-stock"}
+        expected.update({"gamelibs", "gamelibs-compat", "games", "game-test-game"})
         expected.update(libbuild.family_names(ROOT, split))
         expected.update(name for name, section in split.items() if section.get("top-level"))
         expected.update(name + "-desktop" for name, section in split.items() if section.get("top-level") and section.get("host-only"))
@@ -314,6 +344,22 @@ for name in names:
             with self.subTest(package=entry["name"]):
                 self.assertEqual(entry["version"], self.version_of(entry["name"]))
                 self.assertTrue(entry["description"])
+
+    def test_games_keep_the_entry_script_and_standin_version(self):
+        manifest = self.package("game-test-game")
+        self.assertEqual(manifest["deps"], [["gamelibs", "0.11.0"]])
+        self.assertIn("test_game/entry.py", dict(manifest["hashes"]))
+        files = libbuild.read_manifest("lib", self.out / "library", "game-test-game", None).files
+        self.assertEqual([item.target_path for item in files], ["test_game/helper.py"])
+        standin = self.package("gamelibs-compat")
+        digest = dict(standin["hashes"])["pgzrun.py"]
+        self.assertEqual((self.untested / "file" / digest[:2] / digest).read_text(), '__version__ = "1.2.1"\n')
+        for channel in ("py", "6", *CP_CHANNELS):
+            with self.subTest(channel=channel):
+                self.assertEqual(
+                    [self.package(name, channel)["exec_heap"] for name in ("gamelibs", "gamelibs-compat")],
+                    [46200, 46200],
+                )
 
     def test_generated_deps_are_acyclic(self):
         names = [entry["name"] for entry in self.everything["packages"]]
@@ -355,6 +401,7 @@ for name in names:
                         self.assertLessEqual(set(body), {
                             "v", "hashes", "version", "deps", "upstream", "circuitpython",
                             "micropython", "stands_in_for", "desktop_only", "native", "native_v2", "requires", "exec_heap",
+                            "target",
                         })
                         self.assertEqual(body["version"], version)
                 py = self.paths(name)
@@ -1456,6 +1503,31 @@ class Bundle(unittest.TestCase):
                     libbuild.assemble_pinned(pinned, self.scratch / "src", tree, "lib", self.local)
                     self.assertEqual(tree.needs["app-clock"]["deps"][:2], ["one", "two"])
 
+    def test_bundle_cycle_shares_firmware_and_heap_requirements_at_each_name(self):
+        source = self.scratch / "src"
+        (source / "lib" / "one" / "manifest.py").unlink()
+        (source / "lib" / "applibs.json").write_text(json.dumps({"libraries": {
+            "one": {"deps": ["two"]},
+            "two": {"deps": ["one"]},
+        }}), encoding="utf-8")
+        pinned = replace(self.pinned, member_requirements={
+            "one": {"requires": ["zlib", "sys.platform"], "exec_heap": 1024},
+            "two": {"requires": ["sys.platform", "machine.CAN"], "exec_heap": 4096},
+        })
+        libbuild.assemble_pinned(pinned, source, self.tree, "lib", self.local)
+        out = self.scratch / "index"
+        libbuild.compile_index(self.tree, out, [], "lib", None, 8)
+        keeper, alias = [
+            json.loads((out / "package" / "py" / name / "latest.json").read_text())
+            for name in ("one", "two")
+        ]
+        for body in (keeper, alias):
+            self.assertEqual(body["requires"], ["zlib", "sys.platform", "machine.CAN"])
+            self.assertEqual(body["exec_heap"], 4096)
+        self.assertEqual([path for path, _ in keeper["hashes"]], ["one/__init__.py", "two/__init__.py"])
+        self.assertEqual(alias["hashes"], [])
+        self.assertEqual(alias["deps"], [["one", "1.2.3"]])
+
     def test_installing_and_updating_an_app_keeps_its_release_together(self):
         source = self.scratch / "src"
         apps = source / "apps"
@@ -1995,43 +2067,6 @@ class SourceVersions(unittest.TestCase):
                     source.write_text(f"{original}\n{assignment}\n", encoding="utf-8")
                     with self.assertRaisesRegex(libbuild.BuildError, r"multimer/__init__\.py: remove the __version__"):
                         libbuild.check_shape(root, None)
-
-    def test_games_keep_the_entry_script_and_standin_version(self):
-        with tempfile.TemporaryDirectory() as scratch:
-            root = Path(scratch)
-            source = root / "src"
-            game = source / "games" / "test_game"
-            game.mkdir(parents=True)
-            (source / "VERSION").write_text("0.11.0\n")
-            (source / "mip-split.toml").write_text(
-                '[gamelibs]\ntop-level = true\n[gamelibs-compat]\ntop-level = true\nindex-deps = ["gamelibs"]\n'
-            )
-            for folder, module in (("lib", "gamekit.py"), ("packages/gamelibs-compat", "pgzrun.py")):
-                package = source / folder
-                package.mkdir(parents=True)
-                (package / "manifest.py").write_text(f'metadata(version="0.11.0")\nmodule("{module}")\n')
-                (package / module).write_text('__version__ = "1.2.1"\n')
-            (game / "app.json").write_text('{"name":"test_game","script":"entry"}')
-            for name in ("entry.py", "helper.py"):
-                (game / name).write_text("pass\n")
-            (game / "package.json").write_text(json.dumps({
-                "target": "games",
-                "deps": [["gamelibs", "0.11.0"]],
-                "urls": [[f"test_game/{name}", name] for name in ("entry.py", "helper.py")],
-            }))
-            tree = libbuild.Tree(root / "library")
-            tree.path.mkdir()
-            libbuild.assemble_games(source, tree, "lib", frozenset())
-            index = root / "index"
-            libbuild.compile_index(tree, index, [], "lib", None, 8)
-            manifest = json.loads((index / "package/py/game-test-game/latest.json").read_text())
-            self.assertEqual(manifest["deps"], [["gamelibs", "0.11.0"]])
-            self.assertIn("test_game/entry.py", dict(manifest["hashes"]))
-            files = libbuild.read_manifest("lib", tree.path, "game-test-game", None).files
-            self.assertEqual([item.target_path for item in files], ["test_game/helper.py"])
-            standin = json.loads((index / "package/py/gamelibs-compat/latest.json").read_text())
-            digest = dict(standin["hashes"])["pgzrun.py"]
-            self.assertEqual((index / "file" / digest[:2] / digest).read_text(), '__version__ = "1.2.1"\n')
 
     def test_a_checkout_version_is_valid_and_below_a_release_floor(self):
         self.assertEqual(libbuild.minimum_of("multimer", ">=0.0.0"), "0.0.0")
