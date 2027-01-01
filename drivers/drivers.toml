@@ -2,7 +2,8 @@
 #
 # Each publishes to the package index under its name, at its own version.
 # `modules` are the files it installs (flat, into the board's lib folder);
-# `requires` names other driver packages it imports. A board package names
+# `requires` names other driver packages it imports. `index-deps` names
+# library packages a standalone install needs. A board package names
 # the drivers it uses with require() in its manifest.py. Bump `version`
 # when you change a driver. `native = true` marks a module the firmware
 # builds in (OmniPython's display buses, MicroPython's `machine`,
@@ -77,9 +78,10 @@ description = "Opens whichever camera is fitted: the firmware's own sensors, the
 modules = ["camera/camera_sensors.py"]
 
 [canbus]
-version = "0.2.0"
+version = "0.2.1"
 description = "Open a canio.CAN bus from GPIO numbers on MicroPython or CircuitPython"
 modules = ["bus/canbus.py"]
+index-deps = ["canio"]
 
 [ch422g]
 version = "0.1.1"
@@ -148,14 +150,16 @@ description = "FT6X36 touch driver"
 modules = ["touch/ft6x36.py"]
 
 [gc9a01]
-version = "0.1.0"
+version = "0.1.1"
 description = "GC9A01 display driver"
 modules = ["display/gc9a01.py"]
+index-deps = ["displaydev"]
 
 [gc9d01]
-version = "0.1.0"
+version = "0.1.1"
 description = "GC9D01 display driver"
 modules = ["display/gc9d01.py"]
+index-deps = ["displaydev"]
 
 [giga_display_shield_init]
 version = "0.1.0"
@@ -178,9 +182,10 @@ description = "GT911 touch driver"
 modules = ["touch/gt911.py"]
 
 [hx8357]
-version = "0.1.0"
+version = "0.1.1"
 description = "HX8357 display driver (from adafruit_hx8357)"
 modules = ["display/hx8357.py"]
+index-deps = ["displaydev"]
 
 [i2cbus]
 version = "0.1.0"
@@ -197,24 +202,28 @@ modules = ["bus/i80bus.py"]
 requires = ["gpio_pin"]
 
 [ili9163]
-version = "0.1.0"
+version = "0.1.1"
 description = "ILI9163 display driver"
 modules = ["display/ili9163.py"]
+index-deps = ["displaydev"]
 
 [ili9341]
-version = "0.1.0"
+version = "0.1.1"
 description = "ILI9341 display driver"
 modules = ["display/ili9341.py"]
+index-deps = ["displaydev"]
 
 [ili9488]
-version = "0.1.0"
+version = "0.1.1"
 description = "ILI9488 display driver"
 modules = ["display/ili9488.py"]
+index-deps = ["displaydev"]
 
 [ili9488_restouch]
-version = "0.1.0"
+version = "0.1.1"
 description = "ILI9488 display driver for Waveshare's Pico-ResTouch-LCD-3.5"
 modules = ["display/ili9488_restouch.py"]
+index-deps = ["displaydev"]
 
 [imx219]
 version = "0.1.0"
@@ -227,15 +236,17 @@ description = "NEC infrared remote codes over an IR LED (`esp32.RMT` or `pulseio
 modules = ["ir/ir_nec.py"]
 
 [keypad_gpio]
-version = "0.1.0"
+version = "0.1.1"
 description = "GPIO button helper for appdev KEYPAD on CircuitPython and MicroPython"
 modules = ["input/keypad_gpio.py"]
+index-deps = ["omnipython"]
 
 [keypad_shift]
-version = "0.1.0"
+version = "0.1.1"
 description = "74HC165 shift-register keypad helper for PyBadge / PyGamer"
 modules = ["input/keypad_shift.py"]
 requires = ["digitalio"]
+index-deps = ["omnipython"]
 
 [lis3dh]
 version = "0.1.0"
@@ -301,14 +312,16 @@ description = "SPI SD card block device: micropython-lib's sdcard with the nRF52
 modules = ["storage/sdcard_nrf.py"]
 
 [sh1106]
-version = "0.1.0"
+version = "0.1.1"
 description = "SH1106 monochrome OLED driver for MicroPython, CircuitPython and CPython"
 modules = ["display/sh1106.py"]
+index-deps = ["displaydev"]
 
 [sh1107]
-version = "0.1.0"
+version = "0.1.1"
 description = "SH1107 monochrome OLED driver for MicroPython, CircuitPython and CPython"
 modules = ["display/sh1107.py"]
+index-deps = ["displaydev"]
 
 [spibus]
 version = "0.2.1"
@@ -317,39 +330,46 @@ description = "Pure-Python SPI display bus, for firmware without a native one"
 modules = ["bus/spibus.py"]
 
 [ssd1305]
-version = "0.1.0"
+version = "0.1.1"
 description = "SSD1305 monochrome OLED driver for MicroPython, CircuitPython and CPython"
 modules = ["display/ssd1305.py"]
+index-deps = ["displaydev"]
 
 [ssd1306_bus]
-version = "0.1.0"
+version = "0.1.1"
 description = "SSD1306 monochrome OLED on a display bus, for MicroPython, CircuitPython and CPython. Not micropython-lib's framebuf ssd1306"
 modules = ["display/ssd1306_bus.py"]
+index-deps = ["displaydev"]
 
 [ssd1322]
-version = "0.1.0"
+version = "0.1.1"
 description = "SSD1322 grayscale OLED driver for MicroPython, CircuitPython and CPython"
 modules = ["display/ssd1322.py"]
+index-deps = ["displaydev"]
 
 [ssd1325]
-version = "0.1.0"
+version = "0.1.1"
 description = "SSD1325 grayscale OLED driver for MicroPython, CircuitPython and CPython"
 modules = ["display/ssd1325.py"]
+index-deps = ["displaydev"]
 
 [ssd1327]
-version = "0.1.0"
+version = "0.1.1"
 description = "SSD1327 grayscale OLED driver for MicroPython, CircuitPython and CPython"
 modules = ["display/ssd1327.py"]
+index-deps = ["displaydev"]
 
 [ssd1331]
-version = "0.2.0"
+version = "0.2.1"
 description = "SSD1331 display driver"
 modules = ["display/ssd1331.py"]
+index-deps = ["displaydev"]
 
 [ssd1351]
-version = "0.2.0"
+version = "0.2.1"
 description = "SSD1351 display driver"
 modules = ["display/ssd1351.py"]
+index-deps = ["displaydev"]
 
 [st7123]
 version = "0.1.0"
@@ -362,34 +382,40 @@ description = "ST7701 display driver"
 modules = ["display/st7701.py"]
 
 [st7735]
-version = "0.1.0"
+version = "0.1.1"
 description = "ST7735 display driver (from adafruit_st7735)"
 modules = ["display/st7735.py"]
+index-deps = ["displaydev"]
 
 [st7735r]
-version = "0.1.0"
+version = "0.1.1"
 description = "ST7735R display driver (from adafruit_st7735r)"
 modules = ["display/st7735r.py"]
+index-deps = ["displaydev"]
 
 [st7735r_1]
-version = "0.1.0"
+version = "0.1.1"
 description = "ST7735R display driver, variant 1 (Waveshare Pico-LCD-1.8)"
 modules = ["display/st7735r_1.py"]
+index-deps = ["displaydev"]
 
 [st7789]
-version = "0.1.0"
+version = "0.1.1"
 description = "ST7789 display driver"
 modules = ["display/st7789.py"]
+index-deps = ["displaydev"]
 
 [st7789vw]
-version = "0.1.0"
+version = "0.1.1"
 description = "ST7789VW display driver"
 modules = ["display/st7789vw.py"]
+index-deps = ["displaydev"]
 
 [st7796]
-version = "0.1.1"
+version = "0.1.2"
 description = "ST7796 display driver"
 modules = ["display/st7796.py"]
+index-deps = ["displaydev"]
 
 [stmpe610]
 version = "0.1.0"
