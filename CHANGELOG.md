@@ -1,3 +1,16 @@
+## v0.11.1.dev2 (2027-01-01)
+
+- midiports: make new providers available before callbacks (#1844)
+- releases: verify published OmniPython packages (#1842)
+- Getting started: try the examples in Workbench (#1843)
+- appdev tests: keep the service tick out of the LVGL poll test (#1841)
+- drivers.toml: a new key waits for a release that reads it (#1840)
+- appdev: let board configs control USB host startup (#1834)
+- Drivers: bring the libraries a driver imports (#1839)
+- appdev: follow USB and Bluetooth gamepads (#1832)
+- endpointkit: choose sound and MIDI devices as they arrive (#1833)
+- endpointkit: forget paired Bluetooth input devices (#1835)
+
 ## v0.11.1.dev1 (2027-01-01)
 
 - Gate: count other jobs named gate or evaluate (#1829)
