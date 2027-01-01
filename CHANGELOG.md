@@ -1,5 +1,7 @@
 ## v0.11.0 (2027-01-01)
 
+- frequencyio: measure counter windows in microseconds (#1813)
+- usb_hid: installing it on MicroPython also brings usb-device-hid (#1812)
 - omip: protect native modules and keep desktop packages off boards (#1809)
 - lib-lock.json: audiodsp v0.7.1.dev4 (#1806)
 - ESP32-P4 Touch LCD 4B: the mck probe never runs on firmware with the pump driver (#1802)
