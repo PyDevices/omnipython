@@ -2201,6 +2201,108 @@ class ASecondClientJoinsAPumpThatIsSTILLRUNNING(PumpFixture):
         two.stop()
 
 
+class OneShotEndsDuringRetarget(PumpFixture):
+    def _end_one_shot(self, sample, *, loop):
+        self.engine.alive = False
+        raise RuntimeError("the pump has stopped; spawn it again")
+
+    def test_play_respawns_with_the_new_sample(self):
+        pump = pump_mod.owner()
+        owner = object()
+        old, new = FakeSample(block=512), FakeSample()
+        self.assertTrue(pump.play(owner, old))
+
+        # The one-shot finishes between the running check and the swap.
+        self.assertTrue(self.engine.running())
+        self.engine.retarget = mock.Mock(side_effect=self._end_one_shot)
+        self.assertTrue(pump.play(owner, new, loop=True, raises=True))
+        self.engine.retarget.assert_called_once_with(new, loop=True)
+        self.assertEqual(self.engine.calls,
+                         [("spawn", old), ("shutdown", None), ("spawn", new)])
+        self.assertIs(self.engine.spawned, new)
+        self.assertTrue(self.engine.loop)
+        self.assertEqual(self.engine.drain(bytearray(1024)), 1024)
+
+    def test_audio_out_joins_as_the_one_shot_ends(self):
+        self.player()
+        self.engine.retarget = mock.Mock(side_effect=self._end_one_shot)
+        new = FakeSample()
+        self.player(sample=new)
+        tail = self.audiomixer.built[-1]
+        self.engine.retarget.assert_called_once_with(tail, loop=False)
+        self.assertEqual(self.engine.calls[-2:],
+                         [("shutdown", None), ("spawn", tail)])
+        self.assertIs(tail.played[-1][0], new)
+
+    def test_another_runtime_error_is_reported_without_respawning(self):
+        pump = pump_mod.owner()
+        old = FakeSample()
+        self.assertTrue(pump.play(object(), old))
+        error = RuntimeError("the pump has stopped; spawn it again")
+        self.engine.retarget = mock.Mock(side_effect=error)
+        with self.assertRaises(RuntimeError) as caught:
+            pump.play(object(), FakeSample(), raises=True)
+        self.assertIs(caught.exception, error)
+        self.assertTrue(self.engine.running())
+        self.assertEqual(self.engine.calls, [("spawn", old)])
+
+    def test_i2s_out_respawns_with_the_new_sample(self):
+        self._install_outputs()
+        driver = pump_mod.BusioDriver(FakeWire(), FMT)
+        pump = pump_mod.owner()
+        owner = object()
+        old, new = FakeSample(block=512), FakeSample()
+        self.assertTrue(pump.play(owner, old, driver=driver))
+        i2s = driver.out
+
+        def end_one_shot(sample, *, loop):
+            self.engine.alive = False
+            i2s.stop()
+            raise RuntimeError("Not playing")
+
+        i2s.retarget = mock.Mock(side_effect=end_one_shot)
+        self.assertTrue(pump.play(owner, new, driver=driver, loop=True, raises=True))
+        i2s.retarget.assert_called_once_with(new, loop=True)
+        self.assertIs(driver.out, i2s)
+        self.assertEqual(self.engine.calls,
+                         [("spawn", old), ("shutdown", None), ("spawn", new)])
+        self.assertIs(self.engine.spawned, new)
+        self.assertTrue(i2s.playing)
+        self.assertTrue(i2s.loop)
+        self.assertEqual(self.engine.drain(bytearray(1024)), 1024)
+
+    def test_i2s_out_runtime_error_propagates_while_the_pump_runs(self):
+        self._install_outputs()
+        driver = pump_mod.BusioDriver(FakeWire(), FMT)
+        pump = pump_mod.owner()
+        old = FakeSample()
+        self.assertTrue(pump.play(object(), old, driver=driver))
+        i2s = driver.out
+        error = RuntimeError("Not playing")
+        i2s.retarget = mock.Mock(side_effect=error)
+
+        with self.assertRaises(RuntimeError) as caught:
+            pump.play(object(), FakeSample(), driver=driver, raises=True)
+        self.assertIs(caught.exception, error)
+        self.assertTrue(self.engine.running())
+        self.assertTrue(i2s.playing)
+        self.assertEqual(self.engine.calls, [("spawn", old)])
+
+    def test_legacy_retarget_without_loop_still_swaps_samples(self):
+        pump = pump_mod.owner()
+        owner = object()
+        old, new = FakeSample(), FakeSample()
+        self.assertTrue(pump.play(owner, old))
+        original = self.engine.retarget
+
+        def retarget(sample):
+            original(sample)
+
+        self.engine.retarget = retarget
+        self.assertTrue(pump.play(owner, new))
+        self.assertEqual(self.engine.calls, [("spawn", old), ("retarget", new)])
+
+
 class ATickInsideAnyOfThem(PumpFixture):
     """A service tick delivered at every step of a foreground call.
 
