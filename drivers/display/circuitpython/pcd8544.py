@@ -1,5 +1,3 @@
-from displaydev.busdisplay import BusDisplay
-
 # SPDX-FileCopyrightText: 2018 Tony DiCola for Adafruit Industries
 # SPDX-FileCopyrightText: 2018 ladyada for Adafruit Industries
 #

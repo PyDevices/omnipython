@@ -264,12 +264,6 @@ version = "0.1.1"
 description = "PCA9554 I/O expander driver"
 modules = ["io_expander/pca9554.py"]
 
-[pcd8544]
-version = "0.1.0"
-description = "PCD8544 display driver"
-modules = ["display/pcd8544.py"]
-requires = ["digitalio"]
-
 [pcf85063]
 version = "0.1.0"
 description = "NXP PCF85063A real-time clock with alarm and countdown, MicroPython and CircuitPython"

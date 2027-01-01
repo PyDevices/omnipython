@@ -411,6 +411,10 @@ for name in names:
         self.assertIn("sdcard_nrf", self.deps("seeed_gc9a01_on_xiao_nrf52840"))
         self.assertIn("m5stack-cores3 requires bmi270", self.report.getvalue())
 
+    def test_pcd8544_is_only_in_the_circuitpython_driver_folder(self):
+        self.assertNotIn("pcd8544", self.drivers.keys())
+        self.assertTrue((ROOT / "drivers/display/circuitpython/pcd8544.py").is_file())
+
     def test_host_board_configs_keep_their_own_board_config(self):
         self.assertNotIn("board_config.py", self.paths("omnipython-desktop"))
         self.assertEqual(self.deps("pygamedisplay"), ["omnipython-desktop"])
