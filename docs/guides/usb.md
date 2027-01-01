@@ -674,7 +674,12 @@ Things to know before you buy or plug in:
 - `pcm_in` replaces the board's microphone the same way, from the sound
   card's microphone.
 
-This covers MicroPython. CircuitPython's USB host isn't covered here.
+On CircuitPython, the host builds for the ESP32-P4. On the Waveshare
+ESP32-P4-WIFI6-DEV-KIT, a webcam and a wireless keyboard-and-mouse dongle
+have enumerated behind the hub with `full_speed=True`, and the dongle's HID
+requests were answered. Drives and streams haven't been tried there; phone
+tethering is left out because the port has no network yet. Other CircuitPython
+builds get `_usbhost` without the host. See the [usbhost README](https://github.com/PyDevices/omnipython-builds/tree/main/modules/usbhost#usbhost).
 
 ## A computer as the host
 

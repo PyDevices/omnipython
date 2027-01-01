@@ -8,8 +8,8 @@ board shows up on your computer as a keyboard, a mouse and media keys,
 and keeps its serial port, so the REPL stays on the same cable. Then it
 moves the pointer right, down, left and up, and never clicks.
 
-Needs: an ESP32-S2, S3 or P4 board running OmniPython firmware with
-``usb-device-hid``. Plug the board's USB device port into your computer.
+Needs: an ESP32-S2, S3 or P4 board running OmniPython firmware, with
+``omip install usb_hid``. Plug the board's USB device port into your computer.
 
 Run it:
 
