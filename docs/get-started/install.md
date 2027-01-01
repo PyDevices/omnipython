@@ -433,6 +433,14 @@ ahead of a newly installed `.mpy`, omip names the folder in a warning.
 On a microcontroller, omip also refuses packages marked desktop-only, such as
 `omnipython-desktop`. Use `force=True` to allow them when testing.
 
+On MicroPython and CircuitPython, omip checks the firmware modules and features
+each package needs before copying files. If the package you named needs a
+missing feature, omip stops. If a dependency needs a missing feature, omip
+prints which one it skipped and installs the rest. Use firmware that provides
+the feature, or pass `force=True` to install packages that need it. On ESP32,
+omip warns when a package needs a larger block of executable heap than is
+currently free and carries on with the install.
+
 ## Connected-device installation
 
 `mpremote` can perform the same hardware-board install without running `mip`
