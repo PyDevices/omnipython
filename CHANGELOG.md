@@ -1,3 +1,17 @@
+## v0.11.1.dev1 (2027-01-01)
+
+- Gate: count other jobs named gate or evaluate (#1829)
+- audiodev: play the new tail when the old pump has just stopped (#1827)
+- Docs: regenerate Stack for the Games cutover (#1828)
+- Index: mark the packages that need LVGL, numpy, USB host, CAN or a camera (#1826)
+- omip: refuse a package whose firmware needs the board lacks (#1824)
+- Driver packages: index-deps brings the libraries a driver imports (#1823)
+- pcd8544: keep it with the CircuitPython-only drivers (#1822)
+- omip: catch a package folder that hides a native module (#1820)
+- Gate: decide from events and never hold a runner while other checks wait (#1819)
+- multimer: on ESP32, give new threads 12 KB of stack so a callback doesn't reset the board (#1815)
+- http-display 0.1.2: the displaydev 0.11.0 floor (#1814)
+
 ## v0.11.0 (2027-01-01)
 
 - frequencyio: measure counter windows in microseconds (#1813)
