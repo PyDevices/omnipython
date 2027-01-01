@@ -486,6 +486,30 @@ class _Batch:
             reg._flush_batch()
 
 
+class _Restore:
+    """Wait for saved choices before promoting arrivals seen during import."""
+
+    def __init__(self, registry):
+        self.registry = registry
+        self.arrivals = {}
+        self.restored = set()
+
+    def __enter__(self):
+        if self.registry._restoring is None:
+            self.registry._restoring = self
+
+    def __exit__(self, exc_type, *_exc):
+        reg = self.registry
+        if reg._restoring is not self:
+            return
+        reg._restoring = None
+        if exc_type is None:
+            for kind, endpoints in self.arrivals.items():
+                if kind not in self.restored and reg.auto(kind):
+                    reg._choose_new(kind, [ep for ep in endpoints if reg.find(ep.id) is ep
+                                           and ep.state in (AVAILABLE, CONNECTED)])
+
+
 class Registry:
     """Every provider's endpoints, the device's choices, the pins and the subscribers.
 
@@ -519,6 +543,8 @@ class Registry:
         self._applied = {}  # kind -> list of ids the providers have started
         self._subs = []  # (kind or None, callback)
         self._store = None
+        self._restoring = None
+        self._boot_ticks = {}  # enabled ids added by auto-choice before a writer was set
         self._plug_and_play = boarddev.env_int("PLUG_AND_PLAY", 1) != 0
         self._auto = {}
         self._last_auto = {}
@@ -554,7 +580,7 @@ class Registry:
         self._providers.append(provider)
         self._found[provider.name] = []
         if getattr(provider, "scan_on_register", True):
-            self._update(provider, provider.scan())
+            self._update(provider, provider.scan(), initial=True)
         if any(self.find(i) is None and i.split(":", 1)[0] == provider.name for i in self.selection(provider.kind)):
             self._settle(provider.kind)
         return provider
@@ -881,7 +907,10 @@ class Registry:
         self._notify(DEVICES, kind)
 
     def last_auto(self, kind):
-        """The latest automatic choice as ``(new_id, previous_ids)``, or None."""
+        """The automatic choice since the last manual pick or restore, or None.
+
+        Returns ``(new_id, previous_ids)`` when there is a choice to undo.
+        """
         _known(kind)
         change = self._last_auto.get(kind)
         if change is not None:
@@ -1002,16 +1031,20 @@ class Registry:
         enabled = self.enabled(kind)
         self._enabled[kind] = _with_ids(enabled, ids)
         if explicit:
+            self._boot_ticks.pop(kind, None)
             undo = self._auto_undo.pop(kind, None)
+            change = self._last_auto.pop(kind, None)
             if self._declined.get(kind) in ids:
                 self._declined.pop(kind, None)
             if undo is not None:
-                endpoint_id, previous = self._last_auto[kind]
+                endpoint_id, previous = change
                 if (endpoint_id in self._chosen.get(kind, ()) and endpoint_id not in ids
                         and (ids == previous or ids == undo[1]) and self.find(endpoint_id) is not None):
                     self._declined[kind] = endpoint_id
             self._restored_choices.pop(kind, None)
             self._mark_explicit(kind, ids)
+        elif self._store is None:
+            self._boot_ticks.setdefault(kind, set()).update(i for i in ids if i not in enabled)
         self._chosen[kind] = ids
         self._save()
         self._settle(kind)
@@ -1125,12 +1158,13 @@ class Registry:
         A conflicting choice is skipped. Saved choices wait for their
         providers and start if `Provider.keeps` allows them.
         """
-        decoded = isinstance(path, dict)
-        saved = path if decoded else _load(path)
-        if on_save is not None or not decoded:
-            self._store = on_save if on_save is not None else path
-        with self.batch():
-            self._import_store(saved, decoded)
+        with _Restore(self):
+            decoded = isinstance(path, dict)
+            saved = path if decoded else _load(path)
+            if on_save is not None or not decoded:
+                self._store = on_save if on_save is not None else path
+            with self.batch():
+                self._import_store(saved, decoded)
 
     def _import_store(self, saved, decoded):
         auto = saved.get("auto")
@@ -1184,6 +1218,7 @@ class Registry:
             chosen, allowed = choices.get(kind), enabled.get(kind)
             if not isinstance(chosen, list) and not isinstance(allowed, list):
                 continue
+            provisional = ()
             if isinstance(chosen, list):
                 ids, pending = _restore_ids(by_name, chosen)
                 ids = _with_ids((), ids[:1] if KINDS.get(kind) == ONE else ids)
@@ -1192,12 +1227,18 @@ class Registry:
                 else:
                     self._chosen[kind] = ids
                     self._restored_choices[kind] = pending.intersection(ids)
+                    self._restoring.restored.add(kind)
+                    provisional = self._boot_ticks.pop(kind, ())
+                    self._last_auto.pop(kind, None)
+                    self._auto_undo.pop(kind, None)
+                    if self._batch_events is not None and (AUTO, kind) in self._batch_events:
+                        self._batch_events.remove((AUTO, kind))
             before = self._enabled.get(kind, [])
-            ids = before
+            ids = [i for i in before if i not in provisional]
             pending = self._restored_enabled.get(kind, set())
             if isinstance(allowed, list):
                 if decoded:
-                    ids = _with_ids(before, allowed)
+                    ids = _with_ids(ids, allowed)
                     pending = pending.difference(allowed)
                 else:
                     ids, pending = _restore_ids(by_name, allowed)
@@ -1276,7 +1317,10 @@ class Registry:
             raise
         for kind in choices:
             self._auto_undo.pop(kind, None)
+            self._last_auto.pop(kind, None)
         for kind, ids in by_kind.items():
+            if kind in self._boot_ticks:
+                self._boot_ticks[kind].difference_update(ids)
             self._mark_explicit(kind, ids)
         for kind in choices:
             if kind in KINDS:
@@ -1460,7 +1504,7 @@ class Registry:
                 latest = ep
             if latest is None:
                 return False
-            if (AUTO, kind) in self._batch_events:
+            if (AUTO, kind) in self._batch_events and kind in self._last_auto:
                 previous = self._last_auto[kind][1]
             # One Undo can cover successive choices for the same device.
             device, original = self._auto_undo.get(kind, (None, previous))
@@ -1469,14 +1513,17 @@ class Registry:
             self._notify(AUTO, kind)
         return True
 
-    def _update(self, provider, found):
+    def _update(self, provider, found, *, initial=False):
         """Take a provider's new list, keeping Endpoint objects for ids it still has."""
         old = self._found.get(provider.name, [])
         transport = getattr(provider, "transport", None)
         old_devices = _device_rows(old) if transport else None
         olds = {ep.id: ep for ep in old}
         kind = provider.kind
-        auto = (transport and kind in _AUTO_CHOICE_KINDS and self.auto(kind)
+        # A registration scan inventories devices already present at startup.
+        auto = (transport and kind in _AUTO_CHOICE_KINDS and self._plug_and_play
+                and (self._restoring is not None or self.auto(kind))
+                and (not initial or kind not in self._restored_choices)
                 and provider.role != OFFER and not getattr(provider, "_auto_discovery_only", False))
         bluetooth = kind in _AUTO_CHOICE_KINDS and transport in ("bt", "ble")
         bonded = getattr(provider, "_auto_bonded", None) if bluetooth else None
@@ -1528,6 +1575,9 @@ class Registry:
         devices_changed = bool(transport) and old_devices != _device_rows(new)
         if devices_changed:
             self._remember_device_rows()
+        if self._restoring is not None and arrivals:
+            self._restoring.arrivals.setdefault(kind, []).extend(olds.get(ep.id, ep) for ep in arrivals)
+            arrivals = []
         promoted = bool(arrivals) and self._choose_new(kind, arrivals)
         if list_changed:
             self._notify(ENDPOINTS, kind)

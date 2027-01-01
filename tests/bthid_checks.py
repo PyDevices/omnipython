@@ -450,6 +450,28 @@ async def c_ble_finds_pairs_and_types():
     await _settle()
 
 
+
+async def c_ble_poll_waits_for_import():
+    class Importing:
+        pass
+
+    partial = Importing()
+    calls = []
+    saved = sys.modules["bledev"]
+    cached = bthid._bledev
+    try:
+        sys.modules["bledev"] = partial
+        bthid._bledev = None
+        bthid._step()
+        equal(calls, [], "a timer cannot step bledev while it imports")
+        partial.step = lambda: calls.append("step")
+        bthid._step()
+        equal(calls, ["step"], "the next tick steps the completed module")
+    finally:
+        sys.modules["bledev"] = saved
+        bthid._bledev = cached
+
+
 TESTS = [
     c_kinds_from_class_and_appearance,
     c_classic_lists_found_without_touching_the_radio,
@@ -460,6 +482,7 @@ TESTS = [
     c_classic_gamepad_state,
     c_discover_pairs_classic_and_ble,
     c_ble_finds_pairs_and_types,
+    c_ble_poll_waits_for_import,
 ]
 
 

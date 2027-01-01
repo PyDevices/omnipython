@@ -603,6 +603,9 @@ def _step():
     if _bledev is None:
         import bledev
 
+        # A timer can poll the registry while another module imports bledev.
+        if not hasattr(bledev, "step"):
+            return
         _bledev = bledev
     _bledev.step()
 
