@@ -411,8 +411,10 @@ pygraphics is one: boards whose firmware has the C module skip the Python packag
 On stock MicroPython, `omip` gives pygraphics the native module, compiled C
 built for the board's architecture, when there's one: xtensawin (ESP32,
 ESP32-S2 and S3), rv32imc (ESP32-C3, C6 and P4), armv6m (RP2040),
-armv7emsp (RP2350 and Cortex-M4 boards; Cortex-M7 boards load it too), and
-x64 for the unix port. It says which it installed:
+armv7emsp (Cortex-M4 boards, and RP2350 from MicroPython v1.30.0; Cortex-M7
+boards load it too), and x64 for the unix port. Before v1.30.0, RP2350 boards
+and the MIMXRT boards that report armv7emsp get armv6m instead: their firmware
+can't load hard-float code. It says which it installed:
 
 ```text
 Installing pygraphics native, built for xtensawin (.mpy 6.3)

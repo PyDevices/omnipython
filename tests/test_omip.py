@@ -131,6 +131,30 @@ class NativeRepresentation(unittest.TestCase):
             with self.subTest(banner=banner):
                 self.assertIsNone(self.object_repr(version, banner))
 
+    def test_soft_float_arm_firmware_uses_armv6m_when_available(self):
+        newer = {"armv7emsp": {"A": [["hard.mpy", "1"]]}, "armv7em": {"A": [["other.mpy", "2"]]}}
+        builds = {"6.3": {**newer, "armv6m": {"A": [["portable.mpy", "3"]]}}}
+        identity = type("Identity", (), {"_mpy": (7 << 10) | (3 << 8) | 6})()
+        cases = (
+            ("rp2", (1, 29, 0, ""), "v1.29.0", "portable.mpy"),
+            ("mimxrt", (1, 29, 0, ""), "v1.29.0", "portable.mpy"),
+            ("stm32", (1, 29, 0, ""), "v1.29.0", "hard.mpy"),
+            ("rp2", (1, 30, 0, "preview"), "v1.30.0-preview.478.g2c0bd59892", "hard.mpy"),
+            ("mimxrt", (1, 30, 0, "preview"), "v1.30.0-preview.395.gced2dfa37c", "hard.mpy"),
+        )
+        with mock.patch.object(self.omip, "_MP", True), mock.patch.object(self.omip.sys, "implementation", identity):
+            for port, version, banner, expected in cases:
+                identity.version = version
+                with self.subTest(port=port, version=version), \
+                        mock.patch.object(self.omip.sys, "platform", port), \
+                        mock.patch.object(self.omip.sys, "version", "3.4.0; MicroPython " + banner + " on 2026-12-31"), \
+                        mock.patch.object(self.omip, "_object_repr_from_ids", return_value="A"):
+                    files, _ = self.omip._pick_native("gfx", builds, (), (), False)
+                    self.assertEqual(files[0][0], expected)
+                    if expected == "portable.mpy":
+                        with self.assertRaisesRegex(OSError, r"No native gfx.*Verified builds:.*armv7emsp"):
+                            self.omip._pick_native("gfx", {"6.3": newer}, (), (), False)
+
     def test_matching_representation_is_required_for_each_arm_candidate(self):
         builds = {"6.3": {"armv7emsp": {"A": [["exact.mpy", "1"]]},
                            "armv6m": {"A": [["fallback.mpy", "2"]]}}}

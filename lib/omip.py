@@ -736,19 +736,20 @@ def _object_repr_from_ids(small, qstrs):
     """Recognize stock MicroPython object tags, or return None."""
     if len(qstrs) != 2 or qstrs[0] == qstrs[1]:
         return None
+    first, second = qstrs
     if small == (1, 3, 5):
-        if all((value & 7) == 2 for value in qstrs):
+        if first & 7 == second & 7 == 2:
             return "A"
-        if all((value & 15) == 6 and ((value >> 23) & 511) == 0 for value in qstrs):
+        if first & 15 == second & 15 == 6 and ((first | second) >> 23) & 511 == 0:
             return "C"
     elif small == (1, 5, 9):
-        if all((value & 7) == 3 for value in qstrs):
+        if first & 7 == second & 7 == 3:
             return "B"
     else:
         try:
             tag = 1 << 48
             if small == (tag | 1, tag | 3, tag | 5):
-                if all((value >> 48) == 2 and (value & 1) == 1 for value in qstrs):
+                if first >> 48 == second >> 48 == 2 and first & second & 1:
                     return "D"
         except OverflowError:
             pass
@@ -787,6 +788,10 @@ def _pick_native(spec, native, hashes, urls, needed):
     no Python is then skipped, as what needs it works without it.
     """
     version, arch = _native_here()
+    # RP2350 ARM and single-precision MIMXRT switched from softfp to hard-float
+    # in 7dea2c1e and 7f2441933, first released in v1.30.0. The .mpy flags stayed the same.
+    if arch == 7 and sys.platform in ("rp2", "mimxrt") and sys.implementation.version < (1, 30):
+        arch = 4
     builds = native.get(version) or {}
     representation = _object_repr()
     # ARM loads native code built for armv6m up to its own architecture.
