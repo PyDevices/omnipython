@@ -161,6 +161,8 @@ class HostMidi(endpointkit.Provider):
         self.transport = self._fixed_device.split(":", 1)[0] if self._fixed_device else "midi"
         # In a page, a permission to ask for is a device to pair, listed under "Pair new device".
         self.pairs = getattr(self.backend, "state", None) is not None and sys.platform in ("webassembly", "emscripten")
+        # Nearby BLE-MIDI and RTP sessions list peers before a link is open.
+        self._auto_discovery_only = getattr(self.backend, "recall", None) is not None
         self.role = endpointkit.OFFER if getattr(self.backend, "_offers_midi", False) else endpointkit.USE
         #: Whether a store keeps this provider's choices across a restart.
         self.remember = getattr(self.backend, "REMEMBER", True)

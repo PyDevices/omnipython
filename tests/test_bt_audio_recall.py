@@ -98,6 +98,25 @@ class Recall(unittest.TestCase):
         self.assertIsNone(registry.find("bt-out:2cfdb4db4863"))
         self.assertEqual(registry.chosen("audio.out"), ["bt-out:2cfdb4db4863"])
 
+    def test_auto_chooses_a_speaker_once_connected_and_bonded(self):
+        bc = _module([SPEAKER])
+        registry = endpointkit.Registry()
+        provider = registry.register(BluetoothOut(module=bc))
+        provider.finder.radio()
+        provider.finder.learn(PHONE, "Unpaired phone")
+        provider.finder.learn(SPEAKER, "Paired speaker")
+        registry.poll()
+        self.assertEqual(registry.chosen("audio.out"), [])
+        self.assertEqual(bc.calls, [])
+        provider.source = bc.AudioSource(provider.bt)
+        provider.source.connect(PHONE)
+        registry.poll()
+        self.assertEqual(registry.chosen("audio.out"), [])
+        provider.source.connect(SPEAKER)
+        registry.poll()
+        self.assertEqual(registry.chosen("audio.out"), ["bt-out:" + SPEAKER.hex()])
+        self.assertEqual(bc.calls, [PHONE, SPEAKER])
+
     def test_paired_devices_not_chosen_stay_unlisted(self):
         bc = _module([PHONE, SPEAKER])
         registry = endpointkit.Registry()

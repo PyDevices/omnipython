@@ -278,6 +278,14 @@ class _Finder:
             self.bt.active(True)
         return self.bt
 
+    def _paired(self, local_id):
+        paired = getattr(self.bt, "paired", None)
+        try:
+            return paired is not None and any(_hex(addr) == local_id for addr in paired())
+        except OSError as exc:
+            boarddev.log("audiodev.bt_audio", "Bluetooth bonds can't be listed.", exc)
+            return False
+
     def look(self):
         """Start a scan, unless one is running."""
         if not self.looking:
@@ -378,6 +386,9 @@ class BluetoothOut(endpointkit.Provider):
         if self.source is None and running is not None and running():
             self.source = self.bc.AudioSource(self._radio())
 
+    def _auto_bonded(self, endpoint):
+        return self.finder._paired(endpoint.local_id)
+
     def scan(self):
         # The first scan is the one register() makes: it lists what's known,
         # with a running source's speaker, and leaves the radio as it is.
@@ -437,7 +448,8 @@ class BluetoothOut(endpointkit.Provider):
             self._calling = bytes.fromhex(endpoint.local_id)
             self._called_at = _ticks_ms()
             self._wait_ms = RECALL_MS
-            self.source.connect(self._calling)
+            if not self.source.connected or self.source.peer != self._calling:
+                self.source.connect(self._calling)
             return
         self._calling = None
         if self.source is not None:
@@ -1061,6 +1073,9 @@ class _CallProvider(endpointkit.Provider):
                               endpointkit.CONNECTED if live is not None else endpointkit.AVAILABLE,
                               caps=caps, device="bt:" + _hex(peer))]
 
+    def _auto_bonded(self, endpoint):
+        return self._unit_role.finder._paired(endpoint.device.split(":", 1)[1])
+
     def scan(self):
         found = self._endpoints()
         self._seen = [(ep.id, ep.label, ep.state, ep.device) for ep in found]
@@ -1178,6 +1193,9 @@ class _HeadsetProvider(endpointkit.Provider):
                                        endpointkit.CONNECTED if on else endpointkit.AVAILABLE,
                                        caps=caps, device="bt:" + local))
         return found
+
+    def _auto_bonded(self, endpoint):
+        return self._unit_role.finder._paired(endpoint.local_id)
 
     def scan(self):
         # As the speakers' scan: the first, from register(), only lists.

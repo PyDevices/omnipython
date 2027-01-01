@@ -412,12 +412,23 @@ def t_no_stats():
 def t_audio_out():
     # A USB speaker chosen under audio.out opens through usbdev.host.audio, on
     # the device the endpoint names. A stand-in records what it was asked.
+    from audiodev import endpoints as routing
+
+    class Board:
+        FACTORY_ROLES = ("audio_out",)
+        audio_out = staticmethod(lambda *args, **kwargs: "built-in")
+
+    for dev_id, dev in list(fake.devices.items()):
+        if dev is CODEC or dev is SPEAKER:
+            fake.pull(dev_id)
+    board = Board()
     reg = endpointkit.Registry()
+    routing.route(board, reg)
+    check(board.audio_out("fmt") == "built-in", "the route starts on built-in audio")
     made = endpoints.register(reg)
     out = [p for p in made if p.kind == "audio.out"][0]
     check(isinstance(out, endpoints.UsbAudioOut), "audio.out's provider can open what it lists")
-    if not [d for d in fake.devices.values() if d is CODEC]:
-        fake.plug(CODEC)
+    fake.plug(CODEC)
     reg.poll()
     codec = [e for e in reg.endpoints("audio.out") if e.label == "USB Audio CODEC"][0]
     try:
@@ -440,18 +451,30 @@ def t_audio_out():
     sys.modules["usbdev.host.audio"] = Audio
     usbdev.host.audio = Audio
     try:
-        reg.select("audio.out", codec.id)
-        check(reg.find(codec.id).state == endpointkit.CONNECTED, "choosing the codec marks it connected")
-        got = out.open_out(codec, "fmt", latency="buffered")
+        check(reg.find(codec.id).state == endpointkit.CONNECTED, "plug and play connects the codec")
+        got = board.audio_out("fmt", latency="buffered")
         fmt, kwargs = Audio.calls[-1] if Audio.calls else (None, {})
         check(got == "player" and fmt == "fmt", "open_out hands back usbdev.host.audio's player for the format asked")
         check(kwargs.get("dev") is endpoints.device(codec) and kwargs.get("dev") is not None,
               "on the device the endpoint names")
         check(kwargs.get("latency") == "buffered", "with the keywords it was given: %r" % kwargs)
+        speaker = fake.plug(SPEAKER)
+        reg.poll()
+        board.audio_out("fmt")
+        attached = next(ep for ep in reg.endpoints("audio.out") if ep.id != codec.id and ep.device)
+        check(bool(Audio.calls) and Audio.calls[-1][1].get("dev") is endpoints.device(attached),
+              "a later speaker takes over from the connected codec")
+        fake.pull(speaker)
+        reg.poll()
+        board.audio_out("fmt")
+        check(bool(Audio.calls) and Audio.calls[-1][1].get("dev") is endpoints.device(codec),
+              "unplugging the speaker returns the route to the codec")
         for dev_id, dev in list(fake.devices.items()):
             if dev is CODEC:
                 fake.pull(dev_id)
         reg.poll()
+        check(board.audio_out("fmt") == "built-in" and codec.id in reg.chosen("audio.out"),
+              "unplugging the codec falls back to built-in audio and keeps the saved choice")
         try:
             out.open_out(codec)
             code = None

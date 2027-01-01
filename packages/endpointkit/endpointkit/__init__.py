@@ -204,8 +204,13 @@ DEVICES = "devices"
 STATE = "state"
 #: The kind's selection, or the pin on it, changed.
 SELECTION = "selection"
+#: Plug and play chose an endpoint. See `Registry.last_auto`.
+AUTO = "auto"
 #: A provider failed to start or stop a chosen endpoint; see `Endpoint.error`.
 ERROR = "error"
+
+_AUTO_KINDS = ("audio.out", "audio.in", "gamepad", "keys", "pointer", "midi.in")
+_AUTO_CHOICE_KINDS = ("audio.out", "audio.in", "midi.in")
 
 
 def add_kind(name, count=ONE, title=None, icon=None, group=None):
@@ -495,6 +500,7 @@ class Registry:
     Device = Device
     Service = Service
     DEVICES = DEVICES
+    AUTO = AUTO
     USE = USE
     OFFER = OFFER
     SERVICES = SERVICES
@@ -513,6 +519,9 @@ class Registry:
         self._applied = {}  # kind -> list of ids the providers have started
         self._subs = []  # (kind or None, callback)
         self._store = None
+        self._plug_and_play = boarddev.env_int("PLUG_AND_PLAY", 1) != 0
+        self._auto = {}
+        self._last_auto = {}
         self._device_settings = {}
         self._device_rows = {}  # device id -> (last name, endpoint ids, transport)
         self._batch_depth = 0
@@ -854,6 +863,29 @@ class Registry:
 
     # -- choices ---------------------------------------------------------------
 
+    def auto(self, kind):
+        """Whether plug and play is on for *kind*.
+
+        ``PLUG_AND_PLAY = 0`` in settings.toml overrides every kind.
+        """
+        _known(kind)
+        return self._plug_and_play and self._auto.get(kind, kind in _AUTO_KINDS)
+
+    def set_auto(self, kind, on):
+        """Save whether *kind* uses plug and play for future arrivals."""
+        _known(kind)
+        self._auto[kind] = bool(on)
+        self._save()
+        self._notify(DEVICES, kind)
+
+    def last_auto(self, kind):
+        """The latest automatic choice as ``(new_id, previous_ids)``, or None."""
+        _known(kind)
+        change = self._last_auto.get(kind)
+        if change is not None:
+            return change[0], list(change[1])
+        return None
+
     def enabled(self, kind):
         """The enabled endpoint ids for *kind*, including those waiting to be found."""
         _known(kind)
@@ -959,15 +991,19 @@ class Registry:
                 and *confirm* is False. Nothing has changed.
             ValueError: more than one id for a `ONE` kind.
         """
+        self._select(kind, ids, confirm, explicit=True)
+
+    def _select(self, kind, ids, confirm, *, explicit):
         ids = self._make_room(kind, self._ids(kind, ids), confirm)
         enabled = self.enabled(kind)
         self._enabled[kind] = _with_ids(enabled, ids)
         self._chosen[kind] = ids
-        self._restored_choices.pop(kind, None)
-        self._mark_explicit(kind, ids)
+        if explicit:
+            self._restored_choices.pop(kind, None)
+            self._mark_explicit(kind, ids)
         self._save()
         self._settle(kind)
-        if enabled != self._enabled[kind] and any(
+        if explicit and enabled != self._enabled[kind] and any(
                 ep.kind == kind and ep.id in ids and ep.id not in enabled for ep in self._device_endpoints()):
             self._notify(DEVICES, kind)
 
@@ -1000,7 +1036,7 @@ class Registry:
     def subscribe(self, kind, callback):
         """Call ``callback(event, kind)`` when *kind* changes, or every kind when None.
 
-        The event is `ENDPOINTS`, `DEVICES`, `STATE`, `SELECTION` or `ERROR`.
+        The event is `ENDPOINTS`, `DEVICES`, `STATE`, `SELECTION`, `AUTO` or `ERROR`.
         Returns *callback*, for `unsubscribe`.
         """
         if kind is not None:
@@ -1085,6 +1121,15 @@ class Registry:
             self._import_store(saved, decoded)
 
     def _import_store(self, saved, decoded):
+        auto = saved.get("auto")
+        previous_auto = self._auto
+        self._auto = dict(previous_auto) if decoded else {}
+        if isinstance(auto, dict):
+            self._auto.update({kind: on for kind, on in auto.items() if isinstance(kind, str) and isinstance(on, bool)})
+        for kind in KINDS:
+            default = kind in _AUTO_KINDS
+            if self._plug_and_play and previous_auto.get(kind, default) != self._auto.get(kind, default):
+                self._notify(DEVICES, kind)
         old_devices = self._device_settings
         devices = saved.get("devices", {})
         self._device_settings = dict(old_devices) if decoded else {}
@@ -1367,17 +1412,64 @@ class Registry:
         ep.error = None
         return False
 
+    def _choose_new(self, kind, arrivals):
+        previous = self.chosen(kind)
+        if kind == "audio.in" and "bt-in:sink" in (previous + self.selection(kind)):
+            return False
+        chosen = previous
+        latest = None
+        with self.batch():
+            for ep in arrivals:
+                if ep.id in previous or ep.id in chosen:
+                    continue
+                if kind == "audio.in":
+                    want = [ep.id]
+                elif kind == "midi.in":
+                    want = chosen + [ep.id]
+                else:
+                    want = [ep.id] + chosen
+                try:
+                    self._select(kind, want, confirm=False, explicit=False)
+                except Conflict:
+                    continue
+                chosen = want
+                latest = ep.id
+            if latest is None:
+                return False
+            if (AUTO, kind) in self._batch_events:
+                previous = self._last_auto[kind][1]
+            self._last_auto[kind] = (latest, previous)
+            self._notify(AUTO, kind)
+        return True
+
     def _update(self, provider, found):
         """Take a provider's new list, keeping Endpoint objects for ids it still has."""
         old = self._found.get(provider.name, [])
         transport = getattr(provider, "transport", None)
         old_devices = _device_rows(old) if transport else None
         olds = {ep.id: ep for ep in old}
+        kind = provider.kind
+        auto = (transport and kind in _AUTO_CHOICE_KINDS and self.auto(kind)
+                and provider.role != OFFER and not getattr(provider, "_auto_discovery_only", False))
+        bluetooth = kind in _AUTO_CHOICE_KINDS and transport in ("bt", "ble")
+        bonded = getattr(provider, "_auto_bonded", None) if bluetooth else None
         new = []
+        arrivals = []
         list_changed = len(found) != len(old)
         state_changed = False
         for ep in found:
             prev = olds.get(ep.id)
+            appeared = prev is None or prev.device != ep.device
+            if bluetooth:
+                connected = ep.state == CONNECTED
+                # apply() can change the endpoint state without changing the link.
+                appeared = connected and (appeared or not getattr(prev, "_auto_connected", False))
+                cached = prev if prev is not None else ep
+                cached._auto_connected = connected
+                if appeared and auto and ep.device and bonded is not None and ep.id not in self._chosen.get(kind, ()):
+                    appeared = bonded(ep)
+            if auto and appeared and ep.device and ep.state in (AVAILABLE, CONNECTED):
+                arrivals.append(ep)
             if prev is None:
                 list_changed = True
                 new.append(ep)
@@ -1397,7 +1489,6 @@ class Registry:
             list_changed = [e.id for e in new] != [e.id for e in old]
         # Endpoints that went away are stopped before they're forgotten.
         gone = [ep for ep in old if ep.id not in [e.id for e in new]]
-        kind = provider.kind
         for ep in gone:
             if ep.id in self._applied.get(kind, ()):
                 self._apply(ep, False)
@@ -1406,11 +1497,12 @@ class Registry:
         devices_changed = bool(transport) and old_devices != _device_rows(new)
         if devices_changed:
             self._remember_device_rows()
+        promoted = bool(arrivals) and self._choose_new(kind, arrivals)
         if list_changed:
             self._notify(ENDPOINTS, kind)
         if devices_changed:
             self._notify(DEVICES, kind)
-        if list_changed and (gone or any(e.id in self.selection(kind) for e in new)):
+        if not promoted and list_changed and (gone or any(e.id in self.selection(kind) for e in new)):
             self._settle(kind)
         if state_changed:
             self._notify(STATE, kind)
@@ -1441,7 +1533,7 @@ class Registry:
         callback = callable(self._store)
         if callback or self._store:
             by_name = {p.name: p for p in self._providers}
-            data = {"devices": _copy_settings(settings) if callback else settings}
+            data = {"devices": _copy_settings(settings) if callback else settings, "auto": dict(self._auto)}
             for key, source in (("selection", self._chosen), ("enabled", self._enabled)):
                 data[key] = {kind: [i for i in ids if callback or _kept(by_name, i)] for kind, ids in source.items()}
             saved_ticks = {i for ids in data["enabled"].values() for i in ids}

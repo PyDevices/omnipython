@@ -68,6 +68,21 @@ class TestBluetoothDevices(unittest.TestCase):
         self.assertEqual(reg.conflicts("media", "bt-remote:sink"), ([], []))
         self.assertEqual(reg.conflicts("audio.out", "bt-out:" + PHONE.hex())[1], ["bt.a2dp"])
 
+    def test_auto_skips_a_bonded_speaker_when_the_sink_uses_a2dp(self):
+        reg = self.registry
+        reg.select("audio.in", "bt-in:sink")
+        bc = _module([SPEAKER])
+        out = reg.register(bt_audio.BluetoothOut(bc))
+        out.source = bc.AudioSource(out.finder.radio())
+        out.source.connect(SPEAKER)
+        events = []
+        reg.subscribe(None, lambda event, kind: events.append((event, kind)))
+        reg.poll()
+        self.assertEqual(reg.chosen("audio.in"), ["bt-in:sink"])
+        self.assertEqual(reg.chosen("audio.out"), [])
+        self.assertIs(self.receiver.sink, self.sink)
+        self.assertNotIn((endpointkit.AUTO, "audio.out"), events)
+
     def test_phone_calls_group_with_avrcp(self):
         reg = self.registry
         calls = bt_audio._Role(self.bc, self.receiver.finder, "HandsFree")

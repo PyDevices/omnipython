@@ -21,6 +21,7 @@ except (NameError, IndexError):
 sys.path.insert(0, os.getcwd() + "/packages/endpointkit")
 sys.path.insert(0, os.getcwd() + "/lib")
 
+import boarddev  # noqa: E402
 import endpointkit  # noqa: E402
 from endpointkit import Registry  # noqa: E402
 from endpointkit.fake import FakeProvider, bench  # noqa: E402
@@ -383,6 +384,7 @@ def t_forget_saved_device():
     other = r.register(_DevicePart("audio.in", "Other", endpointkit.USE, device="bt:other"))
     r.enable(peer, "Audio", endpointkit.USE)
     r.enable("bt:other", "Audio", endpointkit.USE)
+    r.select("audio.in", mic.items[0].id)
     r.set_device_setting(peer, "name", "Studio")
     r.set_device_setting(peer, "gain", 0)
     r.unregister(mic)
@@ -662,6 +664,120 @@ class _DevicePart(endpointkit.Provider):
 
     def poll(self):
         return self.items
+
+
+def t_auto_settings():
+    path = tmpfile("auto")
+    try:
+        r = Registry(path)
+        expected = {"audio.out", "audio.in", "gamepad", "keys", "pointer", "midi.in"}
+        check({kind for kind in endpointkit.KINDS if r.auto(kind)} == expected,
+              "plug and play defaults to sound, input and MIDI in")
+        r.set_auto("audio.out", False)
+        r.set_auto("midi.out", True)
+        restored = Registry(path)
+        check(not restored.auto("audio.out") and restored.auto("midi.out"),
+              "file stores restore the per-kind switches")
+        snapshots = []
+        restored.set_store({"auto": {"gamepad": False}}, on_save=snapshots.append)
+        restored.set_auto("keys", False)
+        check(snapshots[-1]["auto"] == {
+            "audio.out": False, "midi.out": True, "gamepad": False, "keys": False,
+        }, "decoded settings merge and saves include all switches")
+        env_int = boarddev.env_int
+        try:
+            boarddev.env_int = lambda name, default: 0 if name == "PLUG_AND_PLAY" else default
+            off = Registry(path)
+            check(not any(off.auto(kind) for kind in endpointkit.KINDS),
+                  "the board setting overrides the per-kind switches")
+        finally:
+            boarddev.env_int = env_int
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def t_auto_choices():
+    r = Registry()
+    kind = "audio.out"
+    snapshots = []
+    r.set_store({"selection": {kind: ["usb-a:peer", "usb-b:peer"]}}, on_save=snapshots.append)
+
+    def speaker(name):
+        provider = _DevicePart(kind, name, endpointkit.USE, device="usb:" + name)
+        provider.transport = "usb"
+        return r.register(provider)
+
+    events = []
+    r.subscribe(kind, lambda event, kind: events.append((event, kind)))
+    speaker("usb-b")
+    speaker("usb-a")
+    old = ["usb-a:peer", "usb-b:peer"]
+    check(r.chosen(kind) == old and not r.last_auto(kind), "saved choices keep their order on first scan")
+
+    new = speaker("usb-c")
+    change = r.last_auto(kind)
+    check(change == ("usb-c:peer", old) and r.chosen(kind) == ["usb-c:peer"] + old,
+          "a new device on the first scan is promoted with its undo choice")
+    check(len(snapshots) == 1 and snapshots[0]["selection"][kind] == r.chosen(kind),
+          "promotion saves the ordered choice")
+    check(events.count((r.AUTO, kind)) == 1 and r.AUTO == endpointkit.AUTO == "auto",
+          "one automatic choice sends AUTO")
+    change[1].clear()
+    r.select(kind, r.last_auto(kind)[1])
+    r.poll()
+    check(r.chosen(kind) == old and events.count((r.AUTO, kind)) == 1,
+          "undo restores the choice and polling does not promote the endpoint again")
+    r.pin(kind, old[0], "app")
+    new.items = []
+    r.poll()
+    new.items = [new.endpoint("peer", "New speaker", device="usb:usb-c")]
+    r.poll()
+    check(r.selection(kind) == old[:1] and r.chosen(kind) == ["usb-c:peer"] + old,
+          "replug promotes an unchosen device without taking over a pin")
+    r.set_auto(kind, False)
+    speaker("usb-d")
+    check(r.chosen(kind) == ["usb-c:peer"] + old, "a disabled kind ignores arrivals")
+
+
+def t_auto_input_kinds():
+    r = Registry()
+    for kind in ("gamepad", "keys", "pointer", "audio.in", "midi.in", "midi.out"):
+        r.select(kind, "prior:peer")
+        r.register(_DevicePart(kind, "new-" + kind, endpointkit.USE, endpointkit.CONNECTED))
+        want = ["prior:peer"]
+        if kind == "audio.in":
+            want = ["new-audio.in:peer"]
+        if kind == "midi.in":
+            want.append("new-midi.in:peer")
+        check(r.chosen(kind) == want, "%s has the expected plug and play choice" % kind)
+    mic = r.last_auto("audio.in")
+    if mic is not None:
+        r.select("audio.in", mic[1])
+    check(r.chosen("audio.in") == ["prior:peer"], "undo restores the previous microphone")
+
+
+def t_auto_keeps_bluetooth_sink():
+    r = Registry()
+    r.select("audio.in", "bt-in:sink")
+    mic = _DevicePart("audio.in", "usb-mic", endpointkit.USE, device="usb:mic")
+    mic.transport = "usb"
+    r.register(mic)
+    check(r.chosen("audio.in") == ["bt-in:sink"] and r.last_auto("audio.in") is None,
+          "a USB microphone leaves the chosen Bluetooth sink in place")
+
+
+def t_auto_preserves_pending_restore():
+    r = Registry()
+    r.set_store({"selection": {"audio.out": ["late:peer"]}})
+    r.register(_DevicePart("audio.out", "first", endpointkit.USE, endpointkit.CONNECTED))
+    late = _DevicePart("audio.out", "late", endpointkit.USE)
+    late.remember = False
+    late.items = []
+    r.register(late)
+    check(r.chosen("audio.out") == ["first:peer"], "auto does not make a pending saved choice explicit")
 
 
 class _PairingPart(_DevicePart):
