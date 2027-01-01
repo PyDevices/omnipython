@@ -730,6 +730,9 @@ def retarget(mod, sample, loop=False):
     An engine too old for the keyword still swaps the graph; it just cannot
     carry the flag, which is the bug, so say nothing and let the caller's own
     gate report it rather than losing the audio.
+
+    If the pump has just stopped, its exception reaches the owner, which
+    knows how to spawn again on the current output.
     """
     try:
         mod.retarget(sample, loop=loop)
@@ -2310,13 +2313,19 @@ class Pump:
             # power cycle -- which is the whole reason a kit change does not
             # click. `loop` travels with the tail; for as long as it did not,
             # a looping client left alone here stopped at the end of its lap.
-            if self._driver is not None:
-                self._driver.retarget(tail, loop=loop)
+            try:
+                if self._driver is not None:
+                    self._driver.retarget(tail, loop=loop)
+                else:
+                    retarget(mod, tail, loop)
+            except RuntimeError:
+                # A one-shot can finish between running() and retarget().
+                if mod.running():
+                    raise
             else:
-                retarget(mod, tail, loop)
-            self._release_retired()
-            self._retired = old_root
-            return
+                self._release_retired()
+                self._retired = old_root
+                return
         if self._spawned:
             # A pump that stopped by itself still holds its task and its I2S
             # channel, and spawn() refuses it with "a pump is already spawned".
