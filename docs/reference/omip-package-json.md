@@ -29,7 +29,7 @@ An empty package can be used to group dependencies.
 | `circuitpython` | Array of `[package, version]` string pairs fetched from the Adafruit bundle index on CircuitPython. Ignored on other runtimes. |
 | `micropython` | Array of `[package, version]` string pairs fetched on MicroPython using the same index lookup rules as `deps` (or directly for URLs). Ignored on other runtimes. |
 | `desktop_only` | Boolean. When true, omip requires a desktop or browser runtime, including the Unix and WebAssembly MicroPython ports. `force=True` allows these packages in the install on a microcontroller. |
-| `requires` | Array of firmware module names or `module.attribute` strings. On MicroPython and CircuitPython, omip checks the packages it is about to install, including dependencies, for these features. Use `force=True` to install when one is missing. |
+| `requires` | Array of firmware module names or `module.attribute` strings. On MicroPython and CircuitPython, omip refuses the named package when it needs a missing feature. A dependency that needs a missing feature is skipped with a message. Use `force=True` to install packages with missing features. |
 | `exec_heap` | Positive integer in bytes. On ESP32 MicroPython, omip warns when the largest free executable block is smaller. The install proceeds. |
 | `stands_in_for` | Module name string. If that module is built in, or frozen and ahead of the destination on the import path, omip skips this package's files. `force=True` when installing the package itself overrides the skip. |
 | `native` | Legacy native metadata. Omip does not select these files because it does not identify their object representation. Ordinary file lists and the native-only skip or error behavior still apply. |

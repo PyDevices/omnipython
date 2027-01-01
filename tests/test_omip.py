@@ -2109,20 +2109,48 @@ omip.open = wasm_open
 """
         self.assertIn("RESULT True", self.run_mp(browser + install))
 
-    def requirement_install(self):
-        return "import omip\nprint('RESULT', omip.install('tool', index=%r, target=%r, prompt=False))\n" % (
-            self.ours_url, str(self.target)
+    def requirement_install(self, package="tool"):
+        return "import omip\nprint('RESULT', omip.install(%r, index=%r, target=%r, prompt=False))\n" % (
+            package, self.ours_url, str(self.target)
         )
 
-    def test_missing_dependency_requirement_stops_before_writing(self):
-        write_package(self.ours_dir, "tool", {"tool.py": ""}, deps=[["support", "latest"]])
+    def test_missing_dependency_requirement_skips_it_unless_forced(self):
+        write_package(self.ours_dir, "tool", {"tool.py": ""}, deps=[["support", ">=1.0"]])
         write_package(self.ours_dir, "support", {"support.py": ""}, requires=["sys.platform", "sys.CAN"])
         script = self.requirement_install()
+        out = self.run_mp(script)
+        self.assertIn("RESULT True", out, out)
+        self.assertIn("Skipping support: it needs sys.CAN, which this board lacks", out)
+        self.assertEqual(self.landed(), ["tool.py"])
+        out = self.run_mp(script.replace("prompt=False", "prompt=False, force=True"))
+        self.assertIn("RESULT True", out, out)
+        self.assertNotIn("Skipping support", out)
+        self.assertEqual(self.landed(), ["support.py", "tool.py"])
+
+    def test_missing_requirement_stops_when_the_package_is_named(self):
+        write_package(self.ours_dir, "support", {"support.py": ""}, requires=["sys.CAN"])
+        script = self.requirement_install("support")
         out = self.run_mp(script)
         self.assertIn("support needs sys.CAN, which this board lacks. Use force=True to install anyway", out)
         self.assertEqual(self.landed(), [])
         self.assertIn("RESULT True", self.run_mp(script.replace("prompt=False", "prompt=False, force=True")))
-        self.assertEqual(self.landed(), ["support.py", "tool.py"])
+        self.assertEqual(self.landed(), ["support.py"])
+
+    def test_a_board_config_installs_without_its_optional_can_driver(self):
+        write_package(self.ours_dir, "panel", {"board_config.py": "", "board_peripherals.py": ""},
+                      deps=[["canio", "1.0"], ["display-watch", "latest"]])
+        write_package(self.ours_dir, "canio", {"canio.py": ""}, requires=["machine.CAN"],
+                      deps=[["can-controller", "latest"]])
+        write_package(self.ours_dir, "can-controller", {"can_controller.py": ""})
+        write_package(self.ours_dir, "display-watch", {"display_watch.py": ""})
+        # The fixture exposes exact versions at their own URLs, as the index does.
+        for latest in (self.ours_dir / "package").glob("*/canio/latest.json"):
+            (latest.parent / "1.0.json").write_bytes(latest.read_bytes())
+        out = self.run_mp(self.requirement_install("panel"))
+        self.assertIn("RESULT True", out, out)
+        self.assertEqual(out.count("Skipping canio: it needs machine.CAN, which this board lacks"), 1)
+        self.assertEqual(self.landed(), ["board_config.py", "board_peripherals.py", "display_watch.py"])
+        self.assertFalse(any("/can-controller/" in request for request in self.ours.requests))
 
     def test_a_requirement_cannot_come_from_the_install_target(self):
         write_package(self.ours_dir, "tool", {"tool.py": ""}, requires=["firmware_feature"])

@@ -453,6 +453,7 @@ class _Plan:
         self.forced = []
         self.url_base = url_base
         self.seen = []
+        self.missing_features = set()
         # {repository: version}: the version the first package from each one asked for.
         self.refs = {}
         # [spec, index, version, folder, installed version]: the package asked
@@ -1034,6 +1035,8 @@ def _check_needs(plan):
         return
     firmware = {} if _ahead_of_frozen(plan.libs) else _firmware_packages()
     for who, who_version, spec, need in plan.needs:
+        if spec in plan.missing_features:
+            continue
         try:
             _version_key(need)
         except ValueError:
@@ -1143,10 +1146,13 @@ def _has_requirement(requirement):
             sys.modules[name] = before
 
 
-def _check_requirements(plan, spec, body):
+def _check_requirements(plan, spec, body, dependency):
     if not plan.force:
         for requirement in body.get("requires", ()):
             if not _has_requirement(requirement):
+                if dependency:
+                    print("Skipping %s: it needs %s, which this board lacks" % (spec, requirement))
+                    return False
                 raise OSError("%s needs %s, which this board lacks. Use force=True to install anyway" % (spec, requirement))
     needed = body.get("exec_heap")
     if needed and _MP and sys.platform == "esp32":
@@ -1155,15 +1161,17 @@ def _check_requirements(plan, spec, body):
 
             largest = max((heap[2] for heap in esp32.idf_heap_info(esp32.HEAP_EXEC)), default=0)
         except (ImportError, AttributeError, OSError):
-            return
+            return True
         if largest < needed:
             print("Warning: %s needs %d bytes of executable heap; largest free block is %d bytes" % (spec, needed, largest))
+    return True
 
 
-def _walk(plan, spec, version, indexes, owner=None):
+def _walk(plan, spec, version, indexes, owner=None, dependency=False):
     """Read spec's JSON and everything it needs into plan. Returns the index it was found on.
 
-    owner is the root whose folder spec's files land in; with none, spec is a root.
+    owner is the root whose folder spec's files land in. A dependency can have
+    a folder of its own.
     """
     if spec in plan.seen:
         return None
@@ -1182,6 +1190,7 @@ def _walk(plan, spec, version, indexes, owner=None):
     if not plan.seen:
         plan.forced += [spec, _CP_PREFIX + spec]
     plan.seen.append(spec)
+    requested = spec
     entry = [spec, indexes[0], version, None, version or ""]
     if owner is None:
         owner = entry
@@ -1241,7 +1250,6 @@ def _walk(plan, spec, version, indexes, owner=None):
     ):
         raise OSError("%s is desktop-only and cannot be installed on %s. Use force=True to allow it"
                       % (spec, sys.platform))
-    plan.versions[spec] = (entry[4], entry[1])
     hashes = body.get("hashes", ())
     urls = body.get("urls", ())
     if spec == "omnipython":
@@ -1270,7 +1278,13 @@ def _walk(plan, spec, version, indexes, owner=None):
             hashes = [h for h in hashes if not _in_modules(h[0], drop)]
             urls = [u for u in urls if not _in_modules(u[0], drop)]
     if (_MP or _CP) and (hashes or urls or (empty and not pinned_copy)):
-        _check_requirements(plan, spec, body)
+        optional = dependency and requested not in plan.chosen and spec not in plan.chosen
+        if not _check_requirements(plan, spec, body, optional):
+            plan.missing_features.update((requested, spec))
+            if plan.roots[-1] is entry:
+                plan.roots.pop()
+            return None
+    plan.versions[spec] = (entry[4], entry[1])
     if hashes or urls:
         plan.records.append(entry)
     elif empty and not pinned_copy:
@@ -1295,9 +1309,9 @@ def _walk(plan, spec, version, indexes, owner=None):
             # looked up, and _check_needs holds the copy that runs to it.
             plan.needs.append((entry[0], entry[4], dep, dep_version[2:]))
             dep_version = None
-        elif dep_version and dep_version != "latest" and not _is_url(dep):
+        elif dep_version and dep_version != "latest" and not _is_url(dep) and dep not in plan.missing_features:
             _pin(plan, entry[0], dep, dep_version)
-        found = _walk(plan, dep, dep_version, indexes, None if folder else owner)
+        found = _walk(plan, dep, dep_version, indexes, None if folder else owner, dependency=True)
         # mip looks up all of a package.json's named deps on the one index it is given.
         if base and first and found and not _is_url(dep):
             entry[1] = found
@@ -1308,15 +1322,15 @@ def _walk(plan, spec, version, indexes, owner=None):
         if _CP and not _is_url(dep):
             print("Skipping %s: it's for MicroPython" % dep)
         else:
-            _walk(plan, dep, dep_version, [UPSTREAM])
+            _walk(plan, dep, dep_version, [UPSTREAM], dependency=True)
     if _CP:
         # What it needs from Adafruit's bundle in place of those.
         for dep, dep_version in body.get("circuitpython", ()):
-            _walk(plan, dep, dep_version, [ADAFRUIT])
+            _walk(plan, dep, dep_version, [ADAFRUIT], dependency=True)
     if _MP:
         # What only MicroPython takes, such as a bus driver built on `machine`.
         for dep, dep_version in body.get("micropython", ()):
-            _walk(plan, dep, dep_version, indexes, None if folder else owner)
+            _walk(plan, dep, dep_version, indexes, None if folder else owner, dependency=True)
     return entry[1]
 
 
@@ -2510,6 +2524,8 @@ def _apply(plan):
     """
     _check_needs(plan)
     for spec, (owner, version) in plan.pins.items():
+        if spec in plan.missing_features:
+            continue
         if spec in plan.frozen:
             frozen = _firmware_packages().get(_record_name(spec))
             if frozen != version:
