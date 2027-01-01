@@ -354,8 +354,9 @@ async def c_discover_pairs_classic_and_ble():
     per = hid.Peripheral(board, name="BLE keys", mouse=False, encrypted=True)
     serving = asyncio.create_task(per.serve())
     radio = _ScanningBLE(air)
-    link = bthid.BleLink(radio, scan_ms=5000)
-    reg = _registry(classic=bthid.ClassicLink(bc), ble=link)
+    store = _store()
+    link = bthid.BleLink(radio, store=store, scan_ms=5000)
+    reg = _registry(classic=bthid.ClassicLink(bc, store=store), ble=link)
     unrelated = reg.register(FakeProvider("keys", "usb", [("kb", "USB keys")]))
     unrelated.discover = lambda on: unrelated.log.append(("discover", on))
 
@@ -398,6 +399,16 @@ async def c_discover_pairs_classic_and_ble():
           "pairing leaves the services of both peers off")
     equal(len(radio.scanners), 2, "pairing doesn't restart the scan")
     equal(bc.radio.inquiries, 2, "pairing doesn't restart inquiry")
+    reg.forget(ble.id)
+    await _until(lambda: (reg.poll() or True) and not reg.find_device(ble.id), "the forgotten BLE peer to leave")
+    await _until(lambda: not per.connection.is_connected(), "forget to disconnect the BLE link")
+    equal(bthid.BleLink(radio, store=store).devices, {}, "forget removes the BLE peer from disk")
+    equal(len(bthid.ClassicLink(bc, store=store).devices), 1, "forget keeps the other transport's peer")
+    reg.forget(classic.id)
+    reg.poll()
+    equal(reg.find_device(classic.id), None, "forget removes the Classic peer")
+    equal(bc.host.connected, False, "forget disconnects the Classic link")
+    equal(bthid.ClassicLink(bc, store=store).devices, {}, "forget removes the Classic peer from disk")
     bthid.unregister(reg)
     await _settle()
 
@@ -476,6 +487,8 @@ def _plant(name):
             return real(self, *args, **kw)
 
         bthid.HIDProvider.endpoint = endpoint
+    elif name == "no_forget":
+        bthid.HIDProvider.forget = endpointkit.Provider.forget
     elif name == "no_described":
         bthid.Link.described = lambda self, key, descriptor: None
     else:

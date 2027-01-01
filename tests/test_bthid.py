@@ -13,7 +13,7 @@ import _mprun
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECKS = os.path.join(HERE, "bthid_checks.py")
-PLANTS = ("no_quiet", "no_resource", "every_kind", "no_described", "no_device")
+PLANTS = ("no_quiet", "no_resource", "every_kind", "no_described", "no_device", "no_forget")
 
 
 def _run(interpreter, *args):

@@ -432,6 +432,23 @@ class HIDProvider(endpointkit.Provider):
             dev = self.link.devices.get(endpoint.local_id)
             endpoint.state = endpointkit.AVAILABLE if dev is not None and dev.paired else endpointkit.NEEDS_PAIRING
 
+    def forget(self, local_id):
+        """Drop a remembered HID device from the shared link and its store."""
+        link = self.link
+        if local_id not in link.devices:
+            return  # the same device can have endpoints under several kinds
+        if link.connected(local_id) or link.connecting(local_id):
+            link.disconnect(local_id)
+        for kind, ids in link.chosen.items():
+            if local_id in ids:
+                ids.remove(local_id)
+                link.queues.pop(kind, None)
+        link.pads.pop(local_id, None)
+        del link.devices[local_id]
+        link.order.remove(local_id)
+        link._save()
+        link.generation += 1
+
     def stop(self):
         if self.leader:
             self.link.stop()
