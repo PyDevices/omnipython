@@ -813,6 +813,37 @@ class TestedAndUntested(unittest.TestCase):
                 libbuild.check_no_overwrites(Path(tmp), ["host", "desktop"])
 
 
+class DriverIndexDependencies(unittest.TestCase):
+    def test_a_driver_declares_an_index_dependency_without_freezing_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tree = libbuild.Tree(root / "packages")
+            displaydev = tree.path / "displaydev"
+            displaydev.mkdir(parents=True)
+            (displaydev / "manifest.py").write_text(
+                'metadata(version="1.0.0")\nmodule("displaydev.py")\n', encoding="utf-8",
+            )
+            (displaydev / "displaydev.py").write_text("", encoding="utf-8")
+            tree.packages["displaydev"] = "packages/displaydev/"
+            drivers = root / "drivers"
+            drivers.mkdir()
+            (drivers / "panel.py").write_text("import displaydev\n", encoding="utf-8")
+            (drivers / "drivers.toml").write_text(
+                '[panel]\nversion = "1.0.0"\ndescription = "Panel driver"\n'
+                'modules = ["panel.py"]\nindex-deps = ["displaydev"]\n', encoding="utf-8",
+            )
+
+            local = frozenset({"displaydev", "panel"})
+            libbuild.assemble_drivers(root, libbuild.read_drivers(root), tree, libbuild.DEFAULT_LIBRARY_NAME, local)
+
+            manifest = libbuild.read_manifest(libbuild.DEFAULT_LIBRARY_NAME, tree.path, "panel", None)
+            self.assertEqual(manifest.deps + manifest.left_out, [])
+            index = root / "index"
+            libbuild.compile_index(tree, index, [], libbuild.DEFAULT_LIBRARY_NAME, None, 8)
+            package = json.loads((index / "package/py/panel/latest.json").read_text(encoding="utf-8"))
+            self.assertEqual(package["deps"], [["displaydev", "latest"]])
+
+
 class ShapeCheck(unittest.TestCase):
     UPSTREAM = frozenset({"sdcard", "bmi270", "ssd1306", "aioble", "usb-device", "usb-device-hid", "time", "requests"})
 
