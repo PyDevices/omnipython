@@ -410,7 +410,7 @@ armv7emsp (RP2350 and Cortex-M4 boards; Cortex-M7 boards load it too), and
 x64 for the unix port. It says which it installed:
 
 ```text
-Installing pygraphics native, built for xtensawin (.mpy 6.3)
+Selected pygraphics native, built for xtensawin (.mpy 6.3)
 ```
 
 A board none fits, or a firmware of another `.mpy` version, gets the Python
