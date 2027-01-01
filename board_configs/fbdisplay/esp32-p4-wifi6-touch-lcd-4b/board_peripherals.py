@@ -169,13 +169,15 @@ def _mck_supported():
     """Whether this firmware's ``machine.I2S`` takes ``mck=``. Stock MicroPython's doesn't.
 
     Asked once, and before any stream is open: constructing I2S(0) while it
-    is in use deinitialises the live instance. A stream can only be open
-    after ``_i2s()`` has asked, and a running pump channel means an
-    OmniPython build, so neither case probes.
+    is in use deinitialises the live instance, and it takes GPIO13 from
+    whatever drives it, such as the microphone's PWM clock. A stream can only
+    be open after ``_i2s()`` has asked, and a firmware with the audio pump
+    driver is an OmniPython build, whose I2S takes ``mck=``, so neither it nor
+    a running pump channel probes.
     """
     global _has_mck
     if _has_mck is None:
-        if _pump_clock_running():
+        if _pump_clock_running() or _duplex_pump() is not None:
             _has_mck = True
         else:
             from machine import I2S, Pin

@@ -61,9 +61,16 @@ class FakeI2S:
     constructed = []
 
     def __init__(self, number, **kwargs):
+        # esp32 does not raise for a second I2S(id): it deinitialises the
+        # live one and reuses the port, so whoever held it goes silent.
+        for earlier in FakeI2S.constructed:
+            if earlier.number == number and not earlier.closed:
+                earlier.closed = True
+                earlier.taken = True
         self.number = number
         self.options = kwargs
         self.closed = False
+        self.taken = False
         FakeI2S.constructed.append(self)
 
     def write(self, data):
@@ -374,6 +381,20 @@ class StockI2S(FakeI2S):
         super().__init__(number, **kwargs)
 
 
+class FakeI2STests(unittest.TestCase):
+    def tearDown(self):
+        FakeI2S.constructed.clear()
+
+    def test_a_second_i2s_on_the_same_id_takes_the_port_from_the_live_one(self):
+        first = FakeI2S(0, mode=FakeI2S.TX)
+        FakeI2S(1, mode=FakeI2S.TX)
+        self.assertFalse(first.closed)
+        second = FakeI2S(0, mode=FakeI2S.RX)
+        self.assertTrue(first.closed)
+        self.assertTrue(first.taken)
+        self.assertFalse(second.closed)
+
+
 class PanelOnStockFirmware(P4BoardFixture):
     """Where machine.I2S has no mck=, the ES8311 takes its clock from BCLK."""
 
@@ -480,6 +501,31 @@ class PanelRecordsWhilePlaying(P4BoardFixture):
         self.board._ensure_mclk()
         self.assertTrue(pwm.closed)
         self.assertIsNone(self.board._mclk)
+
+    def test_the_pump_firmware_never_builds_an_i2s_to_ask_about_mck(self):
+        """A probe is an I2S(0) with mck on GPIO13: it deinitialises a live
+        I2S(0) and takes the pin from the microphone's PWM clock. Firmware
+        with the audio pump driver takes mck= anyway, so it never probes."""
+        self.board._ensure_mclk()
+        pwm = FakePWM.instances[-1]
+        self.board.audio_out()
+        self.assertTrue(self.board._mck_supported())
+        self.assertEqual([], FakeI2S.constructed, "an I2S was built to probe for mck=")
+        self.assertFalse(pwm.closed)
+        self.assertEqual(13, FakePWM.instances[-1].pin.number)
+
+    def test_a_probe_would_have_taken_a_live_port(self):
+        """What the probe does where it does run: on a firmware without the
+        driver, a live I2S(0) is deinitialised by it."""
+        live = FakeI2S(0, mode=FakeI2S.RX)
+        saved = (self.board._pump_clock_running, self.board._duplex_pump)
+        self.board._pump_clock_running = lambda: False
+        self.board._duplex_pump = lambda: None
+        try:
+            self.board._mck_supported()
+        finally:
+            self.board._pump_clock_running, self.board._duplex_pump = saved
+        self.assertTrue(live.taken)
 
     def test_pcm_out_still_refuses_alongside_a_recording(self):
         """pcm_out is machine.I2S whatever the firmware."""
