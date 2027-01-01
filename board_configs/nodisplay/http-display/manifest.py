@@ -11,6 +11,6 @@ metadata(
 
 require("omnipython")
 require("boarddev")
-require("displaydev")
+require("displaydev", version=">=0.11.0")  # HttpDisplay on httpserver
 
 module("board_config.py")
