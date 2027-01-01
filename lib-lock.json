@@ -15,6 +15,10 @@
       "description": "Portable async Bluetooth Low Energy for OmniPython, over aioble on boards",
       "upstream": ["aioble"],
       "circuitpython": ["asyncio"]
+    },
+    "usb_hid": {
+      "description": "CircuitPython-compatible USB HID on MicroPython.",
+      "upstream": ["usb-device-hid"]
     }
   },
   "pinned": {

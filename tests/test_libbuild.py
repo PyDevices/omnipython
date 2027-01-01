@@ -523,6 +523,9 @@ for name in names:
             self.assertEqual(body["upstream"], [["usb-device", "latest"]])
             self.assertNotIn("usb-device", [dep for dep, _version in body.get("deps", ())])
 
+    def test_usb_hid_brings_micropython_libs_hid_backend(self):
+        self.assertEqual(self.package("usb_hid")["upstream"], [["usb-device-hid", "latest"]])
+
     def test_a_github_package_json_names_micropython_libs_needs_twice(self):
         # Stock mip reads deps; omip on CircuitPython skips what's under upstream.
         ours = {package["name"] for package in self.everything["packages"]}
