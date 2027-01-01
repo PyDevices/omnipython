@@ -2072,6 +2072,43 @@ class MicroPythonRun(Indexes):
         self.assertIn("RESULT True", self.run_mp(install.replace("prompt=False", "prompt=False, force=True")))
         self.assertEqual(gifio.read_bytes(), b"M\x06\x00\x1fbytecode")
 
+    def test_native_install_warns_about_a_package_folder_that_loads_first(self):
+        write_package(self.ours_dir, "gifio", {"gifio.mpy": "M\x06\x2b\x1fnative"})
+        folder = self.target / "gifio"
+        folder.mkdir(parents=True)
+        install = "import omip\nprint('RESULT', omip.install('gifio', index=%r, target=%r, prompt=False))\n" % (
+            self.ours_url, str(self.target)
+        )
+        for initializer in ("__init__.py", "__init__.mpy", "data.txt"):
+            with self.subTest(initializer=initializer):
+                path = folder / initializer
+                path.write_bytes(b"existing")
+                out = self.run_mp(install)
+                self.assertIn("RESULT True", out)
+                self.assertIn("Keeping %s: it will load ahead" % folder, out)
+                self.assertEqual(path.read_bytes(), b"existing")
+                self.assertEqual((self.target / "gifio.mpy").read_bytes(), b"M\x06\x2b\x1fnative")
+                path.unlink()
+
+    def test_package_folder_keeps_a_native_module_until_forced(self):
+        native = b"M\x06\x2b\x1fnative"
+        self.target.mkdir()
+        module = self.target / "gifio.mpy"
+        module.write_bytes(native)
+        install = "import omip\nprint('RESULT', omip.install('gifio', index=%r, target=%r, prompt=False))\n" % (
+            self.ours_url, str(self.target)
+        )
+        for path in ("gifio/__init__.py", "gifio/__init__.mpy", "gifio/sub/data.txt"):
+            with self.subTest(path=path):
+                write_package(self.ours_dir, "gifio", {"other.py": "", path: ""})
+                out = self.run_mp(install)
+                self.assertIn("would shadow native %s" % module, out)
+                self.assertIn("force=True", out)
+                self.assertEqual(module.read_bytes(), native)
+                self.assertEqual(self.landed(), ["gifio.mpy"])
+        self.assertIn("RESULT True", self.run_mp(install.replace("prompt=False", "prompt=False, force=True")))
+        self.assertEqual(self.landed(), ["gifio.mpy", "gifio/sub/data.txt", "other.py"])
+
     def test_desktop_only_package_requires_a_host_port_or_force(self):
         write_package(self.ours_dir, "desktop-tool", {"desktop_tool.py": ""},
                       deps=[["desktop-support", "latest"]], desktop_only=True)

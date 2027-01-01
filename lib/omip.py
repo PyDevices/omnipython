@@ -1342,11 +1342,11 @@ def _native_file(path):
     return len(head) == 4 and head[:1] == b"M" and bool((head[2] >> 2) & 0x2F)
 
 
-def _protect_native(plan, entry, path, part=None):
+def _protect_native(plan, entry, path, part=None, action="replace"):
     spec = entry[0]
     if not _forced(plan, spec) and _native_file(path) and (part is None or not _native_file(part)):
-        raise OSError("Installing %s would replace native %s. Install %s with force=True to allow it"
-                      % (spec, path, spec))
+        raise OSError("Installing %s would %s native %s. Install %s with force=True to allow it"
+                      % (spec, action, path, spec))
 
 
 def _replace(part, dest):
@@ -1458,10 +1458,10 @@ def _full(exc, folder):
     return stat[0] * stat[3] < _NO_ROOM
 
 
-def _exists(path):
+def _exists(path, directory=False):
     try:
-        os.stat(path)
-        return True
+        mode = os.stat(path)[0]
+        return not directory or mode & 0xF000 == 0x4000
     except OSError:
         return False
 
@@ -2504,6 +2504,12 @@ def _apply(plan):
     for item in plan.files:
         path, _, short, owner, entry = item
         dest = _in(plan.folder(owner), path)
+        if _MP:
+            # MicroPython imports a directory first, even without an initializer.
+            parent = path.rpartition("/")[0]
+            while parent:
+                _protect_native(plan, entry, _in(plan.folder(owner), parent + ".mpy"), action="shadow")
+                parent = parent.rpartition("/")[0]
         if path.endswith(".py"):
             # The source would load first, and recording it can remove its compiled sibling.
             _protect_native(plan, entry, dest[:-3] + ".mpy")
@@ -2585,6 +2591,13 @@ def _apply(plan):
         _unmake()
         raise OSError("Not enough room for %s and its required releases. Nothing was installed" % plan.roots[0][0])
     _swap(plan.libs, parts + records, stale)
+    if _MP:
+        # An older package's folder may have been pruned by the swap.
+        for path, _, _, owner, entry in plan.files:
+            if path.endswith(".mpy") and not any(entry is p for p in skipped):
+                folder = _in(plan.folder(owner), path[:-4])
+                if _exists(folder, directory=True):
+                    print("Keeping %s: it will load ahead of the newly installed .mpy" % folder)
     if skipped:
         print(
             "Not installed, for want of space: %s. Free some space, or install less, and run it again"
