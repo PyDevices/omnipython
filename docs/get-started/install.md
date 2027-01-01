@@ -425,8 +425,10 @@ package and a line that says so. `mcuctl omip` makes the same choice from the
 computer. Use `mpy=False` to ask for source where it is available.
 
 If the Python files would replace or shadow a native `.mpy` on disk, omip
-stops before installing anything. To let the Python version take over, name
-the package that supplies it and pass `force=True`.
+stops before installing anything. On MicroPython this includes installing a
+folder of the same name. To let the Python version take over, name the package
+that supplies it and pass `force=True`. If a folder already on disk will load
+ahead of a newly installed `.mpy`, omip names the folder in a warning.
 
 On a microcontroller, omip also refuses packages marked desktop-only, such as
 `omnipython-desktop`. Use `force=True` to allow them when testing.
