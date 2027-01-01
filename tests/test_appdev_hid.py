@@ -708,6 +708,55 @@ class DisplayDriverMouseTest(unittest.TestCase):
             cb(None, None, data)  # _read_cb's idle write after each event
         return (data.point.x, data.point.y), data.state, data.enc_diff
 
+    def test_the_program_can_poll_lvgl_bound_pointers(self):
+        app = App(_BoardConfig)
+        self.addCleanup(app._perform_teardown)
+        mouse = Mouse(app.primary)
+        samples = iter(((12, 18), ()))
+        touch = appdev.Touch(lambda: next(samples, ()), display=app.primary)
+        indevs = [mock.Mock(), mock.Mock()]
+        for indev in indevs:
+            indev.get_read_timer.return_value = None
+        self.ns.update({name: getattr(appdev, name)
+                        for name in ("POINTER", "ENCODER", "KEYPAD", "HOST")})
+        self.ns.update(LVGL_PERIOD_MS=10, _PARKED=(-1, -1), _gesture_slots={},
+                       _make_cursor=lambda display: _Cursor(),
+                       _configure_gesture_recognizers=mock.Mock(), _gesture_feed=mock.Mock())
+        lv = self.ns["lv"]
+        lv.indev_create = mock.Mock(side_effect=indevs)
+        lv.INDEV_TYPE = types.SimpleNamespace(POINTER="pointer")
+        lv.group_get_default = lambda: None
+        for name in ("_touch_state_for", "_make_touch_cb", "create_devices"):
+            exec(compile(_function_source(name), str(DISPLAY_DRIVER), "exec"), self.ns)
+        for device in (mouse, touch):
+            app.register(device)
+        self.ns["create_devices"](app.devices, "display")
+
+        mouse.feed(1, 3, 1)
+        events = app.poll()
+        self.assertEqual(_types(events), [inputevents.MOUSEMOTION, inputevents.MOUSEBUTTONDOWN,
+                                         inputevents.MOUSEBUTTONDOWN])
+        self.assertEqual([event.pos for event in events], [(53, 26), (53, 26), (12, 18)])
+
+        mouse.feed(0)
+        for indev, pos in zip(indevs, ((53, 26), (12, 18))):
+            read = indev.set_read_cb.call_args.args[0]
+            data = types.SimpleNamespace()
+            read(indev, data)
+            self.assertEqual((data.point.x, data.point.y, data.state), (*pos, "released"))
+
+        indev = indevs[0]
+        read = indev.set_read_cb.call_args.args[0]
+        data = types.SimpleNamespace()
+        mouse.feed(1)
+        read(indev, data)
+        self.assertEqual(data.state, "pressed")
+        mouse.feed(0, 2, 0, 1)
+        self.assertEqual(_types(app.poll()), [inputevents.MOUSEMOTION, inputevents.MOUSEBUTTONUP,
+                                             inputevents.MOUSEWHEEL])
+        read(indev, data)
+        self.assertEqual((data.point.x, data.point.y, data.state, data.enc_diff), (55, 26, "released", 0))
+
     def test_the_pointer_starts_where_the_mouse_is_and_follows_it(self):
         mouse = Mouse(_Display())
         cb = self.ns["_make_mouse_cb"](mouse)
