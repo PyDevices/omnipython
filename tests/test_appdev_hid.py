@@ -749,6 +749,9 @@ class DisplayDriverMouseTest(unittest.TestCase):
     def test_the_program_can_poll_lvgl_bound_pointers(self):
         app = App(_BoardConfig)
         self.addCleanup(app._perform_teardown)
+        # The program drives poll() here. Otherwise the service tick may poll
+        # the panel first and take the touch out of poll()'s return.
+        app._app_drives_poll = True
         mouse = Mouse(app.primary)
         samples = iter(((12, 18), ()))
         touch = appdev.Touch(lambda: next(samples, ()), display=app.primary)
