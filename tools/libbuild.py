@@ -106,7 +106,7 @@ DESKTOP_BOARD_PACKAGE = "desktop"
 #: Drivers: one package per table in this file.
 DRIVERS_DIR = "drivers"
 DRIVERS_FILE = "drivers/drivers.toml"
-DRIVER_KEYS = frozenset({"version", "description", "modules", "requires", "native"})
+DRIVER_KEYS = frozenset({"version", "description", "modules", "requires", "index-deps", "native"})
 
 #: Packages OmniPython once carried copies of and now leaves to micropython-lib.
 #: A board that imports one must require it, so a firmware build freezes it.
@@ -1603,6 +1603,7 @@ class Driver:
     modules: tuple[str, ...]  # paths under drivers/
     requires: tuple[str, ...]
     native: bool = False  # the firmware builds a module of this name in
+    index_deps: tuple[str, ...] = ()
 
 
 def read_drivers(root: Path) -> dict[str, Driver]:
@@ -1614,6 +1615,9 @@ def read_drivers(root: Path) -> dict[str, Driver]:
     except tomllib.TOMLDecodeError as exc:
         raise BuildError(f"{DRIVERS_FILE} is not valid TOML: {exc}") from None
     unpublished = data.pop("unpublished", [])
+    split = read_split(root)
+    libraries = {"omnipython", *family_names(root, split)}
+    libraries.update(name for name, section in split.items() if section.get("top-level"))
     drivers: dict[str, Driver] = {}
     owner: dict[str, str] = {}
     for name, entry in data.items():
@@ -1635,8 +1639,12 @@ def read_drivers(root: Path) -> dict[str, Driver]:
         stems = [Path(module).stem for module in modules]
         if name not in stems:
             raise BuildError(f"{DRIVERS_FILE} [{name}]: a driver package is named by its module, so one of its modules must be {name}.py")
+        index_deps = entry.get("index-deps", [])
+        if not isinstance(index_deps, list) or not all(isinstance(dep, str) and dep in libraries for dep in index_deps):
+            raise BuildError(f"{DRIVERS_FILE} [{name}] index-deps must list library package names")
         drivers[name] = Driver(
-            name, entry["version"], entry["description"], modules, tuple(entry.get("requires", ())), bool(entry.get("native"))
+            name, entry["version"], entry["description"], modules, tuple(entry.get("requires", ())),
+            bool(entry.get("native")), tuple(index_deps),
         )
     for name, driver in drivers.items():
         for required in driver.requires:
@@ -1744,6 +1752,8 @@ def assemble_drivers(root: Path, drivers: dict[str, Driver], tree: Tree, library
         if name in tree.packages:
             raise BuildError(f"two packages are named {name!r}: {tree.packages[name]} and {DRIVERS_FILE} [{name}]")
         tree.packages[name] = f"{DRIVERS_DIR}/{driver.modules[0]}"
+        if driver.index_deps:
+            tree.lock_deps[name] = driver.index_deps
         destination = tree.path / name
         destination.mkdir(parents=True)
         payloads = []
