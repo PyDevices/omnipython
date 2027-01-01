@@ -10,8 +10,8 @@ game controller settings, or any gamepad tester in a browser, and watch the
 controls follow. Replace ``send()`` calls with readings from real buttons and
 sticks to build a controller.
 
-Needs: an ESP32-S2, S3 or P4 board running MicroPython, with ``usb-device-hid``
-and OmniPython installed. Plug the board's USB device port into your computer.
+Needs: an ESP32-S2, S3 or P4 board running MicroPython, with
+``omip install usb_hid``. Plug the board's USB device port into your computer.
 The program keeps the board's serial port, so the REPL stays on the same cable.
 
 Run it:
