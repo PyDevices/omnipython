@@ -146,10 +146,13 @@ The registry leaves their choices alone.
 
 The first scan can promote a device already plugged in at startup if the
 kind has no saved choice. A saved choice keeps its order on the first scan,
-even if it leaves out a plugged-in device. A later arrival can still be
-chosen automatically. Unplugging leaves the choice saved. Output falls through to the next connected choice
-or to built-in audio. Input falls back to built-in audio until the chosen
-microphone returns.
+even if it leaves out a plugged-in device. Choosing no endpoint explicitly
+also survives the restart. Losing a choice to a resource conflict or a
+provider's retention rules leaves that kind available for auto-choice at
+startup. A later arrival can still be chosen automatically. Unplugging leaves
+the choice saved. Output falls through to the next connected choice or to
+built-in audio. Input falls back to built-in audio until the chosen microphone
+returns.
 
 Subscribe to `AUTO` to hear when the registry makes an automatic choice.
 `registry.last_auto(kind)` gives you the new endpoint ID and the previous
@@ -227,7 +230,8 @@ individually. An unknown device or a device that doesn't need pairing raises
 The JSON store has `auto` and `enabled` maps beside `selection`, all keyed by kind.
 When there are declined endpoints, a `declined` map holds their IDs by kind.
 Older stores enable their saved choices when loaded. The provider's
-retention rules apply to both maps in a file store.
+retention rules apply to both maps in a file store. A choice keeps its
+selection entry even when none of its IDs can be saved.
 
 Pass a decoded store with `selection`, `enabled`, `auto`, `declined` and `devices` to
 `set_store` to restore state from your own storage. It adds the saved

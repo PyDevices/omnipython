@@ -813,7 +813,6 @@ def t_auto_undo_survives_restart():
             pass
 
 
-
 def t_saved_choice_during_arrival():
     kind = "audio.out"
     usb = "usb-headset:peer"
@@ -858,6 +857,75 @@ def t_saved_choice_during_arrival():
         endpointkit.open = real_open
         os.remove(path)
 
+
+def t_store_omits_incidental_empty_choices():
+    path = tmpfile("missing-choice")
+    kind = "audio.out"
+    usb = "usb:peer"
+
+    def headset():
+        provider = _DevicePart(kind, "usb", endpointkit.USE, device="usb:headset")
+        provider.transport = "usb"
+        return provider
+
+    try:
+        r = Registry(path)
+        r.register(FakeProvider(kind, "speaker", [("jack", "Speaker")], resources=("codec",)))
+        r.register(FakeProvider("audio.in", "mic", [("jack", "Mic")], resources=("codec",)))
+        r.select(kind, "speaker:jack")
+        r.select("audio.in", "mic:jack", confirm=True)
+        with open(path) as f:
+            check(kind not in json.load(f)["selection"], "a conflict leaves no saved output choice")
+        restored = Registry(path)
+        restored.register(headset())
+        check(restored.chosen(kind) == [usb], "a conflict-cleared output can be auto-picked on boot")
+
+        r.select(kind, [])
+        with open(path) as f:
+            check(json.load(f)["selection"].get(kind) == [], "an explicit empty output is saved")
+        restored = Registry(path)
+        restored.register(headset())
+        check(restored.chosen(kind) == [] and restored.last_auto(kind) is None,
+              "an explicit empty output wins over boot discovery")
+
+        rejected = FakeProvider(kind, "temporary", [("jack", "Temporary speaker")])
+        rejected.remember = False
+        r.register(rejected)
+        r.select(kind, "temporary:jack")
+        with open(path) as f:
+            check(json.load(f)["selection"].get(kind) == [], "an explicit choice stays saved after filtering its ids")
+        restored = Registry(path)
+        restored.register(headset())
+        check(restored.chosen(kind) == [] and restored.last_auto(kind) is None,
+              "a filtered explicit choice wins over boot discovery")
+
+        for late in (False, True):
+            with open(path, "w") as f:
+                json.dump({"selection": {kind: ["temporary:jack"]}}, f)
+            restored = Registry(path) if late else Registry()
+            restored.register(rejected)
+            if not late:
+                restored.set_store(path)
+            restored.register(headset())
+            check(restored.chosen(kind) == [usb], "a rejected restore leaves initial auto-choice available")
+    finally:
+        os.remove(path)
+
+
+def t_later_store_preserves_auto_ticks():
+    kind = "audio.out"
+    for before in (True, False):
+        r = Registry()
+        headset = _DevicePart(kind, "usb", endpointkit.USE, device="usb:headset")
+        headset.transport = "usb"
+        if before:
+            r.register(headset)
+        r.set_store({})
+        if not before:
+            r.register(headset)
+        r.set_store({"selection": {kind: ["built-in:peer"]}})
+        check(r.enabled(kind) == ["usb:peer", "built-in:peer"],
+              "later imports preserve ticks from arrivals before and after the first store")
 
 
 def t_arrival_during_missing_store():

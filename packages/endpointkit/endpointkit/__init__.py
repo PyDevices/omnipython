@@ -534,7 +534,7 @@ class Registry:
         self._providers = []
         self._next = 0  # where a spread poll carries on
         self._found = {}  # provider name -> list of Endpoint
-        self._chosen = {}  # kind -> list of ids, the device's choice
+        self._chosen = {}  # kind -> list of ids; an empty list is a choice of nothing
         self._enabled = {}  # kind -> list of ids allowed in the choice
         # Loaded ids that haven't been checked by their provider yet.
         self._restored_choices = {}
@@ -544,7 +544,7 @@ class Registry:
         self._subs = []  # (kind or None, callback)
         self._store = None
         self._restoring = None
-        self._boot_ticks = {}  # enabled ids added by auto-choice before a writer was set
+        self._boot_ticks = {}  # enabled ids added by auto-choice before the first restore
         self._plug_and_play = boarddev.env_int("PLUG_AND_PLAY", 1) != 0
         self._auto = {}
         self._last_auto = {}
@@ -1031,7 +1031,8 @@ class Registry:
         enabled = self.enabled(kind)
         self._enabled[kind] = _with_ids(enabled, ids)
         if explicit:
-            self._boot_ticks.pop(kind, None)
+            if self._boot_ticks is not None:
+                self._boot_ticks.pop(kind, None)
             undo = self._auto_undo.pop(kind, None)
             change = self._last_auto.pop(kind, None)
             if self._declined.get(kind) in ids:
@@ -1043,7 +1044,7 @@ class Registry:
                     self._declined[kind] = endpoint_id
             self._restored_choices.pop(kind, None)
             self._mark_explicit(kind, ids)
-        elif self._store is None:
+        elif self._boot_ticks is not None and self._store is None:
             self._boot_ticks.setdefault(kind, set()).update(i for i in ids if i not in enabled)
         self._chosen[kind] = ids
         self._save()
@@ -1156,17 +1157,20 @@ class Registry:
                 file writer by default. A dict alone keeps the current writer.
 
         A conflicting choice is skipped. Saved choices wait for their
-        providers and start if `Provider.keeps` allows them.
+        providers and start if `Provider.keeps` allows them. An empty list
+        in the store is an explicit choice of nothing.
         """
         with _Restore(self):
             decoded = isinstance(path, dict)
             saved = path if decoded else _load(path)
             if on_save is not None or not decoded:
                 self._store = on_save if on_save is not None else path
+            boot_ticks = self._boot_ticks or {}
+            self._boot_ticks = None
             with self.batch():
-                self._import_store(saved, decoded)
+                self._import_store(saved, decoded, boot_ticks)
 
-    def _import_store(self, saved, decoded):
+    def _import_store(self, saved, decoded, boot_ticks):
         auto = saved.get("auto")
         previous_auto = self._auto
         self._auto = dict(previous_auto) if decoded else {}
@@ -1222,13 +1226,13 @@ class Registry:
             if isinstance(chosen, list):
                 ids, pending = _restore_ids(by_name, chosen)
                 ids = _with_ids((), ids[:1] if KINDS.get(kind) == ONE else ids)
-                if kind in KINDS and self.conflicts(kind, ids)[0]:
+                if (chosen and not ids) or (kind in KINDS and self.conflicts(kind, ids)[0]):
                     chosen = None
                 else:
                     self._chosen[kind] = ids
                     self._restored_choices[kind] = pending.intersection(ids)
                     self._restoring.restored.add(kind)
-                    provisional = self._boot_ticks.pop(kind, ())
+                    provisional = boot_ticks.get(kind, ())
                     self._last_auto.pop(kind, None)
                     self._auto_undo.pop(kind, None)
                     if self._batch_events is not None and (AUTO, kind) in self._batch_events:
@@ -1265,11 +1269,25 @@ class Registry:
         if not checked:
             return
         rejected = {i for i in checked if not provider.keeps(i[len(prefix):])}
-        self._chosen[kind] = [i for i in self._chosen.get(kind, ()) if i not in rejected or i not in choices]
+        self._drop_chosen(kind, rejected.intersection(choices))
         kept = [i for i in self._enabled.get(kind, ()) if i not in rejected or i not in enabled]
-        self._enabled[kind] = _with_ids(kept, self._chosen[kind])
+        self._enabled[kind] = _with_ids(kept, self._chosen.get(kind, ()))
         choices.difference_update(checked)
         enabled.difference_update(checked)
+
+    def _drop_chosen(self, kind, removed):
+        """Drop invalid or displaced ids without choosing silence."""
+        chosen = self._chosen.get(kind, ())
+        if not chosen or not removed:
+            return
+        kept = [i for i in chosen if i not in removed]
+        if kept:
+            self._chosen[kind] = kept
+        else:
+            self._chosen.pop(kind, None)
+            self._restored_choices.pop(kind, None)
+            if self._restoring is not None:
+                self._restoring.restored.discard(kind)
 
     def _mark_explicit(self, kind, ids):
         for pending in (self._restored_choices, self._restored_enabled):
@@ -1319,7 +1337,7 @@ class Registry:
             self._auto_undo.pop(kind, None)
             self._last_auto.pop(kind, None)
         for kind, ids in by_kind.items():
-            if kind in self._boot_ticks:
+            if self._boot_ticks is not None and kind in self._boot_ticks:
                 self._boot_ticks[kind].difference_update(ids)
             self._mark_explicit(kind, ids)
         for kind in choices:
@@ -1356,8 +1374,7 @@ class Registry:
                 ids = [i for i in ids if i != ep.id]
                 continue
             k = ep.kind
-            if ep.id in self._chosen.get(k, ()):
-                self._chosen[k] = [i for i in self._chosen[k] if i != ep.id]
+            self._drop_chosen(k, (ep.id,))
             if k in self._pins:
                 for idx, (owner, pids) in enumerate(self._pins[k]):
                     if ep.id in pids:
