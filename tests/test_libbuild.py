@@ -491,6 +491,26 @@ for name in names:
         self.assertNotIn("pcd8544", self.drivers.keys())
         self.assertTrue((ROOT / "drivers/display/circuitpython/pcd8544.py").is_file())
 
+    def test_standalone_drivers_declare_the_libraries_they_import(self):
+        owners = libbuild.family_module_owners(ROOT)
+        for package, section in _split().items():
+            if section.get("top-level"):
+                for path in self.paths(package):
+                    module = path.partition("/")[0].removesuffix(".py")
+                    owners[module] = package
+
+        for name, driver in self.drivers.items():
+            required = set()
+            for path in driver.modules:
+                imports = libbuild._imports(ROOT / "drivers" / path)
+                required.update(owners[module] for module in imports & owners.keys())
+            if required:
+                with self.subTest(driver=name):
+                    self.assertLessEqual(required, set(driver.index_deps))
+                    for channel in ("py", "6", *CP_CHANNELS):
+                        deps = {dep for dep, _ in self.package(name, channel).get("deps", ())}
+                        self.assertLessEqual(required, deps, channel)
+
     def test_host_board_configs_keep_their_own_board_config(self):
         self.assertNotIn("board_config.py", self.paths("omnipython-desktop"))
         self.assertEqual(self.deps("pygamedisplay"), ["omnipython-desktop"])
