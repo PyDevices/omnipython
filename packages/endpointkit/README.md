@@ -146,8 +146,10 @@ The registry leaves their choices alone.
 
 The first scan can promote a device already plugged in at startup if the
 kind has no saved choice. A saved choice keeps its order on the first scan,
-even if it leaves out a plugged-in device. A later arrival can still be
-chosen automatically. Unplugging leaves the choice saved. Output falls through to the next connected choice
+even if it leaves out a plugged-in device. Choosing no endpoint explicitly
+also survives the restart. Losing a choice to a resource conflict or a
+provider's retention rules leaves that kind available for auto-choice at
+startup. A later arrival can still be chosen automatically. Unplugging leaves the choice saved. Output falls through to the next connected choice
 or to built-in audio. Input falls back to built-in audio until the chosen
 microphone returns.
 

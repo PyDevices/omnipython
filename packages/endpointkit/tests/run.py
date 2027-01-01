@@ -860,6 +860,56 @@ def t_saved_choice_during_arrival():
 
 
 
+def t_store_omits_incidental_empty_choices():
+    path = tmpfile("missing-choice")
+    kind = "audio.out"
+    usb = "usb:peer"
+
+    def headset():
+        provider = _DevicePart(kind, "usb", endpointkit.USE, device="usb:headset")
+        provider.transport = "usb"
+        return provider
+
+    try:
+        r = Registry(path)
+        r.register(FakeProvider(kind, "speaker", [("jack", "Speaker")], resources=("codec",)))
+        r.register(FakeProvider("audio.in", "mic", [("jack", "Mic")], resources=("codec",)))
+        r.select(kind, "speaker:jack")
+        r.select("audio.in", "mic:jack", confirm=True)
+        with open(path) as f:
+            check(kind not in json.load(f)["selection"], "a conflict leaves no saved output choice")
+        restored = Registry(path)
+        restored.register(headset())
+        check(restored.chosen(kind) == [usb], "a conflict-cleared output can be auto-picked on boot")
+
+        r.select(kind, [])
+        with open(path) as f:
+            check(json.load(f)["selection"].get(kind) == [], "an explicit empty output is saved")
+        restored = Registry(path)
+        restored.register(headset())
+        check(restored.chosen(kind) == [] and restored.last_auto(kind) is None,
+              "an explicit empty output wins over boot discovery")
+
+        rejected = FakeProvider(kind, "temporary", [("jack", "Temporary speaker")])
+        rejected.remember = False
+        r.register(rejected)
+        r.select(kind, "temporary:jack")
+        with open(path) as f:
+            check(kind not in json.load(f)["selection"], "filtering an unsaved endpoint leaves no saved choice")
+
+        for late in (False, True):
+            with open(path, "w") as f:
+                json.dump({"selection": {kind: ["temporary:jack"]}}, f)
+            restored = Registry(path) if late else Registry()
+            restored.register(rejected)
+            if not late:
+                restored.set_store(path)
+            restored.register(headset())
+            check(restored.chosen(kind) == [usb], "a rejected restore leaves initial auto-choice available")
+    finally:
+        os.remove(path)
+
+
 def t_arrival_during_missing_store():
     path = tmpfile("missing")
     kind = "audio.out"

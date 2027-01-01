@@ -534,7 +534,7 @@ class Registry:
         self._providers = []
         self._next = 0  # where a spread poll carries on
         self._found = {}  # provider name -> list of Endpoint
-        self._chosen = {}  # kind -> list of ids, the device's choice
+        self._chosen = {}  # kind -> list of ids; an empty list is a choice of nothing
         self._enabled = {}  # kind -> list of ids allowed in the choice
         # Loaded ids that haven't been checked by their provider yet.
         self._restored_choices = {}
@@ -1156,7 +1156,8 @@ class Registry:
                 file writer by default. A dict alone keeps the current writer.
 
         A conflicting choice is skipped. Saved choices wait for their
-        providers and start if `Provider.keeps` allows them.
+        providers and start if `Provider.keeps` allows them. An empty list
+        in the store is an explicit choice of nothing.
         """
         with _Restore(self):
             decoded = isinstance(path, dict)
@@ -1222,7 +1223,7 @@ class Registry:
             if isinstance(chosen, list):
                 ids, pending = _restore_ids(by_name, chosen)
                 ids = _with_ids((), ids[:1] if KINDS.get(kind) == ONE else ids)
-                if kind in KINDS and self.conflicts(kind, ids)[0]:
+                if (chosen and not ids) or (kind in KINDS and self.conflicts(kind, ids)[0]):
                     chosen = None
                 else:
                     self._chosen[kind] = ids
@@ -1265,11 +1266,25 @@ class Registry:
         if not checked:
             return
         rejected = {i for i in checked if not provider.keeps(i[len(prefix):])}
-        self._chosen[kind] = [i for i in self._chosen.get(kind, ()) if i not in rejected or i not in choices]
+        self._drop_chosen(kind, rejected.intersection(choices))
         kept = [i for i in self._enabled.get(kind, ()) if i not in rejected or i not in enabled]
-        self._enabled[kind] = _with_ids(kept, self._chosen[kind])
+        self._enabled[kind] = _with_ids(kept, self._chosen.get(kind, ()))
         choices.difference_update(checked)
         enabled.difference_update(checked)
+
+    def _drop_chosen(self, kind, removed):
+        """Drop invalid or displaced ids without choosing silence."""
+        chosen = self._chosen.get(kind, ())
+        if not chosen or not removed:
+            return
+        kept = [i for i in chosen if i not in removed]
+        if kept:
+            self._chosen[kind] = kept
+        else:
+            self._chosen.pop(kind, None)
+            self._restored_choices.pop(kind, None)
+            if self._restoring is not None:
+                self._restoring.restored.discard(kind)
 
     def _mark_explicit(self, kind, ids):
         for pending in (self._restored_choices, self._restored_enabled):
@@ -1356,8 +1371,7 @@ class Registry:
                 ids = [i for i in ids if i != ep.id]
                 continue
             k = ep.kind
-            if ep.id in self._chosen.get(k, ()):
-                self._chosen[k] = [i for i in self._chosen[k] if i != ep.id]
+            self._drop_chosen(k, (ep.id,))
             if k in self._pins:
                 for idx, (owner, pids) in enumerate(self._pins[k]):
                     if ep.id in pids:
@@ -1619,6 +1633,8 @@ class Registry:
                 data["declined"] = dict(self._declined)
             for key, source in (("selection", self._chosen), ("enabled", self._enabled)):
                 data[key] = {kind: [i for i in ids if callback or _kept(by_name, i)] for kind, ids in source.items()}
+            data["selection"] = {kind: ids for kind, ids in data["selection"].items()
+                                 if ids or not self._chosen[kind]}
             saved_ticks = {i for ids in data["enabled"].values() for i in ids}
             rows = {device_id: [name, sorted(saved_ticks.intersection(ids)), transport]
                     for device_id, (name, ids, transport) in self._device_rows.items()
