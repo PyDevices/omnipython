@@ -130,6 +130,32 @@ its provider, which keeps it; `select` it after. A program can `pin` a kind
 for itself while it runs. Set a
 file with `set_store` and choices survive a restart.
 
+Plug and play is on by default for `audio.out`, `audio.in`, `midi.in`,
+`gamepad`, `keys` and `pointer`. Use `registry.auto(kind)` to read the
+switch and `registry.set_auto(kind, on)` to save it. To turn every kind off
+on a board, set `PLUG_AND_PLAY = 0` in `settings.toml` before starting it.
+
+When a new device can be used, its audio output goes to the front of the
+choice and its MIDI input joins the other inputs. A microphone replaces the
+current input unless the board is chosen as a Bluetooth speaker.
+Pins still take priority. Bluetooth audio is eligible once the device is
+bonded and connected. An endpoint that would conflict with a choice waits
+for an explicit pick.
+Gamepads, keyboards and pointers keep their input rules.
+The registry leaves their choices alone.
+
+The first scan can promote a device already plugged in at startup. A device
+already in the saved choice keeps its place when it returns. Unplugging
+leaves the choice saved. Output falls through to the next connected choice
+or to built-in audio. Input falls back to built-in audio until the chosen
+microphone returns.
+
+Subscribe to `AUTO` to hear when the registry makes an automatic choice.
+`registry.last_auto(kind)` gives you the new endpoint ID and the previous
+list of IDs, or None before the first automatic choice. Undo with
+`registry.select(kind, previous_ids)`. The device stays where you put it
+while it remains listed.
+
 Use the same registry to save preferences for a device by its stable id.
 Call `registry.set_device_setting(device_id, key, value)` with a JSON
 value, then read it with `registry.device_setting(device_id, key, default)`.
@@ -196,11 +222,11 @@ Pairing sends `DEVICES` and leaves services off so you can enable them
 individually. An unknown device or a device that doesn't need pairing raises
 `ValueError`.
 
-The JSON store has an `enabled` map beside `selection`, both keyed by kind.
+The JSON store has `auto` and `enabled` maps beside `selection`, all keyed by kind.
 Older stores enable their saved choices when loaded. The provider's
 retention rules apply to both maps in a file store.
 
-Pass a decoded store with `selection`, `enabled` and `devices` to
+Pass a decoded store with `selection`, `enabled`, `auto` and `devices` to
 `set_store` to restore state from your own storage. It adds the saved
 ticks to the current ones, including ticks for absent endpoints. Choices
 that conflict are skipped while their saved ticks are kept. Pass
@@ -212,7 +238,8 @@ reports the device. Importing alone makes no writes, and a dict passed without
 a callback keeps the existing writer.
 
 Subscribe to a kind, or pass `None` for all kinds, and watch for `DEVICES`
-when a kind's device endpoints, labels, states or ticks change. Changes to
+when a kind's device endpoints, labels, states, ticks or plug-and-play switch
+change. Changes to
 a saved name or the presence of settings can also send `DEVICES` with kind
 `None` to subscribers watching all kinds.
 

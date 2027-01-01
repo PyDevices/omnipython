@@ -27,6 +27,7 @@ PASSWORD: str
 PIN: str
 ENDPOINTS: str
 DEVICES: str
+AUTO: str
 STATE: str
 SELECTION: str
 ERROR: str
@@ -160,6 +161,7 @@ class Registry:
     Device: TypeAlias = _Device
     Service: TypeAlias = _Service
     DEVICES: str
+    AUTO: str
     USE: str
     OFFER: str
     SERVICES: dict[str, dict[str, tuple[str, ...]]]
@@ -184,6 +186,9 @@ class Registry:
         """Include an absent device with an enabled endpoint, setting or name when requested."""
     def services(self, device_id: str) -> list[Service]: ...
     def enable(self, device_id: str, service: str, role: str, on: bool = True, confirm: bool = False) -> None: ...
+    def auto(self, kind: str) -> bool: ...
+    def set_auto(self, kind: str, on: bool) -> None: ...
+    def last_auto(self, kind: str) -> tuple[str, list[str]] | None: ...
     def enabled(self, kind: str) -> list[str]: ...
     def forget(self, device_id: str) -> None:
         """Clear a live or absent device's saved name, settings, ticks and choices in one save."""

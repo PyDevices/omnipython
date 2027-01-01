@@ -167,6 +167,7 @@ def t_midi():
     from midiports.endpoints import FanOut, HostMidi, Merged
 
     r = Registry()
+    r.set_auto("midi.in", False)
     be = FakeMidiBackend()
     ins = r.register(HostMidi(IN, be, rescan_ms=0))
     outs = r.register(HostMidi(OUT, be, rescan_ms=0))
@@ -191,13 +192,15 @@ def t_midi():
     check(be.opened["in:2"].closed and not be.opened["in:0"].closed, "letting go closes the port")
     from midiports import PortInfo
 
+    r.set_auto("midi.in", True)
     be.ports.append(PortInfo("in:3", "Late keyboard", "in"))
     r.poll()
     check("fakemidi-midi-in:Late keyboard" in ids(r.endpoints("midi.in")), "a port plugged in later is found")
     be.ports = [p for p in be.ports if p.name != "Keys"]
     r.poll()
     check(be.opened["in:0"].closed, "an unplugged chosen port is closed")
-    check(r.selection("midi.in") == ["fakemidi-midi-in:Keys"], "and stays chosen")
+    check(r.selection("midi.in") == ["fakemidi-midi-in:Keys", "fakemidi-midi-in:Late keyboard"],
+          "the unplugged port stays chosen and plug and play adds the new input")
 
 
 class FakeLinkPorts:
@@ -521,6 +524,7 @@ def t_ble_nearby_midi():
         check(ids(r.endpoints("midi.in")) == want, "a look lists the BLE-MIDI devices nearby by name: %r" % ids(r.endpoints("midi.in")))
         check("ble-nearby-midi-out:K-Board" in ids(r.endpoints("midi.out")), "both ways round")
         check(provider.remember, "a controller chosen is kept across a restart")
+        check(not opened, "an advertisement does not open a nearby Bluetooth MIDI input")
         r.select("midi.in", ["ble-nearby-midi-in:K-Board"])
         r.select("midi.out", ["ble-nearby-midi-out:K-Board"])
         check(list(opened) == ["K-Board"], "choosing it both ways connects once, by name: %r" % list(opened))
