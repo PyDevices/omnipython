@@ -11,6 +11,7 @@ metadata(
 
 require("boarddev")
 
-# On MicroPython, USB device mode needs the usb-device-hid backend and machine.USBDevice.
+# On MicroPython, USB device mode needs machine.USBDevice and micropython-lib's
+# usb-device-hid, which lib-lock.json lists as this package's upstream need.
 
 module("usb_hid.py", base_path="../../lib")
