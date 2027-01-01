@@ -47,6 +47,8 @@ report back on, with no promise yet.
 
 ### Do I need your firmware?
 
+You can write and run OmniPython programs in [PyDevices Workbench](https://workbench.pydevices.com/?vm=1) without a board.
+
 For the pure-Python parts, no: install them with `mip` onto the MicroPython you
 already run. A few USB packages are the exception and need the OmniPython
 firmware too: [USB support](reference/usb-support.md) says which. The C modules,
