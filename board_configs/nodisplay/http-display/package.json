@@ -19,7 +19,7 @@
       ">=0.11.0"
     ]
   ],
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "board_config for any board with no display: an HttpDisplay in a web browser, on MicroPython",
   "generated": "from manifest.py by tools/libbuild.py installers; edit manifest.py, not this"
 }
