@@ -110,7 +110,7 @@
     },
     "applibs": {
       "repository": "PyDevices/apps",
-      "ref": "v0.3.0",
+      "ref": "v0.3.1",
       "description": "Every library the apps share; each is a package of its own too",
       "bundle": true,
       "apps": "apps",
