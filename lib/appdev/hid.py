@@ -22,9 +22,10 @@ Gamepads send joystick events, and also move and click the mouse while
 ``App.gamepad_pointer`` is True. USB devices are followed automatically
 while none is chosen and the kind's automatic selection is on.
 
-The host port is followed on boards in `USB_HOST_APART` or on a board
-whose host something has already started. If a USB host is using the same
-controller, startup waits and tries again on the next look. Finding a
+The host port is followed on boards in `USB_HOST_APART`, where
+``board_config.usb_host_port`` enables it, or where it is already running.
+If a USB host is using the same controller, startup waits and tries again on
+the next look. Finding a
 device is a look at the host's plug counters once a second, and nothing is
 read until an input is in use. A computer's mouse and keyboard
 come through its window (``HOST``) instead, and nothing here runs there.
@@ -74,6 +75,10 @@ def usb_host_start():
     """How to start this board's USB host port: ``{"full_speed": ...}``,
     ``{}`` when it's running already, or None to leave it alone (no host
     in this firmware, a desktop or browser, or no automatic startup)."""
+    return _usb_host_start(None)
+
+
+def _usb_host_start(board_config):
     if not on_board():
         return None
     try:
@@ -82,8 +87,21 @@ def usb_host_start():
         return None
     if usb.core.stats() is None:
         return None
+    if board_config is None:
+        board_config = sys.modules.get("board_config")
+    try:
+        port = board_config.usb_host_port
+    except AttributeError:
+        port = None
+    else:
+        if not (isinstance(port, bool) or (isinstance(port, str) and port == "full_speed")):
+            raise ValueError('usb_host_port must be True, False or "full_speed"')
     if usb.core.running():
         return {}
+    if port is False:
+        return None
+    if port is not None:
+        return {"full_speed": port == "full_speed"}
     machine = _machine()
     for chip, full_speed in USB_HOST_APART.items():
         if chip in machine:
@@ -107,9 +125,9 @@ def register_usb(registry=None):
     return bool(_register_usb(registry))
 
 
-def _register_usb(registry):
+def _register_usb(registry, board_config=None):
     # register_usb's answer, or None while a USB host has the port.
-    if usb_host_start() is None:
+    if _usb_host_start(board_config) is None:
         return False
     try:
         import endpointkit
@@ -121,7 +139,7 @@ def _register_usb(registry):
     if usb_registered(reg):
         return True
     # Join the host if something started it while the imports ran.
-    plan = usb_host_start()
+    plan = _usb_host_start(board_config)
     if plan is None:
         return False
     if plan:
@@ -207,6 +225,7 @@ class Follower:
         self._timer = None
         self._later = None
         self._waiting = False  # an update is due on self._later
+        self._board_config = None
         self._enabled = boarddev.env_int("PLUG_AND_PLAY", 1) != 0
         self._started = False
         self.bind(app)
@@ -217,13 +236,13 @@ class Follower:
         # though: on a board the look is a scheduled callback, which can run
         # in the middle of an import this thread has started (of endpointkit,
         # say), and an import from the callback would get that module half made.
-        if usb_host_start() is not None:
+        if _usb_host_start(self._board_config) is not None:
             _import_usb()
         self._timer = multimer.every(look_ms, self._look, name="appdev.hid")
 
     def _start(self):
         self._started = True  # first: a look can run in the middle of this one
-        registered = _register_usb(self.registry)
+        registered = _register_usb(self.registry, self._board_config)
         if registered is None:
             self._started = False  # a USB host has the port, so the next look tries again
         elif registered:
@@ -252,8 +271,10 @@ class Follower:
             if dev is not None and old is not None and dev in old.devices:
                 old.unregister(dev)
         self.app = app
-        if app is not None and self._timer is not None:
-            self.update()
+        if app is not None:
+            self._board_config = getattr(app, "_board_config", None)
+            if self._timer is not None:
+                self.update()
 
     def _reg(self):
         if self.registry is None:

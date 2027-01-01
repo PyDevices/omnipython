@@ -281,7 +281,7 @@ class FollowerTest(unittest.TestCase):
         self.app = App(_BoardConfig)
         self.timers = []
         patches = [
-            mock.patch.object(appdev_hid, "_register_usb", lambda registry: True),
+            mock.patch.object(appdev_hid, "_register_usb", lambda registry, board_config=None: True),
             mock.patch.dict(sys.modules, {"usb.core": self.core, "usbdev.host.hid": self.hid,
                                           "usbdev.host.endpoints": self.endpoints}),
         ]
@@ -574,6 +574,44 @@ class FirstLookDuringAnImportTest(unittest.TestCase):
         register.assert_not_called()
         self.assertIsNone(follower._timer)
         self.assertEqual(self.app.devices, [])
+
+    def test_board_config_controls_usb_host_autostart(self):
+        import usb.core
+
+        usb.core.running = mock.Mock(return_value=False)
+        usb.core.start = mock.Mock()
+        for setting in (False, True, "full_speed"):
+            with self.subTest(setting=setting):
+                usb.core.start.reset_mock()
+                cfg = types.SimpleNamespace(display_drv=_Display(), usb_host_port=setting)
+                app = App(cfg)
+                follower = appdev_hid.Follower(app, registry=_Registry(), look_ms=100000)
+                try:
+                    follower._look()
+                    if setting is False:
+                        usb.core.start.assert_not_called()
+                        usb.core.running.return_value = True
+                        joined = appdev_hid.Follower(app, registry=_Registry(), look_ms=100000)
+                        try:
+                            joined._look()
+                            self.assertTrue(joined._usb, "join a host that already runs")
+                        finally:
+                            joined.close()
+                            usb.core.running.return_value = False
+                    else:
+                        usb.core.start.assert_called_once_with(full_speed=setting == "full_speed")
+                finally:
+                    follower.close()
+
+        for setting in ("fullspeed", "", 0, 1, None):
+            with self.subTest(invalid_setting=setting):
+                usb.core.start.reset_mock()
+                cfg = types.SimpleNamespace(display_drv=_Display(), usb_host_port=setting)
+                app = App(cfg)
+                with self.assertRaisesRegex(ValueError, "usb_host_port"):
+                    follower = appdev_hid.Follower(app, registry=_Registry(), look_ms=100000)
+                    self.addCleanup(follower.close)
+                usb.core.start.assert_not_called()
 
     def test_the_first_look_follows_the_port(self):
         follower = appdev_hid.Follower(self.app, registry=_Registry(), look_ms=100000)

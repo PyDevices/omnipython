@@ -265,6 +265,7 @@ class App:
         self.devices = []
         self._gamepad_pointer = True
         self.hid = None
+        self._board_config = board_config
         self._device_listeners = []
         self._event_callbacks = {}
         self._subscriptions = []
