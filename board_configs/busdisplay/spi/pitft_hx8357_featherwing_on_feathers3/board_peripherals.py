@@ -76,10 +76,14 @@ def boot_button():
 
 
 def battery():
-    """The LiPo's voltage, through the divider on GPIO2 (``voltage`` in volts)."""
+    """The LiPo's voltage, through the divider on GPIO2 (``voltage`` in volts).
+
+    The divider is 442k over 160k. With no cell fitted and USB power on,
+    it reads the charger's output, about 4.2 V.
+    """
     from battery_adc import BatteryADC
 
-    return BatteryADC(_BATTERY, scale=2.0)
+    return BatteryADC(_BATTERY, scale=3.7624)
 
 
 def vbus():
