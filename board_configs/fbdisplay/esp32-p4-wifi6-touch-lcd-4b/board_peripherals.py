@@ -165,6 +165,15 @@ def _pump_clock_running():
     return pump.clock_running()
 
 
+def _pump_driver():
+    """Whether the firmware has the audio pump's platform driver. Opens nothing."""
+    try:
+        from audiodev import pump
+    except ImportError:
+        return False
+    return pump.driver() is not None
+
+
 def _mck_supported():
     """Whether this firmware's ``machine.I2S`` takes ``mck=``. Stock MicroPython's doesn't.
 
@@ -172,12 +181,12 @@ def _mck_supported():
     is in use deinitialises the live instance, and it takes GPIO13 from
     whatever drives it, such as the microphone's PWM clock. A stream can only
     be open after ``_i2s()`` has asked, and a firmware with the audio pump
-    driver is an OmniPython build, whose I2S takes ``mck=``, so neither it nor
-    a running pump channel probes.
+    driver is an OmniPython build, whose I2S takes ``mck=``, so it never probes,
+    whether or not it records while it plays.
     """
     global _has_mck
     if _has_mck is None:
-        if _pump_clock_running() or _duplex_pump() is not None:
+        if _pump_driver() or _pump_clock_running() or _duplex_pump() is not None:
             _has_mck = True
         else:
             from machine import I2S, Pin

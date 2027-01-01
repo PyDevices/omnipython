@@ -514,17 +514,30 @@ class PanelRecordsWhilePlaying(P4BoardFixture):
         self.assertFalse(pwm.closed)
         self.assertEqual(13, FakePWM.instances[-1].pin.number)
 
+    def test_a_pump_driver_without_duplex_never_probes(self):
+        """An older pump firmware has the driver but no rx_open. Its probe
+        would take GPIO13 from the microphone's running PWM clock."""
+        self.pump._driver = types.SimpleNamespace()
+        self.assertIsNone(self.board._duplex_pump())
+        self.assertIsNotNone(self.pump.driver())
+        self.board._ensure_mclk()
+        pwm = FakePWM.instances[-1]
+        self.assertTrue(self.board._mck_supported())
+        self.assertEqual([], FakeI2S.constructed, "an I2S was built to probe for mck=")
+        self.assertFalse(pwm.closed)
+
     def test_a_probe_would_have_taken_a_live_port(self):
         """What the probe does where it does run: on a firmware without the
         driver, a live I2S(0) is deinitialised by it."""
         live = FakeI2S(0, mode=FakeI2S.RX)
-        saved = (self.board._pump_clock_running, self.board._duplex_pump)
+        saved = (self.board._pump_clock_running, self.board._duplex_pump, self.board._pump_driver)
         self.board._pump_clock_running = lambda: False
         self.board._duplex_pump = lambda: None
+        self.board._pump_driver = lambda: False
         try:
             self.board._mck_supported()
         finally:
-            self.board._pump_clock_running, self.board._duplex_pump = saved
+            self.board._pump_clock_running, self.board._duplex_pump, self.board._pump_driver = saved
         self.assertTrue(live.taken)
 
     def test_pcm_out_still_refuses_alongside_a_recording(self):
