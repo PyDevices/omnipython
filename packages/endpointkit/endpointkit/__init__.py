@@ -544,7 +544,7 @@ class Registry:
         self._subs = []  # (kind or None, callback)
         self._store = None
         self._restoring = None
-        self._boot_ticks = {}  # enabled ids added by auto-choice before a writer was set
+        self._boot_ticks = {}  # enabled ids added by auto-choice before the first restore
         self._plug_and_play = boarddev.env_int("PLUG_AND_PLAY", 1) != 0
         self._auto = {}
         self._last_auto = {}
@@ -1031,7 +1031,8 @@ class Registry:
         enabled = self.enabled(kind)
         self._enabled[kind] = _with_ids(enabled, ids)
         if explicit:
-            self._boot_ticks.pop(kind, None)
+            if self._boot_ticks is not None:
+                self._boot_ticks.pop(kind, None)
             undo = self._auto_undo.pop(kind, None)
             change = self._last_auto.pop(kind, None)
             if self._declined.get(kind) in ids:
@@ -1043,7 +1044,7 @@ class Registry:
                     self._declined[kind] = endpoint_id
             self._restored_choices.pop(kind, None)
             self._mark_explicit(kind, ids)
-        elif self._store is None:
+        elif self._boot_ticks is not None and self._store is None:
             self._boot_ticks.setdefault(kind, set()).update(i for i in ids if i not in enabled)
         self._chosen[kind] = ids
         self._save()
@@ -1164,10 +1165,12 @@ class Registry:
             saved = path if decoded else _load(path)
             if on_save is not None or not decoded:
                 self._store = on_save if on_save is not None else path
+            boot_ticks = self._boot_ticks or {}
+            self._boot_ticks = None
             with self.batch():
-                self._import_store(saved, decoded)
+                self._import_store(saved, decoded, boot_ticks)
 
-    def _import_store(self, saved, decoded):
+    def _import_store(self, saved, decoded, boot_ticks):
         auto = saved.get("auto")
         previous_auto = self._auto
         self._auto = dict(previous_auto) if decoded else {}
@@ -1229,7 +1232,7 @@ class Registry:
                     self._chosen[kind] = ids
                     self._restored_choices[kind] = pending.intersection(ids)
                     self._restoring.restored.add(kind)
-                    provisional = self._boot_ticks.pop(kind, ())
+                    provisional = boot_ticks.get(kind, ())
                     self._last_auto.pop(kind, None)
                     self._auto_undo.pop(kind, None)
                     if self._batch_events is not None and (AUTO, kind) in self._batch_events:
@@ -1334,7 +1337,7 @@ class Registry:
             self._auto_undo.pop(kind, None)
             self._last_auto.pop(kind, None)
         for kind, ids in by_kind.items():
-            if kind in self._boot_ticks:
+            if self._boot_ticks is not None and kind in self._boot_ticks:
                 self._boot_ticks[kind].difference_update(ids)
             self._mark_explicit(kind, ids)
         for kind in choices:

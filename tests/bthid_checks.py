@@ -450,7 +450,6 @@ async def c_ble_finds_pairs_and_types():
     await _settle()
 
 
-
 async def c_ble_poll_waits_for_import():
     class Importing:
         pass

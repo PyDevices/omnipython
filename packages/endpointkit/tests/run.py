@@ -813,7 +813,6 @@ def t_auto_undo_survives_restart():
             pass
 
 
-
 def t_saved_choice_during_arrival():
     kind = "audio.out"
     usb = "usb-headset:peer"
@@ -857,7 +856,6 @@ def t_saved_choice_during_arrival():
     finally:
         endpointkit.open = real_open
         os.remove(path)
-
 
 
 def t_store_omits_incidental_empty_choices():
@@ -908,6 +906,22 @@ def t_store_omits_incidental_empty_choices():
             check(restored.chosen(kind) == [usb], "a rejected restore leaves initial auto-choice available")
     finally:
         os.remove(path)
+
+
+def t_later_store_preserves_auto_ticks():
+    kind = "audio.out"
+    for before in (True, False):
+        r = Registry()
+        headset = _DevicePart(kind, "usb", endpointkit.USE, device="usb:headset")
+        headset.transport = "usb"
+        if before:
+            r.register(headset)
+        r.set_store({})
+        if not before:
+            r.register(headset)
+        r.set_store({"selection": {kind: ["built-in:peer"]}})
+        check(r.enabled(kind) == ["usb:peer", "built-in:peer"],
+              "later imports preserve ticks from arrivals before and after the first store")
 
 
 def t_arrival_during_missing_store():
