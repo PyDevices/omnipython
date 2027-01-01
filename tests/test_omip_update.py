@@ -758,6 +758,32 @@ class Updates(_Releases, _ResetSet, Indexes):
         sys.path.insert(0, ".frozen")
         self.assertEqual(self.quiet(self.omip.outdated, prompt=False), [("gizmo", "1.0", "1.4", False)])
 
+    def test_update_uses_the_dependency_in_the_boot_folder(self):
+        self.firmware({"widget": "1.0"})
+        (self.home / ".frozen" / "widget.py").write_text("W = '1.0'\n")
+        sys.path[:0] = ["", ".frozen"]
+        self.release("widget", "1.1.dev1", {"widget.py": "W = '1.1.dev1'\n"})
+        self.quiet(self.omip.install, "widget", target=str(self.home), prompt=False, force=True)
+        self.release("widget", "1.1.dev2", {"widget.py": "W = '1.1.dev2'\n"})
+        self.release("gizmo", "1.4.dev1", {"gizmo/__init__.py": "V = '1.4.dev1'\n"}, needs=[("widget", "1.1.dev2")])
+
+        rows = self.quiet(self.omip.outdated, pre=True, prompt=False)
+        self.assertTrue(rows[0][3], rows)
+        with self.assertRaisesRegex(OSError, "widget 1.1.dev1"):
+            self.quiet(self.omip.update, "gizmo", pre=True, prompt=False)
+
+        self.quiet(self.omip.install, "widget", target=str(self.home), prompt=False, force=True)
+        sys.path[:2] = [".frozen", ""]
+        rows = self.quiet(self.omip.outdated, pre=True, prompt=False)
+        self.assertIn("firmware's is 1.0", rows[0][3])
+        with self.assertRaisesRegex(OSError, "This firmware has widget 1.0 frozen in"):
+            self.quiet(self.omip.update, "gizmo", pre=True, prompt=False)
+
+        sys.path[:2] = ["", ".frozen"]
+        self.assertEqual(self.quiet(self.omip.outdated, pre=True, prompt=False), [("gizmo", "1.0", "1.4.dev1", False)])
+        self.assertEqual(self.quiet(self.omip.update, "gizmo", pre=True, prompt=False), [("gizmo", "1.0", "1.4.dev1", False)])
+        self.assertFalse((self.target / "widget.py").exists())
+
     def test_a_package_omip_didnt_install_isnt_updated(self):
         with self.assertRaisesRegex(OSError, "No record of nothing-here"):
             self.omip.update("nothing-here", target=str(self.target), prompt=False)
@@ -837,6 +863,21 @@ print("IMPORTED")
 """
 
 
+MP_SHADOW = """
+import sys
+import omip
+omip.INDEX = {index!r}
+omip.UPSTREAM = {index!r}
+sys.path.append({target!r})
+omip.install("gizmo", target={target!r}, version="1.0", prompt=False)
+omip.install("widget", target=".", force=True, prompt=False)
+import widget
+print("RUNS", widget.W)
+print("OUTDATED", omip.outdated(pre=True, prompt=False))
+print("CHANGED", omip.update("gizmo", pre=True, target={target!r}, prompt=False))
+"""
+
+
 class UpdatesMicroPythonRun(_Releases, _ResetSet, Indexes):
     def run_mp(self, script):
         interpreter = _mprun.need_micropython(self)
@@ -864,6 +905,25 @@ class UpdatesMicroPythonRun(_Releases, _ResetSet, Indexes):
         self.assertIn("CHANGED [('gizmo', '1.0', '1.1', False), ('widget', None, '0.9', False)]", out, out)
         self.assertEqual((self.target / "gizmo" / "__init__.py").read_text(), "V = '1.1'\n")
         self.assertEqual((self.target / "widget.py").read_text(), "W = '0.9'\n")
+
+    def test_update_uses_the_dependency_in_the_boot_folder(self):
+        self.listed = {}
+        self.needs = {}
+        self.release("gizmo", "1.0", {"gizmo.py": "V = '1.0'\n"})
+        self.release("gizmo", "1.1.dev1", {"gizmo.py": "V = '1.1.dev1'\n"}, needs=[("widget", "1.1.dev2")])
+        self.release("widget", "1.1.dev2", {"widget.py": "W = '1.1.dev2'\n"})
+        # Unix reserves .frozen for its own frozen modules. Use a ROMFS path
+        # backed by a directory so the frozen version and module are both real.
+        rom = self.home / "rom"
+        rom.mkdir()
+        (rom / "firmware_info.py").write_text("PACKAGES = {'widget': '1.0'}\n")
+        (rom / "widget.py").write_text("W = '1.0'\n")
+        setup = "import sys, omip\nomip._ROMFS = (%r,)\nsys.path.append(%r)\n" % (str(rom), str(rom))
+        out = self.run_mp(setup + MP_SHADOW.format(index=self.ours_url, target=str(self.target)))
+        self.assertIn("RUNS 1.1.dev2", out, out)
+        self.assertIn("OUTDATED [('gizmo', '1.0', '1.1.dev1', False)]", out, out)
+        self.assertIn("CHANGED [('gizmo', '1.0', '1.1.dev1', False)]", out, out)
+        self.assertFalse((self.target / "widget.py").exists())
 
 
     def test_a_reset_at_any_step_of_the_swap_on_micropython(self):

@@ -1023,10 +1023,9 @@ def _check_needs(plan):
 
     A package's deps can name the oldest version that will do, as
     ``["omnipython", ">=0.8.3"]``: a board config that passes `displaydev` an
-    argument an older copy doesn't take says so. The copy that runs is the
-    firmware's when it froze the package in and that copy comes first on
-    `sys.path`, omnipython-stock's when that stands in for it, and otherwise the
-    one from the index.
+    argument an older copy doesn't take says so. Check a copy already on
+    `sys.path` ahead of the destination before considering what will be
+    installed there. Firmware and stock substitutes can also meet a minimum.
 
     Raises:
         OSError: What needs what, which version would run, and what to do.
@@ -1034,6 +1033,7 @@ def _check_needs(plan):
     if not plan.needs:
         return
     firmware = {} if _ahead_of_frozen(plan.libs) else _firmware_packages()
+    ahead = _what_runs(before=plan.libs)
     for who, who_version, spec, need in plan.needs:
         if spec in plan.missing_features:
             continue
@@ -1050,6 +1050,15 @@ def _check_needs(plan):
             if _newer_than(have, need):
                 continue
             raise OSError(wanted + "This firmware has built-in %s %s. %s" % (spec, have or "of no known version", flash))
+        name = _record_name(spec)
+        if name in ahead and not ahead[name][1]:
+            have = ahead[name][0]
+            if _newer_than(have, need):
+                continue
+            raise OSError(
+                wanted + "The installed %s %s runs ahead of a copy in %s. Update the copy that runs"
+                % (spec, have or "of no known version", plan.libs)
+            )
         if spec in firmware:
             if _newer_than(firmware[spec], need):
                 continue
@@ -1922,14 +1931,16 @@ def versions():
     return dict((name, found[0]) for name, found in _what_runs().items())
 
 
-def _what_runs(paths=None):
+def _what_runs(paths=None, before=None):
     """``{name: (version, source)}`` for each package `versions` lists.
 
     source is False for a writable copy, "firmware" for a package carried by
     the firmware, or "stock ROMFS image" for one from a separate stock image.
+    With before, only consider entries ahead of that folder on the path.
     """
     found = {}
     firmware = False
+    stop = None if before is None else _record_file(_in(before, RECORDS))
     for folder in sys.path if paths is None else paths:
         is_firmware = folder == ".frozen" or folder in _ROMFS
         if is_firmware:
@@ -1944,6 +1955,8 @@ def _what_runs(paths=None):
         if is_firmware and _exists(_in(folder, _STOCK_ROMFS_MARKER)):
             source = "stock ROMFS image"
         records = _in(folder, RECORDS)
+        if stop is not None and _record_file(records) == stop:
+            break
         try:
             names = os.listdir(records)
         except (OSError, TypeError):
@@ -2071,6 +2084,8 @@ def outdated(pre=False, prompt=True):
     stock ROMFS image need a newer image. If a release needs a different
     version of a dependency carried by either, frozen gives the reason, such
     as ``"needs endpointkit 0.9.1 or newer, and the stock ROMFS image's is 0.8.2"``.
+    A dependency installed ahead of the default library folder can also hold
+    back a release when its version is too old.
     Packages with no known version are omitted.
 
     Args:
@@ -2089,21 +2104,21 @@ def outdated(pre=False, prompt=True):
     runs = _what_runs()
     connect(prompt)
     found = _available(sorted(runs), pre)
+    ahead = _what_runs(before=_default_target()) if any(row[3] for row in found.values()) else {}
     result = []
     for name in sorted(runs):
         have, source = runs[name]
         if name in found and _version_key_or_none(have) is not None:
             newest, _, _, needs, pins = found[name]
             if _version_key(newest) > _version_key(have):
-                result.append((name, have, newest, bool(source) or _held(needs, runs, pins)))
+                result.append((name, have, newest, bool(source) or _held(needs, runs, pins, ahead)))
     return result
 
 
-def _held(needs, runs, pins=()):
-    """Why a firmware or stock ROMFS dependency holds a release back, or False.
+def _held(needs, runs, pins, ahead):
+    """Why a dependency holds a release back, or False.
 
-    runs is `_what_runs`'s answer. An installed copy can be updated along with
-    the release, and `update` checks that copy itself.
+    Copies in the library folder can be updated along with the release.
     """
     for spec, version in pins:
         have, source = runs.get(spec, ("", False))
@@ -2117,6 +2132,10 @@ def _held(needs, runs, pins=()):
         have, source = runs.get(spec, ("", False))
         if source and not _newer_than(have, oldest):
             return "needs %s %s or newer, and the %s's is %s" % (spec, oldest, source, have or "of no known version")
+        if spec in ahead and not source and not _newer_than(have, oldest):
+            return "needs %s %s or newer, and the installed copy ahead of the library folder is %s" % (
+                spec, oldest, have or "of no known version"
+            )
     return False
 
 
