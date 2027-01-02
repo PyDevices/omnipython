@@ -548,34 +548,52 @@ def _in_firmware(name, versions=None):
     parts = name.split(".")
     names = [".".join(parts[:i]) for i in range(1, len(parts) + 1)]
     real_import = builtins.__import__
+    at_swap = None
     cached = {}
     disk = False
+    inspecting = False
 
-    def source(modname, filename, package_path):
-        # Only the restricted path can supply a new top-level module. A relative
-        # filename on a cached module can also have come from the current folder.
-        restricted = modname in names and (modname not in cached or sys.modules.get(modname) is not cached[modname])
-        return _firmware_origin(modname, filename, package_path, origins, restricted)
-
-    def origin(module, modname):
-        return source(modname, getattr(module, "__file__", None), getattr(module, "__path__", None))
+    def origin(modname, module=None, namespace=None):
+        nonlocal inspecting
+        was_inspecting = inspecting
+        inspecting = True
+        try:
+            if namespace is None:
+                namespace = _module_namespace(module)
+            # A relative filename on a cached module can come from the current folder.
+            restricted = modname in names and (modname not in cached or sys.modules.get(modname) is not cached[modname])
+            return _firmware_origin(modname, namespace.get("__file__"), namespace.get("__path__"), origins, restricted)
+        finally:
+            inspecting = was_inspecting
 
     def from_disk():
-        return disk or any(origin(sys.modules.get(key), key) is False for key in names)
+        nonlocal inspecting
+        inspecting = True
+        try:
+            return disk or any(origin(key, sys.modules.get(key)) is False for key in names)
+        finally:
+            inspecting = False
+
+    def under_cached_disk_package(key):
+        parent = key.rpartition(".")[0]
+        while parent and parent not in at_swap:
+            parent = parent.rpartition(".")[0]
+        return parent and origin(parent, sys.modules.get(parent)) is False
 
     def stop_at_first_import(module, globals=None, locals=None, fromlist=(), level=0):
         nonlocal disk
-        if globals is not None:
+        if not inspecting and globals is not None:
             caller = globals.get("__name__")
             if caller in names:
-                if source(caller, globals.get("__file__"), globals.get("__path__")) is False:
+                if origin(caller, namespace=globals) is False:
                     disk = True
                 if caller == name and not from_disk():
                     raise _Found
         return real_import(module, globals, locals, fromlist, level)
 
-    sys.path[:] = firmware
     try:
+        sys.path[:] = firmware
+        at_swap = set(sys.modules)
         # A copy already imported, or a parent package, may have come from the filesystem.
         for key in names:
             if key in before:
@@ -588,16 +606,16 @@ def _in_firmware(name, versions=None):
             # A firmware that can't override builtins imports the module whole, as before.
             pass
         module = real_import(name)
-        if from_disk() or origin(module, names[0]) is False:
+        if from_disk() or origin(names[0], module) is False:
             return None
         for part, key in zip(parts[1:], names[1:]):
-            module = getattr(module, part)
-            if origin(module, key) is False:
+            module = sys.modules.get(key) or _module_namespace(module).get(part)
+            if module is None or origin(key, module) is False:
                 return None
-        if origin(module, name) is True:
+        if origin(name, module) is True:
             return "frozen"
         if versions is not None:
-            version = getattr(module, "__version__", "")
+            version = _module_namespace(module).get("__version__", "")
             versions[name] = version if isinstance(version, str) else ""
         return "built-in"
     except _Found:
@@ -614,15 +632,31 @@ def _in_firmware(name, versions=None):
     except Exception:
         return None if from_disk() else "frozen"
     finally:
-        _restore_import(real_import)
-        sys.path[:] = path
-        # An overlapping import may have added filesystem modules of its own.
-        for key in list(sys.modules):
-            if key not in before and origin(sys.modules.get(key), key) is True:
-                sys.modules.pop(key, None)
-        for key in names:
-            if key in before:
-                sys.modules[key] = before[key]
+        try:
+            _restore_import(real_import)
+            if at_swap is not None:
+                # A cached filesystem package can still load children via its own path.
+                for key in list(sys.modules):
+                    if key not in at_swap and not under_cached_disk_package(key):
+                        sys.modules.pop(key, None)
+            for key in names:
+                if key in before:
+                    sys.modules[key] = before[key]
+        finally:
+            sys.path[:] = path
+
+
+_HAS_MODULE_DICT = hasattr(sys, "__dict__")
+
+
+def _module_namespace(module):
+    """Read a module's stored attributes without invoking its lazy imports."""
+    if _HAS_MODULE_DICT and type(module) is type(sys):
+        return module.__dict__
+    # A class can also stand in for a built-in when probing on the desktop.
+    if type(module) is type:
+        return module.__dict__
+    return {}
 
 
 def _firmware_origin(name, filename, package_path, firmware, restricted=False):
@@ -638,7 +672,7 @@ def _firmware_origin(name, filename, package_path, firmware, restricted=False):
             stem = name.replace(".", "/")
             if filename in (stem + ".py", stem + ".mpy"):
                 parent = name.rpartition(".")[0]
-                parent_path = getattr(sys.modules.get(parent), "__path__", None)
+                parent_path = _module_namespace(sys.modules.get(parent)).get("__path__")
                 if parent_path:
                     return _firmware_origin(parent, None, parent_path, firmware)
                 return restricted
