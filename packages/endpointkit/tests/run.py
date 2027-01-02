@@ -978,6 +978,39 @@ def t_store_overlaps_automatic_pick():
             check(len(writes) == int(promoted), desc + ": a displaced pick never saves")
 
 
+def t_store_survives_failed_pick():
+    kind = "audio.out"
+    usb = "usb-headset:peer"
+    board = "built-in:peer"
+    saved = {"selection": {kind: [board]}, "declined": {kind: usb}}
+    events, writes = [], []
+
+    class FailedPick(Registry):
+        failed = False
+
+        def _notify(self, event, kind):
+            super()._notify(event, kind)
+            if event == endpointkit.AUTO and not self.failed:
+                self.failed = True
+                self.set_store(saved, on_save=writes.append)
+                raise RuntimeError("automatic pick failed")
+
+    reg = FailedPick()
+    reg.subscribe(kind, lambda event, _kind: events.append(event))
+    headset = _DevicePart(kind, "usb-headset", endpointkit.USE, device="usb:headset")
+    headset.transport = "usb"
+    error = raises(RuntimeError, reg.register, headset)
+    check(str(error) == "automatic pick failed", "the pick still reports its original error")
+    check(reg.chosen(kind) == [board] and reg.enabled(kind) == [board],
+          "a failed pick still restores the saved route and ticks")
+    check(reg.last_auto(kind) is None and endpointkit.AUTO not in events,
+          "a failed pick leaves no automatic choice to undo")
+    check(not writes, "a failed pick doesn't overwrite the store")
+    reg.set_auto(kind, False)
+    check(len(writes) == 1 and writes[0].get("declined") == saved["declined"],
+          "the restored writer and decline remain in effect")
+
+
 def t_store_omits_incidental_empty_choices():
     path = tmpfile("missing-choice")
     kind = "audio.out"

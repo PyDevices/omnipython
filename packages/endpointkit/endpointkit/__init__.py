@@ -1027,6 +1027,8 @@ class Registry:
         self._select(kind, ids, confirm, explicit=True)
 
     def _select(self, kind, ids, confirm, *, explicit):
+        if not explicit and self._picking is None:
+            raise RuntimeError("automatic selection requires an active pick")
         ids = self._make_room(kind, self._ids(kind, ids), confirm)
         if not explicit and self._picking[0]:
             return
@@ -1530,14 +1532,22 @@ class Registry:
         stores, queued = [], {}
         with self.batch():
             self._picking = (stores, queued)
+            previous = self._chosen.get(kind)
+            enabled = self._enabled.get(kind)
+            last_auto = self._last_auto.get(kind)
+            already_notified = notice in self._batch_events
+            latest = False
+            pick_finished = False
             try:
-                previous = self._chosen.get(kind)
-                enabled = self._enabled.get(kind)
-                last_auto = self._last_auto.get(kind)
-                already_notified = notice in self._batch_events
-                latest = False
                 if kind != "audio.in" or "bt-in:sink" not in ((previous or []) + self.selection(kind)):
                     latest = self._pick_arrivals(kind, arrivals, previous or [])
+                pick_finished = True
+                if latest and not stores:
+                    if self._boot_ticks is not None and self._store is None:
+                        self._boot_ticks.setdefault(kind, set()).update(
+                            i for i in self._enabled[kind] if i not in (enabled or ()))
+                    self._save()
+            finally:
                 if stores:
                     # Discard the tentative choice and its Undo record before
                     # replaying arrivals with the restored settings.
@@ -1549,20 +1559,15 @@ class Registry:
                             mapping[kind] = before
                     if not already_notified and notice in self._batch_events:
                         self._batch_events.remove(notice)
-                    queued[kind] = list(arrivals) + queued.get(kind, [])
-                elif latest:
-                    if self._boot_ticks is not None and self._store is None:
-                        self._boot_ticks.setdefault(kind, set()).update(
-                            i for i in self._enabled[kind] if i not in (enabled or ()))
-                    self._save()
-            finally:
+                    if pick_finished:
+                        queued[kind] = list(arrivals) + queued.get(kind, [])
                 self._picking = None
-            if stores or queued:
-                restore = _Restore(self)
-                with restore:
-                    restore.arrivals.update(queued)
-                    for path, on_save in stores:
-                        self.set_store(path, on_save=on_save)
+                if stores or queued:
+                    restore = _Restore(self)
+                    with restore:
+                        restore.arrivals.update(queued)
+                        for path, on_save in stores:
+                            self.set_store(path, on_save=on_save)
         return latest
 
     def _pick_arrivals(self, kind, arrivals, previous):
