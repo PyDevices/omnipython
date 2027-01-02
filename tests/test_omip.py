@@ -1900,6 +1900,37 @@ print("APP CACHED", "omip_probe_app.status" in sys.modules)
         self.assertIn("FIRMWARE frozen", out)
         self.assertIn("APP CACHED True", out)
 
+    def test_a_frozen_child_counts_when_its_parent_fails_to_import(self):
+        rom = self.scratch / "rom"
+        package = rom / "omip_probe_frozen"
+        package.mkdir(parents=True)
+        (package / "child.py").write_text("import sys\n", encoding="utf-8")
+        (self.home / "omip_probe_disk_dep.py").write_text("", encoding="utf-8")
+        script = """
+import sys, omip
+omip._ROMFS = (%r,)
+sys.path.append(%r)
+print("FIRMWARE", omip._in_firmware("omip_probe_frozen.child"))
+""" % (str(rom), str(rom))
+        for source in ("import omip_probe_disk_dep", 'raise OSError("display unavailable")'):
+            with self.subTest(source=source):
+                (package / "__init__.py").write_text(source + "\n", encoding="utf-8")
+                self.assertIn("FIRMWARE frozen", self.run_mp(script))
+
+    def test_a_cwd_copy_doesnt_mask_a_top_level_frozen_module_during_the_probe(self):
+        (self.home / "argparse.py").write_text('print("LOADED FROM CWD")\n', encoding="utf-8")
+        out = self.run_mp(
+            """
+import sys, omip
+sys.path.insert(0, "")
+print("FIRMWARE", omip._in_firmware("argparse"))
+print("ARGPARSE CACHED", "argparse" in sys.modules)
+"""
+        )
+        self.assertIn("FIRMWARE frozen", out)
+        self.assertNotIn("LOADED FROM CWD", out)
+        self.assertIn("ARGPARSE CACHED False", out)
+
     def test_an_upstream_need_the_firmware_froze_is_skipped(self):
         out = self.frozen("async-user")
         self.assertIn("Skipping asyncio: it's frozen into this firmware", out)

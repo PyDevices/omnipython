@@ -548,10 +548,17 @@ def _in_firmware(name, versions=None):
     parts = name.split(".")
     names = [".".join(parts[:i]) for i in range(1, len(parts) + 1)]
     real_import = builtins.__import__
+    cached = {}
     disk = False
 
+    def source(modname, filename, package_path):
+        # Only the restricted path can supply a new top-level module. A relative
+        # filename on a cached module can also have come from the current folder.
+        restricted = modname in names and (modname not in cached or sys.modules.get(modname) is not cached[modname])
+        return _firmware_origin(modname, filename, package_path, origins, restricted)
+
     def origin(module, modname):
-        return _firmware_origin(modname, getattr(module, "__file__", None), getattr(module, "__path__", None), origins)
+        return source(modname, getattr(module, "__file__", None), getattr(module, "__path__", None))
 
     def from_disk():
         return disk or any(origin(sys.modules.get(key), key) is False for key in names)
@@ -561,8 +568,7 @@ def _in_firmware(name, versions=None):
         if globals is not None:
             caller = globals.get("__name__")
             if caller in names:
-                source = _firmware_origin(caller, globals.get("__file__"), globals.get("__path__"), origins)
-                if source is False:
+                if source(caller, globals.get("__file__"), globals.get("__path__")) is False:
                     disk = True
                 if caller == name and not from_disk():
                     raise _Found
@@ -574,6 +580,8 @@ def _in_firmware(name, versions=None):
         for key in names:
             if key in before:
                 sys.modules.pop(key, None)
+        cached.update((key, sys.modules.get(key)) for key in names if key in sys.modules)
+        disk = from_disk()
         try:
             builtins.__import__ = stop_at_first_import
         except (AttributeError, TypeError):
@@ -594,9 +602,17 @@ def _in_firmware(name, versions=None):
         return "built-in"
     except _Found:
         return "frozen"
+    except ImportError as exc:
+        if from_disk():
+            return None
+        message = str(exc)
+        if "named " not in message:
+            return None
+        missing = message.rpartition("named ")[2].strip("'\"")
+        # A missing dependency means the firmware module was found.
+        return None if missing == name or name.startswith(missing + ".") else "frozen"
     except Exception:
-        # An import error can come from another module while this one is missing.
-        return "frozen" if origin(sys.modules.get(name), name) is True and not from_disk() else None
+        return None if from_disk() else "frozen"
     finally:
         _restore_import(real_import)
         sys.path[:] = path
@@ -609,7 +625,7 @@ def _in_firmware(name, versions=None):
                 sys.modules[key] = before[key]
 
 
-def _firmware_origin(name, filename, package_path, firmware):
+def _firmware_origin(name, filename, package_path, firmware, restricted=False):
     """True for firmware paths, False for other files, and None without a source path."""
     if package_path:
         paths = (package_path,) if isinstance(package_path, str) else package_path
@@ -625,8 +641,7 @@ def _firmware_origin(name, filename, package_path, firmware):
                 parent_path = getattr(sys.modules.get(parent), "__path__", None)
                 if parent_path:
                     return _firmware_origin(parent, None, parent_path, firmware)
-                # A module imported through the empty path entry also has a relative filename.
-                return not _exists(filename)
+                return restricted
         return False
     return None
 
