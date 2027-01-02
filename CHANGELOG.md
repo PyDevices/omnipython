@@ -1,3 +1,8 @@
+## v0.11.1.dev7 (2027-01-02)
+
+- Library lock: carry audiodsp 0.7.1.dev7 (#1876)
+- docs: stack page follows the apps-small row (#1875)
+
 ## v0.11.1.dev6 (2027-01-02)
 
 - Document round displays and accept the browser panel shape (#1873)
