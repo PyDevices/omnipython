@@ -548,8 +548,7 @@ class Registry:
         self._plug_and_play = boarddev.env_int("PLUG_AND_PLAY", 1) != 0
         self._auto = {}
         self._last_auto = {}
-        self._auto_undo = {}  # kind -> (device, choice before its automatic switches)
-        self._declined = {}  # kind -> endpoint id declined with Undo
+        self._declined = {}  # kind -> endpoint id left out by a manual choice
         self._device_settings = {}
         self._device_rows = {}  # device id -> (last name, endpoint ids, transport)
         self._batch_depth = 0
@@ -736,7 +735,7 @@ class Registry:
                 by_kind.setdefault(item.kind, []).append(item.endpoint.id)
         if not by_kind:
             raise ValueError("%s has no %s service for %s" % (device_id, service, role))
-        self._toggle(by_kind, on, confirm)
+        self._toggle(by_kind, on, confirm, explicit=True)
 
     def forget(self, device_id):
         """Remove a device's settings, name, ticks and choices in one save.
@@ -1011,7 +1010,7 @@ class Registry:
         The providers start the new endpoints and stop the old ones, the
         choice is saved and its endpoints enabled. While a pin is in
         force the choice is saved but the pin's endpoints stay in use.
-        Restoring the choice from `last_auto` declines the automatic endpoint
+        A present automatic endpoint left out of the choice is declined
         until it is chosen explicitly or disappears from the provider's list.
 
         Args:
@@ -1033,15 +1032,11 @@ class Registry:
         if explicit:
             if self._boot_ticks is not None:
                 self._boot_ticks.pop(kind, None)
-            undo = self._auto_undo.pop(kind, None)
-            change = self._last_auto.pop(kind, None)
+            self._last_auto.pop(kind, None)
             if self._declined.get(kind) in ids:
                 self._declined.pop(kind, None)
-            if undo is not None:
-                endpoint_id, previous = change
-                if (endpoint_id in self._chosen.get(kind, ()) and endpoint_id not in ids
-                        and (ids == previous or ids == undo[1]) and self.find(endpoint_id) is not None):
-                    self._declined[kind] = endpoint_id
+            if kind in _AUTO_CHOICE_KINDS:
+                self._decline_present(kind, (ep.id for ep in self.endpoints(kind)), ids)
             self._restored_choices.pop(kind, None)
             self._mark_explicit(kind, ids)
         elif self._boot_ticks is not None and self._store is None:
@@ -1234,7 +1229,6 @@ class Registry:
                     self._restoring.restored.add(kind)
                     provisional = boot_ticks.get(kind, ())
                     self._last_auto.pop(kind, None)
-                    self._auto_undo.pop(kind, None)
                     if self._batch_events is not None and (AUTO, kind) in self._batch_events:
                         self._batch_events.remove((AUTO, kind))
             before = self._enabled.get(kind, [])
@@ -1294,7 +1288,26 @@ class Registry:
             if kind in pending:
                 pending[kind].difference_update(ids)
 
-    def _toggle(self, by_kind, on, confirm=False):
+    def _decline_present(self, kind, candidates, chosen):
+        # Keep the last viable arrival, as _choose_new does when it reports Undo.
+        declined = self._declined.get(kind)
+        latest = None
+        for endpoint_id in candidates:
+            if endpoint_id == declined or endpoint_id in chosen:
+                continue
+            ep = self.find(endpoint_id)
+            if ep is None or not ep.device or ep.state not in (AVAILABLE, CONNECTED) or not _auto_provider(ep.provider):
+                continue
+            if ep.provider.transport in ("bt", "ble") and ep.state != CONNECTED:
+                continue
+            want = _auto_selection(kind, chosen, endpoint_id)
+            if not self.conflicts(kind, want)[0]:
+                chosen = want
+                latest = endpoint_id
+        if latest is not None:
+            self._declined[kind] = latest
+
+    def _toggle(self, by_kind, on, confirm=False, *, explicit=False):
         choices = {}
         for kind, ids in by_kind.items():
             chosen = self._chosen.get(kind, [])
@@ -1326,15 +1339,21 @@ class Registry:
         for kind in choices:
             if on and self._declined.get(kind) in self._chosen[kind]:
                 self._declined.pop(kind, None)
+        old_declined = self._declined.copy() if explicit and not on else None
+        if old_declined is not None:
+            for kind, ids in by_kind.items():
+                if kind in _AUTO_CHOICE_KINDS:
+                    self._decline_present(kind, ids, self._chosen.get(kind, ()))
         try:
             self._save()
         except Exception:
+            if old_declined is not None:
+                self._declined = old_declined
             if not on:
                 self._enabled.update(changed)
                 self._chosen.update(previous)
             raise
         for kind in choices:
-            self._auto_undo.pop(kind, None)
             self._last_auto.pop(kind, None)
         for kind, ids in by_kind.items():
             if self._boot_ticks is not None and kind in self._boot_ticks:
@@ -1507,12 +1526,7 @@ class Registry:
             for ep in arrivals:
                 if ep.id == declined or ep.id in previous or ep.id in chosen:
                     continue
-                if kind == "audio.in":
-                    want = [ep.id]
-                elif kind == "midi.in":
-                    want = chosen + [ep.id]
-                else:
-                    want = [ep.id] + chosen
+                want = _auto_selection(kind, chosen, ep.id)
                 try:
                     self._select(kind, want, confirm=False, explicit=False)
                 except Conflict:
@@ -1523,9 +1537,6 @@ class Registry:
                 return False
             if (AUTO, kind) in self._batch_events and kind in self._last_auto:
                 previous = self._last_auto[kind][1]
-            # One Undo can cover successive choices for the same device.
-            device, original = self._auto_undo.get(kind, (None, previous))
-            self._auto_undo[kind] = (latest.device, original if device == latest.device else previous)
             self._last_auto[kind] = (latest.id, previous)
             self._notify(AUTO, kind)
         return True
@@ -1538,10 +1549,9 @@ class Registry:
         olds = {ep.id: ep for ep in old}
         kind = provider.kind
         # A registration scan inventories devices already present at startup.
-        auto = (transport and kind in _AUTO_CHOICE_KINDS and self._plug_and_play
+        auto = (_auto_provider(provider) and kind in _AUTO_CHOICE_KINDS and self._plug_and_play
                 and (self._restoring is not None or self.auto(kind))
-                and (not initial or kind not in self._restored_choices)
-                and provider.role != OFFER and not getattr(provider, "_auto_discovery_only", False))
+                and (not initial or kind not in self._restored_choices))
         bluetooth = kind in _AUTO_CHOICE_KINDS and transport in ("bt", "ble")
         bonded = getattr(provider, "_auto_bonded", None) if bluetooth else None
         new = []
@@ -1662,6 +1672,19 @@ def _with_ids(ids, added):
         if i not in out:
             out.append(i)
     return out
+
+
+def _auto_selection(kind, chosen, endpoint_id):
+    if kind == "audio.in":
+        return [endpoint_id]
+    if kind == "midi.in":
+        return chosen + [endpoint_id]
+    return [endpoint_id] + chosen
+
+
+def _auto_provider(provider):
+    return (getattr(provider, "transport", None) and provider.role != OFFER
+            and not getattr(provider, "_auto_discovery_only", False))
 
 
 def _resource_group(endpoint):

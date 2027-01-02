@@ -157,9 +157,10 @@ returns.
 Subscribe to `AUTO` to hear when the registry makes an automatic choice.
 `registry.last_auto(kind)` gives you the new endpoint ID and the previous
 list of IDs, or None if there is no automatic choice to undo. Undo with
-`registry.select(kind, previous_ids)`. With a store set, Undo also remembers
-the declined endpoint across restarts. It is eligible for automatic selection
-again once you choose it yourself or the registry sees it unplugged.
+`registry.select(kind, previous_ids)`. Selecting another output, turning off a device's service, or using Undo can
+leave out a present endpoint that plug and play would otherwise pick. The
+store remembers one such endpoint per kind across restarts. It becomes
+eligible again when you choose it yourself or the registry sees it unplugged.
 
 Use the same registry to save preferences for a device by its stable id.
 Call `registry.set_device_setting(device_id, key, value)` with a JSON

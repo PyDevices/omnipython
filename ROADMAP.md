@@ -32,6 +32,7 @@ with each kind of peripheral described honestly by its role.
 - `icons` ships its font as a `.ttf` that ttfio reads in place, from ROMFS where
   there is one, instead of a 91 KB bytes literal; `lv.SYMBOL` is the documented
   fallback on firmware without ttfio.
+- Remember more than one turned-down plug-and-play endpoint per kind across restarts.
 
 ## Audio
 
