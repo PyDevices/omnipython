@@ -521,6 +521,50 @@ class Indexes(unittest.TestCase):
     def landed(self):
         return files_in(self.target)
 
+    def assert_frozen_probe(self, run, name, setup=None):
+        if setup is None:
+            setup = """
+saved_path = sys.path[:]
+preflight_modules = dict(sys.modules)
+sys.path[:] = [".frozen"]
+present = False
+try:
+    __import__(name)
+    module = sys.modules.get(name)
+    present = module is not None and "__file__" in module.__dict__
+except ImportError as exc:
+    missing = str(exc).rpartition("named ")[2].strip("'\\"")
+    if missing != name and not name.startswith(missing + "."):
+        raise
+finally:
+    sys.path[:] = saved_path
+    sys.modules.clear()
+    sys.modules.update(preflight_modules)
+if not present:
+    print("FROZEN MODULE UNAVAILABLE")
+    sys.exit()
+"""
+        out = run(
+            f"""
+import sys
+sys.path.insert(0, {str(self.home)!r})
+import omip
+
+name = {name!r}
+{setup}
+expected_cache = dict(sys.modules)
+print("FIRMWARE", omip._in_firmware(name))
+print("CACHE UNCHANGED", sys.modules == expected_cache)
+print("NEW MODULES", sorted(set(sys.modules) - set(expected_cache)))
+"""
+        )
+        if "FROZEN MODULE UNAVAILABLE" in out:
+            self.skipTest("%s is not frozen in this interpreter" % name)
+        self.assertIn("FIRMWARE frozen", out)
+        self.assertIn("CACHE UNCHANGED True", out)
+        self.assertNotIn("Traceback", out)
+        return out
+
 
 class CPythonInstall(Indexes):
     def setUp(self):
@@ -1845,6 +1889,99 @@ class MicroPythonRun(Indexes):
         )
         return self.run_mp(script)
 
+    def test_an_import_during_the_firmware_probe_keeps_its_filesystem_package(self):
+        package = self.home / "omip_probe_app"
+        package.mkdir()
+        (package / "__init__.py").write_text("ON_DISK = True\n", encoding="utf-8")
+        (package / "screen.py").write_text("import sys\n", encoding="utf-8")
+        script = """
+import builtins, sys, omip
+
+sys.path.insert(0, {path})
+path = sys.path[:]
+normal_import = builtins.__import__
+firmware_paths = omip._firmware_paths
+
+def overlapping_import(*args):
+    import omip_probe_app
+    print("APP IMPORT", omip_probe_app.ON_DISK)
+    print("APP FILE", omip_probe_app.__file__)
+    print("APP STATE", sys.path == path, builtins.__import__ is normal_import)
+    return firmware_paths(*args)
+
+omip._firmware_paths = overlapping_import
+print("FIRMWARE", omip._in_firmware("omip_probe_app.screen"))
+print("APP CACHED", "omip_probe_app" in sys.modules)
+"""
+        for use_cwd in (False, True):
+            with self.subTest(use_cwd=use_cwd):
+                out = self.run_mp(script.format(path=repr("" if use_cwd else str(self.home))))
+                filename = "omip_probe_app/__init__.py" if use_cwd else package / "__init__.py"
+                self.assertIn("APP IMPORT True", out)
+                self.assertIn("APP FILE %s\n" % filename, out)
+                self.assertIn("APP STATE True True", out)
+                self.assertIn("FIRMWARE None", out)
+                self.assertIn("APP CACHED True", out)
+
+    def test_the_firmware_probe_leaves_an_unrelated_import_cached(self):
+        package = self.home / "omip_probe_app"
+        package.mkdir()
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        (package / "status.py").write_text('print("STATUS LOADED")\n', encoding="utf-8")
+        romfs = self.romfs('__import__("omip_probe_app.status")\n', filename="omip_probe_firmware.py")
+        out = self.run_mp(
+            f"""
+import sys, omip, omip_probe_app
+{romfs}
+print("FIRMWARE", omip._in_firmware("omip_probe_firmware"))
+print("APP CACHED", "omip_probe_app.status" in sys.modules)
+"""
+        )
+        self.assertIn("STATUS LOADED", out)
+        self.assertIn("FIRMWARE frozen", out)
+        self.assertIn("APP CACHED True", out)
+
+    def test_a_frozen_child_counts_when_its_parent_fails_to_import(self):
+        romfs = self.romfs("import sys\n", filename="omip_probe_frozen/child.py")
+        package = self.scratch / "rom" / "omip_probe_frozen"
+        (self.home / "omip_probe_disk_dep.py").write_text("", encoding="utf-8")
+        script = f"""
+import sys, omip
+{romfs}
+print("FIRMWARE", omip._in_firmware("omip_probe_frozen.child"))
+"""
+        for source in ("import omip_probe_disk_dep", 'raise OSError("display unavailable")'):
+            with self.subTest(source=source):
+                (package / "__init__.py").write_text(source + "\n", encoding="utf-8")
+                self.assertIn("FIRMWARE frozen", self.run_mp(script))
+
+    def test_a_cwd_copy_doesnt_mask_a_top_level_frozen_module_during_the_probe(self):
+        (self.home / "argparse.py").write_text('print("LOADED FROM CWD")\n', encoding="utf-8")
+        out = self.run_mp(
+            """
+import omip, sys
+sys.path.insert(0, "")
+print("FIRMWARE", omip._in_firmware("argparse"))
+print("ARGPARSE CACHED", "argparse" in sys.modules)
+"""
+        )
+        self.assertIn("FIRMWARE frozen", out)
+        self.assertNotIn("LOADED FROM CWD", out)
+        self.assertIn("ARGPARSE CACHED False", out)
+
+    def test_real_frozen_argparse_probe_restores_the_cache(self):
+        self.assert_frozen_probe(self.run_mp, "argparse")
+
+    def test_real_frozen_uasyncio_probe_restores_the_cache(self):
+        self.assert_frozen_probe(self.run_mp, "uasyncio")
+
+    def test_the_firmware_probe_doesnt_call_module_getattr(self):
+        source = 'def __getattr__(name):\n    print("LAZY IMPORT", name)\n    import omip_probe_lazy_dep\n'
+        romfs = self.romfs(source, filename="omip_probe_lazy.py")
+        (self.scratch / "rom" / "omip_probe_lazy_dep.py").write_text("", encoding="utf-8")
+        out = self.assert_frozen_probe(self.run_mp, "omip_probe_lazy", setup=romfs)
+        self.assertNotIn("LAZY IMPORT", out)
+
     def test_an_upstream_need_the_firmware_froze_is_skipped(self):
         out = self.frozen("async-user")
         self.assertIn("Skipping asyncio: it's frozen into this firmware", out)
@@ -1870,10 +2007,11 @@ class MicroPythonRun(Indexes):
         self.assertIn("RESULT True", out)
         self.assertEqual(self.landed(), ["async_user.py"])
 
-    def romfs(self, source="COPY = False\n"):
+    def romfs(self, source="COPY = False\n", *, filename="romonly.py"):
         rom = self.scratch / "rom"
-        rom.mkdir()
-        (rom / "romonly.py").write_text(source, encoding="utf-8")
+        module = rom / filename
+        module.parent.mkdir(parents=True)
+        module.write_text(source, encoding="utf-8")
         return "omip._ROMFS = (%r,)\nsys.path.append(%r)" % (str(rom), str(rom))
 
     def test_a_module_in_the_romfs_is_skipped_like_a_frozen_one(self):
@@ -2533,6 +2671,12 @@ class CircuitPythonRun(Indexes):
         out = self.run_cp(self.script("tool"))
         self.assertIn("tool needs _omip_missing, which this board lacks", out)
         self.assertEqual(self.landed(), [])
+
+    def test_real_frozen_adafruit_ticks_probe_restores_the_cache(self):
+        self.assert_frozen_probe(self.run_cp, "adafruit_ticks")
+
+    def test_real_frozen_asyncio_stream_probe_restores_the_cache(self):
+        self.assert_frozen_probe(self.run_cp, "asyncio.stream")
 
     def test_takes_adafruits_libraries_in_place_of_micropythons(self):
         out = self.run_cp(self.script())
