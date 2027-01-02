@@ -28,6 +28,13 @@ Enable automatic startup only when the firmware leaves the native USB
 controller available to the host and the REPL has its own port. On a board
 with USB host support, any other `usb_host_port` value raises `ValueError`.
 
+### Display shape
+
+A board config can set `display_drv.round` to `True` for a circular panel,
+as the T-RGB config does. Use `False` for an explicitly rectangular display,
+including a square panel. Older configs may omit the attribute. Applications
+can use `getattr(display_drv, "round", False)` to choose a layout.
+
 ## Optional end-device roles
 
 Omit the name entirely when the hardware is absent. Canonical symbols:

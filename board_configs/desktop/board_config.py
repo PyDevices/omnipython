@@ -56,6 +56,10 @@ display_drv = AutoDisplay(
     title="{} on {}".format(sys.implementation.name, sys.platform),
 )
 
+# The browser host can supply the panel shape along with its dimensions.
+if _BROWSER and env_get("OMNIPYTHON_ROUND") is not None:
+    display_drv.round = env_bool("OMNIPYTHON_ROUND")
+
 host_read = display_drv.get_events
 
 display_drv.fill(0)

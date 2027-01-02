@@ -111,6 +111,20 @@ class DesktopBoardConfigContractTests(unittest.TestCase):
         for platform in ("webassembly", "emscripten"):
             self.assertEqual(self._size(platform), (320, 480), platform)
 
+    def test_browser_round_setting_is_optional_and_explicit(self):
+        for setting, expected in (("1", True), ("0", False), (None, None)):
+            with self.subTest(setting=setting):
+                _purge_board_modules()
+                env = {} if setting is None else {"OMNIPYTHON_ROUND": setting}
+                display = mock.Mock(name="display_drv")
+                with (
+                    mock.patch("displaydev.auto.AutoDisplay", return_value=display),
+                    mock.patch.dict(os.environ, env, clear=True),
+                    mock.patch.object(sys, "platform", "webassembly"),
+                ):
+                    import board_config  # noqa: F401
+                self.assertIs(vars(display).get("round"), expected)
+
     def test_environment_overrides_the_default(self):
         env = {"OMNIPYTHON_WIDTH": "1024", "OMNIPYTHON_HEIGHT": "600"}
         self.assertEqual(self._size("linux", env), (1024, 600))
