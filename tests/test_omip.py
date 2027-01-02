@@ -1884,34 +1884,28 @@ print("APP CACHED", "omip_probe_app" in sys.modules)
         package.mkdir()
         (package / "__init__.py").write_text("", encoding="utf-8")
         (package / "status.py").write_text('print("STATUS LOADED")\n', encoding="utf-8")
-        rom = self.scratch / "rom"
-        rom.mkdir()
-        (rom / "omip_probe_firmware.py").write_text('__import__("omip_probe_app.status")\n', encoding="utf-8")
+        romfs = self.romfs('__import__("omip_probe_app.status")\n', filename="omip_probe_firmware.py")
         out = self.run_mp(
-            """
+            f"""
 import sys, omip, omip_probe_app
-omip._ROMFS = (%r,)
-sys.path.append(%r)
+{romfs}
 print("FIRMWARE", omip._in_firmware("omip_probe_firmware"))
 print("APP CACHED", "omip_probe_app.status" in sys.modules)
-""" % (str(rom), str(rom))
+"""
         )
         self.assertIn("STATUS LOADED", out)
         self.assertIn("FIRMWARE frozen", out)
         self.assertIn("APP CACHED True", out)
 
     def test_a_frozen_child_counts_when_its_parent_fails_to_import(self):
-        rom = self.scratch / "rom"
-        package = rom / "omip_probe_frozen"
-        package.mkdir(parents=True)
-        (package / "child.py").write_text("import sys\n", encoding="utf-8")
+        romfs = self.romfs("import sys\n", filename="omip_probe_frozen/child.py")
+        package = self.scratch / "rom" / "omip_probe_frozen"
         (self.home / "omip_probe_disk_dep.py").write_text("", encoding="utf-8")
-        script = """
+        script = f"""
 import sys, omip
-omip._ROMFS = (%r,)
-sys.path.append(%r)
+{romfs}
 print("FIRMWARE", omip._in_firmware("omip_probe_frozen.child"))
-""" % (str(rom), str(rom))
+"""
         for source in ("import omip_probe_disk_dep", 'raise OSError("display unavailable")'):
             with self.subTest(source=source):
                 (package / "__init__.py").write_text(source + "\n", encoding="utf-8")
@@ -1921,8 +1915,9 @@ print("FIRMWARE", omip._in_firmware("omip_probe_frozen.child"))
         (self.home / "argparse.py").write_text('print("LOADED FROM CWD")\n', encoding="utf-8")
         out = self.run_mp(
             """
-import sys, omip
+import sys
 sys.path.insert(0, "")
+import omip
 print("FIRMWARE", omip._in_firmware("argparse"))
 print("ARGPARSE CACHED", "argparse" in sys.modules)
 """
@@ -1956,10 +1951,11 @@ print("ARGPARSE CACHED", "argparse" in sys.modules)
         self.assertIn("RESULT True", out)
         self.assertEqual(self.landed(), ["async_user.py"])
 
-    def romfs(self, source="COPY = False\n"):
+    def romfs(self, source="COPY = False\n", *, filename="romonly.py"):
         rom = self.scratch / "rom"
-        rom.mkdir()
-        (rom / "romonly.py").write_text(source, encoding="utf-8")
+        module = rom / filename
+        module.parent.mkdir(parents=True)
+        module.write_text(source, encoding="utf-8")
         return "omip._ROMFS = (%r,)\nsys.path.append(%r)" % (str(rom), str(rom))
 
     def test_a_module_in_the_romfs_is_skipped_like_a_frozen_one(self):
