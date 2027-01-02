@@ -1,3 +1,10 @@
+## v0.11.1.dev4 (2027-01-02)
+
+- Library lock: carry audiodsp 0.7.1.dev6 (#1858)
+- medialink: connect()'s stub says the link's retries set its default count (#1859)
+- Bluetooth and MediaLink: keep a speaker's link; retry a lost hello (#1849)
+- Release workflows: verification waits for PyPI's index (#1857)
+
 ## v0.11.1.dev3 (2027-01-01)
 
 - endpointkit: save empty choices only when explicitly cleared (#1854)
