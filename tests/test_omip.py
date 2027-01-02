@@ -1845,6 +1845,61 @@ class MicroPythonRun(Indexes):
         )
         return self.run_mp(script)
 
+    def test_an_import_during_the_firmware_probe_keeps_its_filesystem_package(self):
+        package = self.home / "omip_probe_app"
+        package.mkdir()
+        (package / "__init__.py").write_text("ON_DISK = True\n", encoding="utf-8")
+        (package / "screen.py").write_text("import sys\n", encoding="utf-8")
+        script = """
+import builtins, sys, omip
+
+sys.path.insert(0, {path})
+path = sys.path[:]
+normal_import = builtins.__import__
+firmware_paths = omip._firmware_paths
+
+def overlapping_import(*args):
+    import omip_probe_app
+    print("APP IMPORT", omip_probe_app.ON_DISK)
+    print("APP FILE", omip_probe_app.__file__)
+    print("APP STATE", sys.path == path, builtins.__import__ is normal_import)
+    return firmware_paths(*args)
+
+omip._firmware_paths = overlapping_import
+print("FIRMWARE", omip._in_firmware("omip_probe_app.screen"))
+print("APP CACHED", "omip_probe_app" in sys.modules)
+"""
+        for use_cwd in (False, True):
+            with self.subTest(use_cwd=use_cwd):
+                out = self.run_mp(script.format(path=repr("" if use_cwd else str(self.home))))
+                filename = "omip_probe_app/__init__.py" if use_cwd else package / "__init__.py"
+                self.assertIn("APP IMPORT True", out)
+                self.assertIn("APP FILE %s\n" % filename, out)
+                self.assertIn("APP STATE True True", out)
+                self.assertIn("FIRMWARE None", out)
+                self.assertIn("APP CACHED True", out)
+
+    def test_the_firmware_probe_leaves_an_unrelated_import_cached(self):
+        package = self.home / "omip_probe_app"
+        package.mkdir()
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        (package / "status.py").write_text('print("STATUS LOADED")\n', encoding="utf-8")
+        rom = self.scratch / "rom"
+        rom.mkdir()
+        (rom / "omip_probe_firmware.py").write_text('__import__("omip_probe_app.status")\n', encoding="utf-8")
+        out = self.run_mp(
+            """
+import sys, omip, omip_probe_app
+omip._ROMFS = (%r,)
+sys.path.append(%r)
+print("FIRMWARE", omip._in_firmware("omip_probe_firmware"))
+print("APP CACHED", "omip_probe_app.status" in sys.modules)
+""" % (str(rom), str(rom))
+        )
+        self.assertIn("STATUS LOADED", out)
+        self.assertIn("FIRMWARE frozen", out)
+        self.assertIn("APP CACHED True", out)
+
     def test_an_upstream_need_the_firmware_froze_is_skipped(self):
         out = self.frozen("async-user")
         self.assertIn("Skipping asyncio: it's frozen into this firmware", out)

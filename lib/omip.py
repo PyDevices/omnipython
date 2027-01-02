@@ -539,30 +539,54 @@ def _in_firmware(name, versions=None):
     display when imported doesn't build one here.
     """
     before = dict(sys.modules)
+    path = sys.path[:]
+    firmware = _firmware_paths(path)
+    origins = firmware
+    if not (_MP or _CP) and ".frozen" in firmware:
+        # A desktop interpreter resolves a filesystem stand-in for .frozen to an absolute path.
+        origins = firmware + [_in(os.getcwd(), ".frozen")]
+    parts = name.split(".")
+    names = [".".join(parts[:i]) for i in range(1, len(parts) + 1)]
     real_import = builtins.__import__
+    disk = False
+
+    def origin(module, modname):
+        return _firmware_origin(modname, getattr(module, "__file__", None), getattr(module, "__path__", None), origins)
+
+    def from_disk():
+        return disk or any(origin(sys.modules.get(key), key) is False for key in names)
 
     def stop_at_first_import(module, globals=None, locals=None, fromlist=(), level=0):
-        if globals is not None and globals.get("__name__") == name:
-            raise _Found
+        nonlocal disk
+        if globals is not None:
+            caller = globals.get("__name__")
+            if caller in names:
+                source = _firmware_origin(caller, globals.get("__file__"), globals.get("__path__"), origins)
+                if source is False:
+                    disk = True
+                if caller == name and not from_disk():
+                    raise _Found
         return real_import(module, globals, locals, fromlist, level)
 
-    # A copy already imported, or a parent package, may have come from the filesystem.
-    for key in before:
-        if key == name or name.startswith(key + "."):
-            del sys.modules[key]
-    path = sys.path[:]
-    sys.path[:] = _firmware_paths(path)
+    sys.path[:] = firmware
     try:
+        # A copy already imported, or a parent package, may have come from the filesystem.
+        for key in names:
+            if key in before:
+                sys.modules.pop(key, None)
         try:
             builtins.__import__ = stop_at_first_import
         except (AttributeError, TypeError):
             # A firmware that can't override builtins imports the module whole, as before.
             pass
         module = real_import(name)
-        for part in name.split(".")[1:]:
+        if from_disk() or origin(module, names[0]) is False:
+            return None
+        for part, key in zip(parts[1:], names[1:]):
             module = getattr(module, part)
-        # A built-in module has no file; only what was frozen from Python source does.
-        if hasattr(module, "__file__"):
+            if origin(module, key) is False:
+                return None
+        if origin(module, name) is True:
             return "frozen"
         if versions is not None:
             version = getattr(module, "__version__", "")
@@ -570,23 +594,41 @@ def _in_firmware(name, versions=None):
         return "built-in"
     except _Found:
         return "frozen"
-    except ImportError as exc:
-        message = str(exc)
-        if "named " not in message:
-            # A firmware with terse or translated messages: say not frozen, and install as before.
-            return None
-        missing = message.rpartition("named ")[2].strip("'\"")
-        # Not found itself means not frozen; anything else it imports failing means it was found.
-        return None if missing == name or name.startswith(missing + ".") else "frozen"
     except Exception:
-        return "frozen"
+        # An import error can come from another module while this one is missing.
+        return "frozen" if origin(sys.modules.get(name), name) is True and not from_disk() else None
     finally:
         _restore_import(real_import)
         sys.path[:] = path
+        # An overlapping import may have added filesystem modules of its own.
         for key in list(sys.modules):
-            if key not in before:
-                del sys.modules[key]
-        sys.modules.update(before)
+            if key not in before and origin(sys.modules.get(key), key) is True:
+                sys.modules.pop(key, None)
+        for key in names:
+            if key in before:
+                sys.modules[key] = before[key]
+
+
+def _firmware_origin(name, filename, package_path, firmware):
+    """True for firmware paths, False for other files, and None without a source path."""
+    if package_path:
+        paths = (package_path,) if isinstance(package_path, str) else package_path
+        return any(p.startswith(root + "/") for p in paths for root in firmware)
+    if isinstance(filename, str):
+        if any(filename.startswith(root + "/") for root in firmware):
+            return True
+        # The embedded importers omit the .frozen prefix from a module's __file__.
+        if (_MP or _CP) and ".frozen" in firmware:
+            stem = name.replace(".", "/")
+            if filename in (stem + ".py", stem + ".mpy"):
+                parent = name.rpartition(".")[0]
+                parent_path = getattr(sys.modules.get(parent), "__path__", None)
+                if parent_path:
+                    return _firmware_origin(parent, None, parent_path, firmware)
+                # A module imported through the empty path entry also has a relative filename.
+                return not _exists(filename)
+        return False
+    return None
 
 
 class _Found(BaseException):
