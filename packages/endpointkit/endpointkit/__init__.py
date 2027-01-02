@@ -548,6 +548,7 @@ class Registry:
         self._plug_and_play = boarddev.env_int("PLUG_AND_PLAY", 1) != 0
         self._auto = {}
         self._last_auto = {}
+        self._picking = None  # stores and arrivals waiting for an active automatic pick
         self._declined = {}  # kind -> endpoint id left out by a manual choice
         self._device_settings = {}
         self._device_rows = {}  # device id -> (last name, endpoint ids, transport)
@@ -1027,6 +1028,8 @@ class Registry:
 
     def _select(self, kind, ids, confirm, *, explicit):
         ids = self._make_room(kind, self._ids(kind, ids), confirm)
+        if not explicit and self._picking[0]:
+            return
         enabled = self.enabled(kind)
         self._enabled[kind] = _with_ids(enabled, ids)
         if explicit:
@@ -1039,10 +1042,9 @@ class Registry:
                 self._decline_present(kind, (ep.id for ep in self.endpoints(kind)), ids)
             self._restored_choices.pop(kind, None)
             self._mark_explicit(kind, ids)
-        elif self._boot_ticks is not None and self._store is None:
-            self._boot_ticks.setdefault(kind, set()).update(i for i in ids if i not in enabled)
         self._chosen[kind] = ids
-        self._save()
+        if explicit:
+            self._save()
         self._settle(kind)
         if explicit and enabled != self._enabled[kind] and any(
                 ep.kind == kind and ep.id in ids and ep.id not in enabled for ep in self._device_endpoints()):
@@ -1154,7 +1156,12 @@ class Registry:
         A conflicting choice is skipped. Saved choices wait for their
         providers and start if `Provider.keeps` allows them. An empty list
         in the store is an explicit choice of nothing.
+        A restore requested during an automatic pick is applied before that
+        pick's batch is committed.
         """
+        if self._picking is not None:
+            self._picking[0].append((path, on_save))
+            return
         with _Restore(self):
             decoded = isinstance(path, dict)
             saved = path if decoded else _load(path)
@@ -1516,29 +1523,70 @@ class Registry:
         return False
 
     def _choose_new(self, kind, arrivals):
-        previous = self.chosen(kind)
-        if kind == "audio.in" and "bt-in:sink" in (previous + self.selection(kind)):
+        if self._picking is not None:
+            self._picking[1].setdefault(kind, []).extend(arrivals)
             return False
+        notice = (AUTO, kind)
+        stores, queued = [], {}
+        with self.batch():
+            self._picking = (stores, queued)
+            try:
+                previous = self._chosen.get(kind)
+                enabled = self._enabled.get(kind)
+                last_auto = self._last_auto.get(kind)
+                already_notified = notice in self._batch_events
+                latest = False
+                if kind != "audio.in" or "bt-in:sink" not in ((previous or []) + self.selection(kind)):
+                    latest = self._pick_arrivals(kind, arrivals, previous or [])
+                if stores:
+                    # Discard the tentative choice and its Undo record before
+                    # replaying arrivals with the restored settings.
+                    for mapping, before in ((self._chosen, previous), (self._enabled, enabled),
+                                            (self._last_auto, last_auto)):
+                        if before is None:
+                            mapping.pop(kind, None)
+                        else:
+                            mapping[kind] = before
+                    if not already_notified and notice in self._batch_events:
+                        self._batch_events.remove(notice)
+                    queued[kind] = list(arrivals) + queued.get(kind, [])
+                elif latest:
+                    if self._boot_ticks is not None and self._store is None:
+                        self._boot_ticks.setdefault(kind, set()).update(
+                            i for i in self._enabled[kind] if i not in (enabled or ()))
+                    self._save()
+            finally:
+                self._picking = None
+            if stores or queued:
+                restore = _Restore(self)
+                with restore:
+                    restore.arrivals.update(queued)
+                    for path, on_save in stores:
+                        self.set_store(path, on_save=on_save)
+        return latest
+
+    def _pick_arrivals(self, kind, arrivals, previous):
         chosen = previous
         latest = None
         declined = self._declined.get(kind)
-        with self.batch():
-            for ep in arrivals:
-                if ep.id == declined or ep.id in previous or ep.id in chosen:
-                    continue
-                want = _auto_selection(kind, chosen, ep.id)
-                try:
-                    self._select(kind, want, confirm=False, explicit=False)
-                except Conflict:
-                    continue
-                chosen = want
-                latest = ep
-            if latest is None:
+        for ep in arrivals:
+            if ep.id == declined or ep.id in previous or ep.id in chosen:
+                continue
+            want = _auto_selection(kind, chosen, ep.id)
+            try:
+                self._select(kind, want, confirm=False, explicit=False)
+            except Conflict:
+                continue
+            if self._picking[0]:
                 return False
-            if (AUTO, kind) in self._batch_events and kind in self._last_auto:
-                previous = self._last_auto[kind][1]
-            self._last_auto[kind] = (latest.id, previous)
-            self._notify(AUTO, kind)
+            chosen = want
+            latest = ep
+        if latest is None:
+            return False
+        if (AUTO, kind) in self._batch_events and kind in self._last_auto:
+            previous = self._last_auto[kind][1]
+        self._last_auto[kind] = (latest.id, previous)
+        self._notify(AUTO, kind)
         return True
 
     def _update(self, provider, found, *, initial=False):
@@ -1602,9 +1650,11 @@ class Registry:
         devices_changed = bool(transport) and old_devices != _device_rows(new)
         if devices_changed:
             self._remember_device_rows()
-        if self._restoring is not None and arrivals:
-            self._restoring.arrivals.setdefault(kind, []).extend(olds.get(ep.id, ep) for ep in arrivals)
-            arrivals = []
+        if arrivals:
+            arrivals = [olds.get(ep.id, ep) for ep in arrivals]
+            if self._restoring is not None:
+                self._restoring.arrivals.setdefault(kind, []).extend(arrivals)
+                arrivals = []
         promoted = bool(arrivals) and self._choose_new(kind, arrivals)
         if list_changed:
             self._notify(ENDPOINTS, kind)

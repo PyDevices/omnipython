@@ -924,6 +924,60 @@ def t_saved_choice_during_arrival():
         os.remove(path)
 
 
+def t_store_overlaps_automatic_pick():
+    kind = "audio.out"
+    usb = "usb-headset:peer"
+    board = "built-in:peer"
+
+    class Overlap(Registry):
+        restore = None
+
+        def _restore_now(self, phase):
+            if self.restore is not None and self.phase == phase:
+                restore, self.restore = self.restore, None
+                restore()
+
+        def _make_room(self, kind, ids, confirm):
+            ids = super()._make_room(kind, ids, confirm)
+            self._restore_now("before choice")
+            return ids
+
+        def _select(self, kind, ids, confirm, *, explicit):
+            super()._select(kind, ids, confirm, explicit=explicit)
+            self._restore_now("after choice")
+
+        def _notify(self, event, kind):
+            super()._notify(event, kind)
+            if event == endpointkit.AUTO:
+                self._restore_now("after Undo")
+
+    for phase in ("before choice", "after choice", "after Undo"):
+        for saved, expected, promoted in (
+            ({"selection": {kind: [usb, board]}}, [usb, board], False),
+            ({"selection": {kind: [board]}, "declined": {kind: usb}}, [board], False),
+            ({"declined": {kind: usb}}, [], False),
+            ({"auto": {kind: False}}, [], False),
+            ({}, [usb], True),
+        ):
+            desc = "%s, saved %r" % (phase, saved)
+            r = Overlap()
+            r.phase = phase
+            events, writes = [], []
+            r.subscribe(kind, lambda event, _kind: events.append(event))
+            r.restore = lambda: r.set_store(saved, on_save=writes.append)
+            headset = _DevicePart(kind, "usb-headset", endpointkit.USE, device="usb:headset")
+            headset.transport = "usb"
+            r.register(headset)
+
+            check(r.restore is None, desc + ": restore ran during the pick")
+            check(r.chosen(kind) == expected and r.enabled(kind) == expected,
+                  desc + ": the saved choice and settings govern the arrival")
+            change = (usb, []) if promoted else None
+            check(r.last_auto(kind) == change and (endpointkit.AUTO in events) == promoted,
+                  desc + ": only a pick allowed by the restored settings can be undone")
+            check(len(writes) == int(promoted), desc + ": a displaced pick never saves")
+
+
 def t_store_omits_incidental_empty_choices():
     path = tmpfile("missing-choice")
     kind = "audio.out"
