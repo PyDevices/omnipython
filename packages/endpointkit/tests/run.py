@@ -798,6 +798,10 @@ def t_auto_undo_survives_restart():
         replugged.select(kind, replugged.last_auto(kind)[1])
         replugged.select(kind, declined)
         check(replugged.chosen(kind) == [declined], "a manual pick chooses the declined headset")
+        with open(path) as f:
+            check(kind not in json.load(f).get("declined", {}), "choosing the headset clears its saved decline")
+        plugged.items = []
+        replugged.poll()
         replugged.select(kind, previous)
         picked = Registry(path)
         plugged.items = []
@@ -811,6 +815,68 @@ def t_auto_undo_survives_restart():
             os.remove(path)
         except OSError:
             pass
+
+
+def t_manual_choice_survives_late_discovery():
+    kind = "audio.out"
+    board = ["built-in:peer"]
+    path = tmpfile("manual-late-discovery")
+    try:
+        for how in ("select", "select-present", "untick"):
+            r = Registry(path)
+            if how == "select-present":
+                r.set_auto(kind, False)
+            headset = _DevicePart(kind, "usb-headset", endpointkit.USE, device="usb:headset")
+            headset.transport = "usb"
+            r.register(headset)
+            items = headset.items
+            if how == "select-present":
+                r.set_auto(kind, True)
+            else:
+                r.select(kind, ["usb-headset:peer"] + board)
+            if how != "untick":
+                r.select(kind, board)
+            else:
+                r.enable("usb:headset", endpointkit.service_of(kind), endpointkit.USE, on=False)
+            check(r.chosen(kind) == board, how + ": the board is selected before reset")
+
+            restored = Registry(path)
+            headset.items = []
+            restored.register(headset)
+            headset.items = items
+            restored.poll()
+            check(restored.chosen(kind) == board and restored.last_auto(kind) is None,
+                  how + ": a headset left out of the choice stays off after reset")
+            with open(path) as f:
+                check(json.load(f)["selection"][kind] == board, how + ": discovery leaves the saved board choice alone")
+
+            other = _DevicePart(kind, "usb-other", endpointkit.USE, device="usb:other")
+            other.transport = "usb"
+            items, other.items = other.items, []
+            restored.register(other)
+            other.items = items
+            restored.poll()
+            check(restored.last_auto(kind) == ("usb-other:peer", board),
+                  how + ": a different device remains eligible for automatic selection")
+    finally:
+        os.remove(path)
+
+
+def t_manual_choice_declines_latest_viable_arrival():
+    kind = "audio.out"
+    snapshots = []
+    r = Registry()
+    r.set_store({}, on_save=snapshots.append)
+    first = _DevicePart(kind, "usb-first", endpointkit.USE, device="usb:first")
+    last = _DevicePart(kind, "usb-last", endpointkit.USE, device="usb:last")
+    first.transport = last.transport = "usb"
+    with r.batch():
+        r.register(first)
+        r.register(last)
+    latest, _ = r.last_auto(kind)
+    r.select(kind, ["built-in:peer"])
+    check(snapshots[-1].get("declined") == {kind: latest},
+          "a manual choice declines the endpoint an arrival would promote")
 
 
 def t_saved_choice_during_arrival():
