@@ -2228,22 +2228,25 @@ class Pump:
             self._settle()
 
     def pause(self, owner):
-        _enter()
-        try:
-            client = self._find(owner)
-            if client is not None:
-                client.paused = True
-            self._settle()
-        finally:
-            _leave()
+        self._set_paused(owner, True)
 
     def resume(self, owner):
+        self._set_paused(owner, False)
+
+    def _set_paused(self, owner, paused):
         _enter()
         try:
             client = self._find(owner)
-            if client is not None:
-                client.paused = False
-            self._settle()
+            if client is None:
+                self._settle()
+                return
+            previous = client.paused
+            client.paused = paused
+            try:
+                self._settle()
+            except BaseException:
+                client.paused = previous
+                raise
         finally:
             _leave()
 

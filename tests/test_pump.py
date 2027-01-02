@@ -1046,6 +1046,27 @@ class PauseParksTheThread(PumpFixture):
         out.resume()
         self.assertFalse(self.engine.parked, "resume did not unpark")
 
+    def test_pause_that_raises_leaves_the_player_running(self):
+        out = self.player()
+        owner = pump_mod.owner()
+        with mock.patch.object(self.engine, "park", side_effect=RuntimeError("did not park")):
+            with self.assertRaisesRegex(RuntimeError, "did not park"):
+                out.pause()
+        self.assertEqual((out.paused, owner.paused()), (False, False))
+        out.pause()
+        self.assertEqual((out.paused, owner.paused()), (True, True))
+
+    def test_resume_that_raises_leaves_the_player_paused(self):
+        out = self.player()
+        owner = pump_mod.owner()
+        out.pause()
+        with mock.patch.object(self.engine, "unpark", side_effect=RuntimeError("did not unpark")):
+            with self.assertRaisesRegex(RuntimeError, "did not unpark"):
+                out.resume()
+        self.assertEqual((out.paused, owner.paused()), (True, True))
+        out.resume()
+        self.assertEqual((out.paused, owner.paused()), (False, False))
+
     def test_one_of_two_pausing_leaves_the_pump_running(self):
         one = self.player()
         self.player()

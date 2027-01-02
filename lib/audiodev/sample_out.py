@@ -616,12 +616,12 @@ class AudioOut:
 
     def _pause(self):
         if self._sample is not None:
-            self._paused = True
             if self._engine is not None:
                 # Park, not shutdown: the pump finishes the block it is in and
                 # does not touch the graph again, so resume() carries on from
                 # the same frame rather than the start of the buffer.
                 self._engine.pause(self)
+            self._paused = True
 
     def resume(self):
         with _REARRANGING:
@@ -629,10 +629,10 @@ class AudioOut:
 
     def _resume(self):
         if self._sample is not None and self._paused:
-            self._paused = False
-            self._sched_start_ms = None  # re-baseline the lookahead from now
             if self._engine is not None:
                 self._engine.resume(self)
+            self._paused = False
+            self._sched_start_ms = None  # re-baseline the lookahead from now
 
     @property
     def playing(self):
