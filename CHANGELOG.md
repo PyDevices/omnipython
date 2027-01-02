@@ -1,3 +1,12 @@
+## v0.11.1.dev5 (2027-01-02)
+
+- audiodev: paused stays false when the output's pause raises (#1871)
+- endpointkit: keep saved choices during an in-progress auto-pick (#1869)
+- STMPE610: retry an invalid hardware SPI chip ID once (#1868)
+- endpointkit: keep manual audio choices over late USB discovery (#1865)
+- omip: check module origins when probing firmware (#1863)
+- Release workflows: verification waits for PyPI's file list (#1862)
+
 ## v0.11.1.dev4 (2027-01-02)
 
 - Library lock: carry audiodsp 0.7.1.dev6 (#1858)
