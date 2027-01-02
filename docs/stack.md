@@ -429,7 +429,7 @@ the chip or board it talks to.
   Get it: `mip apps-init`. Runs on: Stock MP, CP.
 - [`omnipython-apps`](https://github.com/PyDevices/apps/blob/main/docs/get-started/install.md): Install every app at once, on a board or a desktop, from a release or the main branch.\
   Get it: `mip apps`, `pip omnipython-apps`, `omip` for every app, from source. Runs on: OmniPython MP, Desktop.
-- [`apps-small`](https://github.com/PyDevices/apps/blob/main/docs/guides/install-an-app.md): Install the apps for a board with less than 16 MB of flash: every app under 100 KB, and Chess and Spotify.\
+- [`apps-small`](https://github.com/PyDevices/apps/blob/main/docs/guides/install-an-app.md): Install the apps for a board with less than 16 MB of flash: every app under 100 KB, and Chess.\
   Get it: `mip apps-small`, `omip` from GitHub. Runs on: OmniPython MP.
 - [`OmniPython Apps launcher`](https://github.com/PyDevices/apps/blob/main/docs/get-started/install.md): Start Home, or one app, on a computer with one command, and add Home to the Windows Start menu.\
   Get it: `pip omnipython-apps`. Runs on: Desktop.
