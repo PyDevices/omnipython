@@ -26,27 +26,33 @@ class FeatherWingTest(unittest.TestCase):
             _ROOT / "drivers/touch/stmpe610.py",
         ), flush=True)
 
-    def run_config(self, firmware, *, fail_version=False, fail_transfer=None, touch_bytes=()):
+    def run_config(self, firmware, *, fail_version=False, first_id_high=0x08, fail_transfer=None, touch_bytes=()):
         events = []
         self.events = events
         levels = {}
         self.levels = levels
         fifo = list(touch_bytes)
+        id_high = first_id_high
 
         def check_transfer(kind):
             if fail_transfer == kind:
                 raise OSError("SPI transfer failed")
 
         def value_at(register):
+            nonlocal id_high
             if fail_version:
                 return 0
+            if register == 0:
+                value = id_high
+                id_high = 0x08
+                return value
             if register == 0x57:
                 return fifo.pop(0)
             if register == 0x40:
                 return 0x80 if fifo else 0
             if register == 0x4B:
                 return 0 if fifo else 0x20
-            return {0: 0x08, 1: 0x11}.get(register, 0)
+            return 0x11 if register == 1 else 0
 
         class Pin:
             OUT = 1
@@ -188,10 +194,21 @@ class FeatherWingTest(unittest.TestCase):
                 self.assertEqual(self.events.count(read), 4)
 
     def test_failed_touch_probe_releases_display_bus(self):
-        with self.assertRaisesRegex(RuntimeError, "STMPE610 not found"):
+        with self.assertRaisesRegex(RuntimeError, "STMPE610 not found \\(version 0x0000\\)"):
             self.run_config("public", fail_version=True)
+        self.assertEqual(self.events.count(("device_read", bytes((0x80, 0)))), 2)
+        self.assertFalse(any(event[0] == "device_write" for event in self.events))
         self.assertEqual(self.events[-1], ("deinit",))
         self.assertFalse(any(event[0] == "panel" for event in self.events))
+
+    def test_dma_reads_id_again_after_a_bad_first_reply(self):
+        self.run_config("public", first_id_high=0x80)
+        self.assertEqual(self.events[2:6], [
+            ("device_read", bytes((0x80, 0))),
+            ("device_read", bytes((0x81, 0))),
+            ("device_read", bytes((0x80, 0))),
+            ("device_read", bytes((0x81, 0))),
+        ])
 
     def test_failed_transfer_releases_display_bus_and_legacy_select(self):
         for firmware, transfers in (

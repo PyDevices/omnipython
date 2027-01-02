@@ -63,6 +63,10 @@ class STMPE610:
         self._baudrate = baudrate
         self._claim_bus()
         version = self._get_version()
+        if self._cs is None and version != _STMPE_VERSION:
+            # On a warm start the first hardware-CS transfer can return a bad
+            # byte. Try a fresh CS assertion before writing any registers.
+            version = self._get_version()
         if version != _STMPE_VERSION:
             raise RuntimeError(f"STMPE610 not found (version 0x{version:04X})")
         self._init_chip()
