@@ -141,9 +141,11 @@ who doesn't have it.
 ## When a peer isn't there
 
 `connect()`, `request_floor()` and `Intercom.press()` wait for the other
-side to answer. If it doesn't, they raise `medialink.PeerUnreachable`. By
-default that is after one try, about a third of a second; `Link(...,
-retries=N)` tries N more times first.
+side to answer. If it doesn't, they raise `medialink.PeerUnreachable`.
+`connect()` retries once by default, so an absent peer takes about 600 ms
+to report. Pass `connect(address, retries=0)` for a single attempt.
+`Link(..., retries=N)` sets the retry count for other acknowledged sends
+and lets `connect()` retry more than once.
 
 While the link is open it keeps a board's Wi-Fi awake. With power saving
 on, the radio holds incoming packets until it next wakes, which loses some

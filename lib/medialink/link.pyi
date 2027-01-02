@@ -71,7 +71,7 @@ class Link:
     def alive(self) -> bool:
         """True while the peer has been heard from within `dead_ms`."""
     def connect(self, address: Any, retries: int | None = None) -> Link:
-        """Say hello to the peer at `address` and wait for its answer."""
+        """Say hello and retry at least once by default if no answer comes."""
     def close(self) -> None:
         """Say goodbye, best effort, and close the transport."""
     def request_floor(self, retries: int | None = None) -> bool:
