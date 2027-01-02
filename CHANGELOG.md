@@ -1,3 +1,7 @@
+## v0.11.1.dev6 (2027-01-02)
+
+- Document round displays and accept the browser panel shape (#1873)
+
 ## v0.11.1.dev5 (2027-01-02)
 
 - audiodev: paused stays false when the output's pause raises (#1871)
